@@ -1,0 +1,184 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  deriveRates,
+  pieceCost,
+  quoteGrandTotal,
+  quoteChargeLines,
+  migrateShopState,
+} from "../lib/shop-model.mjs";
+
+const ratesInput = {
+  pricePerKg: 1000,
+  wastePct: 0,
+  failurePct: 10,
+  watts: 0,
+  kwh: 0,
+  printerPrice: 0,
+  lifeHours: 5000,
+  maintPerHour: 0,
+  laborRate: 60,
+  targetMarginPct: 0,
+  taxPct: 0,
+  platformFeePct: 0,
+  platformFixedFee: 0,
+  promoPct: 0,
+  wholesaleDiscountPct: 0,
+};
+
+test("one piece costs material, machine, labor, failure, and extras, with no packing", () => {
+  const rates = deriveRates(ratesInput);
+  const piece = pieceCost({
+    parts: [{ grams: 10, minutes: 0 }],
+    handsOnMin: 30,
+    design: 5,
+    hardware: 0,
+    finishing: 0,
+    other: 0,
+  }, rates);
+  assert.equal(rates.perGram, 1);
+  assert.equal(rates.laborPerMinute, 1);
+  assert.equal(piece.material, 10);
+  assert.equal(piece.labor, 30);
+  assert.equal(piece.failure, 4);
+  assert.equal(piece.cost, 49);
+  assert.equal(piece.unit, 49);
+  assert.equal(piece.rounded, 50);
+  assert.equal(piece.packaging, undefined);
+  assert.equal(piece.shipping, undefined);
+});
+
+test("failure ignores extras", () => {
+  const rates = deriveRates(ratesInput);
+  const piece = pieceCost({
+    parts: [{ grams: 0, minutes: 0 }],
+    handsOnMin: 0,
+    design: 80,
+  }, rates);
+  assert.equal(piece.failure, 0);
+  assert.equal(piece.cost, 80);
+});
+
+test("waste and a higher filament price change the piece cost", () => {
+  const plain = pieceCost(
+    { parts: [{ grams: 100, minutes: 0 }], handsOnMin: 0 },
+    deriveRates(ratesInput),
+  );
+  const wasted = pieceCost(
+    { parts: [{ grams: 100, minutes: 0 }], handsOnMin: 0 },
+    deriveRates(Object.assign({}, ratesInput, { wastePct: 10, pricePerKg: 2000 })),
+  );
+  assert.equal(plain.material, 100);
+  assert.equal(Math.round(wasted.material * 100) / 100, 220);
+});
+
+test("a zero margin still rounds the suggested price up to the next 5", () => {
+  const rates = deriveRates(Object.assign({}, ratesInput, { failurePct: 0 }));
+  const piece = pieceCost({
+    parts: [{ grams: 1, minutes: 0 }],
+    handsOnMin: 0,
+  }, rates);
+  assert.equal(piece.cost, 1);
+  assert.equal(piece.rounded, 5);
+});
+
+test("impossible pricing rates leave the suggested price blank", () => {
+  const rates = deriveRates(Object.assign({}, ratesInput, {
+    targetMarginPct: 70,
+    taxPct: 20,
+    platformFeePct: 10,
+  }));
+  assert.equal(rates.priceImpossible, true);
+  const piece = pieceCost({ parts: [{ grams: 10, minutes: 0 }], handsOnMin: 0 }, rates);
+  assert.equal(Number.isNaN(piece.rounded), true);
+});
+
+test("quote total adds packing and shipping once, and zero amounts add nothing", () => {
+  const quote = {
+    lines: [{ qty: 2, unitPrice: 100 }, { qty: 1, unitPrice: 50 }],
+    packing: 20,
+    shipping: 15,
+  };
+  assert.equal(quoteGrandTotal(quote), 285);
+  assert.deepEqual(quoteChargeLines(quote), [
+    { label: "Packing", amount: 20 },
+    { label: "Shipping", amount: 15 },
+  ]);
+  assert.equal(quoteGrandTotal({ lines: quote.lines, packing: 0, shipping: 0 }), 250);
+  assert.deepEqual(quoteChargeLines({ lines: quote.lines }), []);
+});
+
+test("blank and negative packing and shipping count as zero", () => {
+  const quote = { lines: [{ qty: 1, unitPrice: 10 }], packing: "", shipping: -4 };
+  assert.equal(quoteGrandTotal(quote), 10);
+  assert.deepEqual(quoteChargeLines(quote), []);
+});
+
+test("version 1 with one unit keeps grams and copies calculator hands-on minutes", () => {
+  const out = migrateShopState({
+    version: 1,
+    inputs: { handsOnMin: 12 },
+    products: [{
+      id: "p1",
+      name: "Clip",
+      status: "Done",
+      units: 1,
+      design: 3,
+      parts: [{ id: "t1", name: "Body", grams: 8, minutes: 16 }],
+    }],
+  });
+  assert.equal(out.version, 2);
+  assert.equal(out.products[0].grams, undefined);
+  assert.equal(out.products[0].parts[0].grams, 8);
+  assert.equal(out.products[0].parts[0].minutes, 16);
+  assert.equal(out.products[0].design, 3);
+  assert.equal(out.products[0].handsOnMin, 12);
+  assert.equal(out.products[0].units, undefined);
+});
+
+test("version 1 with four units divides grams, minutes, extras, and hands-on by four", () => {
+  const out = migrateShopState({
+    inputs: { handsOnMin: 20 },
+    products: [{
+      id: "p2",
+      units: 4,
+      design: 4,
+      hardware: 8,
+      finishing: 0,
+      other: 2,
+      parts: [{ id: "t2", grams: 8, minutes: 12 }],
+    }],
+  });
+  const p = out.products[0];
+  assert.equal(p.parts[0].grams, 2);
+  assert.equal(p.parts[0].minutes, 3);
+  assert.equal(p.design, 1);
+  assert.equal(p.hardware, 2);
+  assert.equal(p.other, 0.5);
+  assert.equal(p.handsOnMin, 5);
+  assert.equal(p.units, undefined);
+});
+
+test("a second load of version 2 does not divide again", () => {
+  const once = migrateShopState({
+    version: 1,
+    inputs: { handsOnMin: 20 },
+    products: [{ id: "p3", units: 4, design: 4, parts: [{ grams: 8, minutes: 12 }] }],
+  });
+  const twice = migrateShopState({
+    version: once.version,
+    inputs: { handsOnMin: 20 },
+    products: once.products.map(function (p) { return Object.assign({ units: 4 }, p); }),
+  });
+  assert.equal(twice.products[0].parts[0].grams, 2);
+  assert.equal(twice.products[0].design, 1);
+  assert.equal(twice.products[0].handsOnMin, 5);
+});
+
+test("a fractional unit count rounds, and a missing hands-on value is 10", () => {
+  const out = migrateShopState({
+    products: [{ units: 2.6, parts: [{ grams: 13, minutes: 13 }] }],
+  });
+  assert.equal(out.products[0].parts[0].grams, 13 / 3);
+  assert.equal(out.products[0].handsOnMin, 10 / 3);
+});
