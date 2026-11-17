@@ -241,6 +241,64 @@
   .tabpanel[hidden]{display:none}
   /* the compact bar reports the batch calculator, so it stays on that tab */
   body[data-tab="products"] .sticky-result{display:none !important}
+  body[data-tab="quotation"] .sticky-result{display:none !important}
+
+  /* ---------- quotation ---------- */
+  textarea{
+    width:100%;font:inherit;font-size:14px;color:var(--ink);
+    background:#fff;border:1px solid var(--line);border-radius:9px;
+    padding:9px 10px;min-width:0;resize:vertical;min-height:74px;
+  }
+  textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(13,107,95,.12)}
+  .quote-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:22px;align-items:start}
+  .lineitems{display:flex;flex-direction:column;gap:10px}
+  .litem{display:grid;grid-template-columns:minmax(0,1fr) 74px 108px minmax(0,96px) 32px;gap:8px;align-items:end}
+  .litem .field label{font-size:11px}
+  .litem .lt{font-size:13px;font-weight:600;padding:9px 0;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .lines-head{display:grid;grid-template-columns:minmax(0,1fr) 74px 108px minmax(0,96px) 32px;gap:8px;padding:0 0 2px}
+  .lines-head span{font-size:11px;color:var(--muted);font-weight:500}
+  .lines-head span:nth-child(4){text-align:right}
+  .gt{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+  .gt .lab{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  .gt .val{font-size:24px;font-weight:680;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+  .qlib{display:flex;flex-direction:column;gap:6px;margin-top:14px;max-height:210px;overflow:auto}
+  .qlib button{
+    appearance:none;text-align:left;font:inherit;font-size:12.5px;color:var(--ink-2);
+    background:#fff;border:1px solid var(--line);border-radius:9px;padding:8px 10px;cursor:pointer;
+    display:flex;justify-content:space-between;gap:10px;align-items:center;
+  }
+  .qlib button:hover{background:#f8fafc;border-color:#cbd5e1}
+  .qlib button[aria-current="true"]{border-color:var(--accent);background:#f2fbf9}
+  .qlib .qmeta{color:var(--muted);font-size:11.5px;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .previewwrap{position:sticky;top:calc(var(--topbar-h,64px) + 66px)}
+  .previewbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .qpaper{
+    background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);
+    padding:26px 24px;font-size:12.5px;color:var(--ink-2);
+  }
+  .qpaper .qbrand{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding-bottom:14px;border-bottom:2px solid var(--ink)}
+  .qpaper .biz{font-size:17px;font-weight:700;letter-spacing:-.01em;color:var(--ink)}
+  .qpaper .biz small{display:block;font-size:11px;font-weight:500;color:var(--muted);letter-spacing:0;margin-top:2px}
+  .qpaper .qdoc{text-align:right;font-size:11.5px;color:var(--muted);line-height:1.6;white-space:nowrap}
+  .qpaper .qdoc b{color:var(--ink);font-size:13px;letter-spacing:.02em}
+  .qpaper .qto{margin:14px 0 16px}
+  .qpaper .qto .lab{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:2px}
+  .qpaper .qto .who{font-size:14px;font-weight:600;color:var(--ink)}
+  .qpaper table.qtable{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  .qpaper table.qtable th{
+    text-align:left;font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);
+    font-weight:600;padding:0 0 7px;border-bottom:1px solid var(--line);
+  }
+  .qpaper table.qtable th.r,.qpaper table.qtable td.r{text-align:right}
+  .qpaper table.qtable td{padding:9px 0;border-bottom:1px solid var(--line-2);vertical-align:top}
+  .qpaper table.qtable td.r{white-space:nowrap}
+  .qpaper .qsum{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin-top:14px;padding-top:12px;border-top:2px solid var(--ink)}
+  .qpaper .qsum .lab{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:700}
+  .qpaper .qsum .val{font-size:19px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+  .qpaper .qnotes{margin-top:16px;padding-top:12px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);white-space:pre-wrap}
+  .qpaper .qempty{padding:22px 0;color:var(--muted);text-align:center;font-size:12px}
+  .qpaper .qfoot{margin-top:18px;font-size:10px;color:var(--muted-2);text-align:center}
+  .req{color:#b42318;font-weight:600}
 
   @media (max-width:1020px){
     .layout{grid-template-columns:1fr}
@@ -264,6 +322,45 @@
     .top-actions .btn{flex:1;justify-content:center}
     .prod-meta{display:none}
     .parts .col-hide{display:none}
+  }
+  @media (max-width:1120px){
+    .quote-layout{grid-template-columns:1fr}
+    .previewwrap{position:static}
+  }
+  @media (max-width:640px){
+    /* Stack each line instead of hiding the price: the unit price stays editable. */
+    .lines-head{display:none}
+    .litem{
+      grid-template-columns:minmax(0,1fr) 72px 30px;
+      grid-template-areas:"prod prod del" "qty price price" "ltotal ltotal ltotal";
+      gap:8px;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fcfdfe;
+    }
+    .litem .field:nth-child(1){grid-area:prod}
+    .litem .field:nth-child(2){grid-area:qty}
+    .litem .field:nth-child(3){grid-area:price}
+    .litem .lt{grid-area:ltotal;justify-self:stretch;text-align:right;padding:8px 0 0;border-top:1px solid var(--line)}
+    .litem [data-qdel]{grid-area:del;align-self:start}
+    .qpaper{padding:20px 16px}
+  }
+
+  /* ---------- print: only the quotation ---------- */
+  @media print{
+    @page{margin:14mm}
+    body{background:#fff}
+    header.topbar,.tabbar,#toast,.sticky-result,.previewbar,.qeditor,.qlib,
+    body > .wrap > .banner,#storageBanner,.qfoot-note{display:none !important}
+    main{padding:0 !important}
+    .wrap{padding:0 !important;max-width:none !important}
+    .tabpanel[hidden]{display:none !important}
+    .quote-layout{display:block !important}
+    .previewwrap{position:static !important;margin:0 !important}
+    .qpaper{
+      border:0 !important;box-shadow:none !important;border-radius:0 !important;
+      padding:0 !important;font-size:11.5pt;
+    }
+    .qpaper table.qtable{page-break-inside:auto}
+    .qpaper table.qtable tr{page-break-inside:avoid}
+    #panel-quotation{display:block !important}
   }
 </style>
 </head>
@@ -486,6 +583,90 @@
       </div>
       <div class="plist" id="plist"></div>
     </section>
+
+    <!-- ============ QUOTATION ============ -->
+    <section class="tabpanel" id="panel-quotation" role="tabpanel" aria-labelledby="tab-quotation" tabindex="0" hidden>
+      <div class="quote-layout">
+        <div class="qeditor stack">
+          <section class="card">
+            <div class="card-h">
+              <h2>Buyer &amp; quote details</h2>
+              <span class="sub">Saved in this browser</span>
+            </div>
+            <div class="card-b">
+              <div class="grid-2">
+                <div class="field">
+                  <label for="qBuyer">Buyer name <span class="req">*</span></label>
+                  <div class="ctl"><input type="text" id="qBuyer" placeholder="Acme Trading" autocomplete="off" /></div>
+                </div>
+                <div class="field">
+                  <label for="qNumber">Quote number</label>
+                  <div class="ctl"><input type="text" id="qNumber" autocomplete="off" /></div>
+                </div>
+                <div class="field">
+                  <label for="qDate">Quote date</label>
+                  <div class="ctl"><input type="date" id="qDate" /></div>
+                </div>
+                <div class="field">
+                  <label for="qSavedAt">Saved quotes</label>
+                  <div class="ctl">
+                    <select id="qSavedAt" aria-label="Open a saved quote">
+                      <option value="">Current quote</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              <p class="note" id="qHint">Add lines from your saved products, then hand the quote over as a PNG.</p>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-h">
+              <h2>Line items</h2>
+              <span class="sub" id="qLineCount">0 lines</span>
+            </div>
+            <div class="card-b">
+              <div class="lines-head" aria-hidden="true">
+                <span>Product</span><span>Qty</span><span>Unit price</span><span>Line total</span><span></span>
+              </div>
+              <div class="lineitems" id="qLines"></div>
+              <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+                <button class="btn" id="btnAddLine" type="button">Add line</button>
+                <button class="btn ghost small" id="btnNewQuote" type="button">New quote</button>
+              </div>
+              <div class="gt">
+                <span class="lab">Grand total</span>
+                <span class="val" id="qGrand">₱0.00</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-h">
+              <h2>Notes for the buyer</h2>
+              <span class="sub">Terms, lead time, down payment</span>
+            </div>
+            <div class="card-b">
+              <div class="field">
+                <label for="qNotes">Notes (optional)</label>
+                <textarea id="qNotes" placeholder="50% down payment on order. Lead time 7–10 working days. Prices valid 30 days."></textarea>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="previewwrap">
+          <div class="previewbar">
+            <button class="btn primary" id="btnCopyImage" type="button">Copy image</button>
+            <button class="btn" id="btnDownloadPng" type="button">Download PNG</button>
+            <button class="btn" id="btnPrintPdf" type="button">Save as PDF</button>
+            <button class="btn ghost small" id="btnSaveQuote" type="button">Save quote</button>
+          </div>
+          <div class="qpaper" id="qPreview" aria-live="polite"></div>
+          <p class="note" id="qFootNote">The preview is exactly what the image contains. Copy image pastes the PNG straight into Messenger or a chat.</p>
+        </div>
+      </div>
+    </section>
   </div>
 </main>
 
@@ -561,7 +742,8 @@
      entry here plus its <section class="tabpanel" id="panel-<id>"> markup. */
   var TABS = [
     { id: "calculator", label: "Calculator", panel: "panel-calculator" },
-    { id: "products",   label: "Products",   panel: "panel-products" }
+    { id: "products",   label: "Products",   panel: "panel-products" },
+    { id: "quotation",  label: "Quotation",  panel: "panel-quotation" }
   ];
   var DEFAULT_TAB = "calculator";
   function tabExists(id) {
@@ -734,6 +916,9 @@
     return {
       version: 1,
       tab: DEFAULT_TAB,
+      quoteSeq: 1,
+      quotes: [],
+      current: null,
       inputs: Object.assign({}, DEFAULTS),
       products: [
         {
@@ -781,6 +966,85 @@
     };
   }
 
+  /* ---------------- quotation model ---------------- */
+
+  /* Each line keeps its own price copy, so repricing a product never rewrites an
+     old quote. Saved quotes are snapshots: editing the live quote is separate. */
+  function quoteNumberValue(s) {
+    var m = /^Q-(\d+)$/i.exec(String(s || "").trim());
+    return m ? parseInt(m[1], 10) : 0;
+  }
+  function formatQuoteNumber(n) {
+    return "Q-" + String(Math.max(1, Math.round(num(n, 1)))).padStart(4, "0");
+  }
+  function todayISO() {
+    var d = new Date();
+    var m = String(d.getMonth() + 1).padStart(2, "0");
+    var day = String(d.getDate()).padStart(2, "0");
+    return d.getFullYear() + "-" + m + "-" + day;
+  }
+  function normalizeQuoteLine(l) {
+    if (!l || typeof l !== "object") return null;
+    return {
+      id: typeof l.id === "string" && l.id ? l.id : uid("l"),
+      productId: typeof l.productId === "string" ? l.productId : "",
+      name: typeof l.name === "string" && l.name.trim() ? l.name : "Item",
+      qty: Math.max(1, Math.round(num(l.qty, 1))),
+      unitPrice: Math.max(0, num(l.unitPrice, 0))
+    };
+  }
+  function normalizeQuote(q) {
+    if (!q || typeof q !== "object") return null;
+    return {
+      id: typeof q.id === "string" && q.id ? q.id : uid("q"),
+      number: typeof q.number === "string" && q.number.trim() ? q.number.trim() : "Q-0001",
+      date: /^\d{4}-\d{2}-\d{2}$/.test(String(q.date || "")) ? q.date : todayISO(),
+      buyer: typeof q.buyer === "string" ? q.buyer : "",
+      notes: typeof q.notes === "string" ? q.notes : "",
+      lines: Array.isArray(q.lines) ? q.lines.map(normalizeQuoteLine).filter(Boolean) : []
+    };
+  }
+  /* Allocates the next number, then advances the counter, so a number is never
+     handed out twice — including the quote created on first load. */
+  function newQuote() {
+    var q = normalizeQuote({
+      id: uid("q"),
+      number: formatQuoteNumber(state.quoteSeq),
+      date: todayISO(),
+      buyer: "",
+      notes: "",
+      lines: []
+    });
+    state.quoteSeq = quoteNumberValue(q.number) + 1;
+    return q;
+  }
+  /* The live quote being edited; created on demand so old saves upgrade cleanly. */
+  function ensureCurrentQuote() {
+    if (!state.current) state.current = newQuote();
+    return state.current;
+  }
+  function lineTotal(l) {
+    return Math.max(0, num(l.qty, 0)) * Math.max(0, num(l.unitPrice, 0));
+  }
+  function quoteTotal(q) {
+    var t = 0;
+    (q.lines || []).forEach(function (l) { t += lineTotal(l); });
+    return t;
+  }
+  function suggestedUnitPrice(productId) {
+    var p = findProduct(productId);
+    if (!p) return 0;
+    var t = productTotals(p, compute(state.inputs));
+    return isFinite(Number(t.rounded)) ? Number(t.rounded) : 0;
+  }
+  function quoteFileName(q, ext) {
+    var who = String(currentQuoteBuyer(q) || "quote").toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "quote";
+    var num = String(q.number || "quote").replace(/[^A-Za-z0-9-]+/g, "-");
+    return "quotation-" + num + "-" + who + "." + ext;
+  }
+  function currentQuoteBuyer(q) { return (q && q.buyer || "").trim(); }
+
   function normalizeState(raw) {
     var seed = seedState();
     if (!raw || typeof raw !== "object") return { state: seed, replaced: false };
@@ -814,7 +1078,22 @@
       products = seed.products;
       replaced = true;
     }
-    return { state: { version: 1, tab: tab, inputs: inputs, products: products }, replaced: replaced };
+    var quotes = Array.isArray(raw.quotes) ? raw.quotes.map(normalizeQuote).filter(Boolean) : seed.quotes;
+    var current = raw.current ? normalizeQuote(raw.current) : null;
+    var seq = Math.max(1, Math.round(num(raw.quoteSeq, 1)));
+    /* Never hand out a number that a stored quote already uses. */
+    quotes.forEach(function (q) {
+      var n = quoteNumberValue(q.number);
+      if (n >= seq) seq = n + 1;
+    });
+
+    return {
+      state: {
+        version: 1, tab: tab, inputs: inputs, products: products,
+        quoteSeq: seq, quotes: quotes, current: current
+      },
+      replaced: replaced
+    };
   }
 
   var memoryStore = null;
@@ -1592,7 +1871,483 @@
     }
   }
 
-  /* ---------------- import / export / reset ---------------- */
+  /* ---------------- quotation UI ---------------- */
+
+  var qEls = {};
+  function qInit() {
+    ["qBuyer","qNumber","qDate","qNotes","qLines","qGrand","qPreview","qLineCount","qSavedAt","qHint"]
+      .forEach(function (id) { qEls[id] = document.getElementById(id); });
+  }
+
+  function quoteRows(q) {
+    return (q.lines || []).map(function (l) {
+      return { name: l.name, qty: l.qty, unit: l.unitPrice, total: lineTotal(l) };
+    });
+  }
+
+  function formatQuoteDate(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+    if (!m) return String(iso || "");
+    var d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    var months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    return d.getDate() + " " + months[d.getMonth()] + " " + d.getFullYear();
+  }
+
+  /* ---------------- quotation preview ---------------- */
+
+  function renderQuotePreview() {
+    var q = ensureCurrentQuote();
+    var rows = quoteRows(q);
+    var total = quoteTotal(q);
+    var html = "";
+    html += "<div class=\"qbrand\">"
+      + "<div class=\"biz\">KM Labs PH<small>3D printing &middot; custom parts</small></div>"
+      + "<div class=\"qdoc\"><b>" + esc(q.number || "Q-0001") + "</b><br />" + esc(formatQuoteDate(q.date)) + "</div>"
+      + "</div>";
+    html += "<div class=\"qto\"><div class=\"lab\">Prepared for</div><div class=\"who\">"
+      + (currentQuoteBuyer(q) ? esc(q.buyer) : "<span style=\"color:#94a3b8;font-weight:500\">Buyer name</span>")
+      + "</div></div>";
+    if (!rows.length) {
+      html += "<div class=\"qempty\">No line items yet.</div>";
+    } else {
+      html += "<table class=\"qtable\"><thead><tr><th>Item</th><th class=\"r\">Qty</th><th class=\"r\">Unit price</th><th class=\"r\">Amount</th></tr></thead><tbody>";
+      rows.forEach(function (r) {
+        html += "<tr><td>" + esc(r.name) + "</td><td class=\"r\">" + nf(r.qty, 0) + "</td>"
+          + "<td class=\"r\">" + money(r.unit) + "</td><td class=\"r\">" + money(r.total) + "</td></tr>";
+      });
+      html += "</tbody></table>";
+    }
+    html += "<div class=\"qsum\"><span class=\"lab\">Grand total</span><span class=\"val\">" + money(total) + "</span></div>";
+    if (q.notes && q.notes.trim()) html += "<div class=\"qnotes\">" + esc(q.notes.trim()) + "</div>";
+    html += "<div class=\"qfoot\">Prices in PHP. Thank you for your order.</div>";
+    qEls.qPreview.innerHTML = html;
+  }
+
+  function renderQuoteEditor() {
+    var q = ensureCurrentQuote();
+    qEls.qBuyer.value = q.buyer || "";
+    qEls.qNumber.value = q.number || "";
+    qEls.qDate.value = q.date || "";
+    qEls.qNotes.value = q.notes || "";
+    renderQuoteLines();
+    renderQuoteSavedList();
+    renderQuotePreview();
+  }
+
+  function renderQuoteLines() {
+    var q = ensureCurrentQuote();
+    var opts = state.products.map(function (p) {
+      return "<option value=\"" + esc(p.id) + "\">" + esc(p.name) + "</option>";
+    }).join("");
+    var html = "";
+    q.lines.forEach(function (l, i) {
+      html += "<div class=\"litem\" data-line=\"" + esc(l.id) + "\">";
+      html += "<div class=\"field\"><select data-qline=\"" + esc(l.id) + "\" data-lf=\"productId\" aria-label=\"Product for line " + (i + 1) + "\">"
+        + "<option value=\"\">Custom item</option>" + opts + "</select></div>";
+      html += "<div class=\"field\"><input type=\"number\" min=\"1\" step=\"1\" data-qline=\"" + esc(l.id) + "\" data-lf=\"qty\" value=\"" + l.qty + "\" aria-label=\"Quantity\" /></div>";
+      html += "<div class=\"field\"><div class=\"ctl money\"><span class=\"pre\">₱</span>"
+        + "<input type=\"number\" min=\"0\" step=\"1\" data-qline=\"" + esc(l.id) + "\" data-lf=\"unitPrice\" value=\"" + l.unitPrice + "\" aria-label=\"Unit price\" /></div></div>";
+      html += "<div class=\"lt\">" + money(lineTotal(l)) + "</div>";
+      html += "<button class=\"btn icon\" type=\"button\" data-qdel=\"" + esc(l.id) + "\" aria-label=\"Remove line\" style=\"margin-bottom:1px\">×</button>";
+      html += "</div>";
+    });
+    qEls.qLines.innerHTML = html;
+    // reflect the stored productId after the select exists
+    q.lines.forEach(function (l) {
+      var sel = qEls.qLines.querySelector("select[data-qline=\"" + l.id + "\"]");
+      if (sel) sel.value = l.productId || "";
+    });
+    qEls.qLineCount.textContent = q.lines.length + (q.lines.length === 1 ? " line" : " lines");
+    qEls.qGrand.textContent = money(quoteTotal(q));
+  }
+
+  function renderQuoteSavedList() {
+    var q = ensureCurrentQuote();
+    var opts = "<option value=\"\">Current quote</option>";
+    state.quotes.forEach(function (s) {
+      opts += "<option value=\"" + esc(s.id) + "\"" + (s.id === q.id ? " selected" : "") + ">"
+        + esc(s.number) + " · " + esc(s.buyer || "no buyer") + " · " + money(quoteTotal(s)) + "</option>";
+    });
+    qEls.qSavedAt.innerHTML = opts;
+    qEls.qSavedAt.value = state.quotes.some(function (s) { return s.id === q.id; }) ? q.id : "";
+  }
+
+  function renderQuote() {
+    renderQuoteEditor();
+  }
+
+  /* ---------------- quotation image ---------------- */
+
+  /* Drawn straight onto a canvas at 2x so the PNG has no fonts to load and no
+     layout to reflow: the same numbers the preview shows are the pixels shipped. */
+  var Q_IMG = { w: 1000, scale: 2, pad: 56 };
+
+  function qImgFont(weight, size) {
+    return weight + " " + size + "px -apple-system, BlinkMacSystemFont, \"Segoe UI\", Inter, Roboto, Arial, sans-serif";
+  }
+  function qCanvasFont(ctx, weight, size) {
+    ctx.font = qImgFont(weight, size);
+  }
+
+  function drawQuoteCanvas(q, opts) {
+    opts = opts || {};
+    var scale = opts.scale || Q_IMG.scale;
+    var W = Q_IMG.w;
+    var pad = Q_IMG.pad;
+    var contentW = W - pad * 2;
+    var rows = quoteRows(q);
+    var total = quoteTotal(q);
+
+    var buyer = currentQuoteBuyer(q) || "Buyer";
+    var notes = (q.notes || "").trim();
+
+    var probe = document.createElement("canvas");
+    var pctx = probe.getContext("2d");
+    var noteLines = [];
+    if (notes) {
+      qCanvasFont(pctx, "400", 17);
+      notes.split(/\n/).forEach(function (raw) {
+        var words = String(raw).split(/\s+/);
+        var line = "";
+        words.forEach(function (wd) {
+          var t = line ? line + " " + wd : wd;
+          if (pctx.measureText(t).width > contentW - 8 && line) { noteLines.push(line); line = wd; }
+          else line = t;
+        });
+        if (line) noteLines.push(line);
+      });
+    }
+
+    var rowH = 46;
+    var headH = 150;
+    var toH = 96;
+    var tableH = rows.length ? 52 + rows.length * rowH : 60;
+    var sumH = 110;
+    var notesH = noteLines.length ? 46 + noteLines.length * 26 : 0;
+    var footH = 74;
+    var H = Math.round(Math.ceil((headH + toH + tableH + sumH + notesH + footH + pad * 2) / 2) * 2);
+
+    var canvas = document.createElement("canvas");
+    canvas.width = W * scale;
+    canvas.height = H * scale;
+    var ctx = canvas.getContext("2d");
+    ctx.scale(scale, scale);
+    ctx.textBaseline = "alphabetic";
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, W, H);
+
+    var y = pad;
+
+    // brand block
+    ctx.fillStyle = "#0f172a";
+    qCanvasFont(ctx, "700", 40);
+    ctx.fillText("KM Labs PH", pad, y + 40);
+    qCanvasFont(ctx, "400", 19);
+    ctx.fillStyle = "#64748b";
+    ctx.fillText("3D printing · custom parts", pad, y + 70);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#0f172a";
+    qCanvasFont(ctx, "700", 24);
+    ctx.fillText(q.number || "Q-0001", W - pad, y + 32);
+    ctx.fillStyle = "#64748b";
+    qCanvasFont(ctx, "400", 18);
+    ctx.fillText(formatQuoteDate(q.date), W - pad, y + 60);
+    ctx.textAlign = "left";
+
+    y += 96;
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
+    y += 46;
+
+    // prepared for
+    ctx.fillStyle = "#64748b";
+    qCanvasFont(ctx, "600", 15);
+    ctx.fillText("PREPARED FOR", pad, y);
+    y += 30;
+    ctx.fillStyle = "#0f172a";
+    qCanvasFont(ctx, "600", 24);
+    ctx.fillText(buyer, pad, y);
+    y += 34;
+
+    // table
+    var colQty = W - pad - 300;
+    var colUnit = W - pad - 170;
+    var colAmt = W - pad;
+    ctx.fillStyle = "#64748b";
+    qCanvasFont(ctx, "600", 14);
+    ctx.fillText("ITEM", pad, y);
+    ctx.textAlign = "right";
+    ctx.fillText("QTY", colQty + 30, y);
+    ctx.fillText("UNIT PRICE", colUnit + 110, y);
+    ctx.fillText("AMOUNT", colAmt, y);
+    ctx.textAlign = "left";
+    y += 14;
+    ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
+    y += 28;
+
+    if (!rows.length) {
+      ctx.fillStyle = "#94a3b8";
+      qCanvasFont(ctx, "400", 19);
+      ctx.fillText("No line items yet.", pad, y);
+      y += 34;
+    } else {
+      rows.forEach(function (r) {
+        var name = String(r.name);
+        ctx.fillStyle = "#1e293b";
+        qCanvasFont(ctx, "500", 19);
+        var maxNameW = colQty - pad - 40;
+        if (ctx.measureText(name).width > maxNameW) {
+          while (name.length > 3 && ctx.measureText(name + "…").width > maxNameW) name = name.slice(0, -1);
+          name += "…";
+        }
+        ctx.fillText(name, pad, y);
+        ctx.textAlign = "right";
+        qCanvasFont(ctx, "400", 19);
+        ctx.fillStyle = "#334155";
+        ctx.fillText(nf(r.qty, 0), colQty + 30, y);
+        ctx.fillText(money(r.unit), colUnit + 110, y);
+        qCanvasFont(ctx, "600", 19);
+        ctx.fillStyle = "#0f172a";
+        ctx.fillText(money(r.total), colAmt, y);
+        ctx.textAlign = "left";
+        y += 18;
+        ctx.strokeStyle = "#f1f5f9"; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
+        y += rowH - 18;
+      });
+    }
+
+    // grand total
+    y += 18;
+    ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
+    y += 42;
+    ctx.fillStyle = "#64748b";
+    qCanvasFont(ctx, "700", 15);
+    ctx.fillText("GRAND TOTAL", pad, y);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#0f172a";
+    qCanvasFont(ctx, "700", 34);
+    ctx.fillText(money(total), W - pad, y + 8);
+    ctx.textAlign = "left";
+    y += 40;
+
+    if (noteLines.length) {
+      y += 16;
+      ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
+      y += 30;
+      ctx.fillStyle = "#475569";
+      qCanvasFont(ctx, "400", 17);
+      noteLines.forEach(function (ln) { ctx.fillText(ln, pad, y); y += 26; });
+    }
+
+    y = H - pad;
+    ctx.fillStyle = "#94a3b8";
+    qCanvasFont(ctx, "400", 15);
+    ctx.textAlign = "center";
+    ctx.fillText("Prices in PHP. Thank you for your order.", W / 2, y);
+
+    return canvas;
+  }
+
+  function canvasToBlob(canvas) {
+    return new Promise(function (resolve, reject) {
+      if (canvas.toBlob) canvas.toBlob(function (b) { b ? resolve(b) : reject(new Error("no blob")); }, "image/png");
+      else reject(new Error("toBlob unavailable"));
+    });
+  }
+
+  function downloadBlob(blob, filename) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+
+  function requireBuyer() {
+    var q = ensureCurrentQuote();
+    if (!currentQuoteBuyer(q)) {
+      qEls.qBuyer.focus();
+      toast("Add a buyer name first");
+      return false;
+    }
+    return true;
+  }
+
+  function copyQuoteImage() {
+    if (!requireBuyer()) return Promise.resolve(false);
+    var q = ensureCurrentQuote();
+    var canvas = drawQuoteCanvas(q);
+    return canvasToBlob(canvas).then(function (blob) {
+      var canClipboardImage = navigator.clipboard && navigator.clipboard.write
+        && typeof window.ClipboardItem === "function";
+      if (!canClipboardImage) {
+        downloadBlob(blob, quoteFileName(q, "png"));
+        toast("Clipboard images not available here — downloaded the PNG instead");
+        return false;
+      }
+      return navigator.clipboard.write([new ClipboardItem({ "image/png": blob })])
+        .then(function () { toast("Quotation image copied — paste it in your chat"); return true; })
+        .catch(function () {
+          downloadBlob(blob, quoteFileName(q, "png"));
+          toast("Clipboard refused the image — downloaded the PNG instead");
+          return false;
+        });
+    }).catch(function () {
+      toast("Could not build the image");
+      return false;
+    });
+  }
+
+  function downloadQuotePng() {
+    if (!requireBuyer()) return Promise.resolve(false);
+    var q = ensureCurrentQuote();
+    var canvas = drawQuoteCanvas(q);
+    return canvasToBlob(canvas).then(function (blob) {
+      downloadBlob(blob, quoteFileName(q, "png"));
+      toast("Quotation PNG downloaded");
+      return true;
+    }).catch(function () { toast("Could not build the image"); return false; });
+  }
+
+  /* ---------------- quotation wiring ---------------- */
+
+  function quoteTouch() { save(); renderQuoteLines(); renderQuotePreview(); }
+
+  function wireQuote() {
+    qEls.qBuyer.addEventListener("input", function () {
+      ensureCurrentQuote().buyer = qEls.qBuyer.value;
+      quoteTouch();
+    });
+    qEls.qNumber.addEventListener("input", function () {
+      ensureCurrentQuote().number = qEls.qNumber.value;
+      quoteTouch();
+    });
+    qEls.qDate.addEventListener("input", function () {
+      var v = qEls.qDate.value;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { ensureCurrentQuote().date = v; quoteTouch(); }
+    });
+    qEls.qNotes.addEventListener("input", function () {
+      ensureCurrentQuote().notes = qEls.qNotes.value;
+      quoteTouch();
+    });
+
+    qEls.qLines.addEventListener("input", function (ev) {
+      var el = ev.target;
+      if (!el || !el.dataset || !el.dataset.qline) return;
+      var q = ensureCurrentQuote();
+      var line = null;
+      q.lines.forEach(function (l) { if (l.id === el.dataset.qline) line = l; });
+      if (!line) return;
+      var f = el.dataset.lf;
+      if (f === "qty") line.qty = Math.max(1, Math.round(num(el.value, 1)));
+      else if (f === "unitPrice") line.unitPrice = Math.max(0, num(el.value, 0));
+      var row = el.closest(".litem");
+      if (row) { var lt = row.querySelector(".lt"); if (lt) lt.textContent = money(lineTotal(line)); }
+      qEls.qGrand.textContent = money(quoteTotal(q));
+      save(); renderQuotePreview(); renderQuoteSavedList();
+    });
+
+    qEls.qLines.addEventListener("change", function (ev) {
+      var el = ev.target;
+      if (!el || el.tagName !== "SELECT" || !el.dataset.qline) return;
+      var q = ensureCurrentQuote();
+      var line = null;
+      q.lines.forEach(function (l) { if (l.id === el.dataset.qline) line = l; });
+      if (!line) return;
+      var pid = el.value;
+      line.productId = pid;
+      var p = pid ? findProduct(pid) : null;
+      if (p) {
+        line.name = p.name;
+        line.unitPrice = suggestedUnitPrice(pid);
+      }
+      save(); renderQuoteLines(); renderQuotePreview(); renderQuoteSavedList();
+    });
+
+    qEls.qLines.addEventListener("click", function (ev) {
+      var t = ev.target;
+      if (!(t instanceof Element)) return;
+      var del = t.closest("[data-qdel]");
+      if (!del) return;
+      var q = ensureCurrentQuote();
+      var id = del.getAttribute("data-qdel");
+      q.lines = q.lines.filter(function (l) { return l.id !== id; });
+      quoteTouch();
+    });
+
+    document.getElementById("btnAddLine").addEventListener("click", function () {
+      var q = ensureCurrentQuote();
+      var first = state.products[0];
+      q.lines.push(normalizeQuoteLine({
+        id: uid("l"),
+        productId: first ? first.id : "",
+        name: first ? first.name : "Custom item",
+        qty: 1,
+        unitPrice: first ? suggestedUnitPrice(first.id) : 0
+      }));
+      quoteTouch();
+    });
+
+    document.getElementById("btnNewQuote").addEventListener("click", function () {
+      state.current = newQuote();
+      save(); renderQuote();
+      toast("New quote " + state.current.number);
+    });
+
+    document.getElementById("btnSaveQuote").addEventListener("click", function () {
+      if (!requireBuyer()) return;
+      saveQuote();
+    });
+
+    qEls.qSavedAt.addEventListener("change", function () {
+      var id = qEls.qSavedAt.value;
+      if (!id) return;
+      var found = null;
+      state.quotes.forEach(function (s) { if (s.id === id) found = s; });
+      if (!found) return;
+      /* Open a copy so the saved snapshot stays byte-identical even if edited. */
+      state.current = normalizeQuote(JSON.parse(JSON.stringify(found)));
+      save(); renderQuote();
+      toast("Opened " + found.number);
+    });
+
+    document.getElementById("btnCopyImage").addEventListener("click", copyQuoteImage);
+    document.getElementById("btnDownloadPng").addEventListener("click", downloadQuotePng);
+    document.getElementById("btnPrintPdf").addEventListener("click", function () {
+      if (!requireBuyer()) return;
+      renderQuotePreview();
+      window.print();
+    });
+  }
+
+  function saveQuote() {
+    var q = ensureCurrentQuote();
+    q.buyer = qEls.qBuyer.value;
+    q.number = qEls.qNumber.value || q.number;
+    q.date = qEls.qDate.value || q.date;
+    q.notes = qEls.qNotes.value;
+    var snapshot = normalizeQuote(JSON.parse(JSON.stringify(q)));
+    var at = -1;
+    state.quotes.forEach(function (s, i) { if (s.id === snapshot.id) at = i; });
+    if (at >= 0) state.quotes[at] = snapshot;
+    else state.quotes.unshift(snapshot);
+    /* The next new quote takes the next number; the saved one keeps its own. */
+    var n = quoteNumberValue(snapshot.number);
+    if (n >= state.quoteSeq) state.quoteSeq = n + 1;
+    save(); renderQuote();
+    toast("Saved " + snapshot.number);
+    return snapshot;
+  }
 
   function download(filename, text) {
     var blob = new Blob([text], { type: "application/json" });
@@ -1652,6 +2407,14 @@
   renderTabBar();
   wireTabs();
   applyTab();
+  qInit();
+  if (!state.current) {
+    ensureCurrentQuote();
+    /* The first quote consumes Q-0001, so persist that before anyone reloads. */
+    save();
+  }
+  wireQuote();
+  renderQuote();
   syncTopbarHeight();
   window.addEventListener("resize", syncTopbarHeight);
   window.addEventListener("orientationchange", syncTopbarHeight);
@@ -1672,7 +2435,44 @@
     quote: quoteText,
     tabs: TABS.map(function (t) { return t.id; }),
     activeTab: function () { return state.tab; },
-    setTab: function (id) { setTab(id); }
+    setTab: function (id) { setTab(id); },
+    quotation: {
+      current: function () { return JSON.parse(JSON.stringify(ensureCurrentQuote())); },
+      total: function () { return quoteTotal(ensureCurrentQuote()); },
+      addLine: function (productId, qty) {
+        var p = findProduct(productId);
+        if (!p) return null;
+        var q = ensureCurrentQuote();
+        q.lines.push(normalizeQuoteLine({
+          id: uid("l"), productId: p.id, name: p.name,
+          qty: qty === undefined ? 1 : qty, unitPrice: suggestedUnitPrice(p.id)
+        }));
+        save(); renderQuote();
+        return JSON.parse(JSON.stringify(q.lines[q.lines.length - 1]));
+      },
+      save: function () { return saveQuote(); },
+      open: function (id) {
+        var found = null;
+        state.quotes.forEach(function (s) { if (s.id === id) found = s; });
+        if (!found) return null;
+        state.current = normalizeQuote(JSON.parse(JSON.stringify(found)));
+        save(); renderQuote();
+        return JSON.parse(JSON.stringify(state.current));
+      },
+      saved: function () { return JSON.parse(JSON.stringify(state.quotes)); },
+      nextNumber: function () { return formatQuoteNumber(state.quoteSeq); },
+      newQuote: function () {
+        state.current = newQuote();
+        save(); renderQuote();
+        return state.current.number;
+      },
+      image: function () {
+        var cv = drawQuoteCanvas(ensureCurrentQuote());
+        return { width: cv.width, height: cv.height, length: cv.toDataURL("image/png").length,
+                 dataUrl: cv.toDataURL("image/png") };
+      },
+      fileName: function (ext) { return quoteFileName(ensureCurrentQuote(), ext || "png"); }
+    }
   };
 })();
 </script>
