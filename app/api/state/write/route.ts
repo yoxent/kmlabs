@@ -3,9 +3,12 @@ import { validateState, writeState } from "../../../../lib/state";
 
 export const dynamic = "force-dynamic";
 
-/* Push the shared dataset. Requires the shared access code. Completed orders are
-   preserved server-side even if the incoming payload omits them, so the lock
-   cannot be bypassed by a modified client. */
+/* Push the shared dataset. Requires the shared access code.
+   - Completed orders are preserved server-side even if the payload omits them.
+   - Quote numbers are assigned here, never by the browser, so concurrent saves
+     from two devices always get different numbers.
+   - An optional `baseRevision` guards against a stale full-state write
+     overwriting a newer save; the client refetches and retries on a conflict. */
 export async function POST(request: Request) {
   const denied = requireCode(request);
   if (denied) return denied;
@@ -25,9 +28,25 @@ export async function POST(request: Request) {
     );
   }
 
-  const written = await writeState(checked.state);
+  const baseRevision = (body as { baseRevision?: unknown }).baseRevision;
+  /* Only a real number is a claim about a revision. `null`/absent means the client
+     has not pulled yet, which must NOT be treated as "matches whatever exists" —
+     that would let two fresh devices both write. Treat it as revision 0 instead. */
+  const expected = typeof baseRevision === "number" && Number.isFinite(baseRevision)
+    ? baseRevision
+    : 0;
+
+  const result = await writeState(checked.state, expected);
+
+  if (result.status === "stale") {
+    return Response.json(
+      { error: "stale", revision: result.revision, state: result.state },
+      { status: 409, headers: { "cache-control": "no-store" } },
+    );
+  }
+
   return Response.json(
-    { state: written.state, revision: written.revision },
+    { state: result.state, revision: result.revision, renumbered: result.renumbered },
     { headers: { "cache-control": "no-store" } },
   );
 }

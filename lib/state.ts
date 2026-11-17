@@ -1,6 +1,10 @@
-import { sql } from "./db";
+import { sql, transaction } from "./db";
+import { isCompleted, normalizeNumber, numberValue, PLACEHOLDER, type QuoteRecord } from "./record";
 
 export const ROW_ID = "shared";
+
+export { isCompleted };
+export type { QuoteRecord };
 
 /* The record shape the client sends. Kept loose on purpose: the server validates
    the fields it must protect and stores the rest as the client sent it. */
@@ -12,17 +16,6 @@ export type QuoteLine = {
   [key: string]: unknown;
 };
 
-export type QuoteRecord = {
-  id?: string;
-  number?: string;
-  buyer?: string;
-  orderStatus?: string;
-  payStatus?: string;
-  deliveryStatus?: string;
-  lines?: QuoteLine[];
-  [key: string]: unknown;
-};
-
 export type AppState = {
   inputs?: Record<string, unknown>;
   products?: unknown[];
@@ -31,16 +24,9 @@ export type AppState = {
   [key: string]: unknown;
 };
 
-/* A record is completed only when all three statuses say so. This mirrors the
-   client rule and is enforced here too, so a modified client cannot unlock one. */
-export function isCompleted(q: QuoteRecord | null | undefined): boolean {
-  if (!q) return false;
-  return (
-    q.orderStatus === "Sent to buyer" &&
-    q.payStatus === "Paid" &&
-    q.deliveryStatus === "Delivered"
-  );
-}
+export type WriteResult =
+  | { status: "ok"; state: AppState; revision: number; renumbered: { id: string; number: string }[] }
+  | { status: "stale"; revision: number; state: AppState };
 
 export async function readState(): Promise<{ state: AppState; revision: number } | null> {
   const rows = await sql<{ payload: AppState; revision: string | number }>(
@@ -51,46 +37,143 @@ export async function readState(): Promise<{ state: AppState; revision: number }
   return { state: rows[0]!.payload, revision: Number(rows[0]!.revision) };
 }
 
-/* The server is the source of truth. A write replaces the shared dataset, but
-   completed orders that exist server-side are carried forward untouched so a
-   stale or hostile client cannot drop one. */
-export async function writeState(incoming: AppState): Promise<{ state: AppState; revision: number }> {
-  const current = await readState();
-  const priorCompleted = (current?.state.quotes ?? []).filter(isCompleted);
-  const incomingById = new Map<string, QuoteRecord>();
-  for (const q of incoming.quotes ?? []) {
-    if (q && typeof q.id === "string") incomingById.set(q.id, q);
-  }
+type Run = <R = Record<string, unknown>>(text: string, params?: unknown[]) => Promise<R[]>;
 
-  const incomingCompleted = (incoming.quotes ?? []).filter(isCompleted);
-  const incomingCompletedIds = new Set(incomingCompleted.map((q) => q.id));
-  const blocked: string[] = [];
-  for (const prior of priorCompleted) {
-    const id = prior.id ?? "";
-    if (!incomingCompletedIds.has(id)) {
-      blocked.push(prior.number ?? id);
-      // restore the completed record exactly as the server had it
-      incomingById.set(id, prior);
+/* Everything below runs inside ONE transaction on one connection: the read, the
+   number allocation with its row lock, and the write. That is what stops two
+   devices from receiving the same number or overwriting each other's save. */
+export async function writeState(
+  incoming: AppState,
+  expectedRevision: number,
+): Promise<WriteResult> {
+  /* `baseRevision` is transport metadata, not part of the dataset. */
+  const clean: AppState = { ...incoming };
+  delete (clean as Record<string, unknown>).baseRevision;
+
+  return transaction(async (run) => {
+    const cur = await run<{ payload: AppState; revision: string | number }>(
+      "select payload, revision from app_state where id = $1",
+      [ROW_ID],
+    );
+    const current = cur.length
+      ? { state: cur[0]!.payload, revision: Number(cur[0]!.revision) }
+      : null;
+    const currentRev = current?.revision ?? 0;
+
+    /* A stale full-state write must not overwrite a newer save. Revision 0 is a
+       real claim ("I have seen nothing yet"), so it is checked like any other. */
+    if (expectedRevision !== currentRev) {
+      return { status: "stale" as const, revision: currentRev, state: current?.state ?? {} };
     }
-  }
 
-  const merged: AppState = {
-    ...incoming,
-    quotes: Array.from(incomingById.values()),
-  };
+    const existingQuotes = current?.state.quotes ?? [];
+    const existingById = new Map<string, QuoteRecord>();
+    for (const q of existingQuotes) {
+      if (q && typeof q.id === "string") existingById.set(q.id, q);
+    }
 
-  const rows = await sql<{ payload: AppState; revision: string | number }>(
-    `insert into app_state (id, payload, revision, updated_at)
-     values ($1, $2, 1, now())
-     on conflict (id) do update
-       set payload = excluded.payload,
-           revision = app_state.revision + 1,
-           updated_at = now()
-     returning payload, revision`,
-    [ROW_ID, JSON.stringify(merged)],
-  );
+    const incomingById = new Map<string, QuoteRecord>();
+    for (const q of clean.quotes ?? []) {
+      if (q && typeof q.id === "string") incomingById.set(q.id, q);
+    }
 
-  return { state: rows[0]!.payload, revision: Number(rows[0]!.revision) };
+    /* Completed orders are re-imposed from the stored copy. */
+    for (const prior of existingQuotes.filter(isCompleted)) {
+      const id = prior.id ?? "";
+      const rec = incomingById.get(id);
+      if (!rec || !isCompleted(rec)) incomingById.set(id, prior);
+    }
+
+    const list = Array.from(incomingById.values());
+    const before = new Map<string, string>();
+    list.forEach((r) => before.set(String(r.id ?? ""), String(r.number ?? "")));
+
+    /* Assign numbers: existing records keep theirs (so editing and migration never
+       renumber), a legacy number nobody else holds is preserved, and a genuinely
+       new record with no number (or a duplicate) gets one from the counter. */
+    const claimedCount = new Map<string, number>();
+    list.forEach((rec) => {
+      const n = normalizeNumber(rec.number);
+      if (n) claimedCount.set(n, (claimedCount.get(n) ?? 0) + 1);
+    });
+
+    const needs: number[] = [];
+    const numbered = list.map((rec, index) => {
+      const id = String(rec.id ?? "");
+      const prior = existingById.get(id);
+      if (prior && numberValue(prior.number) > 0) {
+        return { ...rec, number: normalizeNumber(prior.number) };
+      }
+      const claimed = normalizeNumber(rec.number);
+      const takeFromCounter = claimed === ""
+        || PLACEHOLDER.has(claimed)
+        || (claimedCount.get(claimed) ?? 0) > 1;
+      if (takeFromCounter) {
+        needs.push(index);
+        return { ...rec, number: "" };
+      }
+      return { ...rec, number: claimed };
+    });
+
+    if (needs.length) {
+      /* Highest number already stored, so a pre-counter dataset cannot collide. */
+      let highest = 0;
+      for (const q of numbered) {
+        const v = numberValue(q.number);
+        if (v > highest) highest = v;
+      }
+      for (const q of existingQuotes) {
+        const v = numberValue(q.number);
+        if (v > highest) highest = v;
+      }
+      const floor = highest + 1;
+
+      /* The row lock makes concurrent allocations queue rather than interleave. */
+      await run("select next_value from quote_counter where id = $1 for update", [ROW_ID]);
+      const taken = await run<{ start: string }>(
+        `update quote_counter
+            set next_value = greatest(next_value, $2) + $1
+          where id = $3
+          returning next_value - $1 as start`,
+        [needs.length, floor, ROW_ID],
+      );
+      const start = Number(taken[0]!.start);
+      needs.forEach((idx, i) => {
+        numbered[idx] = { ...numbered[idx]!, number: String(start + i).padStart(5, "0") };
+      });
+    }
+
+    const renumbered: { id: string; number: string }[] = [];
+    numbered.forEach((rec) => {
+      const id = String(rec.id ?? "");
+      const was = before.get(id) ?? "";
+      const now = String(rec.number ?? "");
+      if (now !== was) renumbered.push({ id, number: normalizeNumber(now) });
+    });
+
+    const merged: AppState = { ...clean, quotes: numbered };
+    /* `current` is each device's own draft, so it is not part of the shared
+       dataset and must never be stored where another device could adopt it. */
+    delete (merged as Record<string, unknown>).current;
+
+    const written = await run<{ payload: AppState; revision: string | number }>(
+      `insert into app_state (id, payload, revision, updated_at)
+       values ($1, $2, 1, now())
+       on conflict (id) do update
+         set payload = excluded.payload,
+             revision = app_state.revision + 1,
+             updated_at = now()
+       returning payload, revision`,
+      [ROW_ID, JSON.stringify(merged)],
+    );
+
+    return {
+      status: "ok" as const,
+      state: written[0]!.payload,
+      revision: Number(written[0]!.revision),
+      renumbered,
+    };
+  });
 }
 
 /* Coarse shape check before anything reaches the database. */

@@ -52,6 +52,29 @@
   .brand h1{margin:0;font-size:15px;font-weight:650;letter-spacing:-.01em}
   .brand p{margin:0;font-size:12px;color:var(--muted)}
   .top-actions{display:flex;gap:8px;flex-wrap:wrap}
+  /* ---------- access gate ---------- */
+  .gate{
+    position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;
+    padding:20px;background:var(--bg);
+  }
+  .gate[hidden]{display:none}
+  .gate-card{
+    width:min(400px,100%);background:#fff;border:1px solid var(--line);border-radius:16px;
+    box-shadow:0 20px 50px rgba(15,23,42,.12);padding:26px 24px 22px;
+  }
+  .gate-brand{display:flex;gap:12px;align-items:flex-start;margin-bottom:20px}
+  .gate-brand h1{margin:0;font-size:16px;font-weight:680;letter-spacing:-.01em;color:var(--ink)}
+  .gate-brand p{margin:3px 0 0;font-size:12.5px;color:var(--muted)}
+  .gate-card label{display:block;font-size:12px;color:var(--muted);font-weight:550;margin-bottom:5px}
+  .gate-card input{
+    width:100%;font:inherit;font-size:15px;padding:10px 12px;color:var(--ink);
+    border:1px solid var(--line);border-radius:10px;background:#fff;
+  }
+  .gate-card input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(13,107,95,.12)}
+  .gate-error{margin:8px 0 0;font-size:12.5px;font-weight:600;color:var(--danger);min-height:17px}
+  .gate-btn{width:100%;justify-content:center;margin-top:12px;padding:10px 16px;font-size:14px}
+  .gate-btn[disabled]{opacity:.6;cursor:default}
+  .gate-note{margin:14px 0 0;font-size:11.5px;color:var(--muted-2);text-align:center}
   /* ---------- sync panel ---------- */
   .sync-panel{background:#fff;border-bottom:1px solid var(--line)}
   .sync-panel[hidden]{display:none}
@@ -428,6 +451,8 @@
   }
   .cust-stat .lab{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:650}
   .cust-stat .val{font-size:20px;font-weight:680;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.01em;margin-top:2px}
+  .cust-stat .refresh-val{font-size:16px;color:var(--muted);font-weight:650}
+  .cust-stat .refresh-val.on{color:var(--green)}
   .cust-wrap{background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
   .cust-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
   table.cust{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
@@ -541,6 +566,28 @@
 </style>
 </head>
 <body>
+
+<!-- Shown until an accepted access code unlocks this device. Everything else in
+     the app stays hidden and uninitialised while this is up, so no cached data
+     is visible on a first visit. -->
+<div class="gate" id="gate">
+  <div class="gate-card">
+    <div class="gate-brand"><span class="mark">KM</span><div>
+      <h1>KMLabs 3D Print Pricing</h1>
+      <p>Enter the shop's access code to open the app.</p>
+    </div></div>
+    <form id="gateForm" autocomplete="off">
+      <label for="gateCode">Access code</label>
+      <input type="password" id="gateCode" name="code" autocomplete="current-password"
+             placeholder="Access code" aria-describedby="gateError" />
+      <p class="gate-error" id="gateError" role="alert"></p>
+      <button class="btn blue gate-btn" id="gateSubmit" type="submit">Unlock</button>
+    </form>
+    <p class="gate-note">One code for the whole shop. This device remembers it after you unlock.</p>
+  </div>
+</div>
+
+<div id="appRoot" hidden>
 
 <header class="topbar">
   <div class="wrap topbar-in">
@@ -908,6 +955,10 @@
           <div class="lab">Total value</div>
           <div class="val" id="custTotal">₱0.00</div>
         </div>
+        <div class="cust-stat">
+          <div class="lab">Last refresh</div>
+          <div class="val refresh-val" id="custUpdated">—</div>
+        </div>
       </div>
 
       <div class="products-head">
@@ -923,6 +974,7 @@
             <option value="total-desc">Total high to low</option>
             <option value="total-asc">Total low to high</option>
           </select>
+          <button class="btn" id="custRefresh" type="button" aria-live="polite">Refresh</button>
         </div>
       </div>
 
@@ -984,6 +1036,8 @@
     <span class="sr-val" id="srMargin">—</span>
   </div>
 </div>
+
+</div><!-- /#appRoot -->
 
 <script>
 (function () {
@@ -1258,8 +1312,24 @@
 
   /* ---------------- state ---------------- */
 
+  /* Ids must not collide across devices: two tabs saving at the same instant used
+     to be able to generate the same id, which silently merged two different
+     records. crypto.randomUUID gives 122 bits of entropy per id. */
   function uid(prefix) {
-    return (prefix || "id") + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-3);
+    var rnd;
+    try {
+      if (window.crypto && typeof window.crypto.randomUUID === "function") {
+        rnd = window.crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+      } else if (window.crypto && window.crypto.getRandomValues) {
+        var buf = new Uint8Array(10);
+        window.crypto.getRandomValues(buf);
+        rnd = Array.prototype.map.call(buf, function (b) {
+          return ("0" + b.toString(36)).slice(-2);
+        }).join("");
+      }
+    } catch (e) { rnd = null; }
+    if (!rnd) rnd = Math.random().toString(36).slice(2, 12) + Date.now().toString(36).slice(-6);
+    return (prefix || "id") + rnd;
   }
 
   function seedState() {
@@ -1591,6 +1661,8 @@
     pending: false,
     lastError: "",
     lastSyncAt: "",
+    revision: null,       /* the server revision this client last saw */
+    timer: null,          /* Customers-tab refresh timer */
   };
   var syncEls = {};
   var syncTimer = null;
@@ -1679,9 +1751,21 @@
 
   /* The server is the source of truth: its state replaces local state, and the
      local copy is rewritten from it so an offline reload matches. */
+  /* The server owns the shared dataset: inputs, products, quotes. `current` is
+     the draft being edited on THIS device and is never taken from the server —
+     otherwise two devices would share one draft, generate the same record id,
+     and silently overwrite each other's save. */
   function adoptServerState(remote) {
     if (!remote) return false;
     var incoming = normalizeState(remote).state;
+    var localDraft = state ? state.current : null;
+    incoming.current = localDraft;
+    /* If our draft was already saved as a record, keep it pointing at that record
+       so a re-save updates rather than duplicating. */
+    if (localDraft && localDraft.id && incoming.quotes.some(function (q) { return q.id === localDraft.id; })) {
+      var rec = incoming.quotes.filter(function (q) { return q.id === localDraft.id; })[0];
+      incoming.current = normalizeQuote(JSON.parse(JSON.stringify(rec)));
+    }
     state = incoming;
     writeStored(JSON.stringify(state));
     syncInputs();
@@ -1708,6 +1792,7 @@
       SYNC.online = true;
       SYNC.lastError = "";
       SYNC.lastSyncAt = stamp();
+      if (data && typeof data.revision === "number") SYNC.revision = data.revision;
       if (data && data.state) adoptServerState(data.state);
       renderSyncStatus();
       return true;
@@ -1729,31 +1814,13 @@
     syncTimer = setTimeout(function () { void flushPush(); }, 350);
   }
 
+  /* Debounced push: one request at a time, coalescing a burst of edits. */
   async function flushPush() {
     if (!SYNC.code || SYNC.pushing || !SYNC.pending) return;
     SYNC.pending = false;
     SYNC.pushing = true;
     try {
-      var res = await fetch("/api/state/write", {
-        method: "POST",
-        headers: syncHeaders(),
-        body: JSON.stringify(state),
-        cache: "no-store"
-      });
-      SYNC.tried = true;
-      if (!res.ok) {
-        SYNC.online = false;
-        SYNC.lastError = res.status === 401 ? "wrong access code" : "server error " + res.status;
-        renderSyncStatus();
-        return;
-      }
-      var data = await res.json();
-      SYNC.online = true;
-      SYNC.lastError = "";
-      SYNC.lastSyncAt = stamp();
-      /* the server may have restored a completed order the client omitted */
-      if (data && data.state) adoptServerState(data.state);
-      renderSyncStatus();
+      await sendState(false);
     } catch (e) {
       SYNC.tried = true;
       SYNC.online = false;
@@ -1765,9 +1832,261 @@
     }
   }
 
+  /* A debounced push is lost if the page goes away inside the debounce window,
+     which would silently drop a save when the user reloads or closes the tab.
+     fetch with keepalive survives navigation and still carries the code header,
+     so the pending write is flushed on the way out without a second endpoint. */
+  function syncFlushOnUnload() {
+    if (!SYNC.code || !SYNC.pending) return;
+    SYNC.pending = false;
+    try {
+      fetch("/api/state/write", {
+        method: "POST",
+        headers: syncHeaders(),
+        body: JSON.stringify(state),
+        keepalive: true
+      }).catch(function () { /* nothing useful to do during unload */ });
+    } catch (e) { /* best effort */ }
+  }
+  window.addEventListener("pagehide", syncFlushOnUnload);
+  window.addEventListener("beforeunload", syncFlushOnUnload);
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") syncFlushOnUnload();
+  });
+
+  /* Awaitable push: cancels the debounce and flushes immediately, so a caller can
+     wait for the server's answer (notably the number it assigned). */
+  /* Awaitable push: cancels the debounce and flushes a real request, returning the
+     parsed server reply. It must not bail out on an in-flight push the way the
+     debounced path does, or callers would resume before the server answered. */
+  async function flushPushAwait() {
+    if (!SYNC.code) return null;
+    if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
+    SYNC.pending = false;
+    return sendState();
+  }
+
+  /* One place that performs the write and handles the conflict retry, shared by
+     the debounced push and the awaitable one. */
+  async function sendState(retried) {
+    var res = await fetch("/api/state/write", {
+      method: "POST",
+      headers: syncHeaders(),
+      body: JSON.stringify({ ...state, baseRevision: SYNC.revision === null ? 0 : SYNC.revision }),
+      cache: "no-store"
+    });
+    SYNC.tried = true;
+
+    /* Someone else saved between our pull and our push. Re-fetch the freshest
+       state (the 409 body can predate the other client's commit), merge our own
+       records into it, and retry once, so neither side's save is lost. */
+    if (res.status === 409 && !retried) {
+      var mine = (state.quotes || []).slice();
+      var mineCurrent = state.current;
+      var fresh = await fetch("/api/state", { headers: syncHeaders(), cache: "no-store" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .catch(function () { return null; });
+      if (fresh && fresh.state) {
+        adoptServerState(fresh.state);
+        SYNC.revision = typeof fresh.revision === "number" ? fresh.revision : 0;
+      } else {
+        SYNC.revision = 0;
+      }
+      var have = {};
+      (state.quotes || []).forEach(function (q) { have[q.id] = true; });
+      mine.forEach(function (q) { if (!have[q.id]) { state.quotes.push(q); have[q.id] = true; } });
+      /* keep the draft pointing at our own record, so its number is reported */
+      if (mineCurrent && !findRecord(state.current && state.current.id)) {
+        var ours = mine.filter(function (q) { return q.id === (mineCurrent && mineCurrent.id); })[0];
+        if (ours) state.current = normalizeQuote(JSON.parse(JSON.stringify(ours)));
+      }
+      writeStored(JSON.stringify(state));
+      renderQuote();
+      renderCustomers();
+      return sendState(true);
+    }
+
+    if (!res.ok) {
+      SYNC.online = false;
+      SYNC.lastError = res.status === 401 ? "wrong access code" : "server error " + res.status;
+      renderSyncStatus();
+      return null;
+    }
+
+    var data = await res.json();
+    SYNC.online = true;
+    SYNC.lastError = "";
+    SYNC.lastSyncAt = stamp();
+    if (typeof data.revision === "number") SYNC.revision = data.revision;
+    if (data && data.state) adoptServerState(data.state);
+
+    /* name the number the server chose, when it differs from what was on screen */
+    if (Array.isArray(data.renumbered) && data.renumbered.length) {
+      var cur = state.current;
+      var mine2 = cur && data.renumbered.filter(function (r) { return r.id === cur.id; })[0];
+      if (mine2) {
+        if (qEls.qSaveNote) {
+          qEls.qSaveNote.textContent = "Saved as " + mine2.number;
+          qEls.qSaveNote.classList.add("show");
+        }
+        toast("Saved as " + mine2.number);
+      }
+    }
+    renderSyncStatus();
+    return data;
+  }
+
   function save() {
     writeStored(JSON.stringify(state));
     syncPush();
+  }
+
+  /* ---------------- customers refresh ---------------- */
+
+  /* Polling is deliberately narrow: only on the Customers tab, only while the
+     page is visible, every 8s, and it asks for a small revision stamp first so
+     the full customer list is only pulled when something actually changed. */
+  var REFRESH_MS = 8000;
+  var refreshTicks = 0;
+  var refreshPulls = 0;
+  var manualRefreshing = false;
+
+  function refreshShouldRun() {
+    return !!SYNC.code
+      && state.tab === "customers"
+      && typeof document !== "undefined"
+      && document.visibilityState === "visible";
+  }
+
+  function refreshStop() {
+    if (SYNC.timer) { clearInterval(SYNC.timer); SYNC.timer = null; }
+  }
+
+  function refreshStart() {
+    if (SYNC.timer || !refreshShouldRun()) return;
+    SYNC.timer = setInterval(refreshTick, REFRESH_MS);
+    SYNC.nextAutoAt = Date.now() + REFRESH_MS;
+  }
+
+  /* A manual refresh counts as the most recent check, so the 8s cadence restarts
+     from it: the next automatic request is 8s after the manual one, not 8s after
+     the previous automatic tick. Without this a manual refresh at t=3s would still
+     be followed by an automatic check at t=8s, five seconds apart. */
+  function refreshRestartFromNow() {
+    if (!refreshShouldRun()) return;
+    if (SYNC.timer) { clearInterval(SYNC.timer); SYNC.timer = null; }
+    SYNC.timer = setInterval(refreshTick, REFRESH_MS);
+    SYNC.nextAutoAt = Date.now() + REFRESH_MS;
+  }
+
+  async function refreshTick() {
+    if (!refreshShouldRun() && !manualRefreshing) { refreshStop(); return false; }
+    refreshTicks++;
+    SYNC.nextAutoAt = Date.now() + REFRESH_MS;
+    try {
+      var res = await fetch("/api/state/stamp", { headers: syncHeaders(), cache: "no-store" });
+      if (!res.ok) return false;
+      var data = await res.json();
+      if (typeof data.revision !== "number") return false;
+      if (SYNC.revision === null || data.revision !== SYNC.revision) {
+        /* something changed: only now pull the full dataset */
+        refreshPulls++;
+        await syncPull();
+        renderCustomers();
+        return true;
+      }
+      return false;
+    } catch (e) { return false; }
+  }
+
+  function refreshSync() {
+    if (refreshShouldRun()) refreshStart();
+    else refreshStop();
+  }
+  document.addEventListener("visibilitychange", refreshSync);
+
+  /* Manual refresh: the same stamp-then-pull path the timer uses, so the button
+     cannot behave differently from the background check. A 4s cooldown after a
+     click stops a queue of requests from rapid presses; it does not affect the
+     8s background poll, which keeps its own schedule. */
+  var REFRESH_COOLDOWN_MS = 4000;
+  var cooldownUntil = 0;
+  var cooldownTimer = null;
+
+  function cooldownActive() { return Date.now() < cooldownUntil; }
+
+  function paintCooldown() {
+    var btn = document.getElementById("custRefresh");
+    if (!btn) return;
+    var left = Math.ceil((cooldownUntil - Date.now()) / 1000);
+    if (left > 0) {
+      btn.disabled = true;
+      btn.textContent = "Refresh " + left + "s";
+    } else if (!manualRefreshing) {
+      btn.disabled = false;
+      btn.textContent = "Refresh";
+    }
+  }
+
+  function startCooldown() {
+    cooldownUntil = Date.now() + REFRESH_COOLDOWN_MS;
+    if (cooldownTimer) clearInterval(cooldownTimer);
+    paintCooldown();
+    cooldownTimer = setInterval(function () {
+      paintCooldown();
+      if (!cooldownActive()) {
+        clearInterval(cooldownTimer);
+        cooldownTimer = null;
+        var btn = document.getElementById("custRefresh");
+        if (btn && !manualRefreshing) { btn.disabled = false; btn.textContent = "Refresh"; }
+      }
+    }, 250);
+  }
+
+  function setUpdatedLabel(kind) {
+    var el = document.getElementById("custUpdated");
+    if (!el) return;
+    if (kind === "done") {
+      el.textContent = "Updated " + stamp();
+      el.classList.add("on");
+    } else if (kind === "idle") {
+      el.textContent = SYNC.lastSyncAt ? "Last " + SYNC.lastSyncAt : "—";
+      el.classList.remove("on");
+    }
+  }
+
+  async function manualRefresh() {
+    var btn = document.getElementById("custRefresh");
+    /* In flight, or still cooling down: ignore the press entirely, so two clicks
+       inside the cooldown produce exactly one request. */
+    if (manualRefreshing || cooldownActive()) { paintCooldown(); return false; }
+    if (!SYNC.code) {
+      setUpdatedLabel("idle");
+      return false;
+    }
+    manualRefreshing = true;
+    if (btn) { btn.disabled = true; btn.textContent = "Refreshing…"; }
+    try {
+      /* Reuse the exact poll path: stamp first, pull only when it changed. */
+      var changed = await refreshTick();
+      /* A manual press should feel definitive, so pull unconditionally when the
+         stamp matched but the user asked anyway. */
+      if (!changed) {
+        refreshPulls++;
+        await syncPull();
+        renderCustomers();
+      }
+      setUpdatedLabel("done");
+      return true;
+    } finally {
+      manualRefreshing = false;
+      /* restart the automatic cadence from this manual check */
+      refreshRestartFromNow();
+      /* the cooldown starts when the work finishes, so it always covers 4s of
+         usable wait rather than being eaten by a slow request */
+      startCooldown();
+      setTimeout(function () { if (!manualRefreshing) setUpdatedLabel("idle"); }, 2500);
+    }
   }
 
   /* ---------------- DOM refs ---------------- */
@@ -1828,6 +2147,8 @@
       }
     });
     document.body.setAttribute("data-tab", active);
+    /* the Customers refresh timer runs only while that tab is showing */
+    if (typeof refreshSync === "function") refreshSync();
   }
 
   function setTab(id, opts) {
@@ -3206,7 +3527,7 @@
 
     document.getElementById("btnSaveQuote").addEventListener("click", function () {
       if (!requireBuyer()) return;
-      saveQuote();
+      void saveQuote();
     });
 
     qEls.qSavedAt.addEventListener("change", function () {
@@ -3248,7 +3569,7 @@
      loaded record, that same record is updated in place; otherwise a new record
      is created with the next number. Either way the record count grows at most
      by one, and a re-save never renumbers. */
-  function saveQuote(opts) {
+  async function saveQuote(opts) {
     opts = opts || {};
     var q = ensureCurrentQuote();
 
@@ -3280,8 +3601,9 @@
       /* keep the record's own number; it never changes on re-save */
       q.number = migrateQuoteNumber(existing.number);
     } else {
-      /* always the derived next number; the field is not editable at all */
-      q.number = nextQuoteNumber();
+      /* A new record's number is the server's to assign: send a placeholder so
+         two devices saving at once cannot pick the same number locally. */
+      q.number = "";
     }
 
     var snapshot = normalizeQuote(JSON.parse(JSON.stringify(q)));
@@ -3302,7 +3624,23 @@
     renderQuote();
     renderCustomers();
 
-    var msg = (isUpdate ? "Updated " : "Saved as ") + snapshot.number;
+    /* When the server assigns numbers, the local number is provisional until the
+       push returns. Await it so callers (and the toast) report the real one. */
+    var final = snapshot;
+    if (!isUpdate && SYNC.code) {
+      try {
+        var reply = await flushPushAwait();
+        var assigned = reply && Array.isArray(reply.renumbered)
+          ? reply.renumbered.filter(function (r) { return r.id === snapshot.id; })[0]
+          : null;
+        var rec = findRecord(snapshot.id) || snapshot;
+        if (assigned) final = Object.assign({}, rec, { number: assigned.number });
+        else final = rec;
+      } catch (e) { /* leave the provisional number; the next pull corrects it */ }
+    }
+
+    var shown = final.number ? migrateQuoteNumber(final.number) : "pending";
+    var msg = (isUpdate ? "Updated " : "Saved as ") + shown;
     if (!opts.silent) {
       if (qEls.qSaveNote) {
         qEls.qSaveNote.textContent = msg;
@@ -3310,7 +3648,7 @@
       }
       toast(msg);
     }
-    return { record: snapshot, created: !isUpdate, message: msg };
+    return { record: JSON.parse(JSON.stringify(final)), created: !isUpdate, message: msg };
   }
 
   /* Loads a record back into the Quotation tab exactly as stored: the record's
@@ -3414,6 +3752,8 @@
       ui.custSort = ev.target.value;
       renderCustomers();
     });
+    var refreshBtn = document.getElementById("custRefresh");
+    if (refreshBtn) refreshBtn.addEventListener("click", function () { void manualRefresh(); });
     cEls.custBody.addEventListener("click", function (ev) {
       var t = ev.target;
       if (!(t instanceof Element)) return;
@@ -3682,6 +4022,144 @@
     });
   });
 
+  /* ---------------- access gate ---------------- */
+
+  /* Nothing in the app runs until the gate accepts a code. The stored code is
+     verified against the server rather than trusted on its own, so a stale or
+     hand-edited localStorage value cannot open the app without the real code. */
+  var GATE_ELS = {};
+
+  function gateShow() {
+    var gate = document.getElementById("gate");
+    var root = document.getElementById("appRoot");
+    if (root) root.hidden = true;
+    if (gate) gate.hidden = false;
+    var input = document.getElementById("gateCode");
+    if (input) { input.value = ""; input.focus(); }
+  }
+
+  function gateError(msg) {
+    var el = document.getElementById("gateError");
+    if (el) el.textContent = msg || "";
+  }
+
+  function gateBusy(busy) {
+    var btn = document.getElementById("gateSubmit");
+    var input = document.getElementById("gateCode");
+    if (btn) { btn.disabled = !!busy; btn.textContent = busy ? "Checking…" : "Unlock"; }
+    if (input) input.disabled = !!busy;
+  }
+
+  function gateOpen() {
+    var gate = document.getElementById("gate");
+    var root = document.getElementById("appRoot");
+    if (gate) gate.hidden = true;
+    if (root) root.hidden = false;
+    gateError("");
+    bootApp();
+  }
+
+  /* Ask the server whether this code is the real one. The response is the only
+     thing that decides; there is no client-side copy of the code to compare to. */
+  async function gateCheck(code) {
+    try {
+      var res = await fetch("/api/state", {
+        headers: { "x-kmlabs-code": code },
+        cache: "no-store"
+      });
+      if (res.status === 401) return { ok: false, reason: "wrong" };
+      if (res.status === 503) return { ok: false, reason: "not_configured" };
+      if (!res.ok) return { ok: false, reason: "server" };
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, reason: "offline" };
+    }
+  }
+
+  function gateWire() {
+    var form = document.getElementById("gateForm");
+    if (!form) return;
+    form.addEventListener("submit", async function (ev) {
+      ev.preventDefault();
+      var input = document.getElementById("gateCode");
+      var code = String(input && input.value || "").trim();
+      if (!code) { gateError("Enter the access code."); return; }
+      gateBusy(true);
+      gateError("");
+      var result = await gateCheck(code);
+      gateBusy(false);
+      if (result.ok) {
+        try { localStorage.setItem(SYNC.codeKey, code); } catch (e) { /* memory only */ }
+        gateOpen();
+        return;
+      }
+      if (result.reason === "offline") {
+        gateError("Can't reach the server. Check your connection and try again.");
+      } else if (result.reason === "not_configured") {
+        gateError("The app isn't configured yet. Ask your team admin to set the access code.");
+      } else if (result.reason === "server") {
+        gateError("The server had a problem. Try again in a moment.");
+      } else {
+        gateError("That code is not correct.");
+      }
+    });
+  }
+
+  /* A code already stored on this device is re-checked with the server before the
+     app opens, so later visits go straight in but a revoked code locks it again. */
+  async function gateStart() {
+    gateWire();
+    var stored = "";
+    try { stored = localStorage.getItem(SYNC.codeKey) || ""; } catch (e) { stored = ""; }
+    if (!stored) { gateShow(); return; }
+    gateBusy(true);
+    var result = await gateCheck(stored);
+    gateBusy(false);
+    if (result.ok) {
+      gateOpen();
+      return;
+    }
+    if (result.reason === "offline") {
+      /* Offline with a previously accepted code: stay locked rather than expose
+         local data the server cannot confirm. The gate explains why. */
+      gateShow();
+      gateError("Can't reach the server to confirm this device. Try again when you're online.");
+      return;
+    }
+    try { localStorage.removeItem(SYNC.codeKey); } catch (e) { /* ignore */ }
+    gateShow();
+    if (result.reason === "wrong") gateError("This device's saved code is no longer valid. Enter the code again.");
+  }
+
+  var appBooted = false;
+  /* Exposed before boot so verification can observe the locked state and drive
+     the gate without the app having initialised. */
+  window.KM_GATE = {
+    locked: function () {
+      var gate = document.getElementById("gate");
+      var root = document.getElementById("appRoot");
+      return {
+        gateVisible: !!gate && !gate.hidden,
+        appVisible: !!root && !root.hidden,
+        booted: appBooted,
+        error: (document.getElementById("gateError") || {}).textContent || "",
+        hasStoredCode: (function () {
+          try { return !!localStorage.getItem(SYNC.codeKey); } catch (e) { return false; }
+        })()
+      };
+    },
+    submit: function (code) {
+      var input = document.getElementById("gateCode");
+      input.value = String(code);
+      document.getElementById("gateForm").dispatchEvent(new Event("submit", { cancelable: true }));
+    },
+    wait: function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  };
+
+  function bootApp() {
+    if (appBooted) return;
+    appBooted = true;
+
   /* ---------------- init ---------------- */
 
   buildInputs();
@@ -3711,6 +4189,9 @@
     b.classList.add("show");
   }
   render();
+  }
+
+  void gateStart();
 
   /* small public surface for verification and debugging */
   window.KM = {
@@ -3942,7 +4423,24 @@
         var b = document.getElementById("syncBanner");
         return b ? b.textContent.trim() : "";
       },
-      statusText: function () { return syncEls.status ? syncEls.status.textContent : ""; }
+      statusText: function () { return syncEls.status ? syncEls.status.textContent : ""; },
+      revision: function () { return SYNC.revision; },
+      refresh: function () {
+        return { ticks: refreshTicks, pulls: refreshPulls,
+                 running: !!SYNC.timer, shouldRun: refreshShouldRun(),
+                 visibility: document.visibilityState, tab: state.tab,
+                 nextAutoInMs: SYNC.nextAutoAt ? Math.max(0, SYNC.nextAutoAt - Date.now()) : null };
+      },
+      resetRefreshCounters: function () { refreshTicks = 0; refreshPulls = 0; },
+      tickNow: function () { return refreshTick(); },
+      pushNow: function () { return flushPush(); },
+      manual: function () { return manualRefresh(); },
+      button: function () {
+        var b = document.getElementById("custRefresh");
+        return { exists: !!b, disabled: !!b && b.disabled, text: b ? b.textContent : "",
+                 updated: (document.getElementById("custUpdated") || {}).textContent || "",
+                 cooling: cooldownActive(), msLeft: Math.max(0, cooldownUntil - Date.now()) };
+      }
     }
   };
 })();
