@@ -18,6 +18,9 @@
     --accent-soft:#e8f4f1;
     --amber:#b54708;
     --amber-soft:#fffaeb;
+    --danger:#b42318;
+    --danger-strong:#912018;
+    --danger-soft:#fef3f2;
     --green:#047857;
     --green-soft:#ecfdf3;
     --grey:#475569;
@@ -62,6 +65,13 @@
   .btn.primary:hover{background:#0a5a4f}
   .btn.small{font-size:12px;padding:5px 9px;border-radius:7px}
   .btn.icon{padding:5px 8px;font-size:12px;line-height:1}
+  /* destructive action: red at rest, solid red on hover, distinct from neutral controls */
+  .btn.danger{
+    color:var(--danger);border-color:var(--danger);background:#fff;font-weight:600;
+  }
+  .btn.danger:hover{background:var(--danger);border-color:var(--danger);color:#fff}
+  .btn.danger:active{background:var(--danger-strong);border-color:var(--danger-strong);color:#fff}
+  .btn.danger:focus-visible{outline:2px solid var(--danger);outline-offset:2px}
   .btn:disabled{opacity:.4;cursor:default}
 
   /* ---------- layout ---------- */
@@ -322,6 +332,30 @@
   .switch input:focus-visible + .switch-track{outline:2px solid var(--accent);outline-offset:2px}
   .switch-label{font-size:13px;color:var(--ink-2);font-weight:550}
 
+  /* ---------- confirm modal ---------- */
+  .modal-overlay{
+    position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;
+    padding:20px;background:rgba(15,23,42,.55);
+    backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);
+  }
+  .modal-overlay[hidden]{display:none}
+  .modal-card{
+    background:#fff;border-radius:16px;box-shadow:0 24px 60px rgba(15,23,42,.3);
+    width:min(440px,100%);max-height:calc(100vh - 40px);overflow:auto;padding:22px 22px 18px;
+  }
+  .modal-card:focus{outline:none}
+  .modal-title{margin:0;font-size:17px;font-weight:680;letter-spacing:-.01em;color:var(--ink)}
+  .modal-body{margin:9px 0 0;font-size:13.5px;color:var(--muted);line-height:1.55}
+  .modal-body strong{color:var(--ink-2);font-weight:650;overflow-wrap:anywhere}
+  .modal-warn{
+    margin:13px 0 0;padding:9px 12px;border-radius:9px;background:var(--danger-soft);
+    border:1px solid #fecdca;color:#b42318;font-size:12.5px;font-weight:600;
+  }
+  .modal-actions{display:flex;gap:9px;justify-content:flex-end;margin-top:18px}
+  .modal-actions .btn{padding:9px 16px}
+  .modal-actions .btn.danger{background:var(--danger);border-color:var(--danger);color:#fff}
+  .modal-actions .btn.danger:hover{background:var(--danger-strong);border-color:var(--danger-strong)}
+
   @media (max-width:1020px){
     .layout{grid-template-columns:1fr}
     .prod-grid{grid-template-columns:1fr}
@@ -365,12 +399,21 @@
     .qpaper{padding:20px 16px}
   }
 
+  /* modal on a phone: card fits 390px, actions stack full width */
+  @media (max-width:520px){
+    .modal-overlay{padding:16px;align-items:center}
+    .modal-card{width:100%;max-width:100%;padding:18px 16px 16px;border-radius:14px}
+    .modal-title{font-size:16px}
+    .modal-actions{flex-direction:column;gap:8px}
+    .modal-actions .btn{width:100%;justify-content:center}
+  }
+
   /* ---------- print: only the quotation ---------- */
   @media print{
     @page{margin:14mm}
     body{background:#fff}
     header.topbar,.tabbar,#toast,.sticky-result,.previewbar,.qeditor,.qlib,
-    body > .wrap > .banner,#storageBanner,.qfoot-note{display:none !important}
+    body > .wrap > .banner,#storageBanner,.qfoot-note,.modal-overlay{display:none !important}
     main{padding:0 !important}
     .wrap{padding:0 !important;max-width:none !important}
     .tabpanel[hidden]{display:none !important}
@@ -631,10 +674,11 @@
                 </div>
                 <div class="field">
                   <label for="qSavedAt">Saved quotes</label>
-                  <div class="ctl">
+                  <div class="ctl" style="gap:6px">
                     <select id="qSavedAt" aria-label="Open a saved quote">
                       <option value="">Current quote</option>
                     </select>
+                    <button class="btn small danger" type="button" id="qDeleteSaved" hidden>Delete</button>
                   </div>
                 </div>
               </div>
@@ -698,6 +742,20 @@
 </main>
 
 <div id="toast" role="status" aria-live="polite"></div>
+
+<!-- one shared confirm dialog, used by product, part and quote deletion -->
+<div class="modal-overlay" id="confirmOverlay" hidden>
+  <div class="modal-card" id="confirmCard" role="dialog" aria-modal="true"
+       aria-labelledby="confirmTitle" aria-describedby="confirmBody" tabindex="-1">
+    <h2 class="modal-title" id="confirmTitle">Delete item?</h2>
+    <p class="modal-body" id="confirmBody"></p>
+    <p class="modal-warn" id="confirmWarn">This cannot be undone.</p>
+    <div class="modal-actions">
+      <button class="btn" type="button" id="confirmCancel">Cancel</button>
+      <button class="btn danger" type="button" id="confirmOk">Delete</button>
+    </div>
+  </div>
+</div>
 
 <div class="sticky-result" id="stickyResult">
   <div class="sr-item">
@@ -1641,7 +1699,7 @@
         + "<input type=\"number\" id=\"pu-" + esc(p.id) + "\" min=\"1\" step=\"1\" data-field=\"product:" + esc(p.id) + ":units\" value=\"" + p.units + "\" /></div></div>";
       html += "<div class=\"field\"><label>&nbsp;</label><div style=\"display:flex;gap:6px;flex-wrap:wrap\">"
         + "<button class=\"btn small\" type=\"button\" data-quote=\"" + esc(p.id) + "\">Copy quote</button>"
-        + "<button class=\"btn small\" type=\"button\" data-del-product=\"" + esc(p.id) + "\">" + (ui.pendingDelete === p.id ? "Confirm delete" : "Delete") + "</button>"
+        + "<button class=\"btn small danger\" type=\"button\" data-del-product=\"" + esc(p.id) + "\">Delete</button>"
         + "</div></div>";
       html += "</div>";
 
@@ -1659,7 +1717,7 @@
           + "<td class=\"num\"><span class=\"reorder\">"
           + "<button class=\"btn icon\" type=\"button\" data-move=\"" + esc(p.id) + ":" + i + ":-1\" aria-label=\"Move up\"" + (i === 0 ? " disabled" : "") + ">↑</button>"
           + "<button class=\"btn icon\" type=\"button\" data-move=\"" + esc(p.id) + ":" + i + ":1\" aria-label=\"Move down\"" + (i === p.parts.length - 1 ? " disabled" : "") + ">↓</button>"
-          + "<button class=\"btn icon\" type=\"button\" data-del-part=\"" + esc(p.id) + ":" + esc(part.id) + "\" aria-label=\"Delete part\" style=\"padding:5px 8px\">×</button>"
+          + "<button class=\"btn icon danger\" type=\"button\" data-del-part=\"" + esc(p.id) + ":" + esc(part.id) + "\" aria-label=\"Delete part\" style=\"padding:5px 8px\">×</button>"
           + "</span></td></tr>";
       });
       html += "</tbody></table>";
@@ -1709,7 +1767,6 @@
     if (toggle) {
       var pid = toggle.getAttribute("data-toggle");
       ui.open[pid] = !ui.open[pid];
-      ui.pendingDelete = null;
       render();
       return;
     }
@@ -1749,9 +1806,22 @@
       var dp = delPart.getAttribute("data-del-part").split(":");
       var dprod = findProduct(dp[0]);
       if (dprod) {
-        dprod.parts = dprod.parts.filter(function (x) { return x.id !== dp[1]; });
-        save(); render();
-        toast("Part deleted");
+        var dpart = findPart(dprod, dp[1]);
+        var partName = dpart ? dpart.name : "this part";
+        var partProdName = dprod.name;
+        openConfirm({
+          trigger: delPart,
+          title: "Delete part?",
+          body: "Delete <strong>" + esc(partName) + "</strong> from <strong>" + esc(partProdName) + "</strong>?",
+          confirmLabel: "Delete part",
+          onConfirm: function () {
+            var target = findProduct(dp[0]);
+            if (!target) return;
+            target.parts = target.parts.filter(function (x) { return x.id !== dp[1]; });
+            save(); render();
+            toast("Part deleted");
+          }
+        });
       }
       return;
     }
@@ -1759,18 +1829,24 @@
     var delProd = t.closest("[data-del-product]");
     if (delProd) {
       var id = delProd.getAttribute("data-del-product");
-      if (ui.pendingDelete === id) {
-        state.products = state.products.filter(function (x) { return x.id !== id; });
-        ui.pendingDelete = null;
-        delete ui.open[id];
-        save(); render();
-        toast("Product deleted");
-      } else {
-        ui.pendingDelete = id;
-        render();
-        var again = document.querySelector("[data-del-product=\"" + id + "\"]");
-        if (again) again.focus();
-      }
+      var prodRec = findProduct(id);
+      if (!prodRec) return;
+      var pname = prodRec.name;
+      var partCount = prodRec.parts.length;
+      openConfirm({
+        trigger: delProd,
+        title: "Delete product?",
+        body: "Delete <strong>" + esc(pname) + "</strong>"
+          + (partCount ? " and its " + partCount + " part" + (partCount === 1 ? "" : "s") : "")
+          + "?",
+        confirmLabel: "Delete product",
+        onConfirm: function () {
+          state.products = state.products.filter(function (x) { return x.id !== id; });
+          delete ui.open[id];
+          save(); render();
+          toast("Product deleted");
+        }
+      });
       return;
     }
 
@@ -1903,7 +1979,7 @@
 
   var qEls = {};
   function qInit() {
-    ["qBuyer","qNumber","qDate","qNotes","qLines","qGrand","qPreview","qLineCount","qSavedAt","qHint","qShowNumber"]
+    ["qBuyer","qNumber","qDate","qNotes","qLines","qGrand","qPreview","qLineCount","qSavedAt","qHint","qShowNumber","qDeleteSaved"]
       .forEach(function (id) { qEls[id] = document.getElementById(id); });
   }
 
@@ -2010,6 +2086,11 @@
     });
     qEls.qSavedAt.innerHTML = opts;
     qEls.qSavedAt.value = state.quotes.some(function (s) { return s.id === q.id; }) ? q.id : "";
+    if (qEls.qDeleteSaved) {
+      var saved = state.quotes.some(function (s) { return s.id === q.id; });
+      qEls.qDeleteSaved.hidden = !saved;
+      qEls.qDeleteSaved.disabled = !saved;
+    }
   }
 
   function renderQuote() {
@@ -2512,6 +2593,25 @@
       renderQuotePreview();
       window.print();
     });
+
+    qEls.qDeleteSaved.addEventListener("click", function (ev) {
+      var q = ensureCurrentQuote();
+      var found = null;
+      state.quotes.forEach(function (s) { if (s.id === q.id) found = s; });
+      if (!found) return;
+      var label = found.number + (found.buyer ? " for " + found.buyer : "");
+      openConfirm({
+        trigger: ev.currentTarget,
+        title: "Delete saved quote?",
+        body: "Delete saved quote <strong>" + esc(label) + "</strong>?",
+        confirmLabel: "Delete quote",
+        onConfirm: function () {
+          state.quotes = state.quotes.filter(function (s) { return s.id !== found.id; });
+          save(); renderQuote();
+          toast("Quote deleted");
+        }
+      });
+    });
   }
 
   function saveQuote() {
@@ -2532,6 +2632,87 @@
     save(); renderQuote();
     toast("Saved " + snapshot.number);
     return snapshot;
+  }
+
+  /* ---------------- confirm modal ---------------- */
+
+  /* One dialog for every destructive action. Focus is moved in on open and
+     restored to the trigger on close; Escape and a backdrop click cancel;
+     Tab is trapped. Callers pass a label for the thing and a commit callback,
+     which runs only on an explicit click of the red button. */
+  var modalEls = {};
+  var modalState = { open: false, onConfirm: null, trigger: null };
+
+  function modalInit() {
+    ["confirmOverlay", "confirmCard", "confirmTitle", "confirmBody", "confirmWarn",
+     "confirmCancel", "confirmOk"].forEach(function (id) {
+      modalEls[id] = document.getElementById(id);
+    });
+    modalEls.confirmCancel.addEventListener("click", function () { closeConfirm(false); });
+    modalEls.confirmOk.addEventListener("click", function () { closeConfirm(true); });
+    modalEls.confirmOverlay.addEventListener("mousedown", function (ev) {
+      /* A click that starts on the backdrop cancels; one that starts inside the
+         card and merely ends outside (a drag) must not. */
+      if (ev.target === modalEls.confirmOverlay) closeConfirm(false);
+    });
+    document.addEventListener("keydown", function (ev) {
+      if (!modalState.open) return;
+      if (ev.key === "Escape") { ev.preventDefault(); closeConfirm(false); return; }
+      if (ev.key === "Tab") trapTab(ev);
+    });
+  }
+
+  function modalFocusable() {
+    return Array.prototype.filter.call(
+      modalEls.confirmCard.querySelectorAll("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])"),
+      function (el) { return !el.disabled && el.offsetParent !== null; }
+    );
+  }
+
+  function trapTab(ev) {
+    var items = modalFocusable();
+    if (!items.length) { ev.preventDefault(); modalEls.confirmCard.focus(); return; }
+    var first = items[0], last = items[items.length - 1];
+    var active = document.activeElement;
+    if (ev.shiftKey) {
+      if (active === first || !modalEls.confirmCard.contains(active)) {
+        ev.preventDefault(); last.focus();
+      }
+    } else {
+      if (active === last || !modalEls.confirmCard.contains(active)) {
+        ev.preventDefault(); first.focus();
+      }
+    }
+  }
+
+  function openConfirm(opts) {
+    opts = opts || {};
+    modalState.open = true;
+    modalState.onConfirm = typeof opts.onConfirm === "function" ? opts.onConfirm : null;
+    modalState.trigger = opts.trigger || (document.activeElement instanceof Element ? document.activeElement : null);
+    modalEls.confirmTitle.textContent = opts.title || "Delete item?";
+    modalEls.confirmBody.innerHTML = opts.body || "";
+    modalEls.confirmOk.textContent = opts.confirmLabel || "Delete";
+    modalEls.confirmOverlay.hidden = false;
+    document.body.style.overflow = "hidden";
+    /* focus the neutral Cancel, so a stray Enter never destroys anything */
+    modalEls.confirmCancel.focus();
+  }
+
+  function closeConfirm(confirmed) {
+    if (!modalState.open) return;
+    var cb = modalState.onConfirm;
+    var trigger = modalState.trigger;
+    modalState.open = false;
+    modalState.onConfirm = null;
+    modalState.trigger = null;
+    modalEls.confirmOverlay.hidden = true;
+    document.body.style.overflow = "";
+    /* restore focus before committing, so the caller's re-render does not steal it */
+    if (trigger && document.contains(trigger) && typeof trigger.focus === "function") {
+      try { trigger.focus(); } catch (e) { /* trigger may be gone after re-render */ }
+    }
+    if (confirmed && cb) cb();
   }
 
   function download(filename, text) {
@@ -2593,6 +2774,7 @@
   wireTabs();
   applyTab();
   qInit();
+  modalInit();
   if (!state.current) {
     ensureCurrentQuote();
     /* The first quote consumes Q-0001, so persist that before anyone reloads. */
@@ -2715,6 +2897,14 @@
                  widths: lines.map(function (l) { return ctx.measureText(l).width; }) };
       },
       fileName: function (ext) { return quoteFileName(ensureCurrentQuote(), ext || "png"); }
+    },
+    /* confirm dialog state, for verification */
+    modal: {
+      isOpen: function () { return modalState.open; },
+      title: function () { return modalEls.confirmTitle.textContent; },
+      body: function () { return modalEls.confirmBody.textContent; },
+      confirmLabel: function () { return modalEls.confirmOk.textContent; },
+      overlayHidden: function () { return modalEls.confirmOverlay.hidden; }
     }
   };
 })();
