@@ -2,6 +2,7 @@ import { requireCode } from "../../../../lib/auth";
 import { currentRevision } from "../../../../lib/numbers";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 /* A tiny revision stamp, for polling. The Customers tab asks for this and only
    pulls the full list when it changes, so a hidden or unchanged dataset costs

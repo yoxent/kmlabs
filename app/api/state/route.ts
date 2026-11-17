@@ -2,6 +2,7 @@ import { requireCode } from "../../../lib/auth";
 import { readState } from "../../../lib/state";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 /* Pull the shared dataset. Requires the shared access code; a wrong or missing
    code gets no data at all. Returns state: null when nothing has been written

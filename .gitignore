@@ -12,6 +12,11 @@ node_modules/
 .next/
 out/
 
+# generated from webapp/index.html
+/app/generated/
+/app/globals.css
+/public/kmlabs.js
+
 # production
 build/
 dist/

@@ -1,19 +1,38 @@
 import { readdir, readFile } from "node:fs/promises";
-import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
+import { resolveDatabaseUrl } from "./database-url.mjs";
 
-const databaseUrl = process.env.DATABASE_URL?.trim() ?? "";
+const databaseUrl = resolveDatabaseUrl();
+const onVercel = process.env.VERCEL === "1";
 let pool: pg.Pool | undefined;
-let local: Promise<PGlite> | undefined;
+let local: Promise<LocalDb> | undefined;
+
+type LocalDb = {
+  query<T>(text: string, params?: unknown[]): Promise<{ rows: T[] }>;
+  exec(text: string): Promise<unknown>;
+};
+
+function getPool(): pg.Pool {
+  // One connection per instance. Supabase's transaction pooler is already in front,
+  // and a larger pool on each serverless instance exhausts it.
+  pool ??= new pg.Pool({
+    connectionString: databaseUrl,
+    max: onVercel ? 1 : 5,
+    idleTimeoutMillis: onVercel ? 5_000 : 30_000,
+    connectionTimeoutMillis: 10_000,
+    allowExitOnIdle: onVercel,
+  });
+  return pool;
+}
 
 export async function sql<T = Record<string, unknown>>(
   text: string,
   params: unknown[] = [],
 ): Promise<T[]> {
   if (databaseUrl !== "") {
-    pool ??= new pg.Pool({ connectionString: databaseUrl, max: 5 });
-    return (await pool.query(text, params)).rows as T[];
+    return (await getPool().query(text, params)).rows as T[];
   }
+  assertLocalAllowed();
   local ??= startLocal().catch((error: unknown) => {
     local = undefined;
     throw error;
@@ -30,8 +49,7 @@ export async function transaction<T>(
   fn: (run: <R = Record<string, unknown>>(text: string, params?: unknown[]) => Promise<R[]>) => Promise<T>,
 ): Promise<T> {
   if (databaseUrl !== "") {
-    pool ??= new pg.Pool({ connectionString: databaseUrl, max: 5 });
-    const client = await pool.connect();
+    const client = await getPool().connect();
     try {
       await client.query("begin");
       const run = async <R = Record<string, unknown>>(text: string, params: unknown[] = []) =>
@@ -47,6 +65,7 @@ export async function transaction<T>(
     }
   }
 
+  assertLocalAllowed();
   local ??= startLocal().catch((error: unknown) => {
     local = undefined;
     throw error;
@@ -65,9 +84,18 @@ export async function transaction<T>(
   }
 }
 
-async function startLocal(): Promise<PGlite> {
+function assertLocalAllowed(): void {
+  if (!onVercel) return;
+  throw new Error(
+    "POSTGRES_URL is required on Vercel. In-memory PGlite does not persist across serverless instances.",
+  );
+}
+
+async function startLocal(): Promise<LocalDb> {
   // PGlite keeps the dataset in memory for this process, which is what makes the
-  // app runnable on this VM and in local development with no setup.
+  // app runnable locally with no setup. Loaded only on that path so a Vercel
+  // function never starts the WASM database.
+  const { PGlite } = await import("@electric-sql/pglite");
   const db = new PGlite();
   const files = (await readdir("migrations").catch(() => []))
     .filter((f) => f.endsWith(".sql"))

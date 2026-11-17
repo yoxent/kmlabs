@@ -2,6 +2,7 @@ import { requireCode } from "../../../../lib/auth";
 import { validateState, writeState } from "../../../../lib/state";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 /* Push the shared dataset. Requires the shared access code.
    - Completed orders are preserved server-side even if the payload omits them.

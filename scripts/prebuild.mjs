@@ -1,16 +1,48 @@
-// Keeps the single-file app as the source of truth: webapp/index.html is served
-// directly by app/route.ts, so there is nothing to copy or generate. This script
-// exists so the build step has one obvious hook and fails loudly if the app file
-// ever goes missing.
-import { access } from "node:fs/promises";
+// webapp/index.html stays the source of the shop UI. This splits it into the
+// pieces a normal Next.js app serves: global CSS, the page markup, and a static
+// client script. Nothing is read from disk when a request arrives.
+import { createHash } from "node:crypto";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { resolveDatabaseUrl } from "../lib/database-url.mjs";
 
-const required = ["webapp/index.html"];
-for (const file of required) {
-  try {
-    await access(file);
-  } catch {
-    console.error(`prebuild: missing ${file}`);
+if (process.env.VERCEL === "1") {
+  if (resolveDatabaseUrl() === "") {
+    console.error(
+      "prebuild: POSTGRES_URL is required on Vercel. In-memory PGlite does not persist on serverless.",
+    );
+    process.exit(1);
+  }
+  if ((process.env.KMLABS_ACCESS_CODE ?? "").trim() === "") {
+    console.error("prebuild: KMLABS_ACCESS_CODE is required on Vercel.");
     process.exit(1);
   }
 }
+
+const html = await readFile("webapp/index.html", "utf8").catch(() => "");
+const styleStart = html.indexOf("<style>");
+const styleEnd = html.indexOf("</style>");
+const bodyStart = html.indexOf("<body>");
+const scriptStart = html.indexOf("<script>");
+const scriptEnd = html.lastIndexOf("</script>");
+if (styleStart < 0 || styleEnd < 0 || bodyStart < 0 || scriptStart < 0 || scriptEnd < 0) {
+  console.error("prebuild: webapp/index.html must contain one style block, a body, and a script");
+  process.exit(1);
+}
+
+const css = html.slice(styleStart + "<style>".length, styleEnd).trim() + "\n";
+const body = html.slice(bodyStart + "<body>".length, scriptStart).trim();
+const js = html.slice(scriptStart + "<script>".length, scriptEnd).trim() + "\n";
+const version = createHash("sha256").update(js).digest("hex").slice(0, 12);
+
+await mkdir("app/generated", { recursive: true });
+await mkdir("public", { recursive: true });
+await copyFile("assets/images/logo.png", "public/logo.png");
+await writeFile("app/globals.css", css);
+await writeFile("public/kmlabs.js", js);
+await writeFile(
+  "app/generated/markup.ts",
+  "// Generated from webapp/index.html by scripts/prebuild.mjs. Do not edit.\n" +
+    `export const appMarkup = ${JSON.stringify(body)};\n` +
+    `export const clientSrc = ${JSON.stringify(`/kmlabs.js?v=${version}`)};\n`,
+);
 console.log("prebuild: ok");
