@@ -221,6 +221,27 @@
   .kv b{color:var(--ink-2);font-weight:600}
   .empty{padding:26px 14px;text-align:center;color:var(--muted);font-size:13px;border:1px dashed var(--line);border-radius:12px;background:#fff}
 
+  /* ---------- tabs ---------- */
+  .tabbar{
+    position:sticky;top:var(--topbar-h,64px);z-index:19;
+    display:flex;gap:4px;margin:0 0 18px;padding:5px;
+    background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);
+    overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;
+  }
+  .tabbar::-webkit-scrollbar{display:none}
+  .tabbtn{
+    appearance:none;border:0;background:transparent;font:inherit;font-size:13px;font-weight:600;
+    color:var(--muted);padding:9px 18px;border-radius:8px;cursor:pointer;white-space:nowrap;
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:1 0 auto;
+  }
+  .tabbtn:hover{color:var(--ink-2);background:#f8fafc}
+  .tabbtn[aria-selected="true"]{background:var(--accent);color:#fff}
+  .tabbtn[aria-selected="true"]:hover{background:var(--accent);color:#fff}
+  .tabbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .tabpanel[hidden]{display:none}
+  /* the compact bar reports the batch calculator, so it stays on that tab */
+  body[data-tab="products"] .sticky-result{display:none !important}
+
   @media (max-width:1020px){
     .layout{grid-template-columns:1fr}
     .prod-grid{grid-template-columns:1fr}
@@ -270,6 +291,9 @@
   <div class="wrap">
     <div class="banner" id="storageBanner" role="status"></div>
 
+    <div class="tabbar" id="tabbar" role="tablist" aria-label="App sections"></div>
+
+    <section class="tabpanel" id="panel-calculator" role="tabpanel" aria-labelledby="tab-calculator" tabindex="0">
     <div class="layout">
       <!-- ============ INPUTS ============ -->
       <div class="stack">
@@ -440,13 +464,14 @@
         </section>
       </div>
     </div>
+    </section>
 
     <!-- ============ PRODUCTS ============ -->
-    <section style="margin-top:34px">
+    <section class="tabpanel" id="panel-products" role="tabpanel" aria-labelledby="tab-products" tabindex="0" hidden>
       <div class="products-head">
         <div>
           <h2>Products</h2>
-          <p>Saved prints priced with the rates above. The calculator stays the source of truth for rates.</p>
+          <p>Saved prints priced with the rates from the Calculator tab. Change a rate there and every product here reprices.</p>
         </div>
         <div class="toolbar">
           <input type="search" id="search" placeholder="Search products" aria-label="Search products" />
@@ -529,6 +554,20 @@
   };
 
   var STATUSES = ["Not Started", "In Progress", "Done"];
+
+  /* ---------------- tabs ---------------- */
+
+  /* One registry drives the bar and the panels: adding a section means adding an
+     entry here plus its <section class="tabpanel" id="panel-<id>"> markup. */
+  var TABS = [
+    { id: "calculator", label: "Calculator", panel: "panel-calculator" },
+    { id: "products",   label: "Products",   panel: "panel-products" }
+  ];
+  var DEFAULT_TAB = "calculator";
+  function tabExists(id) {
+    for (var i = 0; i < TABS.length; i++) if (TABS[i].id === id) return true;
+    return false;
+  }
 
   /* ---------------- formatting ---------------- */
 
@@ -694,6 +733,7 @@
   function seedState() {
     return {
       version: 1,
+      tab: DEFAULT_TAB,
       inputs: Object.assign({}, DEFAULTS),
       products: [
         {
@@ -746,6 +786,9 @@
     if (!raw || typeof raw !== "object") return { state: seed, replaced: false };
     var inputs = Object.assign({}, DEFAULTS);
     var replaced = false;
+    /* An unknown or absent tab is a normal upgrade from a saved state that had no
+       tabs at all, so it falls back to the default silently. */
+    var tab = typeof raw.tab === "string" && tabExists(raw.tab) ? raw.tab : DEFAULT_TAB;
     var src = raw.inputs && typeof raw.inputs === "object" ? raw.inputs : {};
     FIELDS.forEach(function (f) {
       var has = Object.prototype.hasOwnProperty.call(src, f.key);
@@ -771,7 +814,7 @@
       products = seed.products;
       replaced = true;
     }
-    return { state: { version: 1, inputs: inputs, products: products }, replaced: replaced };
+    return { state: { version: 1, tab: tab, inputs: inputs, products: products }, replaced: replaced };
   }
 
   var memoryStore = null;
@@ -841,6 +884,87 @@
     t.classList.add("show");
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { t.classList.remove("show"); }, 2200);
+  }
+
+  /* ---------------- tab switching ---------------- */
+
+  /* The tab bar sticks directly under the sticky topbar, whose height changes when
+     the header actions wrap on narrow screens, so measure it instead of guessing. */
+  function syncTopbarHeight() {
+    var bar = document.querySelector(".topbar");
+    if (!bar) return;
+    var h = Math.round(bar.getBoundingClientRect().height);
+    if (h > 0) document.documentElement.style.setProperty("--topbar-h", h + "px");
+  }
+
+  /* Panels are shown and hidden rather than rebuilt, so switching keeps focus,
+     scroll and every input value exactly as the user left it. */
+  function renderTabBar() {
+    var bar = $("#tabbar");
+    if (!bar) return;
+    bar.innerHTML = TABS.map(function (t) {
+      return "<button class=\"tabbtn\" type=\"button\" role=\"tab\" id=\"tab-" + esc(t.id) + "\""
+        + " data-tab-btn=\"" + esc(t.id) + "\" aria-controls=\"" + esc(t.panel) + "\""
+        + " aria-selected=\"" + (state.tab === t.id ? "true" : "false") + "\""
+        + " tabindex=\"" + (state.tab === t.id ? "0" : "-1") + "\">" + esc(t.label) + "</button>";
+    }).join("");
+  }
+
+  function applyTab() {
+    var active = tabExists(state.tab) ? state.tab : DEFAULT_TAB;
+    state.tab = active;
+    TABS.forEach(function (t) {
+      var panel = document.getElementById(t.panel);
+      if (panel) panel.hidden = t.id !== active;
+      var btn = document.getElementById("tab-" + t.id);
+      if (btn) {
+        var on = t.id === active;
+        btn.setAttribute("aria-selected", on ? "true" : "false");
+        btn.tabIndex = on ? 0 : -1;
+      }
+    });
+    document.body.setAttribute("data-tab", active);
+  }
+
+  function setTab(id, opts) {
+    if (!tabExists(id)) return;
+    var changed = id !== state.tab;
+    state.tab = id;
+    applyTab();
+    if (changed && (!opts || opts.persist !== false)) save();
+    if (!opts || opts.focus !== false) {
+      var btn = document.getElementById("tab-" + id);
+      if (btn && document.activeElement && document.activeElement.getAttribute
+          && document.activeElement.getAttribute("role") === "tab") btn.focus();
+    }
+  }
+
+  function wireTabs() {
+    var bar = $("#tabbar");
+    if (!bar) return;
+    bar.addEventListener("click", function (ev) {
+      var t = ev.target;
+      if (!(t instanceof Element)) return;
+      var btn = t.closest("[data-tab-btn]");
+      if (!btn) return;
+      setTab(btn.getAttribute("data-tab-btn"));
+    });
+    bar.addEventListener("keydown", function (ev) {
+      var i = -1;
+      for (var k = 0; k < TABS.length; k++) if (TABS[k].id === state.tab) i = k;
+      if (i < 0) return;
+      var next = -1;
+      if (ev.key === "ArrowRight") next = (i + 1) % TABS.length;
+      else if (ev.key === "ArrowLeft") next = (i - 1 + TABS.length) % TABS.length;
+      else if (ev.key === "Home") next = 0;
+      else if (ev.key === "End") next = TABS.length - 1;
+      if (next >= 0) {
+        ev.preventDefault();
+        setTab(TABS[next].id);
+        var btn = document.getElementById("tab-" + TABS[next].id);
+        if (btn) btn.focus();
+      }
+    });
   }
 
   /* ---------------- input rendering ---------------- */
@@ -1504,6 +1628,8 @@
       save();
       syncInputs();
       render();
+      renderTabBar();
+      applyTab();
       toast(norm.replaced ? "Imported, with defaults filled where data was missing" : "Imported all data");
     };
     reader.onerror = function () { toast("Could not read that file"); };
@@ -1523,6 +1649,12 @@
 
   buildInputs();
   syncInputs();
+  renderTabBar();
+  wireTabs();
+  applyTab();
+  syncTopbarHeight();
+  window.addEventListener("resize", syncTopbarHeight);
+  window.addEventListener("orientationchange", syncTopbarHeight);
   if (storageWarning) {
     var b = $("#storageBanner");
     b.textContent = storageWarning;
@@ -1537,7 +1669,10 @@
     defaults: Object.assign({}, DEFAULTS),
     state: function () { return JSON.parse(JSON.stringify(state)); },
     storageKey: STORE_KEY,
-    quote: quoteText
+    quote: quoteText,
+    tabs: TABS.map(function (t) { return t.id; }),
+    activeTab: function () { return state.tab; },
+    setTab: function (id) { setTab(id); }
   };
 })();
 </script>
