@@ -303,6 +303,10 @@
   .qpaper .qdoc{text-align:right;font-size:11.5px;color:var(--muted);line-height:1.6;white-space:nowrap}
   .qpaper .qdoc b{color:var(--ink);font-size:13px;letter-spacing:.02em}
   .qpaper .qdoc .qlab{font-size:10px;letter-spacing:.06em;text-transform:uppercase;font-weight:600}
+  /* the number always occupies its line; hiding it must not change layout */
+  .qpaper .qdoc .qnum-line{display:block}
+  .qpaper .qdoc .qnum-line.is-hidden{visibility:hidden}
+  .qpaper .qdoc .qdate{display:block;line-height:18px}
   .qpaper .qto{margin:14px 0 16px}
   .qpaper .qto .lab{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:2px}
   .qpaper .qto .who{font-size:14px;font-weight:600;color:var(--ink)}
@@ -329,6 +333,23 @@
   .qpaper .qempty{padding:22px 0;color:var(--muted);text-align:center;font-size:12px}
   .qpaper .qfoot{margin-top:18px;font-size:10px;color:var(--muted-2);text-align:center}
   .req{color:#b42318;font-weight:600}
+  /* checkbox shares the label row with the field name, at text height */
+  .label-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:16px}
+  .check-inline{
+    display:inline-flex;align-items:center;gap:5px;cursor:pointer;user-select:none;
+    font-size:11px;line-height:16px;color:var(--muted);font-weight:500;white-space:nowrap;
+  }
+  .check-inline input{
+    appearance:none;-webkit-appearance:none;width:13px;height:13px;margin:0;flex:none;
+    border:1.5px solid #cbd5e1;border-radius:3px;background:#fff;cursor:pointer;position:relative;
+  }
+  .check-inline input:checked{background:var(--accent);border-color:var(--accent)}
+  .check-inline input:checked::after{
+    content:"";position:absolute;left:3px;top:1px;width:4px;height:7px;
+    border:solid #fff;border-width:0 1.8px 1.8px 0;transform:rotate(43deg);
+  }
+  .check-inline input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .check-inline input:disabled{cursor:default;opacity:.5}
   /* read-only value shown where an input used to be: never editable */
   .ro-field{
     display:block;width:100%;font:inherit;font-size:14px;color:var(--ink);
@@ -406,6 +427,13 @@
     background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;font-weight:600;
   }
   .cust-editing.show{display:block}
+  .stat{
+    display:inline-block;font-size:11px;font-weight:650;padding:3px 8px;border-radius:999px;
+    border:1px solid var(--line);background:var(--grey-soft);color:var(--grey);white-space:nowrap;
+  }
+  .stat.on{background:var(--green-soft);border-color:#abefc6;color:var(--green)}
+  .stat.mid{background:var(--amber-soft);border-color:#fedf89;color:var(--amber)}
+  .stat.off{background:var(--grey-soft);border-color:var(--line);color:var(--grey)}
 
   @media (max-width:1020px){
     .layout{grid-template-columns:1fr}
@@ -463,6 +491,7 @@
     /* customers: keep the table readable without pushing the page wide */
     table.cust th,table.cust td{padding:10px 10px;font-size:12.5px}
     table.cust .col-date{display:none}
+    table.cust .col-status{display:none}
     .cust-stat{flex:1 1 100%}
   }
 
@@ -724,7 +753,13 @@
                   <div class="ctl"><input type="text" id="qBuyer" placeholder="Acme Trading" autocomplete="off" /></div>
                 </div>
                 <div class="field">
-                  <label for="qNumberText">Quote no.</label>
+                  <div class="label-row">
+                    <label for="qNumberText">Quote no.</label>
+                    <label class="check-inline" for="qShowNumber">
+                      <input type="checkbox" id="qShowNumber" checked />
+                      <span>Show quote number</span>
+                    </label>
+                  </div>
                   <div class="ctl"><output class="ro-field" id="qNumberText" aria-live="polite">00001</output></div>
                 </div>
                 <div class="field">
@@ -741,11 +776,38 @@
                   </div>
                 </div>
               </div>
-              <label class="switch" for="qShowNumber">
-                <input type="checkbox" id="qShowNumber" checked />
-                <span class="switch-track" aria-hidden="true"><span class="switch-dot"></span></span>
-                <span class="switch-label">Show quote number</span>
-              </label>
+
+              <div class="grid-3" style="margin-top:12px">
+                <div class="field">
+                  <label for="qOrderStatus">Order status</label>
+                  <div class="ctl">
+                    <select id="qOrderStatus">
+                      <option value="Pending">Pending</option>
+                      <option value="Sent to buyer">Sent to buyer</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="qPayStatus">Payment status</label>
+                  <div class="ctl">
+                    <select id="qPayStatus">
+                      <option value="Pending">Pending</option>
+                      <option value="Paid">Paid</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="qDeliveryStatus">Delivery status</label>
+                  <div class="ctl">
+                    <select id="qDeliveryStatus">
+                      <option value="Booking">Booking</option>
+                      <option value="In transit">In transit</option>
+                      <option value="Delivered">Delivered</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
               <p class="note" id="qHint">Add lines from your saved products, then hand the quote over as a PNG.</p>
             </div>
           </section>
@@ -838,6 +900,9 @@
                 <th class="col-date">Date</th>
                 <th class="num">Items</th>
                 <th class="num">Grand total</th>
+                <th class="col-status">Order</th>
+                <th class="col-status">Payment</th>
+                <th class="col-status">Delivery</th>
                 <th class="acts">Actions</th>
               </tr>
             </thead>
@@ -1221,6 +1286,10 @@
 
   /* ---------------- quotation model ---------------- */
 
+  var ORDER_STATUSES = ["Pending", "Sent to buyer"];
+  var PAY_STATUSES = ["Pending", "Paid"];
+  var DELIVERY_STATUSES = ["Booking", "In transit", "Delivered"];
+
   /* Each line keeps its own price copy, so repricing a product never rewrites an
      old quote. Saved quotes are snapshots: editing the live quote is separate. */
   /* A quote number is a bare 5-digit zero-padded string derived from the saved
@@ -1275,6 +1344,10 @@
       buyer: typeof q.buyer === "string" ? q.buyer : "",
       notes: typeof q.notes === "string" ? q.notes : "",
       showNumber: q.showNumber === false ? false : true,
+      /* order/payment/delivery tracking, stored with the record */
+      orderStatus: ORDER_STATUSES.indexOf(q.orderStatus) >= 0 ? q.orderStatus : ORDER_STATUSES[0],
+      payStatus: PAY_STATUSES.indexOf(q.payStatus) >= 0 ? q.payStatus : PAY_STATUSES[0],
+      deliveryStatus: DELIVERY_STATUSES.indexOf(q.deliveryStatus) >= 0 ? q.deliveryStatus : DELIVERY_STATUSES[0],
       /* marks a draft that has not been recorded yet, so its number is derived
          at display time rather than fixed at creation */
       isDraft: q.isDraft === true,
@@ -1848,6 +1921,14 @@
     return rows;
   }
 
+  /* Tones for the order/payment/delivery badges, so state reads at a glance. */
+  function statusTone(value, kind) {
+    var v = String(value || "");
+    if (v === "Paid" || v === "Delivered" || v === "Sent to buyer") return "on";
+    if (v === "In transit") return "mid";
+    return "off";
+  }
+
   /* Product breakdown rows, rounded so the printed lines add up to the printed
      totals. Shared by the initial render and the live patch so they cannot drift. */
   function productDisplayTotals(t) {
@@ -2236,7 +2317,7 @@
 
   var qEls = {};
   function qInit() {
-    ["qBuyer","qNumberText","qDate","qNotes","qLines","qGrand","qPreview","qLineCount","qSavedAt","qHint","qShowNumber","qDeleteSaved","qEditingBanner","qSaveNote"]
+    ["qBuyer","qNumberText","qDate","qNotes","qLines","qGrand","qPreview","qLineCount","qSavedAt","qHint","qShowNumber","qDeleteSaved","qEditingBanner","qSaveNote","qOrderStatus","qPayStatus","qDeliveryStatus"]
       .forEach(function (id) { qEls[id] = document.getElementById(id); });
   }
 
@@ -2263,9 +2344,13 @@
     var html = "";
     html += "<div class=\"qbrand\">"
       + "<div class=\"biz\">KM Labs PH<small>3D printing &middot; custom parts</small></div>"
-      + (q.showNumber === false
-          ? "<div class=\"qdoc\">" + esc(formatQuoteDate(q.date)) + "</div>"
-          : "<div class=\"qdoc\"><span class=\"qlab\">Quote no.</span> <b>" + esc(quoteDisplayNumber(q)) + "</b><br />" + esc(formatQuoteDate(q.date)) + "</div>")
+      /* The number is always in the DOM so the header can never reflow; hiding it
+         uses visibility, which keeps its exact line box and the date's position. */
+      + "<div class=\"qdoc\">"
+      + "<span class=\"qnum-line" + (q.showNumber === false ? " is-hidden" : "") + "\">"
+      + "<span class=\"qlab\">Quote no.</span> <b>" + esc(quoteDisplayNumber(q)) + "</b>"
+      + "</span>"
+      + "<span class=\"qdate\">" + esc(formatQuoteDate(q.date)) + "</span></div>"
       + "</div>";
     html += "<div class=\"qto\"><div class=\"lab\">Prepared for</div><div class=\"who\">"
       + (currentQuoteBuyer(q) ? esc(q.buyer) : "<span style=\"color:#94a3b8;font-weight:500\">Buyer name</span>")
@@ -2302,6 +2387,9 @@
     qEls.qDate.value = q.date || "";
     qEls.qNotes.value = q.notes || "";
     qEls.qShowNumber.checked = q.showNumber !== false;
+    qEls.qOrderStatus.value = q.orderStatus || ORDER_STATUSES[0];
+    qEls.qPayStatus.value = q.payStatus || PAY_STATUSES[0];
+    qEls.qDeliveryStatus.value = q.deliveryStatus || DELIVERY_STATUSES[0];
     renderEditingBanner();
     renderQuoteLines();
     renderQuoteSavedList();
@@ -2530,12 +2618,12 @@
     }
 
     var rowH = 46;
-    /* The brand/date block is 22px shorter when the number is hidden, so the
-       whole page below reflows up instead of leaving a blank row. */
+    /* The header keeps identical geometry whether the number is shown or not, so
+       the date never moves. Only the number's ink is skipped when hidden. */
     var headHShown = 150;
-    var headHHidden = 128;
-    var headH = q.showNumber === false ? headHHidden : headHShown;
-    var brandAdvance = q.showNumber === false ? 74 : 96;
+    var headHHidden = 150;
+    var headH = headHShown;
+    var brandAdvance = 96;
     var toH = 96;
     var lineH = 24;
     /* Height must allow for names wrapping to two lines, so measure first. */
@@ -2575,20 +2663,16 @@
     ctx.fillText("3D printing · custom parts", pad, y + 70);
 
     ctx.textAlign = "right";
+    /* The date is drawn at the same y in both states. When the number is off its
+       ink is simply skipped, leaving the reserved line above the date. */
     if (q.showNumber !== false) {
       ctx.fillStyle = "#0f172a";
       qCanvasFont(ctx, "700", 24);
       ctx.fillText(quoteDisplayNumber(q), W - pad, y + 32);
-      ctx.fillStyle = "#64748b";
-      qCanvasFont(ctx, "400", 18);
-      ctx.fillText(formatQuoteDate(q.date), W - pad, y + 60);
-    } else {
-      /* No number at all: the date rises into the freed row and the block
-         shortens, so the space genuinely closes instead of staying blank. */
-      ctx.fillStyle = "#64748b";
-      qCanvasFont(ctx, "400", 18);
-      ctx.fillText(formatQuoteDate(q.date), W - pad, y + 46);
     }
+    ctx.fillStyle = "#64748b";
+    qCanvasFont(ctx, "400", 18);
+    ctx.fillText(formatQuoteDate(q.date), W - pad, y + 60);
     ctx.textAlign = "left";
 
     y += brandAdvance;
@@ -2784,6 +2868,15 @@
       save(); renderQuotePreview();
     });
 
+    /* statuses are edited on the quote, then persisted when the record is saved */
+    [["qOrderStatus", "orderStatus"], ["qPayStatus", "payStatus"], ["qDeliveryStatus", "deliveryStatus"]]
+      .forEach(function (pair) {
+        qEls[pair[0]].addEventListener("change", function () {
+          ensureCurrentQuote()[pair[1]] = qEls[pair[0]].value;
+          save();
+        });
+      });
+
     qEls.qLines.addEventListener("input", function (ev) {
       var el = ev.target;
       if (!el || !el.dataset || !el.dataset.qline) return;
@@ -2842,9 +2935,28 @@
     });
 
     document.getElementById("btnNewQuote").addEventListener("click", function () {
+      var cur = ensureCurrentQuote();
+      /* If nothing is on screen yet, pressing again must not create a new draft
+         (and so can never burn a number). */
+      var isBlank = !currentQuoteBuyer(cur) && !(cur.lines || []).length
+        && !(cur.notes || "").trim() && (cur.isDraft || !findRecord(cur.id));
+      if (isBlank) {
+        var same = quoteDisplayNumber(cur);
+        if (qEls.qSaveNote) {
+          qEls.qSaveNote.textContent = "New quote " + same;
+          qEls.qSaveNote.classList.add("show");
+        }
+        toast("New quote " + same);
+        return;
+      }
       state.current = newQuote();
       save(); renderQuote();
-      toast("New quote " + state.current.number);
+      var shown = quoteDisplayNumber(state.current);
+      if (qEls.qSaveNote) {
+        qEls.qSaveNote.textContent = "New quote " + shown;
+        qEls.qSaveNote.classList.add("show");
+      }
+      toast("New quote " + shown);
     });
 
     document.getElementById("btnSaveQuote").addEventListener("click", function () {
@@ -2903,6 +3015,9 @@
     q.date = qEls.qDate.value || q.date;
     q.notes = qEls.qNotes.value;
     q.showNumber = qEls.qShowNumber.checked;
+    q.orderStatus = qEls.qOrderStatus.value || ORDER_STATUSES[0];
+    q.payStatus = qEls.qPayStatus.value || PAY_STATUSES[0];
+    q.deliveryStatus = qEls.qDeliveryStatus.value || DELIVERY_STATUSES[0];
 
     var existing = findRecord(q.id);
     var isUpdate = !!existing;
@@ -3024,6 +3139,9 @@
       html += "<td class=\"col-date\">" + esc(formatQuoteDate(q.date)) + "</td>";
       html += "<td class=\"num\">" + recordItemCount(q) + "</td>";
       html += "<td class=\"num\">" + money(quoteTotal(q)) + "</td>";
+      html += "<td class=\"col-status\"><span class=\"stat st-order " + statusTone(q.orderStatus, "order") + "\">" + esc(q.orderStatus || ORDER_STATUSES[0]) + "</span></td>";
+      html += "<td class=\"col-status\"><span class=\"stat st-pay " + statusTone(q.payStatus, "pay") + "\">" + esc(q.payStatus || PAY_STATUSES[0]) + "</span></td>";
+      html += "<td class=\"col-status\"><span class=\"stat st-del " + statusTone(q.deliveryStatus, "delivery") + "\">" + esc(q.deliveryStatus || DELIVERY_STATUSES[0]) + "</span></td>";
       html += "<td class=\"acts\">"
         + "<button class=\"btn small\" type=\"button\" data-load-record=\"" + esc(q.id) + "\">Load</button>"
         + "<button class=\"btn small danger\" type=\"button\" data-del-record=\"" + esc(q.id) + "\">Delete</button>"
@@ -3285,9 +3403,9 @@
       numberIsInput: function () { return !!document.querySelector('#qNumberText input, input#qNumber'); },
       previewHas: function (s) { return document.getElementById('qPreview').textContent.indexOf(s) >= 0; },
       newQuote: function () {
-        state.current = newQuote();
-        save(); renderQuote();
-        return state.current.number;
+        /* drives the real button, so tests cover the blank-draft guard too */
+        document.getElementById('btnNewQuote').click();
+        return quoteDisplayNumber(ensureCurrentQuote());
       },
       image: function () {
         var cv = drawQuoteCanvas(ensureCurrentQuote());
@@ -3387,7 +3505,29 @@
         var el = document.getElementById('qEditingBanner');
         return el && el.classList.contains('show') ? el.textContent.replace(/\s+/g, ' ').trim() : '';
       },
-      saveNote: function () { return document.getElementById('qSaveNote').textContent.trim(); }
+      saveNote: function () { return document.getElementById('qSaveNote').textContent.trim(); },
+      statuses: function () {
+        var q = ensureCurrentQuote();
+        return { order: q.orderStatus, pay: q.payStatus, delivery: q.deliveryStatus };
+      },
+      setStatus: function (kind, value) {
+        var map = { order: 'qOrderStatus', pay: 'qPayStatus', delivery: 'qDeliveryStatus' };
+        var el = document.getElementById(map[kind]);
+        el.value = value;
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+        return window.KM.customers.statuses();
+      },
+      newQuote: function () {
+        document.getElementById('btnNewQuote').click();
+        return { number: quoteDisplayNumber(ensureCurrentQuote()),
+                 savedCount: state.quotes.length,
+                 blank: !currentQuoteBuyer(ensureCurrentQuote()) && !ensureCurrentQuote().lines.length };
+      },
+      customerStatusCells: function () {
+        return Array.prototype.map.call(document.querySelectorAll('#custBody tr'), function (tr) {
+          return Array.prototype.map.call(tr.querySelectorAll('.col-status .stat'), function (s) { return s.textContent; });
+        });
+      }
     }
   };
 })();
