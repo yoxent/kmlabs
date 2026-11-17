@@ -236,6 +236,10 @@
   .kv{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:4px 0;color:var(--muted);font-variant-numeric:tabular-nums}
   .kv b{color:var(--ink-2);font-weight:600}
   .empty{padding:26px 14px;text-align:center;color:var(--muted);font-size:13px;border:1px dashed var(--line);border-radius:12px;background:#fff}
+  .prod-extras{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+  .prod-extras .field label{font-size:11px}
+  @media (max-width:900px){.prod-extras{grid-template-columns:1fr 1fr}}
+  @media (max-width:520px){.prod-extras{grid-template-columns:1fr}}
 
   /* ---------- tabs ---------- */
   .tabbar{
@@ -966,6 +970,17 @@
   }
   function money(n) { return "₱" + nf(n, 2); }
   function moneyOrDash(n) { return isFinite(Number(n)) ? money(n) : "—"; }
+
+  /* Display rounding: the shown breakdown must add up to the shown total.
+     Each line is rounded to cents, then the total is presented as the sum of
+     those rounded lines, so a reader adding the column gets the printed total.
+     The unrounded figures still drive all pricing — this only affects display. */
+  function cents(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+  function displayedLines(values) {
+    var out = values.map(cents);
+    var sum = cents(out.reduce(function (a, v) { return a + v; }, 0));
+    return { lines: out, sum: sum };
+  }
   function pctOrDash(n) { return isFinite(Number(n)) ? pct(n) : "—"; }
   function gramsLoose(n) {
     var r = roundTo(n, 2);
@@ -984,6 +999,95 @@
   function num(v, fallback) {
     var n = typeof v === "number" ? v : parseFloat(v);
     return isFinite(n) ? n : fallback;
+  }
+
+  /* ---------------- shared pricing ---------------- */
+
+  /* One implementation of the margin/tax/promo/fee chain, used by the calculator
+     and by products. Both callers pass the same per-unit cost and the same rate
+     object, so a change here can never make one tab disagree with the other. */
+  function priceFromUnit(unit, rates) {
+    var r = rates || {};
+    var marginPct = Math.min(99, Math.max(0, num(r.marginPct, 0)));
+    var taxPct = Math.min(99, Math.max(0, num(r.taxPct, 0)));
+    var feePct = Math.min(99, Math.max(0, num(r.feePct, 0)));
+    var promoPct = Math.min(99, Math.max(0, num(r.promoPct, 0)));
+    var wholesalePct = Math.min(99, Math.max(0, num(r.wholesalePct, 0)));
+    var fixedFee = Math.max(0, num(r.fixedFee, 0));
+    var shippingPerUnit = Math.max(0, num(r.shipping, 0));
+
+    var marginFactor = 1 - marginPct / 100;
+    var taxFactor = 1 - taxPct / 100;
+    var promoFactor = 1 - promoPct / 100;
+
+    /* Tax and platform fee both come out of what the customer pays, so they compound
+       with the promo discount: listed x (1 - promo) x (1 - tax - fee) - fixed fee. */
+    var takeRateFactor = 1 - (taxPct + feePct) / 100;
+    var retained = promoFactor * takeRateFactor;
+
+    var takeTotal = marginPct + feePct + taxPct;
+    var priceImpossible = takeTotal >= 100 || retained <= 0 || marginFactor <= 0;
+    var thinTake = !priceImpossible && takeTotal >= 90;
+
+    var requiredNet = marginFactor > 0 ? unit / marginFactor : NaN;
+    var priceAtMargin = (isFinite(requiredNet) && retained > 0 && marginFactor > 0)
+      ? (requiredNet + fixedFee) / retained
+      : NaN;
+    var roundedPrice = isFinite(priceAtMargin) ? Math.ceil((priceAtMargin - 1e-9) / 5) * 5 : NaN;
+
+    var promoPrice = isFinite(roundedPrice) ? roundedPrice * promoFactor : NaN;
+    var platformFeeAmount = isFinite(promoPrice) ? promoPrice * feePct / 100 : NaN;
+    var taxAmount = isFinite(promoPrice) ? promoPrice * taxPct / 100 : NaN;
+
+    var netSales = isFinite(promoPrice) ? promoPrice * takeRateFactor - fixedFee : NaN;
+    var net = isFinite(netSales) ? netSales - shippingPerUnit : NaN;
+    var costExShipping = unit - shippingPerUnit;
+    var profit = net - costExShipping;
+    var actualMargin = netSales > 0 ? profit / netSales * 100 : NaN;
+
+    var wholesalePrice = wholesalePct > 0 && isFinite(roundedPrice) ? roundedPrice * (1 - wholesalePct / 100) : NaN;
+    var wholesaleNet = isFinite(wholesalePrice) ? wholesalePrice * taxFactor : NaN;
+    var wholesaleProfit = isFinite(wholesaleNet) ? wholesaleNet - unit : NaN;
+    var wholesaleMargin = isFinite(wholesaleNet) && wholesaleNet > 0 ? wholesaleProfit / wholesaleNet * 100 : NaN;
+
+    if (priceImpossible) {
+      requiredNet = NaN;
+      priceAtMargin = NaN;
+      roundedPrice = NaN;
+      promoPrice = NaN;
+      platformFeeAmount = NaN;
+      taxAmount = NaN;
+      netSales = NaN;
+      net = NaN;
+      profit = NaN;
+      actualMargin = NaN;
+      wholesalePrice = NaN;
+      wholesaleNet = NaN;
+      wholesaleProfit = NaN;
+      wholesaleMargin = NaN;
+    }
+
+    return {
+      marginPct: marginPct, taxPct: taxPct, feePct: feePct, promoPct: promoPct,
+      wholesalePct: wholesalePct, fixedFee: fixedFee, shippingPerUnit: shippingPerUnit,
+      takeTotal: takeTotal, priceImpossible: priceImpossible, thinTake: thinTake,
+      requiredNet: requiredNet, priceAtMargin: priceAtMargin,
+      roundedPrice: roundedPrice, promoPrice: promoPrice,
+      platformFeeAmount: platformFeeAmount, taxAmount: taxAmount,
+      netSales: netSales, net: net, profit: profit, actualMargin: actualMargin,
+      wholesalePrice: wholesalePrice, wholesaleNet: wholesaleNet,
+      wholesaleProfit: wholesaleProfit, wholesaleMargin: wholesaleMargin
+    };
+  }
+
+  /* The rate bag every caller hands to priceFromUnit, read from calculator inputs. */
+  function pricingRatesFrom(inp) {
+    return {
+      marginPct: inp.targetMarginPct, taxPct: inp.taxPct,
+      feePct: inp.platformFeePct, promoPct: inp.promoPct,
+      wholesalePct: inp.wholesaleDiscountPct, fixedFee: inp.platformFixedFee,
+      shipping: inp.shipping
+    };
   }
 
   function compute(inp) {
@@ -1013,65 +1117,16 @@
     var total = subtotal + failure;
     var unit = total / qty;
 
-    var marginPct = Math.min(99, Math.max(0, num(inp.targetMarginPct, 0)));
-    var taxPct = Math.min(99, Math.max(0, num(inp.taxPct, 0)));
-    var feePct = Math.min(99, Math.max(0, num(inp.platformFeePct, 0)));
-    var promoPct = Math.min(99, Math.max(0, num(inp.promoPct, 0)));
-    var wholesalePct = Math.min(99, Math.max(0, num(inp.wholesaleDiscountPct, 0)));
-    var fixedFee = Math.max(0, num(inp.platformFixedFee, 0));
-
-    var marginFactor = 1 - marginPct / 100;
-    var taxFactor = 1 - taxPct / 100;
-    var feeFactor = 1 - feePct / 100;
-    var promoFactor = 1 - promoPct / 100;
-
-    /* Tax and platform fee both come out of what the customer pays, so they compound
-       with the promo discount: listed x (1 - promo) x (1 - tax - fee) - fixed fee. */
-    var takeRateFactor = 1 - (taxPct + feePct) / 100;
-    var retained = promoFactor * takeRateFactor;
-
-    var requiredNet = marginFactor > 0 ? unit / marginFactor : NaN;
-    var priceAtMargin = (isFinite(requiredNet) && retained > 0 && marginFactor > 0)
-      ? (requiredNet + fixedFee) / retained
-      : NaN;
-    var roundedPrice = isFinite(priceAtMargin) ? Math.ceil((priceAtMargin - 1e-9) / 5) * 5 : NaN;
-
-    var promoPrice = isFinite(roundedPrice) ? roundedPrice * promoFactor : NaN;
-    var platformFeeAmount = isFinite(promoPrice) ? promoPrice * feePct / 100 : NaN;
-    var taxAmount = isFinite(promoPrice) ? promoPrice * taxPct / 100 : NaN;
-
-    var shippingPerUnit = Math.max(0, num(inp.shipping, 0));
-    var netSales = isFinite(promoPrice) ? promoPrice * takeRateFactor - fixedFee : NaN;
-    var net = isFinite(netSales) ? netSales - shippingPerUnit : NaN;
-    var costExShipping = unit - shippingPerUnit;
-    var profit = net - costExShipping;
-    var actualMargin = netSales > 0 ? profit / netSales * 100 : NaN;
-
-    var wholesalePrice = wholesalePct > 0 && isFinite(roundedPrice) ? roundedPrice * (1 - wholesalePct / 100) : NaN;
-    var wholesaleNet = isFinite(wholesalePrice) ? wholesalePrice * taxFactor : NaN;
-    var wholesaleProfit = isFinite(wholesaleNet) ? wholesaleNet - unit : NaN;
-    var wholesaleMargin = isFinite(wholesaleNet) && wholesaleNet > 0 ? wholesaleProfit / wholesaleNet * 100 : NaN;
-
-    var takeTotal = marginPct + feePct + taxPct;
-    var priceImpossible = takeTotal >= 100 || retained <= 0 || marginFactor <= 0;
-    var thinTake = !priceImpossible && takeTotal >= 90;
-
-    if (priceImpossible) {
-      requiredNet = NaN;
-      priceAtMargin = NaN;
-      roundedPrice = NaN;
-      promoPrice = NaN;
-      platformFeeAmount = NaN;
-      taxAmount = NaN;
-      netSales = NaN;
-      net = NaN;
-      profit = NaN;
-      actualMargin = NaN;
-      wholesalePrice = NaN;
-      wholesaleNet = NaN;
-      wholesaleProfit = NaN;
-      wholesaleMargin = NaN;
-    }
+    var pr = priceFromUnit(unit, pricingRatesFrom(inp));
+    var marginPct = pr.marginPct, taxPct = pr.taxPct, feePct = pr.feePct, promoPct = pr.promoPct;
+    var wholesalePct = pr.wholesalePct, fixedFee = pr.fixedFee, takeTotal = pr.takeTotal;
+    var priceImpossible = pr.priceImpossible, thinTake = pr.thinTake;
+    var requiredNet = pr.requiredNet, priceAtMargin = pr.priceAtMargin;
+    var roundedPrice = pr.roundedPrice, promoPrice = pr.promoPrice;
+    var platformFeeAmount = pr.platformFeeAmount, taxAmount = pr.taxAmount;
+    var netSales = pr.netSales, net = pr.net, profit = pr.profit, actualMargin = pr.actualMargin;
+    var wholesalePrice = pr.wholesalePrice, wholesaleNet = pr.wholesaleNet;
+    var wholesaleProfit = pr.wholesaleProfit, wholesaleMargin = pr.wholesaleMargin;
 
     var perGram = num(inp.pricePerKg, 0) / 1000 * (1 + Math.max(0, num(inp.wastePct, 0)) / 100);
     var perHour = num(inp.watts, 0) / 1000 * num(inp.kwh, 0)
@@ -1155,6 +1210,11 @@
       name: typeof p.name === "string" && p.name.trim() ? p.name : "Untitled product",
       status: STATUSES.indexOf(p.status) >= 0 ? p.status : "Not Started",
       units: Math.max(1, Math.round(num(p.units, 1))),
+      /* per-batch extras; absent on older saves, which load as 0 silently */
+      design: Math.max(0, num(p.design, 0)),
+      hardware: Math.max(0, num(p.hardware, 0)),
+      finishing: Math.max(0, num(p.finishing, 0)),
+      other: Math.max(0, num(p.other, 0)),
       parts: Array.isArray(p.parts) ? p.parts.map(normalizePart) : []
     };
   }
@@ -1600,18 +1660,28 @@
     var tb = $("#breakdown tbody");
     var q = c.qty;
     var html = "";
-    BREAKDOWN_ROWS.forEach(function (row) {
+
+    /* Round every line to cents first, then build the subtotal, failure and total
+       from those rounded figures, so the printed column adds up to the printed total. */
+    var raw = BREAKDOWN_ROWS.map(function (row) { return c[row.key]; });
+    var shown = displayedLines(raw);
+    var shownFailure = cents(c.failure);
+    var shownSubtotal = shown.sum;
+    var shownTotal = cents(shownSubtotal + shownFailure);
+    var shownUnit = cents(shownTotal / q);
+
+    BREAKDOWN_ROWS.forEach(function (row, i) {
       if (row.group) {
         html += "<tr class=\"grp\"><td colspan=\"3\">" + groupLabel(row.group, q) + "</td></tr>";
       }
-      var val = c[row.key];
+      var val = shown.lines[i];
       var cls = val === 0 ? "muted" : "";
       html += "<tr class=\"" + cls + "\" data-row=\"" + row.key + "\"><td>" + row.label + "</td><td>" + money(val) + "</td><td>" + money(val / q) + "</td></tr>";
     });
-    html += "<tr class=\"sum\"><td>Subtotal</td><td>" + money(c.subtotal) + "</td><td>" + money(c.subtotal / q) + "</td></tr>";
-    html += "<tr data-row=\"failure\"><td>Failure allowance (" + nf(c.failurePct, c.failurePct % 1 ? 1 : 0) + "% of material to labor)</td><td>" + money(c.failure) + "</td><td>" + money(c.failure / q) + "</td></tr>";
-    html += "<tr class=\"total\" data-row=\"total\"><td>Total batch with failure</td><td>" + money(c.total) + "</td><td>" + money(c.total / q) + "</td></tr>";
-    html += "<tr class=\"unit\" data-row=\"unit\"><td>Cost per sellable unit</td><td>—</td><td>" + money(c.unit) + "</td></tr>";
+    html += "<tr class=\"sum\"><td>Subtotal</td><td>" + money(shownSubtotal) + "</td><td>" + money(shownSubtotal / q) + "</td></tr>";
+    html += "<tr data-row=\"failure\"><td>Failure allowance (" + nf(c.failurePct, c.failurePct % 1 ? 1 : 0) + "% of material to labor)</td><td>" + money(shownFailure) + "</td><td>" + money(shownFailure / q) + "</td></tr>";
+    html += "<tr class=\"total\" data-row=\"total\"><td>Total batch with failure</td><td>" + money(shownTotal) + "</td><td>" + money(shownTotal / q) + "</td></tr>";
+    html += "<tr class=\"unit\" data-row=\"unit\"><td>Cost per sellable unit</td><td>—</td><td>" + money(shownUnit) + "</td></tr>";
     tb.innerHTML = html;
 
     var perUnitNote = $("#perUnitNote");
@@ -1711,36 +1781,35 @@
     var material = g * c.perGram;
     var machine = m / 60 * c.perHour;
     var labor = c.laborPerBatch;
+    /* Per-product, per-batch extras. Same meaning as the calculator: charged once
+       for this product's batch, then divided by the units. */
+    var design = Math.max(0, num(product.design, 0));
+    var hardware = Math.max(0, num(product.hardware, 0));
+    var finishing = Math.max(0, num(product.finishing, 0));
+    var other = Math.max(0, num(product.other, 0));
     var packaging = state.inputs.packaging * units;
     var shipping = state.inputs.shipping * units;
+
     var production = material + machine + labor;
-    var subtotal = production + packaging + shipping;
+    var passthrough = design + hardware + finishing + other + packaging + shipping;
+    var subtotal = production + passthrough;
     var failure = production * c.failurePct / 100;
     var total = subtotal + failure;
     var unit = total / units;
 
-    var taxFactor = 1 - c.taxPct / 100;
-    var marginFactor = 1 - c.marginPct / 100;
-    var retained = (1 - c.promoPct / 100) * (1 - (c.taxPct + c.feePct) / 100);
-    var requiredNet = marginFactor > 0 ? unit / marginFactor : NaN;
-    var priceAtMargin = (isFinite(requiredNet) && retained > 0 && marginFactor > 0)
-      ? (requiredNet + c.fixedFee) / retained
-      : NaN;
-    var rounded = isFinite(priceAtMargin) ? Math.ceil((priceAtMargin - 1e-9) / 5) * 5 : NaN;
-    var promoPrice = isFinite(rounded) ? rounded * (1 - c.promoPct / 100) : NaN;
-    var netSales = isFinite(promoPrice) ? promoPrice * (1 - (c.taxPct + c.feePct) / 100) - c.fixedFee : NaN;
-    var net = isFinite(netSales) ? netSales - c.shipping : NaN;
-    var profit = net - (unit - c.shipping);
-    var actualMargin = netSales > 0 ? profit / netSales * 100 : NaN;
+    /* same shared chain the calculator uses, so prices cannot diverge */
+    var pr = priceFromUnit(unit, pricingRatesFrom(state.inputs));
 
     return {
       grams: g, minutes: m, units: units,
       material: material, machine: machine, labor: labor,
+      design: design, hardware: hardware, finishing: finishing, other: other,
       packaging: packaging, shipping: shipping,
-      production: production, subtotal: subtotal, failure: failure,
+      production: production, passthrough: passthrough,
+      subtotal: subtotal, failure: failure,
       total: total, unit: unit,
-      priceAtMargin: priceAtMargin, rounded: rounded,
-      promoPrice: promoPrice, net: net, profit: profit, actualMargin: actualMargin
+      priceAtMargin: pr.priceAtMargin, rounded: pr.roundedPrice,
+      promoPrice: pr.promoPrice, net: pr.net, profit: pr.profit, actualMargin: pr.actualMargin
     };
   }
 
@@ -1767,15 +1836,38 @@
     var rows = [
       ["Material", t.material],
       ["Machine time", t.machine],
-      ["Labor", t.labor],
-      ["Failure allowance", t.failure],
-      ["Packaging", t.packaging]
+      ["Labor", t.labor]
     ];
+    if (t.design) rows.push(["Design / setup", t.design]);
+    if (t.hardware) rows.push(["Hardware / inserts", t.hardware]);
+    if (t.finishing) rows.push(["Finishing / consumables", t.finishing]);
+    if (t.other) rows.push(["Other batch costs", t.other]);
+    rows.push(["Failure allowance", t.failure]);
+    rows.push(["Packaging", t.packaging]);
     if (t.shipping) rows.push(["Shipping subsidy", t.shipping]);
     return rows;
   }
 
-  /* Patches only the computed readouts, so typing never loses focus or caret. */
+  /* Product breakdown rows, rounded so the printed lines add up to the printed
+     totals. Shared by the initial render and the live patch so they cannot drift. */
+  function productDisplayTotals(t) {
+    var rows = breakdownRowsFor(t);
+    var shown = displayedLines(rows.map(function (r) { return r[1]; }));
+    var total = cents(shown.sum);
+    return { lines: shown.lines, total: total, unit: cents(total / t.units) };
+  }
+
+  function productBreakdownHtml(t) {
+    var rows = breakdownRowsFor(t);
+    var d = productDisplayTotals(t);
+    var out = rows.map(function (r, i) {
+      return "<tr><td>" + r[0] + "</td><td>" + money(d.lines[i]) + "</td></tr>";
+    }).join("");
+    out += "<tr class=\"sum\"><td>Total batch</td><td>" + money(d.total) + "</td></tr>";
+    out += "<tr class=\"unit\"><td>Per unit</td><td>" + money(d.unit) + "</td></tr>";
+    return out;
+  }
+
   function refreshProductNumbers(c) {
     state.products.forEach(function (p) {
       var t = productTotals(p, c);
@@ -1789,7 +1881,7 @@
         n.textContent = moneyOrDash(t.rounded);
       });
       var ucost = el.querySelector("[data-unit-cost=\"" + p.id + "\"]");
-      if (ucost) ucost.textContent = money(t.unit);
+      if (ucost) ucost.textContent = money(productDisplayTotals(t).unit);
       var tg = el.querySelector("[data-total-grams=\"" + p.id + "\"]");
       if (tg) tg.textContent = gramsLoose(t.grams);
       var tm = el.querySelector("[data-total-minutes=\"" + p.id + "\"]");
@@ -1801,22 +1893,13 @@
         if (spans[0]) spans[0].textContent = gramsLoose(t.grams);
         if (spans[1]) spans[1].textContent = minutes(t.minutes);
         var costEl = meta.querySelector(".cost");
-        if (costEl) costEl.textContent = money(t.unit);
+        if (costEl) costEl.textContent = money(productDisplayTotals(t).unit);
       }
 
       var bd = el.querySelector("[data-breakdown=\"" + p.id + "\"]");
-      if (bd) {
-        var rows = breakdownRowsFor(t);
-        var out = "";
-        rows.forEach(function (r) {
-          out += "<tr><td>" + r[0] + "</td><td>" + money(r[1]) + "</td></tr>";
-        });
-        out += "<tr class=\"sum\"><td>Total batch</td><td>" + money(t.total) + "</td></tr>";
-        out += "<tr class=\"unit\"><td>Per unit</td><td>" + money(t.unit) + "</td></tr>";
-        bd.innerHTML = out;
-      }
+      if (bd) bd.innerHTML = productBreakdownHtml(t);
       var btot = el.querySelector("[data-batch-total=\"" + p.id + "\"]");
-      if (btot) btot.textContent = money(t.total);
+      if (btot) btot.textContent = money(productDisplayTotals(t).total);
       var punits = el.querySelector("[data-units=\"" + p.id + "\"]");
       if (punits) punits.textContent = String(t.units);
     });
@@ -1864,6 +1947,18 @@
         + "</div></div>";
       html += "</div>";
 
+      html += "<p class=\"mini-h\" style=\"margin-top:12px\">Per-batch extras <span class=\"tip\">(charged once for this batch, then split across units)</span></p>";
+      html += "<div class=\"prod-extras\">";
+      [["design", "Design / setup"], ["hardware", "Hardware / inserts"],
+       ["finishing", "Finishing / consumables"], ["other", "Other batch costs"]]
+        .forEach(function (f) {
+          html += "<div class=\"field\"><label for=\"pe-" + esc(f[0]) + "-" + esc(p.id) + "\">" + f[1] + "</label>"
+            + "<div class=\"ctl money\"><span class=\"pre\">₱</span>"
+            + "<input type=\"number\" id=\"pe-" + esc(f[0]) + "-" + esc(p.id) + "\" min=\"0\" step=\"1\" data-field=\"product:"
+            + esc(p.id) + ":" + f[0] + "\" value=\"" + p[f[0]] + "\" aria-label=\"" + f[1] + "\" /></div></div>";
+        });
+      html += "</div>";
+
       html += "<table class=\"parts\"><thead><tr>"
         + "<th style=\"width:42%\">Print</th>"
         + "<th style=\"width:18%\">Grams</th>"
@@ -1890,15 +1985,13 @@
         + "<div class=\"kv\"><span>Total filament</span><b data-total-grams=\"" + esc(p.id) + "\">" + gramsLoose(t.grams) + "</b></div>"
         + "<div class=\"kv\"><span>Total print time</span><b data-total-minutes=\"" + esc(p.id) + "\">" + minutes(t.minutes) + "</b></div>"
         + "<div class=\"kv\"><span>Sellable units</span><b data-units=\"" + esc(p.id) + "\">" + t.units + "</b></div>"
-        + "<div class=\"kv\"><span>Batch total</span><b data-batch-total=\"" + esc(p.id) + "\">" + money(t.total) + "</b></div>"
-        + "<div class=\"kv\"><span>Cost per unit</span><b data-unit-cost=\"" + esc(p.id) + "\">" + money(t.unit) + "</b></div>"
+        + "<div class=\"kv\"><span>Batch total</span><b data-batch-total=\"" + esc(p.id) + "\">" + money(productDisplayTotals(t).total) + "</b></div>"
+        + "<div class=\"kv\"><span>Cost per unit</span><b data-unit-cost=\"" + esc(p.id) + "\">" + money(productDisplayTotals(t).unit) + "</b></div>"
         + "<div class=\"kv\"><span>Suggested price</span><b data-price-for=\"" + esc(p.id) + "\">" + moneyOrDash(t.rounded) + "</b></div>"
         + "</div>";
       html += "<div><p class=\"mini-h\">Cost breakdown</p>"
         + "<table><tbody data-breakdown=\"" + esc(p.id) + "\">"
-        + breakdownRowsFor(t).map(function (r) { return "<tr><td>" + r[0] + "</td><td>" + money(r[1]) + "</td></tr>"; }).join("")
-        + "<tr class=\"sum\"><td>Total batch</td><td>" + money(t.total) + "</td></tr>"
-        + "<tr class=\"unit\"><td>Per unit</td><td>" + money(t.unit) + "</td></tr>"
+        + productBreakdownHtml(t)
         + "</tbody></table></div>";
       html += "</div></div>";
       html += "</article>";
@@ -2032,6 +2125,9 @@
         prod.name = el.value;
       } else if (bits[2] === "units") {
         prod.units = Math.max(1, Math.round(num(el.value, 1)));
+      } else if (bits[2] === "design" || bits[2] === "hardware"
+                 || bits[2] === "finishing" || bits[2] === "other") {
+        prod[bits[2]] = Math.max(0, num(el.value, 0));
       }
     } else if (bits[0] === "part" && bits.length === 4) {
       var prod2 = findProduct(bits[1]);
