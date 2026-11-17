@@ -72,6 +72,12 @@
   .btn.danger:hover{background:var(--danger);border-color:var(--danger);color:#fff}
   .btn.danger:active{background:var(--danger-strong);border-color:var(--danger-strong);color:#fff}
   .btn.danger:focus-visible{outline:2px solid var(--danger);outline-offset:2px}
+  /* the save action is the primary commitment on the Quotation tab, so it reads
+     blue and filled, distinct from the neutral export buttons beside it */
+  .btn.blue{background:#1d4ed8;border-color:#1d4ed8;color:#fff;font-weight:600}
+  .btn.blue:hover{background:#1e40af;border-color:#1e40af;color:#fff}
+  .btn.blue:active{background:#1b3a91;border-color:#1b3a91}
+  .btn.blue:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
   .btn:disabled{opacity:.4;cursor:default}
 
   /* ---------- layout ---------- */
@@ -252,6 +258,7 @@
   /* the compact bar reports the batch calculator, so it stays on that tab */
   body[data-tab="products"] .sticky-result{display:none !important}
   body[data-tab="quotation"] .sticky-result{display:none !important}
+  body[data-tab="customers"] .sticky-result{display:none !important}
 
   /* ---------- quotation ---------- */
   textarea{
@@ -356,6 +363,38 @@
   .modal-actions .btn.danger{background:var(--danger);border-color:var(--danger);color:#fff}
   .modal-actions .btn.danger:hover{background:var(--danger-strong);border-color:var(--danger-strong)}
 
+  /* ---------- customers ---------- */
+  .cust-summary{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 14px}
+  .cust-stat{
+    flex:1 1 150px;background:#fff;border:1px solid var(--line);border-radius:12px;
+    padding:12px 14px;box-shadow:var(--shadow);
+  }
+  .cust-stat .lab{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:650}
+  .cust-stat .val{font-size:20px;font-weight:680;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.01em;margin-top:2px}
+  .cust-wrap{background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
+  .cust-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  table.cust{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  table.cust th{
+    text-align:left;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);
+    font-weight:650;padding:11px 14px;border-bottom:1px solid var(--line);white-space:nowrap;background:#fcfdfe;
+  }
+  table.cust td{padding:11px 14px;border-bottom:1px solid var(--line-2);font-size:13px;vertical-align:middle}
+  table.cust tr:last-child td{border-bottom:0}
+  table.cust tbody tr:hover{background:#fcfdfe}
+  table.cust .num{text-align:right;white-space:nowrap}
+  table.cust .qnum{font-weight:650;color:var(--ink);white-space:nowrap}
+  table.cust .buyer{font-weight:550;color:var(--ink-2);overflow-wrap:anywhere;min-width:110px}
+  table.cust .acts{text-align:right;white-space:nowrap}
+  table.cust .acts .btn+.btn{margin-left:6px}
+  .cust-empty{padding:38px 18px;text-align:center}
+  .cust-empty .big{font-size:14.5px;font-weight:600;color:var(--ink-2);margin-bottom:5px}
+  .cust-empty .sub2{font-size:12.5px;color:var(--muted)}
+  .cust-editing{
+    display:none;margin-bottom:14px;padding:10px 13px;border-radius:10px;font-size:12.5px;
+    background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;font-weight:600;
+  }
+  .cust-editing.show{display:block}
+
   @media (max-width:1020px){
     .layout{grid-template-columns:1fr}
     .prod-grid{grid-template-columns:1fr}
@@ -386,6 +425,9 @@
   @media (max-width:640px){
     /* Stack each line instead of hiding the price: the unit price stays editable. */
     .lines-head{display:none}
+    /* four tabs must fit a phone: equal shares, no horizontal scroll */
+    .tabbar{overflow-x:visible}
+    .tabbtn{flex:1 1 0;min-width:0;padding:9px 6px;font-size:12.5px}
     .litem{
       grid-template-columns:minmax(0,1fr) 72px 30px;
       grid-template-areas:"prod prod del" "qty price price" "ltotal ltotal ltotal";
@@ -406,6 +448,10 @@
     .modal-title{font-size:16px}
     .modal-actions{flex-direction:column;gap:8px}
     .modal-actions .btn{width:100%;justify-content:center}
+    /* customers: keep the table readable without pushing the page wide */
+    table.cust th,table.cust td{padding:10px 10px;font-size:12.5px}
+    table.cust .col-date{display:none}
+    .cust-stat{flex:1 1 100%}
   }
 
   /* ---------- print: only the quotation ---------- */
@@ -653,6 +699,7 @@
     <section class="tabpanel" id="panel-quotation" role="tabpanel" aria-labelledby="tab-quotation" tabindex="0" hidden>
       <div class="quote-layout">
         <div class="qeditor stack">
+          <div class="cust-editing" id="qEditingBanner" role="status"></div>
           <section class="card">
             <div class="card-h">
               <h2>Buyer &amp; quote details</h2>
@@ -731,10 +778,63 @@
             <button class="btn primary" id="btnCopyImage" type="button">Copy image</button>
             <button class="btn" id="btnDownloadPng" type="button">Download PNG</button>
             <button class="btn" id="btnPrintPdf" type="button">Save as PDF</button>
-            <button class="btn ghost small" id="btnSaveQuote" type="button">Save quote</button>
+            <button class="btn blue" id="btnSaveQuote" type="button">Save quote</button>
           </div>
+          <p class="note" id="qSaveNote" role="status" aria-live="polite"></p>
           <div class="qpaper" id="qPreview" aria-live="polite"></div>
           <p class="note" id="qFootNote">The preview is exactly what the image contains. Copy image pastes the PNG straight into Messenger or a chat.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ CUSTOMERS ============ -->
+    <section class="tabpanel" id="panel-customers" role="tabpanel" aria-labelledby="tab-customers" tabindex="0" hidden>
+      <div class="cust-summary">
+        <div class="cust-stat">
+          <div class="lab">Recorded orders</div>
+          <div class="val" id="custCount">0</div>
+        </div>
+        <div class="cust-stat">
+          <div class="lab">Total value</div>
+          <div class="val" id="custTotal">₱0.00</div>
+        </div>
+      </div>
+
+      <div class="products-head">
+        <div>
+          <h2>Customer orders</h2>
+          <p>Every saved quotation, newest first. Load one to reopen it in the Quotation tab.</p>
+        </div>
+        <div class="toolbar">
+          <input type="search" id="custSearch" placeholder="Search buyer or quote number" aria-label="Search customer orders" />
+          <select id="custSort" aria-label="Sort orders">
+            <option value="date-desc">Newest first</option>
+            <option value="date-asc">Oldest first</option>
+            <option value="total-desc">Total high to low</option>
+            <option value="total-asc">Total low to high</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="cust-wrap">
+        <div class="cust-scroll">
+          <table class="cust" id="custTable">
+            <thead>
+              <tr>
+                <th>Quote</th>
+                <th>Buyer</th>
+                <th class="col-date">Date</th>
+                <th class="num">Items</th>
+                <th class="num">Grand total</th>
+                <th class="acts">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="custBody"></tbody>
+          </table>
+        </div>
+        <div class="cust-empty" id="custEmpty" hidden>
+          <div class="big">No customer orders yet</div>
+          <div class="sub2">Save a quote from the Quotation tab and it will appear here.</div>
         </div>
       </div>
     </section>
@@ -828,7 +928,8 @@
   var TABS = [
     { id: "calculator", label: "Calculator", panel: "panel-calculator" },
     { id: "products",   label: "Products",   panel: "panel-products" },
-    { id: "quotation",  label: "Quotation",  panel: "panel-quotation" }
+    { id: "quotation",  label: "Quotation",  panel: "panel-quotation" },
+    { id: "customers",  label: "Customers",  panel: "panel-customers" }
   ];
   var DEFAULT_TAB = "calculator";
   function tabExists(id) {
@@ -1087,13 +1188,16 @@
       buyer: typeof q.buyer === "string" ? q.buyer : "",
       notes: typeof q.notes === "string" ? q.notes : "",
       showNumber: q.showNumber === false ? false : true,
+      /* when the record was recorded, used for newest-first ordering */
+      savedAt: typeof q.savedAt === "string" && q.savedAt ? q.savedAt : "",
       lines: Array.isArray(q.lines) ? q.lines.map(normalizeQuoteLine).filter(Boolean) : []
     };
   }
-  /* Allocates the next number, then advances the counter, so a number is never
-     handed out twice — including the quote created on first load. */
+  /* A draft shows the number it would receive, but the counter only advances
+     when the record is actually saved, so an abandoned draft never burns a
+     number and every saved record takes the next one in sequence. */
   function newQuote() {
-    var q = normalizeQuote({
+    return normalizeQuote({
       id: uid("q"),
       number: formatQuoteNumber(state.quoteSeq),
       date: todayISO(),
@@ -1101,8 +1205,6 @@
       notes: "",
       lines: []
     });
-    state.quoteSeq = quoteNumberValue(q.number) + 1;
-    return q;
   }
   /* The live quote being edited; created on demand so old saves upgrade cleanly. */
   function ensureCurrentQuote() {
@@ -1130,6 +1232,35 @@
     return "quotation-" + num + "-" + who + "." + ext;
   }
   function currentQuoteBuyer(q) { return (q && q.buyer || "").trim(); }
+
+  /* ---------------- customer orders ---------------- */
+
+  /* A record is just a saved quote with a savedAt stamp; state.quotes holds them
+     all, and state.current.id links the live draft to its record when loaded. */
+  function findRecord(id) {
+    for (var i = 0; i < state.quotes.length; i++) if (state.quotes[i].id === id) return state.quotes[i];
+    return null;
+  }
+  function recordIsSaved(q) { return !!(q && findRecord(q.id)); }
+  function recordItemCount(q) {
+    var n = 0;
+    (q.lines || []).forEach(function (l) { n += Math.max(1, Math.round(num(l.qty, 1))); });
+    return n;
+  }
+  function recordStats() {
+    var count = state.quotes.length;
+    var total = 0;
+    state.quotes.forEach(function (q) { total += quoteTotal(q); });
+    return { count: count, total: total };
+  }
+  function nextRecordNumber() {
+    var seq = state.quoteSeq;
+    state.quotes.forEach(function (q) {
+      var n = quoteNumberValue(q.number);
+      if (n >= seq) seq = n + 1;
+    });
+    return formatQuoteNumber(seq);
+  }
 
   function normalizeState(raw) {
     var seed = seedState();
@@ -1587,7 +1718,7 @@
     return s === "Done" ? "dn" : s === "In Progress" ? "ip" : "ns";
   }
 
-  var ui = { search: "", status: "all", open: {} };
+  var ui = { search: "", status: "all", open: {}, custSearch: "", custSort: "date-desc" };
 
   function visibleProducts() {
     var q = ui.search.trim().toLowerCase();
@@ -1979,7 +2110,7 @@
 
   var qEls = {};
   function qInit() {
-    ["qBuyer","qNumber","qDate","qNotes","qLines","qGrand","qPreview","qLineCount","qSavedAt","qHint","qShowNumber","qDeleteSaved"]
+    ["qBuyer","qNumber","qDate","qNotes","qLines","qGrand","qPreview","qLineCount","qSavedAt","qHint","qShowNumber","qDeleteSaved","qEditingBanner","qSaveNote"]
       .forEach(function (id) { qEls[id] = document.getElementById(id); });
   }
 
@@ -2045,9 +2176,27 @@
     qEls.qDate.value = q.date || "";
     qEls.qNotes.value = q.notes || "";
     qEls.qShowNumber.checked = q.showNumber !== false;
+    renderEditingBanner();
     renderQuoteLines();
     renderQuoteSavedList();
     renderQuotePreview();
+  }
+
+  /* Says plainly whether Save will create a record or update the loaded one. */
+  function renderEditingBanner() {
+    var el = qEls.qEditingBanner;
+    if (!el) return;
+    var q = ensureCurrentQuote();
+    var rec = findRecord(q.id);
+    if (rec) {
+      el.innerHTML = "Editing <strong>" + esc(rec.number) + "</strong>"
+        + (rec.buyer ? " for " + esc(rec.buyer) : "")
+        + " — Save updates this record.";
+      el.classList.add("show");
+    } else {
+      el.textContent = "";
+      el.classList.remove("show");
+    }
   }
 
   function renderQuoteLines() {
@@ -2614,24 +2763,193 @@
     });
   }
 
-  function saveQuote() {
+  /* Saves the on-screen quote as a customer order. If the draft came from a
+     loaded record, that same record is updated in place; otherwise a new record
+     is created with the next number. Either way the record count grows at most
+     by one, and a re-save never renumbers. */
+  function saveQuote(opts) {
+    opts = opts || {};
     var q = ensureCurrentQuote();
     q.buyer = qEls.qBuyer.value;
-    q.number = qEls.qNumber.value || q.number;
     q.date = qEls.qDate.value || q.date;
     q.notes = qEls.qNotes.value;
     q.showNumber = qEls.qShowNumber.checked;
+
+    var existing = findRecord(q.id);
+    var isUpdate = !!existing;
+
+    if (!isUpdate) {
+      /* A typed-in number is allowed, but it must not collide with a record. */
+      var typed = String(qEls.qNumber.value || "").trim();
+      var taken = false;
+      state.quotes.forEach(function (s) { if (s.number === typed) taken = true; });
+      q.number = (typed && !taken) ? typed : nextRecordNumber();
+    }
+
     var snapshot = normalizeQuote(JSON.parse(JSON.stringify(q)));
-    var at = -1;
-    state.quotes.forEach(function (s, i) { if (s.id === snapshot.id) at = i; });
-    if (at >= 0) state.quotes[at] = snapshot;
-    else state.quotes.unshift(snapshot);
-    /* The next new quote takes the next number; the saved one keeps its own. */
+    snapshot.savedAt = new Date().toISOString();
+
+    if (isUpdate) {
+      for (var i = 0; i < state.quotes.length; i++) {
+        if (state.quotes[i].id === snapshot.id) { state.quotes[i] = snapshot; break; }
+      }
+    } else {
+      state.quotes.unshift(snapshot);
+    }
+    /* The counter always sits above every number in use. */
     var n = quoteNumberValue(snapshot.number);
     if (n >= state.quoteSeq) state.quoteSeq = n + 1;
-    save(); renderQuote();
-    toast("Saved " + snapshot.number);
-    return snapshot;
+
+    /* keep the draft pointing at the record, so the next Save updates it */
+    state.current = normalizeQuote(JSON.parse(JSON.stringify(snapshot)));
+    save();
+    renderQuote();
+    renderCustomers();
+
+    var msg = (isUpdate ? "Updated " : "Saved as ") + snapshot.number;
+    if (!opts.silent) {
+      if (qEls.qSaveNote) {
+        qEls.qSaveNote.textContent = msg;
+        qEls.qSaveNote.classList.add("show");
+      }
+      toast(msg);
+    }
+    return { record: snapshot, created: !isUpdate, message: msg };
+  }
+
+  /* Loads a record back into the Quotation tab exactly as stored: the record's
+     own unit prices are restored, not the current product suggestions. */
+  function loadRecord(id) {
+    var found = findRecord(id);
+    if (!found) return null;
+    state.current = normalizeQuote(JSON.parse(JSON.stringify(found)));
+    save();
+    renderQuote();
+    setTab("quotation", { persist: true, focus: false });
+    if (qEls.qSaveNote) {
+      qEls.qSaveNote.textContent = "Editing " + found.number;
+      qEls.qSaveNote.classList.add("show");
+    }
+    toast("Editing " + found.number);
+    return JSON.parse(JSON.stringify(state.current));
+  }
+
+  /* ---------------- customers UI ---------------- */
+
+  var cEls = {};
+  function custInit() {
+    ["custBody", "custEmpty", "custCount", "custTotal", "custSearch", "custSort", "custTable"]
+      .forEach(function (id) { cEls[id] = document.getElementById(id); });
+  }
+
+  function visibleRecords() {
+    var term = String(ui.custSearch || "").trim().toLowerCase();
+    var list = state.quotes.slice();
+    if (term) {
+      list = list.filter(function (q) {
+        return String(q.buyer || "").toLowerCase().indexOf(term) >= 0
+          || String(q.number || "").toLowerCase().indexOf(term) >= 0;
+      });
+    }
+    var mode = ui.custSort || "date-desc";
+    var t = function (q) { return quoteTotal(q); };
+    var d = function (q) { return String(q.savedAt || "") + "|" + String(q.date || ""); };
+    list.sort(function (a, b) {
+      if (mode === "total-desc") return t(b) - t(a) || d(b).localeCompare(d(a));
+      if (mode === "total-asc") return t(a) - t(b) || d(b).localeCompare(d(a));
+      if (mode === "date-asc") return d(a).localeCompare(d(b));
+      return d(b).localeCompare(d(a));
+    });
+    return list;
+  }
+
+  function renderCustomers() {
+    if (!cEls.custBody) return;
+    var stats = recordStats();
+    cEls.custCount.textContent = String(stats.count);
+    cEls.custTotal.textContent = money(stats.total);
+
+    var rows = visibleRecords();
+    var hasAny = state.quotes.length > 0;
+    cEls.custEmpty.hidden = rows.length > 0;
+    cEls.custTable.style.display = rows.length ? "" : "none";
+
+    if (!rows.length) {
+      if (hasAny) {
+        cEls.custEmpty.innerHTML = "<div class=\"big\">No matching orders</div>"
+          + "<div class=\"sub2\">No order matches that search. Clear it to see all " + state.quotes.length + ".</div>";
+      } else {
+        cEls.custEmpty.innerHTML = "<div class=\"big\">No customer orders yet</div>"
+          + "<div class=\"sub2\">Save a quote from the Quotation tab and it will appear here.</div>";
+      }
+      cEls.custBody.innerHTML = "";
+      return;
+    }
+
+    var editingId = state.current ? state.current.id : null;
+    var html = "";
+    rows.forEach(function (q) {
+      var isEditing = q.id === editingId;
+      html += "<tr data-record=\"" + esc(q.id) + "\">";
+      html += "<td class=\"qnum\">" + esc(q.number) + (isEditing ? " <span class=\"badge\" style=\"font-size:10px\">editing</span>" : "") + "</td>";
+      html += "<td class=\"buyer\">" + esc(q.buyer || "—") + "</td>";
+      html += "<td class=\"col-date\">" + esc(formatQuoteDate(q.date)) + "</td>";
+      html += "<td class=\"num\">" + recordItemCount(q) + "</td>";
+      html += "<td class=\"num\">" + money(quoteTotal(q)) + "</td>";
+      html += "<td class=\"acts\">"
+        + "<button class=\"btn small\" type=\"button\" data-load-record=\"" + esc(q.id) + "\">Load</button>"
+        + "<button class=\"btn small danger\" type=\"button\" data-del-record=\"" + esc(q.id) + "\">Delete</button>"
+        + "</td>";
+      html += "</tr>";
+    });
+    cEls.custBody.innerHTML = html;
+  }
+
+  function wireCustomers() {
+    cEls.custSearch.addEventListener("input", function (ev) {
+      ui.custSearch = ev.target.value;
+      renderCustomers();
+    });
+    cEls.custSort.addEventListener("change", function (ev) {
+      ui.custSort = ev.target.value;
+      renderCustomers();
+    });
+    cEls.custBody.addEventListener("click", function (ev) {
+      var t = ev.target;
+      if (!(t instanceof Element)) return;
+
+      var loadBtn = t.closest("[data-load-record]");
+      if (loadBtn) {
+        loadRecord(loadBtn.getAttribute("data-load-record"));
+        return;
+      }
+
+      var delBtn = t.closest("[data-del-record]");
+      if (delBtn) {
+        var rec = findRecord(delBtn.getAttribute("data-del-record"));
+        if (!rec) return;
+        var label = rec.number + (rec.buyer ? " for " + rec.buyer : "");
+        openConfirm({
+          trigger: delBtn,
+          title: "Delete customer order?",
+          body: "Delete customer order <strong>" + esc(label) + "</strong>?",
+          confirmLabel: "Delete order",
+          onConfirm: function () {
+            state.quotes = state.quotes.filter(function (x) { return x.id !== rec.id; });
+            /* If the draft was that record, detach it into a fresh draft. */
+            if (state.current && state.current.id === rec.id) {
+              var draft = normalizeQuote(JSON.parse(JSON.stringify(state.current)));
+              draft.id = uid("q");
+              draft.number = nextRecordNumber();
+              state.current = draft;
+            }
+            save(); renderQuote(); renderCustomers();
+            toast("Order deleted");
+          }
+        });
+        return;
+      }
+    });
   }
 
   /* ---------------- confirm modal ---------------- */
@@ -2775,13 +3093,16 @@
   applyTab();
   qInit();
   modalInit();
+  custInit();
   if (!state.current) {
+    /* A draft is free until it is saved; saving is what takes a number. */
     ensureCurrentQuote();
-    /* The first quote consumes Q-0001, so persist that before anyone reloads. */
     save();
   }
   wireQuote();
+  wireCustomers();
   renderQuote();
+  renderCustomers();
   syncTopbarHeight();
   window.addEventListener("resize", syncTopbarHeight);
   window.addEventListener("orientationchange", syncTopbarHeight);
@@ -2905,6 +3226,33 @@
       body: function () { return modalEls.confirmBody.textContent; },
       confirmLabel: function () { return modalEls.confirmOk.textContent; },
       overlayHidden: function () { return modalEls.confirmOverlay.hidden; }
+    },
+    customers: {
+      records: function () { return JSON.parse(JSON.stringify(state.quotes)); },
+      stats: function () { return recordStats(); },
+      save: function () { return saveQuote(); },
+      load: function (id) { return loadRecord(id); },
+      nextNumber: function () { return nextRecordNumber(); },
+      search: function (term) {
+        var el = document.getElementById('custSearch');
+        el.value = term === undefined ? '' : String(term);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        return visibleRecords().map(function (q) { return q.number; });
+      },
+      sort: function (mode) {
+        var el = document.getElementById('custSort');
+        el.value = mode;
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+        return visibleRecords().map(function (q) { return q.number; });
+      },
+      rowCount: function () { return document.querySelectorAll('#custBody tr').length; },
+      emptyVisible: function () { return !document.getElementById('custEmpty').hidden; },
+      emptyText: function () { return document.getElementById('custEmpty').textContent.replace(/\s+/g, ' ').trim(); },
+      editingBanner: function () {
+        var el = document.getElementById('qEditingBanner');
+        return el && el.classList.contains('show') ? el.textContent.replace(/\s+/g, ' ').trim() : '';
+      },
+      saveNote: function () { return document.getElementById('qSaveNote').textContent.trim(); }
     }
   };
 })();
