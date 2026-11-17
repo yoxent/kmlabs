@@ -71,6 +71,7 @@
   .brand h1{margin:0;font-size:15px;font-weight:650;letter-spacing:-.01em}
   .brand p{margin:0;font-size:12px;color:var(--km-muted)}
   .top-actions{display:flex;gap:8px;flex-wrap:wrap}
+  .calc-tools{display:flex;justify-content:flex-end;margin:0 0 14px}
   .theme-switch{
     display:inline-flex;align-items:center;padding:3px;gap:2px;flex:none;
     border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface-2);
@@ -355,7 +356,8 @@
   textarea:focus{outline:none;border-color:var(--km-accent);box-shadow:var(--focus)}
   .quote-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:22px;align-items:start}
   .lineitems{display:flex;flex-direction:column;gap:10px}
-  .litem{display:grid;grid-template-columns:minmax(0,1fr) 74px 108px minmax(0,96px) 32px;gap:8px;align-items:end}
+  .litem{display:grid;grid-template-columns:minmax(0,1fr) 74px 108px minmax(0,96px) 32px;gap:8px;align-items:center}
+  .litem [data-qdel]{justify-self:end}
   .litem .field label{font-size:11px}
   .litem .lt{font-size:13px;font-weight:600;padding:9px 0;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   .lines-head{display:grid;grid-template-columns:minmax(0,1fr) 74px 108px minmax(0,96px) 32px;gap:8px;padding:0 0 2px}
@@ -666,7 +668,6 @@
         <button class="theme-opt" type="button" data-theme-value="dark" aria-pressed="false">Dark</button>
         <button class="theme-opt" type="button" data-theme-value="system" aria-pressed="true">System</button>
       </div>
-      <button class="btn ghost" id="btnReset" type="button">Reset to defaults</button>
     </div>
   </div>
 </header>
@@ -679,6 +680,9 @@
     <div class="tabbar" id="tabbar" role="tablist" aria-label="App sections"></div>
 
     <section class="tabpanel" id="panel-calculator" role="tabpanel" aria-labelledby="tab-calculator" tabindex="0">
+    <div class="calc-tools">
+      <button class="btn ghost" id="btnReset" type="button">Reset to defaults</button>
+    </div>
     <div class="layout">
       <!-- ============ INPUTS ============ -->
       <div class="stack">
@@ -840,7 +844,6 @@
               <div class="lineitems" id="qLines"></div>
               <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
                 <button class="btn" id="btnAddLine" type="button">Add line</button>
-                <button class="btn ghost small" id="btnNewQuote" type="button">New quote</button>
               </div>
               <div class="grid-2" style="margin-top:12px">
                 <div class="field">
@@ -882,6 +885,7 @@
             <button class="btn primary" id="btnCopyImage" type="button">Copy image</button>
             <button class="btn" id="btnDownloadPng" type="button">Download PNG</button>
             <button class="btn" id="btnPrintPdf" type="button">Save as PDF</button>
+            <button class="btn ghost" id="btnNewQuote" type="button">New quote</button>
             <button class="btn blue" id="btnSaveQuote" type="button">Save quote</button>
           </div>
           <p class="note" id="qSaveNote" role="status" aria-live="polite"></p>
@@ -2638,7 +2642,7 @@
       html += "<div class=\"field\"><div class=\"ctl money\"><span class=\"pre\">₱</span>"
         + "<input type=\"number\" min=\"0\" step=\"1\" data-qline=\"" + esc(l.id) + "\" data-lf=\"unitPrice\" value=\"" + l.unitPrice + "\" aria-label=\"Unit price\" /></div></div>";
       html += "<div class=\"lt\">" + money(lineTotal(l)) + "</div>";
-      html += "<button class=\"btn icon\" type=\"button\" data-qdel=\"" + esc(l.id) + "\" aria-label=\"Remove line\" style=\"margin-bottom:1px\">×</button>";
+      html += "<button class=\"btn icon danger\" type=\"button\" data-qdel=\"" + esc(l.id) + "\" aria-label=\"Remove line\" style=\"padding:5px 8px\">×</button>";
       html += "</div>";
     });
     qEls.qLines.innerHTML = html;
@@ -3164,13 +3168,16 @@
       quoteTouch();
     });
 
-    document.getElementById("btnNewQuote").addEventListener("click", function () {
-      var cur = ensureCurrentQuote();
+    function quoteIsBlank(q) {
       /* If nothing is on screen yet, pressing again must not create a new draft
          (and so can never burn a number). */
-      var isBlank = !currentQuoteBuyer(cur) && !(cur.lines || []).length
-        && !(cur.notes || "").trim() && (cur.isDraft || !findRecord(cur.id));
-      if (isBlank) {
+      return !currentQuoteBuyer(q) && !(q.lines || []).length
+        && !(q.notes || "").trim() && (q.isDraft || !findRecord(q.id));
+    }
+
+    function beginNewQuote() {
+      var cur = ensureCurrentQuote();
+      if (quoteIsBlank(cur)) {
         var same = quoteDisplayNumber(cur);
         if (qEls.qSaveNote) {
           qEls.qSaveNote.textContent = "New quote " + same;
@@ -3187,6 +3194,19 @@
         qEls.qSaveNote.classList.add("show");
       }
       toast("New quote " + shown);
+    }
+
+    document.getElementById("btnNewQuote").addEventListener("click", function () {
+      var cur = ensureCurrentQuote();
+      if (quoteIsBlank(cur)) { beginNewQuote(); return; }
+      openConfirm({
+        trigger: this,
+        title: "Start a new quote?",
+        body: "This replaces the quote on screen with a blank one. Anything you already saved stays in Saved quotes.",
+        confirmLabel: "New quote",
+        warnText: "Unsaved edits on this quote will be left behind.",
+        onConfirm: beginNewQuote
+      });
     });
 
     document.getElementById("btnSaveQuote").addEventListener("click", function () {
@@ -3594,35 +3614,20 @@
   }
 
   $("#btnReset").addEventListener("click", function () {
-    var keep = completedRecords();
+    /* Calculator rates only. Products, the open quote, and saved orders stay. */
     var doReset = function () {
-      /* Reset returns rates to defaults and clears the open draft. Saved records
-         are order history, so they are all kept — completed ones especially. */
       state.inputs = Object.assign({}, DEFAULTS);
-      state.current = null;
-      ensureCurrentQuote();
       save();
       syncInputs();
       render();
-      renderQuote();
-      renderCustomers();
-      toast("Rates reset to defaults"
-        + (keep.length ? " — " + keep.length + " completed order" + (keep.length === 1 ? "" : "s") + " kept" : ""));
+      toast("Rates reset to defaults");
     };
-
-    if (!keep.length) { doReset(); return; }
-
     openConfirm({
       trigger: this,
-      title: "Reset to defaults?",
-      body: "Rates return to their defaults and the open quote is cleared. "
-        + "<strong>" + keep.length + " completed order" + (keep.length === 1 ? "" : "s")
-        + " will be kept</strong>: "
-        + esc(keep.map(function (r) {
-            return migrateQuoteNumber(r.number) + (r.buyer ? " for " + r.buyer : "");
-          }).join(", ")) + ".",
-      confirmLabel: "Reset keeping orders",
-      warnText: "Rates and the open quote are cleared. Completed orders are kept.",
+      title: "Reset calculator rates?",
+      body: "Filament, machine, labor, and pricing rates return to the shop defaults. Products, quotes, and customer orders stay as they are.",
+      confirmLabel: "Reset rates",
+      warnText: "Every product reprices from these rates.",
       onConfirm: doReset
     });
   });
@@ -3844,6 +3849,7 @@
       newQuote: function () {
         /* drives the real button, so tests cover the blank-draft guard too */
         document.getElementById('btnNewQuote').click();
+        if (modalState.open) document.getElementById('confirmOk').click();
         return quoteDisplayNumber(ensureCurrentQuote());
       },
       image: function () {
@@ -3958,6 +3964,7 @@
       },
       newQuote: function () {
         document.getElementById('btnNewQuote').click();
+        if (modalState.open) document.getElementById('confirmOk').click();
         return { number: quoteDisplayNumber(ensureCurrentQuote()),
                  savedCount: state.quotes.length,
                  blank: !currentQuoteBuyer(ensureCurrentQuote()) && !ensureCurrentQuote().lines.length };
