@@ -284,7 +284,15 @@
   .qpaper .qto{margin:14px 0 16px}
   .qpaper .qto .lab{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:2px}
   .qpaper .qto .who{font-size:14px;font-weight:600;color:var(--ink)}
-  .qpaper table.qtable{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  .qpaper table.qtable{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums}
+  /* name column: capped width, wraps to two lines, never pushes the amounts */
+  .qpaper table.qtable col:nth-child(1){width:40%}
+  .qpaper table.qtable td.qname{
+    overflow-wrap:anywhere;word-break:break-word;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+    padding-right:12px;
+  }
+  .qpaper table.qtable th.r,.qpaper table.qtable td.r{padding-left:12px}
   .qpaper table.qtable th{
     text-align:left;font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);
     font-weight:600;padding:0 0 7px;border-bottom:1px solid var(--line);
@@ -299,6 +307,20 @@
   .qpaper .qempty{padding:22px 0;color:var(--muted);text-align:center;font-size:12px}
   .qpaper .qfoot{margin-top:18px;font-size:10px;color:var(--muted-2);text-align:center}
   .req{color:#b42318;font-weight:600}
+  .switch{display:flex;align-items:center;gap:9px;margin-top:14px;cursor:pointer;user-select:none;width:fit-content}
+  .switch input{position:absolute;opacity:0;width:0;height:0}
+  .switch-track{
+    width:38px;height:22px;border-radius:999px;background:#cbd5e1;position:relative;
+    transition:background .16s ease;flex:none;
+  }
+  .switch-dot{
+    position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;
+    box-shadow:0 1px 2px rgba(15,23,42,.25);transition:transform .16s ease;
+  }
+  .switch input:checked + .switch-track{background:var(--accent)}
+  .switch input:checked + .switch-track .switch-dot{transform:translateX(16px)}
+  .switch input:focus-visible + .switch-track{outline:2px solid var(--accent);outline-offset:2px}
+  .switch-label{font-size:13px;color:var(--ink-2);font-weight:550}
 
   @media (max-width:1020px){
     .layout{grid-template-columns:1fr}
@@ -616,6 +638,11 @@
                   </div>
                 </div>
               </div>
+              <label class="switch" for="qShowNumber">
+                <input type="checkbox" id="qShowNumber" checked />
+                <span class="switch-track" aria-hidden="true"><span class="switch-dot"></span></span>
+                <span class="switch-label">Show quote number</span>
+              </label>
               <p class="note" id="qHint">Add lines from your saved products, then hand the quote over as a PNG.</p>
             </div>
           </section>
@@ -1001,6 +1028,7 @@
       date: /^\d{4}-\d{2}-\d{2}$/.test(String(q.date || "")) ? q.date : todayISO(),
       buyer: typeof q.buyer === "string" ? q.buyer : "",
       notes: typeof q.notes === "string" ? q.notes : "",
+      showNumber: q.showNumber === false ? false : true,
       lines: Array.isArray(q.lines) ? q.lines.map(normalizeQuoteLine).filter(Boolean) : []
     };
   }
@@ -1875,7 +1903,7 @@
 
   var qEls = {};
   function qInit() {
-    ["qBuyer","qNumber","qDate","qNotes","qLines","qGrand","qPreview","qLineCount","qSavedAt","qHint"]
+    ["qBuyer","qNumber","qDate","qNotes","qLines","qGrand","qPreview","qLineCount","qSavedAt","qHint","qShowNumber"]
       .forEach(function (id) { qEls[id] = document.getElementById(id); });
   }
 
@@ -1902,7 +1930,9 @@
     var html = "";
     html += "<div class=\"qbrand\">"
       + "<div class=\"biz\">KM Labs PH<small>3D printing &middot; custom parts</small></div>"
-      + "<div class=\"qdoc\"><b>" + esc(q.number || "Q-0001") + "</b><br />" + esc(formatQuoteDate(q.date)) + "</div>"
+      + (q.showNumber === false
+          ? "<div class=\"qdoc\">" + esc(formatQuoteDate(q.date)) + "</div>"
+          : "<div class=\"qdoc\"><b>" + esc(q.number || "Q-0001") + "</b><br />" + esc(formatQuoteDate(q.date)) + "</div>")
       + "</div>";
     html += "<div class=\"qto\"><div class=\"lab\">Prepared for</div><div class=\"who\">"
       + (currentQuoteBuyer(q) ? esc(q.buyer) : "<span style=\"color:#94a3b8;font-weight:500\">Buyer name</span>")
@@ -1910,10 +1940,19 @@
     if (!rows.length) {
       html += "<div class=\"qempty\">No line items yet.</div>";
     } else {
-      html += "<table class=\"qtable\"><thead><tr><th>Item</th><th class=\"r\">Qty</th><th class=\"r\">Unit price</th><th class=\"r\">Amount</th></tr></thead><tbody>";
+      /* colgroup mirrors Q_COLS so the on-screen preview and the canvas agree. */
+      html += "<table class=\"qtable\"><colgroup>"
+        + Q_COLS.map(function (c) { return "<col style=\"width:" + Math.round(c.frac * 100) + "%\" />"; }).join("")
+        + "</colgroup><thead><tr>"
+        + Q_COLS.map(function (c) {
+            return "<th" + (c.align === "right" ? " class=\"r\"" : "") + ">" + esc(c.label) + "</th>";
+          }).join("")
+        + "</tr></thead><tbody>";
       rows.forEach(function (r) {
-        html += "<tr><td>" + esc(r.name) + "</td><td class=\"r\">" + nf(r.qty, 0) + "</td>"
-          + "<td class=\"r\">" + money(r.unit) + "</td><td class=\"r\">" + money(r.total) + "</td></tr>";
+        html += "<tr><td class=\"qname\">" + esc(r.name) + "</td>"
+          + "<td class=\"r\">" + nf(r.qty, 0) + "</td>"
+          + "<td class=\"r\">" + money(r.unit) + "</td>"
+          + "<td class=\"r\">" + money(r.total) + "</td></tr>";
       });
       html += "</tbody></table>";
     }
@@ -1929,6 +1968,7 @@
     qEls.qNumber.value = q.number || "";
     qEls.qDate.value = q.date || "";
     qEls.qNotes.value = q.notes || "";
+    qEls.qShowNumber.checked = q.showNumber !== false;
     renderQuoteLines();
     renderQuoteSavedList();
     renderQuotePreview();
@@ -1982,11 +2022,119 @@
      layout to reflow: the same numbers the preview shows are the pixels shipped. */
   var Q_IMG = { w: 1000, scale: 2, pad: 56 };
 
+  /* Shared column model: the canvas and the on-screen preview use the same
+     fractions and the same right-aligned rules, so the exported PNG and the
+     preview agree. Amount columns are wide enough for the widest realistic
+     value and are separated by a real gutter, so text can never collide. */
+  var Q_COLS = [
+    { key: "name",  label: "Item",        frac: 0.40, align: "left"  },
+    { key: "qty",   label: "Qty",         frac: 0.09, align: "right" },
+    { key: "unit",  label: "Unit price",  frac: 0.21, align: "right" },
+    { key: "total", label: "Line total",  frac: 0.21, align: "right" }
+  ];
+  var Q_GUTTER = 0.03;
+
+  /* Resolves the fractions into concrete pixel boxes for a given content width. */
+  function quoteColumnBoxes(contentW) {
+    var gut = Math.round(contentW * Q_GUTTER);
+    var used = 0;
+    var boxes = [];
+    Q_COLS.forEach(function (c, i) {
+      var w = i === Q_COLS.length - 1
+        ? contentW - used                        /* last column absorbs rounding */
+        : Math.round(contentW * c.frac);
+      boxes.push({ key: c.key, label: c.label, align: c.align, width: w });
+      used += w + gut;
+    });
+    var x = 0;
+    boxes.forEach(function (b, i) {
+      b.left = x;
+      b.right = x + b.width;
+      x = b.right + gut;
+    });
+    return { boxes: boxes, gutter: gut, total: contentW };
+  }
+
   function qImgFont(weight, size) {
     return weight + " " + size + "px -apple-system, BlinkMacSystemFont, \"Segoe UI\", Inter, Roboto, Arial, sans-serif";
   }
   function qCanvasFont(ctx, weight, size) {
     ctx.font = qImgFont(weight, size);
+  }
+
+  /* Wraps a product name into at most maxLines lines inside maxW. When the name
+     still does not fit, the last line is trimmed and given an ellipsis so the
+     cut is visible rather than looking like a typo. */
+  function wrapQuoteName(ctx, text, maxW, maxLines) {
+    var words = String(text == null ? "" : text).split(/\s+/).filter(Boolean);
+    if (!words.length) return [""];
+
+    var lines = [];
+    var line = "";
+    var overflowed = false;
+
+    words.forEach(function (wd) {
+      var trial = line ? line + " " + wd : wd;
+      if (ctx.measureText(trial).width <= maxW) { line = trial; return; }
+      if (line) { lines.push(line); line = wd; return; }
+      /* A single word wider than the column: hard-break it. */
+      var chunk = wd;
+      while (chunk.length > 1 && ctx.measureText(chunk).width > maxW) chunk = chunk.slice(0, -1);
+      lines.push(chunk);
+      line = wd.slice(chunk.length);
+      if (!line) return;
+      overflowed = true;
+    });
+    if (line) lines.push(line);
+    if (lines.length > maxLines) overflowed = true;
+
+    lines = lines.slice(0, maxLines);
+    if (overflowed) {
+      var last = lines[maxLines - 1];
+      while (last.length > 1 && ctx.measureText(last + "…").width > maxW) last = last.slice(0, -1);
+      lines[maxLines - 1] = last.replace(/[\s.,;:-]+$/, "") + "…";
+    }
+    return lines;
+  }
+
+  /* Geometry + measured text widths, used by the canvas and by verification. */
+  function quoteLayout(contentW) {
+    var probe = document.createElement("canvas");
+    var ctx = probe.getContext("2d");
+    var cols = quoteColumnBoxes(contentW);
+    var measure = function (text, weight, size) {
+      qCanvasFont(ctx, weight, size);
+      return ctx.measureText(String(text)).width;
+    };
+    var out = { gutter: cols.gutter, columns: [], headers: [], widest: null };
+    cols.boxes.forEach(function (b) {
+      out.columns.push({ key: b.key, label: b.label, align: b.align, left: b.left, right: b.right, width: b.width });
+      out.headers.push({
+        key: b.key,
+        text: b.label,
+        width: measure(b.label, "600", 14),
+        weight: "600", size: 14
+      });
+    });
+    /* The widest realistic amount, as a formatted peso string. */
+    var widest = money(12345.67);
+    var wWidest = measure(widest, "600", 19);
+    out.widest = { text: widest, width: wWidest, weight: "600", size: 19 };
+    return out;
+  }
+
+  /* Renders the amount columns with their text boxes so callers can prove the
+     columns never intersect. */
+  function quoteAmountBoxes(boxes, unitText, totalText, measure) {
+    var byKey = {};
+    boxes.forEach(function (b) { byKey[b.key] = b; });
+    var unit = byKey.unit, total = byKey.total;
+    var wu = measure(unitText, "400", 19);
+    var wt = measure(totalText, "600", 19);
+    return {
+      unit: { left: unit.right - wu, right: unit.right, width: wu, columnLeft: unit.left, columnRight: unit.right },
+      total: { left: total.right - wt, right: total.right, width: wt, columnLeft: total.left, columnRight: total.right }
+    };
   }
 
   function drawQuoteCanvas(q, opts) {
@@ -2019,9 +2167,25 @@
     }
 
     var rowH = 46;
-    var headH = 150;
+    /* The brand/date block is 22px shorter when the number is hidden, so the
+       whole page below reflows up instead of leaving a blank row. */
+    var headHShown = 150;
+    var headHHidden = 128;
+    var headH = q.showNumber === false ? headHHidden : headHShown;
+    var brandAdvance = q.showNumber === false ? 74 : 96;
     var toH = 96;
-    var tableH = rows.length ? 52 + rows.length * rowH : 60;
+    var lineH = 24;
+    /* Height must allow for names wrapping to two lines, so measure first. */
+    var nameColW = quoteColumnBoxes(contentW).boxes[0].width;
+    qCanvasFont(pctx, "500", 19);
+    var rowHeights = rows.map(function (r) {
+      var n = wrapQuoteName(pctx, r.name, nameColW, 2).length;
+      var textH = Math.max(18, n * lineH + 2);
+      return { lines: n, box: Math.max(rowH, 12 + n * lineH) + 18 };
+    });
+    var tableH = 52 + (rowHeights.length
+      ? rowHeights.reduce(function (a, h) { return a + h.box; }, 0)
+      : 60);
     var sumH = 110;
     var notesH = noteLines.length ? 46 + noteLines.length * 26 : 0;
     var footH = 74;
@@ -2048,15 +2212,23 @@
     ctx.fillText("3D printing · custom parts", pad, y + 70);
 
     ctx.textAlign = "right";
-    ctx.fillStyle = "#0f172a";
-    qCanvasFont(ctx, "700", 24);
-    ctx.fillText(q.number || "Q-0001", W - pad, y + 32);
-    ctx.fillStyle = "#64748b";
-    qCanvasFont(ctx, "400", 18);
-    ctx.fillText(formatQuoteDate(q.date), W - pad, y + 60);
+    if (q.showNumber !== false) {
+      ctx.fillStyle = "#0f172a";
+      qCanvasFont(ctx, "700", 24);
+      ctx.fillText(q.number || "Q-0001", W - pad, y + 32);
+      ctx.fillStyle = "#64748b";
+      qCanvasFont(ctx, "400", 18);
+      ctx.fillText(formatQuoteDate(q.date), W - pad, y + 60);
+    } else {
+      /* No number at all: the date rises into the freed row and the block
+         shortens, so the space genuinely closes instead of staying blank. */
+      ctx.fillStyle = "#64748b";
+      qCanvasFont(ctx, "400", 18);
+      ctx.fillText(formatQuoteDate(q.date), W - pad, y + 46);
+    }
     ctx.textAlign = "left";
 
-    y += 96;
+    y += brandAdvance;
     ctx.strokeStyle = "#0f172a";
     ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
@@ -2072,17 +2244,22 @@
     ctx.fillText(buyer, pad, y);
     y += 34;
 
-    // table
-    var colQty = W - pad - 300;
-    var colUnit = W - pad - 170;
-    var colAmt = W - pad;
+    // table — columns come from the shared model, all right-aligned with gutters
+    var cols = quoteColumnBoxes(contentW);
+    var colOf = {};
+    cols.boxes.forEach(function (b) { colOf[b.key] = b; });
+    var x0 = pad;
+    var nameMaxW = colOf.name.width;
+    var rowH = 46;
+
     ctx.fillStyle = "#64748b";
     qCanvasFont(ctx, "600", 14);
-    ctx.fillText("ITEM", pad, y);
+    ctx.textAlign = "left";
+    ctx.fillText("Item", x0 + colOf.name.left, y);
     ctx.textAlign = "right";
-    ctx.fillText("QTY", colQty + 30, y);
-    ctx.fillText("UNIT PRICE", colUnit + 110, y);
-    ctx.fillText("AMOUNT", colAmt, y);
+    ctx.fillText("Qty", x0 + colOf.qty.right, y);
+    ctx.fillText("Unit price", x0 + colOf.unit.right, y);
+    ctx.fillText("Line total", x0 + colOf.total.right, y);
     ctx.textAlign = "left";
     y += 14;
     ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 1;
@@ -2095,29 +2272,31 @@
       ctx.fillText("No line items yet.", pad, y);
       y += 34;
     } else {
-      rows.forEach(function (r) {
-        var name = String(r.name);
-        ctx.fillStyle = "#1e293b";
+      rows.forEach(function (r, ri) {
         qCanvasFont(ctx, "500", 19);
-        var maxNameW = colQty - pad - 40;
-        if (ctx.measureText(name).width > maxNameW) {
-          while (name.length > 3 && ctx.measureText(name + "…").width > maxNameW) name = name.slice(0, -1);
-          name += "…";
-        }
-        ctx.fillText(name, pad, y);
+        var nameLines = wrapQuoteName(ctx, r.name, nameMaxW, 2);
+        var pre = rowHeights[ri];
+        var textH = Math.max(18, nameLines.length * lineH + 2);
+
+        ctx.fillStyle = "#1e293b";
+        nameLines.forEach(function (ln, i) {
+          ctx.fillText(ln, x0 + colOf.name.left, y + i * lineH);
+        });
+
         ctx.textAlign = "right";
         qCanvasFont(ctx, "400", 19);
         ctx.fillStyle = "#334155";
-        ctx.fillText(nf(r.qty, 0), colQty + 30, y);
-        ctx.fillText(money(r.unit), colUnit + 110, y);
+        ctx.fillText(nf(r.qty, 0), x0 + colOf.qty.right, y);
+        ctx.fillText(money(r.unit), x0 + colOf.unit.right, y);
         qCanvasFont(ctx, "600", 19);
         ctx.fillStyle = "#0f172a";
-        ctx.fillText(money(r.total), colAmt, y);
+        ctx.fillText(money(r.total), x0 + colOf.total.right, y);
         ctx.textAlign = "left";
-        y += 18;
+
+        y += textH;
         ctx.strokeStyle = "#f1f5f9"; ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
-        y += rowH - 18;
+        y += pre.box - textH;
       });
     }
 
@@ -2240,6 +2419,11 @@
       ensureCurrentQuote().notes = qEls.qNotes.value;
       quoteTouch();
     });
+    qEls.qShowNumber.addEventListener("change", function () {
+      var q = ensureCurrentQuote();
+      q.showNumber = qEls.qShowNumber.checked;
+      save(); renderQuotePreview();
+    });
 
     qEls.qLines.addEventListener("input", function (ev) {
       var el = ev.target;
@@ -2336,6 +2520,7 @@
     q.number = qEls.qNumber.value || q.number;
     q.date = qEls.qDate.value || q.date;
     q.notes = qEls.qNotes.value;
+    q.showNumber = qEls.qShowNumber.checked;
     var snapshot = normalizeQuote(JSON.parse(JSON.stringify(q)));
     var at = -1;
     state.quotes.forEach(function (s, i) { if (s.id === snapshot.id) at = i; });
@@ -2470,6 +2655,64 @@
         var cv = drawQuoteCanvas(ensureCurrentQuote());
         return { width: cv.width, height: cv.height, length: cv.toDataURL("image/png").length,
                  dataUrl: cv.toDataURL("image/png") };
+      },
+      /* geometry for verification: column boxes measured with the real fonts */
+      layout: function () {
+        var contentW = Q_IMG.w - Q_IMG.pad * 2;
+        var lay = quoteLayout(contentW);
+        var probe = document.createElement("canvas");
+        var ctx = probe.getContext("2d");
+        var measure = function (text, weight, size) {
+          ctx.font = qImgFont(weight, size);
+          return ctx.measureText(String(text)).width;
+        };
+        var q = ensureCurrentQuote();
+        var rows = q.lines.map(function (l) {
+          var boxes = quoteAmountBoxes(lay.columns, money(l.unitPrice), money(lineTotal(l)), measure);
+          return { name: l.name, unitPrice: money(l.unitPrice), lineTotal: money(lineTotal(l)), boxes: boxes };
+        });
+        return {
+          contentWidth: contentW, gutter: lay.gutter,
+          columns: lay.columns, headers: lay.headers, widest: lay.widest, rows: rows
+        };
+      },
+      /* draws with a synthetic wide amount to prove the widest value still fits */
+      layoutWidest: function () {
+        var contentW = Q_IMG.w - Q_IMG.pad * 2;
+        var lay = quoteLayout(contentW);
+        var probe = document.createElement("canvas");
+        var ctx = probe.getContext("2d");
+        var measure = function (text, weight, size) {
+          ctx.font = qImgFont(weight, size);
+          return ctx.measureText(String(text)).width;
+        };
+        var widest = money(12345.67);
+        var boxes = quoteAmountBoxes(lay.columns, widest, widest, measure);
+        return { widest: widest, boxes: boxes, columns: lay.columns,
+                 headerUnit: measure("Unit price", "600", 14), headerTotal: measure("Line total", "600", 14) };
+      },
+      setShowNumber: function (on) {
+        var q = ensureCurrentQuote();
+        q.showNumber = !!on;
+        save(); renderQuote();
+        return q.showNumber;
+      },
+      setLineName: function (index, name) {
+        var q = ensureCurrentQuote();
+        if (!q.lines[index]) return null;
+        q.lines[index].name = String(name);
+        save(); renderQuote();
+        return q.lines[index].name;
+      },
+      /* the real wrapper the canvas uses, so tests measure production behaviour */
+      wrapName: function (name, maxW, maxLines) {
+        var probe = document.createElement("canvas");
+        var ctx = probe.getContext("2d");
+        qCanvasFont(ctx, "500", 19);
+        var w = maxW === undefined ? quoteColumnBoxes(Q_IMG.w - Q_IMG.pad * 2).boxes[0].width : maxW;
+        var lines = wrapQuoteName(ctx, name, w, maxLines === undefined ? 2 : maxLines);
+        return { maxWidth: w, lines: lines,
+                 widths: lines.map(function (l) { return ctx.measureText(l).width; }) };
       },
       fileName: function (ext) { return quoteFileName(ensureCurrentQuote(), ext || "png"); }
     }
