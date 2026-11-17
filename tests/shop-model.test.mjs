@@ -6,6 +6,7 @@ import {
   quoteGrandTotal,
   quoteChargeLines,
   migrateShopState,
+  tabAfterSync,
 } from "../lib/shop-model.mjs";
 
 const ratesInput = {
@@ -173,6 +174,14 @@ test("a second load of version 2 does not divide again", () => {
   assert.equal(twice.products[0].parts[0].grams, 2);
   assert.equal(twice.products[0].design, 1);
   assert.equal(twice.products[0].handsOnMin, 5);
+});
+
+test("a sync reply keeps the tab already open on this device", () => {
+  const known = (id) => id === "products" || id === "quotation" || id === "customers";
+  assert.equal(tabAfterSync("quotation", "products", known), "quotation");
+  assert.equal(tabAfterSync("customers", "quotation", known), "customers");
+  assert.equal(tabAfterSync("retired", "products", known), "products");
+  assert.equal(tabAfterSync(undefined, "customers", known), "customers");
 });
 
 test("a fractional unit count rounds, and a missing hands-on value is 10", () => {

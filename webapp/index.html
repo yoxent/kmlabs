@@ -1539,12 +1539,15 @@
   /* The server owns the shared dataset: inputs, products, quotes. `current` is
      the draft being edited on THIS device and is never taken from the server —
      otherwise two devices would share one draft, generate the same record id,
-     and silently overwrite each other's save. */
+     and silently overwrite each other's save. The open tab is local too: the
+     reply to a save still names the tab that was open when that request left,
+     and applying it would jump back after the user has already moved on. */
   function adoptServerState(remote) {
     if (!remote) return false;
     var incoming = normalizeState(remote).state;
     var localDraft = state ? state.current : null;
     incoming.current = localDraft;
+    incoming.tab = tabAfterSync(state && state.tab, incoming.tab, tabExists);
     /* If our draft was already saved as a record, keep it pointing at that record
        so a re-save updates rather than duplicating. */
     if (localDraft && localDraft.id && incoming.quotes.some(function (q) { return q.id === localDraft.id; })) {
