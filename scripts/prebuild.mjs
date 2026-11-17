@@ -29,16 +29,30 @@ if (styleStart < 0 || styleEnd < 0 || bodyStart < 0 || scriptStart < 0 || script
   process.exit(1);
 }
 
-const css = html.slice(styleStart + "<style>".length, styleEnd).trim() + "\n";
+const appCss = html.slice(styleStart + "<style>".length, styleEnd).trim() + "\n";
+const shell = await readFile("styles/shadcn.css", "utf8");
+const marker = "/* %%APP_CSS%% */";
+if (!shell.includes(marker)) {
+  console.error("prebuild: styles/shadcn.css is missing the app CSS marker");
+  process.exit(1);
+}
+const css = shell.replace(marker, appCss.trim());
 const body = html.slice(bodyStart + "<body>".length, scriptStart).trim();
 const js = html.slice(scriptStart + "<script>".length, scriptEnd).trim() + "\n";
-const version = createHash("sha256").update(js).digest("hex").slice(0, 12);
+const model = await readFile("lib/shop-model.mjs", "utf8");
+const injected = model.replace(/^export /gm, "").trim();
+if (!js.includes("/* %%SHOP_MODEL%% */")) {
+  console.error("prebuild: shop script is missing /* %%SHOP_MODEL%% */");
+  process.exit(1);
+}
+const clientJs = js.replace("/* %%SHOP_MODEL%% */", injected);
+const version = createHash("sha256").update(clientJs).digest("hex").slice(0, 12);
 
 await mkdir("app/generated", { recursive: true });
 await mkdir("public", { recursive: true });
 await copyFile("assets/images/logo.png", "public/logo.png");
 await writeFile("app/globals.css", css);
-await writeFile("public/kmlabs.js", js);
+await writeFile("public/kmlabs.js", clientJs);
 await writeFile(
   "app/generated/markup.ts",
   "// Generated from webapp/index.html by scripts/prebuild.mjs. Do not edit.\n" +
