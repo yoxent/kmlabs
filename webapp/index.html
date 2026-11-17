@@ -6,34 +6,54 @@
 <title>KMLabs</title>
 <style>
   :root{
-    --ink:#0f172a;
-    --ink-2:#1e293b;
-    --muted:#64748b;
-    --muted-2:#94a3b8;
-    --line:#e2e8f0;
-    --line-2:#eef2f7;
-    --bg:#f5f7fa;
-    --card:#ffffff;
-    --accent:#0d6b5f;
-    --accent-soft:#e8f4f1;
-    --amber:#b54708;
-    --amber-soft:#fffaeb;
-    --danger:#b42318;
-    --danger-strong:#912018;
-    --danger-soft:#fef3f2;
-    --green:#047857;
-    --green-soft:#ecfdf3;
-    --grey:#475569;
-    --grey-soft:#f1f5f9;
-    --radius:14px;
-    --shadow:0 1px 2px rgba(16,24,40,.04), 0 1px 3px rgba(16,24,40,.06);
+    --ink:var(--foreground);
+    --ink-2:var(--card-foreground);
+    --km-muted:var(--muted-foreground);
+    --muted-2:var(--muted-foreground);
+    --line:var(--border);
+    --line-2:color-mix(in oklch, var(--border) 65%, var(--background));
+    --line-hover:color-mix(in oklch, var(--foreground) 16%, var(--border));
+    --bg:var(--background);
+    --km-card:var(--card);
+    --km-accent:var(--primary);
+    --accent-soft:color-mix(in oklch, var(--primary) 14%, var(--card));
+    --accent-ink:var(--primary);
+    --surface:var(--card);
+    --surface-2:var(--muted);
+    --field:var(--muted);
+    --field-line:var(--input);
+    --hover:color-mix(in oklch, var(--foreground) 4%, var(--card));
+    --amber:oklch(0.62 0.14 65);
+    --amber-soft:color-mix(in oklch, var(--amber) 18%, var(--card));
+    --danger:var(--destructive);
+    --danger-strong:color-mix(in oklch, var(--destructive) 82%, black);
+    --danger-soft:color-mix(in oklch, var(--destructive) 14%, var(--card));
+    --green:oklch(0.55 0.12 163);
+    --green-soft:color-mix(in oklch, var(--green) 18%, var(--card));
+    --grey:var(--muted-foreground);
+    --grey-soft:var(--muted);
+    --km-radius:var(--radius);
+    --radius-sm:calc(var(--radius) * 0.6);
+    --radius-md:calc(var(--radius) * 0.8);
+    --radius-lg:var(--radius);
+    --radius-xl:calc(var(--radius) * 1.4);
+    --radius-2xl:calc(var(--radius) * 1.8);
+    --radius-3xl:calc(var(--radius) * 2.2);
+    --radius-4xl:calc(var(--radius) * 2.6);
+    --shadow:0 1px 2px color-mix(in oklch, var(--foreground) 6%, transparent), 0 1px 3px color-mix(in oklch, var(--foreground) 8%, transparent);
+    --shadow-pop:0 20px 50px color-mix(in oklch, var(--foreground) 14%, transparent);
+    --shadow-toast:0 8px 24px color-mix(in oklch, var(--foreground) 18%, transparent);
+    --shadow-float:0 24px 60px color-mix(in oklch, var(--foreground) 22%, transparent);
+    --shadow-knob:0 1px 2px color-mix(in oklch, var(--foreground) 25%, transparent);
+    --overlay:color-mix(in oklch, var(--foreground) 45%, transparent);
+    --focus:0 0 0 3px color-mix(in oklch, var(--ring) 45%, transparent);
   }
   *{box-sizing:border-box}
   html,body{margin:0;padding:0}
   body{
     background:var(--bg);
     color:var(--ink);
-    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;
+    font-family:var(--font-sans),Inter,sans-serif;
     font-size:14px;
     line-height:1.5;
     -webkit-font-smoothing:antialiased;
@@ -41,16 +61,29 @@
   .wrap{max-width:1240px;margin:0 auto;padding:0 20px}
 
   /* ---------- header ---------- */
-  .topbar{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+  .topbar{background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
   .topbar-in{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:64px;padding-top:10px;padding-bottom:10px;flex-wrap:wrap}
   .brand{display:flex;align-items:center;gap:12px;min-width:0}
   .mark{
     width:52px;height:52px;border-radius:50%;flex:none;
-    display:block;object-fit:cover;background:#fff;
+    display:block;object-fit:cover;background:var(--surface);
   }
   .brand h1{margin:0;font-size:15px;font-weight:650;letter-spacing:-.01em}
-  .brand p{margin:0;font-size:12px;color:var(--muted)}
+  .brand p{margin:0;font-size:12px;color:var(--km-muted)}
   .top-actions{display:flex;gap:8px;flex-wrap:wrap}
+  .calc-tools{display:flex;justify-content:flex-end;margin:0 0 14px}
+  .theme-switch{
+    display:inline-flex;align-items:center;padding:3px;gap:2px;flex:none;
+    border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface-2);
+  }
+  .theme-opt{
+    appearance:none;border:0;background:transparent;font:inherit;font-size:12px;font-weight:600;
+    color:var(--km-muted);padding:5px 8px;border-radius:var(--radius-sm);cursor:pointer;line-height:1.2;
+  }
+  .theme-opt:hover{color:var(--ink)}
+  .theme-opt[aria-pressed="true"]{background:var(--primary);color:var(--primary-foreground)}
+  .theme-opt:focus-visible{outline:2px solid var(--km-accent);outline-offset:2px}
+
   /* ---------- access gate ---------- */
   .gate{
     position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;
@@ -58,75 +91,57 @@
   }
   .gate[hidden]{display:none}
   .gate-card{
-    width:min(400px,100%);background:#fff;border:1px solid var(--line);border-radius:16px;
-    box-shadow:0 20px 50px rgba(15,23,42,.12);padding:26px 24px 22px;
+    width:min(400px,100%);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-2xl);
+    box-shadow:var(--shadow-pop);padding:26px 24px 22px;
   }
   .gate-brand{display:flex;gap:12px;align-items:flex-start;margin-bottom:20px}
   .gate-brand h1{margin:0;font-size:16px;font-weight:680;letter-spacing:-.01em;color:var(--ink)}
-  .gate-brand p{margin:3px 0 0;font-size:12.5px;color:var(--muted)}
-  .gate-card label{display:block;font-size:12px;color:var(--muted);font-weight:550;margin-bottom:5px}
+  .gate-brand p{margin:3px 0 0;font-size:12.5px;color:var(--km-muted)}
+  .gate-card label{display:block;font-size:12px;color:var(--km-muted);font-weight:550;margin-bottom:5px}
   .gate-card input{
     width:100%;font:inherit;font-size:15px;padding:10px 12px;color:var(--ink);
-    border:1px solid var(--line);border-radius:10px;background:#fff;
+    border:1px solid var(--field-line);border-radius:var(--radius-lg);background:var(--field);
   }
-  .gate-card input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(13,107,95,.12)}
+  .gate-card input:focus{outline:none;border-color:var(--km-accent);box-shadow:var(--focus)}
   .gate-error{margin:8px 0 0;font-size:12.5px;font-weight:600;color:var(--danger);min-height:17px}
   .gate-btn{width:100%;justify-content:center;margin-top:12px;padding:10px 16px;font-size:14px}
   .gate-btn[disabled]{opacity:.6;cursor:default}
   .gate-note{margin:14px 0 0;font-size:11.5px;color:var(--muted-2);text-align:center}
-  /* ---------- sync panel ---------- */
-  .sync-panel{background:#fff;border-bottom:1px solid var(--line)}
-  .sync-panel[hidden]{display:none}
-  .sync-inner{
-    max-width:1240px;margin:0 auto;padding:14px 20px;display:flex;gap:9px;flex-wrap:wrap;align-items:center;
-  }
-  .sync-inner label{font-size:12px;color:var(--muted);font-weight:550;white-space:nowrap}
-  .sync-inner input[type="password"]{
-    flex:1 1 240px;min-width:0;font:inherit;font-size:13px;padding:8px 10px;
-    border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink);
-  }
-  .sync-inner input[type="password"]:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(13,107,95,.12)}
-  .sync-status{flex:1 1 100%;margin:2px 0 0;font-size:12.5px;font-weight:550}
-  .sync-status.ok{color:var(--green)}
-  .sync-status.warn{color:var(--danger)}
-  .sync-status.local{color:var(--muted)}
-  .sync-status.pending{color:var(--muted)}
-  .sync-inner .note{flex:1 1 100%;margin:0;font-size:11.5px}
   .btn{
-    appearance:none;border:1px solid var(--line);background:#fff;color:var(--ink-2);
-    font:inherit;font-size:13px;font-weight:550;padding:8px 12px;border-radius:9px;
+    appearance:none;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);
+    font:inherit;font-size:13px;font-weight:550;padding:8px 12px;border-radius:var(--radius-md);
     cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
   }
-  .btn:hover{background:#f8fafc;border-color:#cbd5e1}
+  .btn:hover{background:var(--hover);border-color:var(--line-hover)}
   .btn:active{transform:translateY(.5px)}
-  .btn.ghost{color:var(--muted);background:transparent}
+  .btn.ghost{color:var(--km-muted);background:transparent}
   .btn.ghost:hover{color:var(--ink)}
-  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-  .btn.primary:hover{background:#0a5a4f}
-  .btn.small{font-size:12px;padding:5px 9px;border-radius:7px}
+  .btn.primary{background:var(--primary);border-color:var(--primary);color:var(--primary-foreground)}
+  .btn.primary:hover{background:color-mix(in oklch, var(--primary) 86%, black);border-color:color-mix(in oklch, var(--primary) 86%, black)}
+  .btn.small{font-size:12px;padding:5px 9px;border-radius:var(--radius-sm)}
   .btn.icon{padding:5px 8px;font-size:12px;line-height:1}
   /* destructive action: red at rest, solid red on hover, distinct from neutral controls */
   .btn.danger{
-    color:var(--danger);border-color:var(--danger);background:#fff;font-weight:600;
+    color:var(--danger);border-color:var(--danger);background:var(--surface);font-weight:600;
   }
-  .btn.danger:hover{background:var(--danger);border-color:var(--danger);color:#fff}
-  .btn.danger:active{background:var(--danger-strong);border-color:var(--danger-strong);color:#fff}
+  .btn.danger:hover{background:var(--danger);border-color:var(--danger);color:var(--primary-foreground)}
+  .btn.danger:active{background:var(--danger-strong);border-color:var(--danger-strong);color:var(--primary-foreground)}
   .btn.danger:focus-visible{outline:2px solid var(--danger);outline-offset:2px}
   /* the save action is the primary commitment on the Quotation tab, so it reads
-     blue and filled, distinct from the neutral export buttons beside it */
-  .btn.blue{background:#1d4ed8;border-color:#1d4ed8;color:#fff;font-weight:600}
-  .btn.blue:hover{background:#1e40af;border-color:#1e40af;color:#fff}
-  .btn.blue:active{background:#1b3a91;border-color:#1b3a91}
-  .btn.blue:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
+     blue and filled, distinct from the other buttons beside it */
+  .btn.blue{background:var(--primary);border-color:var(--primary);color:var(--primary-foreground);font-weight:600}
+  .btn.blue:hover{background:color-mix(in oklch, var(--primary) 86%, black);border-color:color-mix(in oklch, var(--primary) 86%, black);color:var(--primary-foreground)}
+  .btn.blue:active{background:color-mix(in oklch, var(--primary) 75%, black);border-color:color-mix(in oklch, var(--primary) 75%, black)}
+  .btn.blue:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
   .btn:disabled{opacity:.4;cursor:default}
 
   /* ---------- layout ---------- */
   main{padding:22px 0 64px}
   .layout{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:22px;align-items:start}
   .stack{display:flex;flex-direction:column;gap:18px;min-width:0}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+  .card{background:var(--km-card);border:1px solid var(--line);border-radius:var(--radius-xl);box-shadow:var(--shadow)}
   .card-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line-2)}
-  .card-h h2{margin:0;font-size:13px;font-weight:650;letter-spacing:.02em;text-transform:uppercase;color:var(--muted)}
+  .card-h h2{margin:0;font-size:13px;font-weight:650;letter-spacing:.02em;text-transform:uppercase;color:var(--km-muted)}
   .card-h .sub{font-size:12px;color:var(--muted-2)}
   .card-b{padding:14px 18px 18px}
 
@@ -134,7 +149,7 @@
   .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}
   .grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 16px}
   .field{display:flex;flex-direction:column;gap:5px;min-width:0}
-  .field label{font-size:12px;color:var(--muted);font-weight:500;display:flex;align-items:center;gap:4px}
+  .field label{font-size:12px;color:var(--km-muted);font-weight:500;display:flex;align-items:center;gap:4px}
   .field label .tip{color:var(--muted-2);font-weight:400}
   .ctl{position:relative;display:flex;align-items:center}
   .ctl .pre,.ctl .suf{
@@ -143,32 +158,53 @@
   }
   .ctl .pre{left:10px}
   .ctl .suf{right:10px}
-  input[type="number"],input[type="text"],select{
+  input[type="number"],input[type="text"],input[type="date"]{
     width:100%;font:inherit;font-size:14px;color:var(--ink);
-    background:#fff;border:1px solid var(--line);border-radius:9px;
+    background:var(--field);border:1px solid var(--field-line);border-radius:var(--radius-md);
     padding:8px 10px;min-width:0;
     font-variant-numeric:tabular-nums;
+  }
+  select{
+    appearance:none;-webkit-appearance:none;
+    width:100%;font:inherit;font-size:14px;color:var(--ink);
+    background-color:var(--field);border:1px solid var(--field-line);border-radius:var(--radius-md);
+    padding:8px 32px 8px 10px;min-width:0;
+    font-variant-numeric:tabular-nums;
+    background-image:
+      linear-gradient(45deg, transparent 50%, currentColor 50%),
+      linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position:calc(100% - 16px) calc(50% - 1px), calc(100% - 11px) calc(50% - 1px);
+    background-size:5px 5px, 5px 5px;
+    background-repeat:no-repeat;
+  }
+  select option{
+    background-color:var(--popover);
+    color:var(--popover-foreground);
+  }
+  select option:checked{
+    background-color:var(--primary);
+    color:var(--primary-foreground);
   }
   input[type="number"]{padding-right:38px}
   .ctl.money input{padding-left:22px;padding-right:10px}
   .ctl.money.has-suf input{padding-right:38px}
-  input:hover,select:hover{border-color:#cbd5e1}
-  input:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(13,107,95,.12)}
+  input:hover,select:hover{border-color:var(--line-hover)}
+  input:focus,select:focus{outline:none;border-color:var(--km-accent);box-shadow:var(--focus)}
   input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
   input[type=number]{-moz-appearance:textfield;appearance:textfield}
 
   /* ---------- results ---------- */
   .rate-strip{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 2px}
   .chip{
-    display:inline-flex;align-items:center;gap:6px;background:var(--accent-soft);color:#0a4f47;
+    display:inline-flex;align-items:center;gap:6px;background:var(--accent-soft);color:var(--accent-ink);
     border-radius:999px;padding:5px 10px;font-size:12px;font-variant-numeric:tabular-nums;
   }
   .chip b{font-weight:650}
-  .hero{background:#fff;border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
-  .hero-top{padding:18px 18px 16px;background:linear-gradient(170deg,#0f2a27,#0b1b19 70%);color:#e7f2f0}
-  .hero-top .lab{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:#8fb3ad;font-weight:600}
+  .hero{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-xl);box-shadow:var(--shadow);overflow:hidden}
+  .hero-top{padding:18px 18px 16px;background:linear-gradient(170deg, var(--primary), color-mix(in oklch, var(--primary) 42%, black) 70%);color:var(--primary-foreground)}
+  .hero-top .lab{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:color-mix(in oklch, var(--primary-foreground) 68%, transparent);font-weight:600}
   .hero-top .val{font-size:36px;line-height:1.1;font-weight:650;letter-spacing:-.02em;margin-top:6px;font-variant-numeric:tabular-nums}
-  .hero-top .cap{font-size:12px;color:#9dbab5;margin-top:6px;font-variant-numeric:tabular-nums}
+  .hero-top .cap{font-size:12px;color:color-mix(in oklch, var(--primary-foreground) 74%, transparent);margin-top:6px;font-variant-numeric:tabular-nums}
   .hero-split{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line-2)}
   .hero-split div{padding:12px 18px}
   .hero-split div+div{border-left:1px solid var(--line-2)}
@@ -177,7 +213,7 @@
 
   .pricing .row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:8px 0}
   .pricing .row+.row{border-top:1px dashed var(--line-2)}
-  .pricing .row .k{font-size:12.5px;color:var(--muted)}
+  .pricing .row .k{font-size:12.5px;color:var(--km-muted)}
   .pricing .row .k small{display:block;color:var(--muted-2);font-size:11px}
   .pricing .row .v{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
   .pricing .row.strong .v{font-size:20px;font-weight:700;letter-spacing:-.01em}
@@ -189,40 +225,47 @@
   thead th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted-2);font-weight:600;border-bottom:1px solid var(--line);padding-bottom:6px}
   tbody td{border-bottom:1px solid var(--line-2);color:var(--ink-2)}
   tbody tr:last-child td{border-bottom:none}
-  tr.muted td{color:var(--muted)}
+  tr.muted td{color:var(--km-muted)}
   tr.sum td{font-weight:600;color:var(--ink)}
   tr.total td{font-weight:700;color:var(--ink);border-top:1px solid var(--line);border-bottom:none}
-  tr.unit td{font-weight:700;color:var(--accent)}
-  tr.grp td{
-    background:#f8fafc;border-top:1px solid var(--line);border-bottom:1px solid var(--line);
-    font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);
-    font-weight:650;padding:5px 0 5px;
+  tr.unit td{font-weight:700;color:var(--accent-ink)}
+  /* Cost breakdown: bands run to the card edges; text stays aligned with the title. */
+  #breakdown{width:calc(100% + 36px);margin:0 -18px;border-collapse:collapse}
+  #breakdown th,#breakdown td{padding:9px 18px}
+  #breakdown thead th{white-space:nowrap;padding-top:2px;padding-bottom:10px;letter-spacing:.04em}
+  #breakdown th:nth-child(n+2),#breakdown td:nth-child(n+2){width:1%;white-space:nowrap;padding-left:12px}
+  #breakdown tr.grp td{
+    background:var(--muted);border-top:none;border-bottom:1px solid var(--border);
+    font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted-foreground);
+    font-weight:600;padding:10px 18px;
   }
+  #breakdown tbody tr:has(+ tr.grp) td{border-bottom:none;padding-bottom:16px}
+  #breakdown + .note{margin-top:16px}
   .group-note{
-    margin:0 0 14px;font-size:12.5px;color:var(--muted);line-height:1.5;
-    background:#f8fafc;border:1px solid var(--line-2);border-radius:9px;padding:9px 11px;
+    margin:0 0 14px;font-size:12.5px;color:var(--muted-foreground);line-height:1.5;
+    background:var(--muted);border:1px solid var(--border);border-radius:var(--radius-md);padding:9px 11px;
   }
-  .group-note b{color:var(--ink-2);font-weight:650}
+  .group-note b{color:var(--foreground);font-weight:650}
 
-  .note{font-size:12px;color:var(--muted);margin:10px 0 0}
+  .note{font-size:12px;color:var(--km-muted);margin:10px 0 0}
   .note b{color:var(--ink-2);font-weight:600}
   .warning{
-    display:none;margin:0 0 10px;padding:9px 11px;border-radius:9px;font-size:12.5px;line-height:1.45;
-    background:#fef3f2;border:1px solid #fecdca;color:#b42318;
+    display:none;margin:0 0 10px;padding:9px 11px;border-radius:var(--radius-md);font-size:12.5px;line-height:1.45;
+    background:var(--danger-soft);border:1px solid color-mix(in oklch, var(--destructive) 35%, var(--card));color:var(--destructive);
   }
   .warning.show{display:block}
   .warning b{font-weight:650}
-  .warning.caution{background:var(--amber-soft);border-color:#fedf89;color:#93370d}
+  .warning.caution{background:var(--amber-soft);border-color:color-mix(in oklch, var(--amber) 35%, var(--card));color:var(--amber)}
   .banner{
-    display:none;margin-bottom:16px;padding:10px 14px;border-radius:10px;
-    background:var(--amber-soft);border:1px solid #fedf89;color:#93370d;font-size:13px;
+    display:none;margin-bottom:16px;padding:10px 14px;border-radius:var(--radius-lg);
+    background:var(--amber-soft);border:1px solid color-mix(in oklch, var(--amber) 35%, var(--card));color:var(--amber);font-size:13px;
   }
   .banner.show{display:block}
   #toast{
     position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(14px);
-    background:#0f172a;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;
+    background:var(--foreground);color:var(--background);padding:10px 16px;border-radius:var(--radius-lg);font-size:13px;
     opacity:0;pointer-events:none;transition:opacity .18s ease,transform .18s ease;z-index:50;
-    box-shadow:0 8px 24px rgba(15,23,42,.22);
+    box-shadow:var(--shadow-toast);
   }
   #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
@@ -230,52 +273,52 @@
   .sticky-result{
     display:none;position:fixed;left:0;right:0;bottom:0;z-index:30;
     align-items:center;justify-content:space-between;gap:12px;
-    padding:10px 16px;background:rgba(15,42,39,.97);color:#e7f2f0;
-    border-top:1px solid rgba(255,255,255,.08);
+    padding:10px 16px;background:color-mix(in oklch, var(--primary) 88%, black);color:var(--primary-foreground);
+    border-top:1px solid color-mix(in oklch, var(--primary-foreground) 12%, transparent);
     backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
   }
   .sticky-result .sr-item{display:flex;flex-direction:column;gap:1px;min-width:0}
-  .sticky-result .sr-lab{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:#8fb3ad;font-weight:600}
+  .sticky-result .sr-lab{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:color-mix(in oklch, var(--primary-foreground) 68%, transparent);font-weight:600}
   .sticky-result .sr-val{font-size:17px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
-  .sticky-result .sr-val.accent{color:#7fdcc9}
+  .sticky-result .sr-val.accent{color:var(--primary-foreground)}
 
   /* ---------- products ---------- */
   .products-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:0 0 12px}
   .products-head h2{margin:0;font-size:18px;font-weight:650;letter-spacing:-.01em}
-  .products-head p{margin:3px 0 0;font-size:12.5px;color:var(--muted)}
+  .products-head p{margin:3px 0 0;font-size:12.5px;color:var(--km-muted)}
   .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .toolbar input[type="search"]{
-    font:inherit;font-size:13px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;min-width:190px;
+    font:inherit;font-size:13px;padding:8px 10px;border:1px solid var(--field-line);border-radius:var(--radius-md);background:var(--field);min-width:190px;
   }
-  .toolbar select{width:auto;font-size:13px;padding:8px 10px;min-width:130px}
+  .toolbar select{width:auto;font-size:13px;padding:8px 32px 8px 10px;min-width:130px}
   .plist{display:flex;flex-direction:column;gap:10px}
-  .prod{background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
+  .prod{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-xl);box-shadow:var(--shadow);overflow:hidden}
   .prod-h{display:flex;align-items:center;gap:12px;padding:12px 14px;cursor:pointer;user-select:none}
-  .prod-h:hover{background:#fcfdfe}
+  .prod-h:hover{background:var(--surface-2)}
   .prod-name{font-weight:600;font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .prod-meta{display:flex;gap:14px;margin-left:auto;align-items:center;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .prod-meta{display:flex;gap:14px;margin-left:auto;align-items:center;font-size:12.5px;color:var(--km-muted);font-variant-numeric:tabular-nums}
   .prod-meta .cost{color:var(--ink);font-weight:600}
-  .prod-meta .price{color:var(--accent);font-weight:700}
+  .prod-meta .price{color:var(--accent-ink);font-weight:700}
   .badge{font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px;white-space:nowrap;letter-spacing:.01em}
-  .badge.ns{background:var(--grey-soft);color:var(--grey)}
-  .badge.ip{background:var(--amber-soft);color:var(--amber)}
-  .badge.dn{background:var(--green-soft);color:var(--green)}
-  .caret{width:0;height:0;flex:none;margin-right:2px;border-left:5px solid #94a3b8;border-top:4px solid transparent;border-bottom:4px solid transparent;transition:transform .15s ease}
+  .badge.ns{background:var(--muted);color:var(--muted-foreground);border:1px solid var(--border)}
+  .badge.ip{background:var(--amber-soft);color:var(--amber);border:1px solid color-mix(in oklch, var(--amber) 35%, var(--card))}
+  .badge.dn{background:var(--green-soft);color:var(--green);border:1px solid color-mix(in oklch, var(--green) 35%, var(--card))}
+  .caret{width:0;height:0;flex:none;margin-right:2px;border-left:5px solid var(--muted-foreground);border-top:4px solid transparent;border-bottom:4px solid transparent;transition:transform .15s ease}
   .prod.open .caret{transform:rotate(90deg)}
-  .prod-b{border-top:1px solid var(--line-2);padding:14px;display:none;background:#fcfdfe}
+  .prod-b{border-top:1px solid var(--border);padding:14px;display:none;background:var(--card)}
   .prod.open .prod-b{display:block}
   .prod-top{display:grid;grid-template-columns:minmax(0,1.6fr) 130px 90px auto;gap:10px;align-items:end;margin-bottom:14px}
   .parts{width:100%;border-collapse:collapse}
   .parts th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted-2);font-weight:600;padding:0 0 6px;text-align:left;border-bottom:1px solid var(--line)}
   .parts td{padding:6px 8px 6px 0;border-bottom:1px solid var(--line-2);vertical-align:middle}
   .parts td.num{text-align:right}
-  .parts input{padding:6px 8px;font-size:13px;border-radius:7px}
+  .parts input{padding:6px 8px;font-size:13px;border-radius:var(--radius-sm)}
   .parts .reorder{display:flex;gap:4px;justify-content:flex-end}
   .prod-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:18px;margin-top:16px}
   .mini-h{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted-2);font-weight:600;margin:0 0 6px}
-  .kv{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:4px 0;color:var(--muted);font-variant-numeric:tabular-nums}
+  .kv{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:4px 0;color:var(--km-muted);font-variant-numeric:tabular-nums}
   .kv b{color:var(--ink-2);font-weight:600}
-  .empty{padding:26px 14px;text-align:center;color:var(--muted);font-size:13px;border:1px dashed var(--line);border-radius:12px;background:#fff}
+  .empty{padding:26px 14px;text-align:center;color:var(--km-muted);font-size:13px;border:1px dashed var(--line);border-radius:var(--radius-xl);background:var(--surface)}
   .prod-extras{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
   .prod-extras .field label{font-size:11px}
   @media (max-width:900px){.prod-extras{grid-template-columns:1fr 1fr}}
@@ -285,19 +328,19 @@
   .tabbar{
     position:sticky;top:var(--topbar-h,64px);z-index:19;
     display:flex;gap:4px;margin:0 0 18px;padding:5px;
-    background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);
+    background:var(--muted);border:1px solid var(--border);border-radius:var(--radius-xl);box-shadow:var(--shadow);
     overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;
   }
   .tabbar::-webkit-scrollbar{display:none}
   .tabbtn{
     appearance:none;border:0;background:transparent;font:inherit;font-size:13px;font-weight:600;
-    color:var(--muted);padding:9px 18px;border-radius:8px;cursor:pointer;white-space:nowrap;
+    color:var(--km-muted);padding:9px 18px;border-radius:var(--radius-md);cursor:pointer;white-space:nowrap;
     display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:1 0 auto;
   }
-  .tabbtn:hover{color:var(--ink-2);background:#f8fafc}
-  .tabbtn[aria-selected="true"]{background:var(--accent);color:#fff}
-  .tabbtn[aria-selected="true"]:hover{background:var(--accent);color:#fff}
-  .tabbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .tabbtn:hover{color:var(--ink-2);background:var(--hover)}
+  .tabbtn[aria-selected="true"]{background:var(--primary);color:var(--primary-foreground)}
+  .tabbtn[aria-selected="true"]:hover{background:var(--primary);color:var(--primary-foreground)}
+  .tabbtn:focus-visible{outline:2px solid var(--km-accent);outline-offset:2px}
   .tabpanel[hidden]{display:none}
   /* the compact bar reports the batch calculator, so it stays on that tab */
   body[data-tab="products"] .sticky-result{display:none !important}
@@ -307,40 +350,41 @@
   /* ---------- quotation ---------- */
   textarea{
     width:100%;font:inherit;font-size:14px;color:var(--ink);
-    background:#fff;border:1px solid var(--line);border-radius:9px;
+    background:var(--field);border:1px solid var(--field-line);border-radius:var(--radius-md);
     padding:9px 10px;min-width:0;resize:vertical;min-height:74px;
   }
-  textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(13,107,95,.12)}
+  textarea:focus{outline:none;border-color:var(--km-accent);box-shadow:var(--focus)}
   .quote-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:22px;align-items:start}
   .lineitems{display:flex;flex-direction:column;gap:10px}
-  .litem{display:grid;grid-template-columns:minmax(0,1fr) 74px 108px minmax(0,96px) 32px;gap:8px;align-items:end}
+  .litem{display:grid;grid-template-columns:minmax(0,1fr) 74px 108px minmax(0,96px) 32px;gap:8px;align-items:center}
+  .litem [data-qdel]{justify-self:end}
   .litem .field label{font-size:11px}
   .litem .lt{font-size:13px;font-weight:600;padding:9px 0;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   .lines-head{display:grid;grid-template-columns:minmax(0,1fr) 74px 108px minmax(0,96px) 32px;gap:8px;padding:0 0 2px}
-  .lines-head span{font-size:11px;color:var(--muted);font-weight:500}
+  .lines-head span{font-size:11px;color:var(--km-muted);font-weight:500}
   .lines-head span:nth-child(4){text-align:right}
   .gt{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
-  .gt .lab{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  .gt .lab{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--km-muted);font-weight:600}
   .gt .val{font-size:24px;font-weight:680;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
   .qlib{display:flex;flex-direction:column;gap:6px;margin-top:14px;max-height:210px;overflow:auto}
   .qlib button{
     appearance:none;text-align:left;font:inherit;font-size:12.5px;color:var(--ink-2);
-    background:#fff;border:1px solid var(--line);border-radius:9px;padding:8px 10px;cursor:pointer;
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md);padding:8px 10px;cursor:pointer;
     display:flex;justify-content:space-between;gap:10px;align-items:center;
   }
-  .qlib button:hover{background:#f8fafc;border-color:#cbd5e1}
-  .qlib button[aria-current="true"]{border-color:var(--accent);background:#f2fbf9}
-  .qlib .qmeta{color:var(--muted);font-size:11.5px;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .qlib button:hover{background:var(--hover);border-color:var(--line-hover)}
+  .qlib button[aria-current="true"]{border-color:var(--km-accent);background:var(--accent-soft)}
+  .qlib .qmeta{color:var(--km-muted);font-size:11.5px;white-space:nowrap;font-variant-numeric:tabular-nums}
   .previewwrap{position:sticky;top:calc(var(--topbar-h,64px) + 66px)}
   .previewbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
   .qpaper{
-    background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-xl);box-shadow:var(--shadow);
     padding:26px 24px;font-size:12.5px;color:var(--ink-2);
   }
   .qpaper .qbrand{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding-bottom:14px;border-bottom:2px solid var(--ink)}
   .qpaper .biz{font-size:17px;font-weight:700;letter-spacing:-.01em;color:var(--ink)}
-  .qpaper .biz small{display:block;font-size:11px;font-weight:500;color:var(--muted);letter-spacing:0;margin-top:2px}
-  .qpaper .qdoc{text-align:right;font-size:11.5px;color:var(--muted);line-height:1.6;white-space:nowrap}
+  .qpaper .biz small{display:block;font-size:11px;font-weight:500;color:var(--km-muted);letter-spacing:0;margin-top:2px}
+  .qpaper .qdoc{text-align:right;font-size:11.5px;color:var(--km-muted);line-height:1.6;white-space:nowrap}
   .qpaper .qdoc b{color:var(--ink);font-size:13px;letter-spacing:.02em}
   .qpaper .qdoc .qlab{font-size:10px;letter-spacing:.06em;text-transform:uppercase;font-weight:600}
   /* the number always occupies its line; hiding it must not change layout */
@@ -348,8 +392,9 @@
   .qpaper .qdoc .qnum-line.is-hidden{visibility:hidden}
   .qpaper .qdoc .qdate{display:block;line-height:18px}
   .qpaper .qto{margin:14px 0 16px}
-  .qpaper .qto .lab{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:2px}
+  .qpaper .qto .lab{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--km-muted);font-weight:600;margin-bottom:2px}
   .qpaper .qto .who{font-size:14px;font-weight:600;color:var(--ink)}
+  .qpaper .who .ph{color:var(--muted-foreground);font-weight:500}
   .qpaper table.qtable{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums}
   /* name column: capped width, wraps to two lines, never pushes the amounts */
   .qpaper table.qtable col:nth-child(1){width:40%}
@@ -360,80 +405,83 @@
   }
   .qpaper table.qtable th.r,.qpaper table.qtable td.r{padding-left:12px}
   .qpaper table.qtable th{
-    text-align:left;font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);
+    text-align:left;font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);
     font-weight:600;padding:0 0 7px;border-bottom:1px solid var(--line);
   }
   .qpaper table.qtable th.r,.qpaper table.qtable td.r{text-align:right}
   .qpaper table.qtable td{padding:9px 0;border-bottom:1px solid var(--line-2);vertical-align:top}
   .qpaper table.qtable td.r{white-space:nowrap}
+  .qpaper .qcharge{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin-top:8px}
+  .qpaper .qcharge .lab{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:600}
+  .qpaper .qcharge .val{font-size:15px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
   .qpaper .qsum{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin-top:14px;padding-top:12px;border-top:2px solid var(--ink)}
-  .qpaper .qsum .lab{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:700}
+  .qpaper .qsum .lab{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:700}
   .qpaper .qsum .val{font-size:19px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
-  .qpaper .qnotes{margin-top:16px;padding-top:12px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);white-space:pre-wrap}
-  .qpaper .qempty{padding:22px 0;color:var(--muted);text-align:center;font-size:12px}
+  .qpaper .qnotes{margin-top:16px;padding-top:12px;border-top:1px solid var(--line);font-size:11.5px;color:var(--km-muted);white-space:pre-wrap}
+  .qpaper .qempty{padding:22px 0;color:var(--km-muted);text-align:center;font-size:12px}
   .qpaper .qfoot{margin-top:18px;font-size:10px;color:var(--muted-2);text-align:center}
-  .req{color:#b42318;font-weight:600}
+  .req{color:var(--destructive);font-weight:600}
   /* checkbox shares the label row with the field name, at text height */
   .label-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:16px}
   .check-inline{
     display:inline-flex;align-items:center;gap:5px;cursor:pointer;user-select:none;
-    font-size:11px;line-height:16px;color:var(--muted);font-weight:500;white-space:nowrap;
+    font-size:11px;line-height:16px;color:var(--km-muted);font-weight:500;white-space:nowrap;
   }
   .check-inline input{
     appearance:none;-webkit-appearance:none;width:13px;height:13px;margin:0;flex:none;
-    border:1.5px solid #cbd5e1;border-radius:3px;background:#fff;cursor:pointer;position:relative;
+    border:1.5px solid var(--line-hover);border-radius:var(--radius-sm);background:var(--field);cursor:pointer;position:relative;
   }
-  .check-inline input:checked{background:var(--accent);border-color:var(--accent)}
+  .check-inline input:checked{background:var(--km-accent);border-color:var(--km-accent)}
   .check-inline input:checked::after{
     content:"";position:absolute;left:3px;top:1px;width:4px;height:7px;
-    border:solid #fff;border-width:0 1.8px 1.8px 0;transform:rotate(43deg);
+    border:solid var(--primary-foreground);border-width:0 1.8px 1.8px 0;transform:rotate(43deg);
   }
-  .check-inline input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .check-inline input:focus-visible{outline:2px solid var(--km-accent);outline-offset:2px}
   .check-inline input:disabled{cursor:default;opacity:.5}
   /* read-only value shown where an input used to be: never editable */
   .ro-field{
     display:block;width:100%;font:inherit;font-size:14px;color:var(--ink);
-    background:var(--grey-soft);border:1px solid var(--line);border-radius:9px;
+    background:var(--surface);border:1px solid var(--field-line);border-radius:var(--radius-md);
     padding:8px 10px;min-width:0;font-variant-numeric:tabular-nums;font-weight:650;
     letter-spacing:.02em;
   }
   .switch{display:flex;align-items:center;gap:9px;margin-top:14px;cursor:pointer;user-select:none;width:fit-content}
   .switch input{position:absolute;opacity:0;width:0;height:0}
   .switch-track{
-    width:38px;height:22px;border-radius:999px;background:#cbd5e1;position:relative;
+    width:38px;height:22px;border-radius:999px;background:var(--line-hover);position:relative;
     transition:background .16s ease;flex:none;
   }
   .switch-dot{
-    position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;
-    box-shadow:0 1px 2px rgba(15,23,42,.25);transition:transform .16s ease;
+    position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:var(--primary-foreground);
+    box-shadow:var(--shadow-knob);transition:transform .16s ease;
   }
-  .switch input:checked + .switch-track{background:var(--accent)}
+  .switch input:checked + .switch-track{background:var(--km-accent)}
   .switch input:checked + .switch-track .switch-dot{transform:translateX(16px)}
-  .switch input:focus-visible + .switch-track{outline:2px solid var(--accent);outline-offset:2px}
+  .switch input:focus-visible + .switch-track{outline:2px solid var(--km-accent);outline-offset:2px}
   .switch-label{font-size:13px;color:var(--ink-2);font-weight:550}
 
   /* ---------- confirm modal ---------- */
   .modal-overlay{
     position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;
-    padding:20px;background:rgba(15,23,42,.55);
+    padding:20px;background:var(--overlay);
     backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);
   }
   .modal-overlay[hidden]{display:none}
   .modal-card{
-    background:#fff;border-radius:16px;box-shadow:0 24px 60px rgba(15,23,42,.3);
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-2xl);box-shadow:var(--shadow-float);
     width:min(440px,100%);max-height:calc(100vh - 40px);overflow:auto;padding:22px 22px 18px;
   }
   .modal-card:focus{outline:none}
   .modal-title{margin:0;font-size:17px;font-weight:680;letter-spacing:-.01em;color:var(--ink)}
-  .modal-body{margin:9px 0 0;font-size:13.5px;color:var(--muted);line-height:1.55}
+  .modal-body{margin:9px 0 0;font-size:13.5px;color:var(--km-muted);line-height:1.55}
   .modal-body strong{color:var(--ink-2);font-weight:650;overflow-wrap:anywhere}
   .modal-warn{
-    margin:13px 0 0;padding:9px 12px;border-radius:9px;background:var(--danger-soft);
-    border:1px solid #fecdca;color:#b42318;font-size:12.5px;font-weight:600;
+    margin:13px 0 0;padding:9px 12px;border-radius:var(--radius-md);background:var(--danger-soft);
+    border:1px solid color-mix(in oklch, var(--destructive) 35%, var(--card));color:var(--destructive);font-size:12.5px;font-weight:600;
   }
   .modal-actions{display:flex;gap:9px;justify-content:flex-end;margin-top:18px}
   .modal-actions .btn{padding:9px 16px}
-  .modal-actions .btn.danger{background:var(--danger);border-color:var(--danger);color:#fff}
+  .modal-actions .btn.danger{background:var(--danger);border-color:var(--danger);color:var(--primary-foreground)}
   .modal-actions .btn.danger:hover{background:var(--danger-strong);border-color:var(--danger-strong)}
   /* info mode: single neutral acknowledgement, no destructive action offered */
   .modal-overlay.is-info .modal-actions{justify-content:flex-end}
@@ -445,23 +493,23 @@
   /* ---------- customers ---------- */
   .cust-summary{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 14px}
   .cust-stat{
-    flex:1 1 150px;background:#fff;border:1px solid var(--line);border-radius:12px;
+    flex:1 1 150px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-xl);
     padding:12px 14px;box-shadow:var(--shadow);
   }
-  .cust-stat .lab{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:650}
+  .cust-stat .lab{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:650}
   .cust-stat .val{font-size:20px;font-weight:680;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.01em;margin-top:2px}
-  .cust-stat .refresh-val{font-size:16px;color:var(--muted);font-weight:650}
+  .cust-stat .refresh-val{font-size:16px;color:var(--km-muted);font-weight:650}
   .cust-stat .refresh-val.on{color:var(--green)}
-  .cust-wrap{background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
+  .cust-wrap{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-xl);box-shadow:var(--shadow);overflow:hidden}
   .cust-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
   table.cust{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
   table.cust th{
-    text-align:left;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);
-    font-weight:650;padding:11px 14px;border-bottom:1px solid var(--line);white-space:nowrap;background:#fcfdfe;
+    text-align:left;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);
+    font-weight:650;padding:11px 14px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--surface-2);
   }
   table.cust td{padding:11px 14px;border-bottom:1px solid var(--line-2);font-size:13px;vertical-align:middle}
   table.cust tr:last-child td{border-bottom:0}
-  table.cust tbody tr:hover{background:#fcfdfe}
+  table.cust tbody tr:hover{background:var(--surface-2)}
   table.cust .num{text-align:right;white-space:nowrap}
   table.cust .qnum{font-weight:650;color:var(--ink);white-space:nowrap}
   table.cust .buyer{font-weight:550;color:var(--ink-2);overflow-wrap:anywhere;min-width:110px}
@@ -469,18 +517,18 @@
   table.cust .acts .btn+.btn{margin-left:6px}
   .cust-empty{padding:38px 18px;text-align:center}
   .cust-empty .big{font-size:14.5px;font-weight:600;color:var(--ink-2);margin-bottom:5px}
-  .cust-empty .sub2{font-size:12.5px;color:var(--muted)}
+  .cust-empty .sub2{font-size:12.5px;color:var(--km-muted)}
   .cust-editing{
-    display:none;margin-bottom:14px;padding:10px 13px;border-radius:10px;font-size:12.5px;
-    background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;font-weight:600;
+    display:none;margin-bottom:14px;padding:10px 13px;border-radius:var(--radius-lg);font-size:12.5px;
+    background:var(--accent-soft);border:1px solid color-mix(in oklch, var(--primary) 35%, var(--card));color:var(--primary);font-weight:600;
   }
   .cust-editing.show{display:block}
   .stat{
     display:inline-block;font-size:11px;font-weight:650;padding:3px 8px;border-radius:999px;
     border:1px solid var(--line);background:var(--grey-soft);color:var(--grey);white-space:nowrap;
   }
-  .stat.on{background:var(--green-soft);border-color:#abefc6;color:var(--green)}
-  .stat.mid{background:var(--amber-soft);border-color:#fedf89;color:var(--amber)}
+  .stat.on{background:var(--green-soft);border-color:color-mix(in oklch, var(--green) 35%, var(--card));color:var(--green)}
+  .stat.mid{background:var(--amber-soft);border-color:color-mix(in oklch, var(--amber) 35%, var(--card));color:var(--amber)}
   .stat.off{background:var(--grey-soft);border-color:var(--line);color:var(--grey)}
 
   @media (max-width:1020px){
@@ -519,7 +567,7 @@
     .litem{
       grid-template-columns:minmax(0,1fr) 72px 30px;
       grid-template-areas:"prod prod del" "qty price price" "ltotal ltotal ltotal";
-      gap:8px;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fcfdfe;
+      gap:8px;padding:10px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface-2);
     }
     .litem .field:nth-child(1){grid-area:prod}
     .litem .field:nth-child(2){grid-area:qty}
@@ -532,7 +580,7 @@
   /* modal on a phone: card fits 390px, actions stack full width */
   @media (max-width:520px){
     .modal-overlay{padding:16px;align-items:center}
-    .modal-card{width:100%;max-width:100%;padding:18px 16px 16px;border-radius:14px}
+    .modal-card{width:100%;max-width:100%;padding:18px 16px 16px;border-radius:var(--radius-xl)}
     .modal-title{font-size:16px}
     .modal-actions{flex-direction:column;gap:8px}
     .modal-actions .btn{width:100%;justify-content:center}
@@ -543,10 +591,27 @@
     .cust-stat{flex:1 1 100%}
   }
 
+
+  html.dark{color-scheme:dark}
+
   /* ---------- print: only the quotation ---------- */
   @media print{
+    html.dark{
+      color-scheme:light;
+      --background:oklch(1 0 0);
+      --foreground:oklch(0.148 0.004 228.8);
+      --card:oklch(1 0 0);
+      --card-foreground:oklch(0.148 0.004 228.8);
+      --primary:oklch(0.5 0.134 242.749);
+      --primary-foreground:oklch(0.977 0.013 236.62);
+      --muted:oklch(0.963 0.002 197.1);
+      --muted-foreground:oklch(0.56 0.021 213.5);
+      --destructive:oklch(0.577 0.245 27.325);
+      --border:oklch(0.925 0.005 214.3);
+      --ring:oklch(0.723 0.014 214.4);
+    }
     @page{margin:14mm}
-    body{background:#fff}
+    body{background:var(--surface)}
     header.topbar,.tabbar,#toast,.sticky-result,.previewbar,.qeditor,.qlib,
     body > .wrap > .banner,#storageBanner,.qfoot-note,.modal-overlay{display:none !important}
     main{padding:0 !important}
@@ -594,25 +659,15 @@
       <img class="mark" src="/logo.png" alt="" width="52" height="52" />
       <div>
         <h1>KMLabs</h1>
-        <p>Single-batch cost calculator</p>
+        <p>Shop rates and product pricing</p>
       </div>
     </div>
     <div class="top-actions">
-      <button class="btn" id="btnExport" type="button">Export JSON</button>
-      <label class="btn" for="fileImport" role="button" tabindex="0">Import JSON</label>
-      <input type="file" id="fileImport" accept="application/json,.json" hidden />
-      <button class="btn ghost" id="btnReset" type="button">Reset to defaults</button>
-      <button class="btn" id="btnSync" type="button" aria-expanded="false" aria-controls="syncPanel">Sync</button>
-    </div>
-  </div>
-  <div class="sync-panel" id="syncPanel" hidden>
-    <div class="sync-inner">
-      <label for="syncCode">Shared access code</label>
-      <input type="password" id="syncCode" autocomplete="off" placeholder="Enter the shop's access code" />
-      <button class="btn primary" id="syncConnect" type="button">Connect</button>
-      <button class="btn ghost" id="syncForget" type="button" hidden>Forget code</button>
-      <p class="sync-status pending" id="syncStatus" role="status"></p>
-      <p class="note" id="syncNote">One code for the whole shop. This device remembers it and shares products, rates, quotes and orders with every other device using the same code.</p>
+      <div class="theme-switch" id="themeSwitch" role="radiogroup" aria-label="Color theme">
+        <button class="theme-opt" type="button" data-theme-value="light" aria-pressed="false">Light</button>
+        <button class="theme-opt" type="button" data-theme-value="dark" aria-pressed="false">Dark</button>
+        <button class="theme-opt" type="button" data-theme-value="system" aria-pressed="true">System</button>
+      </div>
     </div>
   </div>
 </header>
@@ -625,19 +680,12 @@
     <div class="tabbar" id="tabbar" role="tablist" aria-label="App sections"></div>
 
     <section class="tabpanel" id="panel-calculator" role="tabpanel" aria-labelledby="tab-calculator" tabindex="0">
+    <div class="calc-tools">
+      <button class="btn ghost" id="btnReset" type="button">Reset to defaults</button>
+    </div>
     <div class="layout">
       <!-- ============ INPUTS ============ -->
       <div class="stack">
-        <section class="card">
-          <div class="card-h">
-            <h2>Batch output</h2>
-            <span class="sub">One print run, before failure allowance</span>
-          </div>
-          <div class="card-b">
-            <div class="grid-3" id="group-output"></div>
-          </div>
-        </section>
-
         <section class="card">
           <div class="card-h">
             <h2>Filament &amp; machine</h2>
@@ -651,32 +699,10 @@
         <section class="card">
           <div class="card-h">
             <h2>Labor</h2>
-            <span class="sub">Hands-on time for the whole batch</span>
+            <span class="sub">Hourly rate for every product</span>
           </div>
           <div class="card-b">
             <div class="grid-2" id="group-labor"></div>
-          </div>
-        </section>
-
-        <section class="card">
-          <div class="card-h">
-            <h2>Per-batch extras</h2>
-            <span class="sub">Charged once per batch</span>
-          </div>
-          <div class="card-b">
-            <p class="group-note" id="extrasNote">Charged <b>once per batch</b> and not divided per piece. Making more units does not multiply these — the batch carries them once.</p>
-            <div class="grid-2" id="group-extras"></div>
-          </div>
-        </section>
-
-        <section class="card">
-          <div class="card-h">
-            <h2>Per-unit costs</h2>
-            <span class="sub">Multiplied by sellable qty</span>
-          </div>
-          <div class="card-b">
-            <div class="grid-2" id="group-perunit"></div>
-            <p class="note" id="perUnitNote">The only costs that scale with quantity.</p>
           </div>
         </section>
 
@@ -686,8 +712,9 @@
             <span class="sub">Target margin and tax</span>
           </div>
           <div class="card-b">
+            <div class="warning" id="priceWarning" role="alert"></div>
             <div class="grid-2" id="group-pricing"></div>
-            <p class="note"><b>Changes reprice everything instantly.</b> Every edit recalculates the batch, the unit cost and all products below, and is saved in this browser. Use <b>Reset to defaults</b> to return every rate to the shop's standard figures.</p>
+            <p class="note">Changes reprice every product instantly and are saved in this browser. Use Reset to defaults to return every rate to the shop's standard figures.</p>
           </div>
         </section>
       </div>
@@ -695,101 +722,12 @@
       <!-- ============ RESULTS ============ -->
       <div class="stack">
         <div class="rate-strip" id="rateStrip"></div>
-
-        <div class="hero">
-          <div class="hero-top">
-            <div class="lab">Cost per sellable unit</div>
-            <div class="val" id="rUnitCost">—</div>
-            <div class="cap" id="rUnitCap">—</div>
-          </div>
-          <div class="hero-split">
-            <div>
-              <div class="lab">Rounded price</div>
-              <div class="val" id="rRounded">—</div>
-            </div>
-            <div>
-              <div class="lab">Margin at that price</div>
-              <div class="val" id="rMargin">—</div>
-            </div>
-          </div>
-        </div>
-
-        <section class="card pricing">
-          <div class="card-h">
-            <h2>Price &amp; profit</h2>
-            <span class="sub" id="rMarginLabel">target 70%</span>
-          </div>
-          <div class="card-b">
-            <div class="warning" id="priceWarning" role="alert"></div>
-            <div class="row">
-              <div class="k">Profit needed per unit<small>cost ÷ (1 − target margin)</small></div>
-              <div class="v" id="rRequiredNet">—</div>
-            </div>
-            <div class="row">
-              <div class="k">Listed price needed<small id="rListedNote">after tax, fees and promo</small></div>
-              <div class="v" id="rPriceAtMargin">—</div>
-            </div>
-            <div class="row strong">
-              <div class="k">Rounded price<small>up to the next ₱5</small></div>
-              <div class="v" id="rRoundedPrice">—</div>
-            </div>
-            <div class="row">
-              <div class="k">Customer pays after promo<small id="rPromoNote">promo 0%</small></div>
-              <div class="v" id="rPromoPrice">—</div>
-            </div>
-            <div class="row">
-              <div class="k">Platform fee<small id="rFeeNote">fee 0% · fixed ₱0.00</small></div>
-              <div class="v" id="rPlatformFee">—</div>
-            </div>
-            <div class="row">
-              <div class="k">Net revenue per unit<small>after tax, platform fees and shipping subsidy</small></div>
-              <div class="v" id="rNet">—</div>
-            </div>
-            <div class="row">
-              <div class="k">Profit per unit</div>
-              <div class="v" id="rProfit">—</div>
-            </div>
-            <div class="row">
-              <div class="k">Actual margin</div>
-              <div class="v" id="rActualMargin">—</div>
-            </div>
-          </div>
-        </section>
-
-        <section class="card pricing">
-          <div class="card-h">
-            <h2>Wholesale</h2>
-            <span class="sub" id="rWholesaleLabel">discount 0%</span>
-          </div>
-          <div class="card-b">
-            <div class="row">
-              <div class="k">Indicative wholesale price<small>retail less wholesale discount</small></div>
-              <div class="v" id="rWholesalePrice">—</div>
-            </div>
-            <div class="row">
-              <div class="k">Wholesale profit per unit<small>after tax</small></div>
-              <div class="v" id="rWholesaleProfit">—</div>
-            </div>
-            <div class="row">
-              <div class="k">Wholesale margin</div>
-              <div class="v" id="rWholesaleMargin">—</div>
-            </div>
-          </div>
-        </section>
-
         <section class="card">
           <div class="card-h">
-            <h2>Cost breakdown</h2>
-            <span class="sub" id="rBatchCap">—</span>
+            <h2>Rates used on every product</h2>
+            <span class="sub">Per gram, per hour, per minute</span>
           </div>
           <div class="card-b">
-            <table id="breakdown">
-              <thead>
-                <tr><th>Line</th><th>Per batch</th><th>Per unit</th></tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-            <p class="note" id="breakdownNote"></p>
             <p class="note" id="rMathNote"></p>
           </div>
         </section>
@@ -906,7 +844,20 @@
               <div class="lineitems" id="qLines"></div>
               <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
                 <button class="btn" id="btnAddLine" type="button">Add line</button>
-                <button class="btn ghost small" id="btnNewQuote" type="button">New quote</button>
+              </div>
+              <div class="grid-2" style="margin-top:12px">
+                <div class="field">
+                  <label for="qPacking">Packing</label>
+                  <div class="ctl money"><span class="pre">₱</span>
+                    <input type="number" id="qPacking" min="0" step="1" inputmode="decimal" value="0" />
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="qShipping">Shipping</label>
+                  <div class="ctl money"><span class="pre">₱</span>
+                    <input type="number" id="qShipping" min="0" step="1" inputmode="decimal" value="0" />
+                  </div>
+                </div>
               </div>
               <div class="gt">
                 <span class="lab">Grand total</span>
@@ -934,6 +885,7 @@
             <button class="btn primary" id="btnCopyImage" type="button">Copy image</button>
             <button class="btn" id="btnDownloadPng" type="button">Download PNG</button>
             <button class="btn" id="btnPrintPdf" type="button">Save as PDF</button>
+            <button class="btn ghost" id="btnNewQuote" type="button">New quote</button>
             <button class="btn blue" id="btnSaveQuote" type="button">Save quote</button>
           </div>
           <p class="note" id="qSaveNote" role="status" aria-live="polite"></p>
@@ -1023,16 +975,16 @@
 
 <div class="sticky-result" id="stickyResult">
   <div class="sr-item">
-    <span class="sr-lab">Unit cost</span>
-    <span class="sr-val" id="srCost">—</span>
+    <span class="sr-lab">Filament</span>
+    <span class="sr-val" id="srFilament">—</span>
   </div>
   <div class="sr-item">
-    <span class="sr-lab">Rounded price</span>
-    <span class="sr-val accent" id="srPrice">—</span>
+    <span class="sr-lab">Machine</span>
+    <span class="sr-val" id="srMachine">—</span>
   </div>
   <div class="sr-item">
-    <span class="sr-lab">Margin</span>
-    <span class="sr-val" id="srMargin">—</span>
+    <span class="sr-lab">Labor</span>
+    <span class="sr-val accent" id="srLabor">—</span>
   </div>
 </div>
 
@@ -1041,14 +993,51 @@
 <script>
 (function () {
   "use strict";
+  /* %%SHOP_MODEL%% */
+
+  var THEME_KEY = "kmlabs-theme";
+  function themePreference() {
+    try {
+      var stored = localStorage.getItem(THEME_KEY);
+      if (stored === "light" || stored === "dark" || stored === "system") return stored;
+    } catch (e) {}
+    return "system";
+  }
+  function themeIsDark(pref) {
+    if (pref === "dark") return true;
+    if (pref === "light") return false;
+    return window.matchMedia("(prefers-color-scheme: dark)").matches;
+  }
+  function applyTheme(pref) {
+    var dark = themeIsDark(pref);
+    document.documentElement.classList.toggle("dark", dark);
+    document.documentElement.style.colorScheme = dark ? "dark" : "light";
+    var options = document.querySelectorAll("[data-theme-value]");
+    for (var i = 0; i < options.length; i++) {
+      var on = options[i].getAttribute("data-theme-value") === pref;
+      options[i].setAttribute("aria-pressed", on ? "true" : "false");
+    }
+  }
+  applyTheme(themePreference());
+  var themeMedia = window.matchMedia("(prefers-color-scheme: dark)");
+  themeMedia.addEventListener("change", function () {
+    if (themePreference() === "system") applyTheme("system");
+  });
+  var themeSwitch = document.getElementById("themeSwitch");
+  if (themeSwitch) {
+    themeSwitch.addEventListener("click", function (ev) {
+      var btn = ev.target.closest("[data-theme-value]");
+      if (!btn) return;
+      var next = btn.getAttribute("data-theme-value");
+      try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
+      applyTheme(next);
+    });
+  }
+
 
   var STORE_KEY = "kmlabs.pricing.v1";
 
   var FIELDS = [
-    { key:"qty",            group:"output",  label:"Sellable qty per batch", tip:"pieces",  step:"1",    min:1,   money:false, suf:"pcs" },
-    { key:"printHours",     group:"output",  label:"Print time per batch",   tip:"hours",   step:"0.01", min:0,   money:false, suf:"h" },
-    { key:"grams",          group:"output",  label:"Filament per batch",     tip:"",        step:"0.1",  min:0,   money:false, suf:"g" },
-
     { key:"pricePerKg",     group:"machine", label:"Filament price",         tip:"per kg",  step:"1",    min:0,   money:true,  suf:"/kg" },
     { key:"wastePct",       group:"machine", label:"Waste / purge",          tip:"%",       step:"0.1",  min:0,   money:false, suf:"%" },
     { key:"failurePct",     group:"machine", label:"Failure / reprint",      tip:"%",       step:"0.1",  min:0,   money:false, suf:"%" },
@@ -1059,13 +1048,6 @@
     { key:"maintPerHour",   group:"machine", label:"Maintenance",            tip:"per print-hour", step:"0.1", min:0, money:true, suf:"/h" },
 
     { key:"laborRate",      group:"labor",   label:"Labor rate",             tip:"per hour", step:"1",   min:0,   money:true,  suf:"/h" },
-    { key:"handsOnMin",     group:"labor",   label:"Hands-on labor per batch", tip:"minutes", step:"1", min:0,   money:false, suf:"min" },
-    { key:"designFee",      group:"extras",  label:"Design / setup fee",     tip:"per batch", step:"1",  min:0,   money:true,  suf:"" },
-    { key:"hardware",       group:"extras",  label:"Hardware / inserts",     tip:"per batch", step:"1",  min:0,   money:true,  suf:"" },
-    { key:"finishing",      group:"extras",  label:"Finishing / consumables", tip:"per batch", step:"1", min:0,   money:true,  suf:"" },
-    { key:"packaging",      group:"perunit", label:"Packaging",              tip:"per unit", step:"0.5", min:0,   money:true,  suf:"/pc" },
-    { key:"shipping",       group:"perunit", label:"Shipping subsidy",       tip:"per unit, seller-funded", step:"1", min:0, money:true, suf:"/pc" },
-    { key:"other",          group:"extras",  label:"Other batch costs",      tip:"per batch", step:"1",  min:0,   money:true,  suf:"" },
 
     { key:"targetMarginPct", group:"pricing", label:"Target margin",         tip:"%",       step:"1",    min:0,   max:99, money:false, suf:"%" },
     { key:"taxPct",          group:"pricing", label:"Percentage tax",        tip:"% of selling price", step:"0.1", min:0, max:99, money:false, suf:"%" },
@@ -1076,11 +1058,9 @@
   ];
 
   var DEFAULTS = {
-    qty:1, printHours:0.30, grams:10,
     pricePerKg:1000, wastePct:5, failurePct:5, watts:150, kwh:16,
     printerPrice:50000, lifeHours:5000, maintPerHour:2,
-    laborRate:100, handsOnMin:10, designFee:0, hardware:0, finishing:0,
-    packaging:5, shipping:0, other:0,
+    laborRate:100,
     targetMarginPct:70, taxPct:3,
     platformFeePct:0, platformFixedFee:0, promoPct:0, wholesaleDiscountPct:0
   };
@@ -1148,165 +1128,15 @@
   function pct(n) { return nf(n, 2) + "%"; }
   function nnum(n, d) { return nf(n, d === undefined ? 2 : d); }
 
-  /* ---------------- model ---------------- */
-
-  function num(v, fallback) {
-    var n = typeof v === "number" ? v : parseFloat(v);
-    return isFinite(n) ? n : fallback;
-  }
-
   /* ---------------- shared pricing ---------------- */
-
-  /* One implementation of the margin/tax/promo/fee chain, used by the calculator
-     and by products. Both callers pass the same per-unit cost and the same rate
-     object, so a change here can never make one tab disagree with the other. */
-  function priceFromUnit(unit, rates) {
-    var r = rates || {};
-    var marginPct = Math.min(99, Math.max(0, num(r.marginPct, 0)));
-    var taxPct = Math.min(99, Math.max(0, num(r.taxPct, 0)));
-    var feePct = Math.min(99, Math.max(0, num(r.feePct, 0)));
-    var promoPct = Math.min(99, Math.max(0, num(r.promoPct, 0)));
-    var wholesalePct = Math.min(99, Math.max(0, num(r.wholesalePct, 0)));
-    var fixedFee = Math.max(0, num(r.fixedFee, 0));
-    var shippingPerUnit = Math.max(0, num(r.shipping, 0));
-
-    var marginFactor = 1 - marginPct / 100;
-    var taxFactor = 1 - taxPct / 100;
-    var promoFactor = 1 - promoPct / 100;
-
-    /* Tax and platform fee both come out of what the customer pays, so they compound
-       with the promo discount: listed x (1 - promo) x (1 - tax - fee) - fixed fee. */
-    var takeRateFactor = 1 - (taxPct + feePct) / 100;
-    var retained = promoFactor * takeRateFactor;
-
-    var takeTotal = marginPct + feePct + taxPct;
-    var priceImpossible = takeTotal >= 100 || retained <= 0 || marginFactor <= 0;
-    var thinTake = !priceImpossible && takeTotal >= 90;
-
-    var requiredNet = marginFactor > 0 ? unit / marginFactor : NaN;
-    var priceAtMargin = (isFinite(requiredNet) && retained > 0 && marginFactor > 0)
-      ? (requiredNet + fixedFee) / retained
-      : NaN;
-    var roundedPrice = isFinite(priceAtMargin) ? Math.ceil((priceAtMargin - 1e-9) / 5) * 5 : NaN;
-
-    var promoPrice = isFinite(roundedPrice) ? roundedPrice * promoFactor : NaN;
-    var platformFeeAmount = isFinite(promoPrice) ? promoPrice * feePct / 100 : NaN;
-    var taxAmount = isFinite(promoPrice) ? promoPrice * taxPct / 100 : NaN;
-
-    var netSales = isFinite(promoPrice) ? promoPrice * takeRateFactor - fixedFee : NaN;
-    var net = isFinite(netSales) ? netSales - shippingPerUnit : NaN;
-    var costExShipping = unit - shippingPerUnit;
-    var profit = net - costExShipping;
-    var actualMargin = netSales > 0 ? profit / netSales * 100 : NaN;
-
-    var wholesalePrice = wholesalePct > 0 && isFinite(roundedPrice) ? roundedPrice * (1 - wholesalePct / 100) : NaN;
-    var wholesaleNet = isFinite(wholesalePrice) ? wholesalePrice * taxFactor : NaN;
-    var wholesaleProfit = isFinite(wholesaleNet) ? wholesaleNet - unit : NaN;
-    var wholesaleMargin = isFinite(wholesaleNet) && wholesaleNet > 0 ? wholesaleProfit / wholesaleNet * 100 : NaN;
-
-    if (priceImpossible) {
-      requiredNet = NaN;
-      priceAtMargin = NaN;
-      roundedPrice = NaN;
-      promoPrice = NaN;
-      platformFeeAmount = NaN;
-      taxAmount = NaN;
-      netSales = NaN;
-      net = NaN;
-      profit = NaN;
-      actualMargin = NaN;
-      wholesalePrice = NaN;
-      wholesaleNet = NaN;
-      wholesaleProfit = NaN;
-      wholesaleMargin = NaN;
-    }
-
-    return {
-      marginPct: marginPct, taxPct: taxPct, feePct: feePct, promoPct: promoPct,
-      wholesalePct: wholesalePct, fixedFee: fixedFee, shippingPerUnit: shippingPerUnit,
-      takeTotal: takeTotal, priceImpossible: priceImpossible, thinTake: thinTake,
-      requiredNet: requiredNet, priceAtMargin: priceAtMargin,
-      roundedPrice: roundedPrice, promoPrice: promoPrice,
-      platformFeeAmount: platformFeeAmount, taxAmount: taxAmount,
-      netSales: netSales, net: net, profit: profit, actualMargin: actualMargin,
-      wholesalePrice: wholesalePrice, wholesaleNet: wholesaleNet,
-      wholesaleProfit: wholesaleProfit, wholesaleMargin: wholesaleMargin
-    };
-  }
 
   /* The rate bag every caller hands to priceFromUnit, read from calculator inputs. */
   function pricingRatesFrom(inp) {
-    return {
-      marginPct: inp.targetMarginPct, taxPct: inp.taxPct,
-      feePct: inp.platformFeePct, promoPct: inp.promoPct,
-      wholesalePct: inp.wholesaleDiscountPct, fixedFee: inp.platformFixedFee,
-      shipping: inp.shipping
-    };
+    return deriveRates(inp).pricing;
   }
 
   function compute(inp) {
-    var qty = Math.max(1, num(inp.qty, 1));
-    var hours = Math.max(0, num(inp.printHours, 0));
-    var g = Math.max(0, num(inp.grams, 0));
-
-    var material = g / 1000 * num(inp.pricePerKg, 0) * (1 + Math.max(0, num(inp.wastePct, 0)) / 100);
-    var electricity = hours * num(inp.watts, 0) / 1000 * num(inp.kwh, 0);
-    var depreciation = hours * num(inp.printerPrice, 0) / Math.max(1, num(inp.lifeHours, 1));
-    var maintenance = hours * num(inp.maintPerHour, 0);
-    var labor = num(inp.laborRate, 0) * num(inp.handsOnMin, 0) / 60;
-
-    var design = Math.max(0, num(inp.designFee, 0));
-    var hardware = Math.max(0, num(inp.hardware, 0));
-    var finishing = Math.max(0, num(inp.finishing, 0));
-    var packaging = Math.max(0, num(inp.packaging, 0)) * qty;
-    var shipping = Math.max(0, num(inp.shipping, 0)) * qty;
-    var other = Math.max(0, num(inp.other, 0));
-
-    var production = material + electricity + depreciation + maintenance + labor;
-    var passthrough = design + hardware + finishing + packaging + shipping + other;
-    var subtotal = production + passthrough;
-
-    var failurePct = Math.max(0, num(inp.failurePct, 0));
-    var failure = production * failurePct / 100;
-    var total = subtotal + failure;
-    var unit = total / qty;
-
-    var pr = priceFromUnit(unit, pricingRatesFrom(inp));
-    var marginPct = pr.marginPct, taxPct = pr.taxPct, feePct = pr.feePct, promoPct = pr.promoPct;
-    var wholesalePct = pr.wholesalePct, fixedFee = pr.fixedFee, takeTotal = pr.takeTotal;
-    var priceImpossible = pr.priceImpossible, thinTake = pr.thinTake;
-    var requiredNet = pr.requiredNet, priceAtMargin = pr.priceAtMargin;
-    var roundedPrice = pr.roundedPrice, promoPrice = pr.promoPrice;
-    var platformFeeAmount = pr.platformFeeAmount, taxAmount = pr.taxAmount;
-    var netSales = pr.netSales, net = pr.net, profit = pr.profit, actualMargin = pr.actualMargin;
-    var wholesalePrice = pr.wholesalePrice, wholesaleNet = pr.wholesaleNet;
-    var wholesaleProfit = pr.wholesaleProfit, wholesaleMargin = pr.wholesaleMargin;
-
-    var perGram = num(inp.pricePerKg, 0) / 1000 * (1 + Math.max(0, num(inp.wastePct, 0)) / 100);
-    var perHour = num(inp.watts, 0) / 1000 * num(inp.kwh, 0)
-      + num(inp.printerPrice, 0) / Math.max(1, num(inp.lifeHours, 1))
-      + num(inp.maintPerHour, 0);
-    var laborPerBatch = num(inp.laborRate, 0) * num(inp.handsOnMin, 0) / 60;
-
-    return {
-      qty: qty, hours: hours, grams: g, failurePct: failurePct,
-      material: material, electricity: electricity, depreciation: depreciation,
-      maintenance: maintenance, labor: labor,
-      design: design, hardware: hardware, finishing: finishing,
-      packaging: packaging, shipping: shipping, other: other,
-      production: production, passthrough: passthrough, subtotal: subtotal,
-      failure: failure, total: total, unit: unit,
-      marginPct: marginPct, taxPct: taxPct, feePct: feePct, promoPct: promoPct,
-      wholesalePct: wholesalePct, fixedFee: fixedFee, takeTotal: takeTotal,
-      priceImpossible: priceImpossible, thinTake: thinTake,
-      requiredNet: requiredNet, priceAtMargin: priceAtMargin,
-      roundedPrice: roundedPrice, promoPrice: promoPrice,
-      platformFeeAmount: platformFeeAmount, taxAmount: taxAmount,
-      netSales: netSales, net: net, profit: profit, actualMargin: actualMargin,
-      wholesalePrice: wholesalePrice, wholesaleNet: wholesaleNet,
-      wholesaleProfit: wholesaleProfit, wholesaleMargin: wholesaleMargin,
-      perGram: perGram, perHour: perHour, laborPerBatch: laborPerBatch
-    };
+    return deriveRates(inp);
   }
 
   /* ---------------- state ---------------- */
@@ -1333,14 +1163,14 @@
 
   function seedState() {
     return {
-      version: 1,
+      version: 2,
       tab: DEFAULT_TAB,
       quotes: [],
       current: null,
       inputs: Object.assign({}, DEFAULTS),
       products: [
         {
-          id: uid("p"), name: "Katinko 3g Hinge Type Case", status: "Done", units: 1,
+          id: uid("p"), name: "Katinko 3g Hinge Type Case", status: "Done", handsOnMin: 10,
           parts: [
             { id: uid("t"), name: "Case", grams: 11, minutes: 34 },
             { id: uid("t"), name: "Curve", grams: 5, minutes: 31 },
@@ -1348,14 +1178,14 @@
           ]
         },
         {
-          id: uid("p"), name: "Katinko 3g Pickleball", status: "Done", units: 1,
+          id: uid("p"), name: "Katinko 3g Pickleball", status: "Done", handsOnMin: 10,
           parts: [
             { id: uid("t"), name: "Paddle", grams: 9, minutes: 35 },
             { id: uid("t"), name: "Ball", grams: 7, minutes: 38 }
           ]
         },
         {
-          id: uid("p"), name: "Pop Grip", status: "In Progress", units: 1,
+          id: uid("p"), name: "Pop Grip", status: "In Progress", handsOnMin: 10,
           parts: [
             { id: uid("t"), name: "Grip body", grams: 8, minutes: 40 }
           ]
@@ -1379,12 +1209,11 @@
       id: typeof p.id === "string" && p.id ? p.id : uid("p"),
       name: typeof p.name === "string" && p.name.trim() ? p.name : "Untitled product",
       status: STATUSES.indexOf(p.status) >= 0 ? p.status : "Not Started",
-      units: Math.max(1, Math.round(num(p.units, 1))),
-      /* per-batch extras; absent on older saves, which load as 0 silently */
-      design: Math.max(0, num(p.design, 0)),
-      hardware: Math.max(0, num(p.hardware, 0)),
-      finishing: Math.max(0, num(p.finishing, 0)),
-      other: Math.max(0, num(p.other, 0)),
+      handsOnMin: nonNeg(p.handsOnMin),
+      design: nonNeg(p.design),
+      hardware: nonNeg(p.hardware),
+      finishing: nonNeg(p.finishing),
+      other: nonNeg(p.other),
       parts: Array.isArray(p.parts) ? p.parts.map(normalizePart) : []
     };
   }
@@ -1458,6 +1287,8 @@
       isDraft: q.isDraft === true,
       /* when the record was recorded, used for newest-first ordering */
       savedAt: typeof q.savedAt === "string" && q.savedAt ? q.savedAt : "",
+      packing: nonNeg(q.packing),
+      shipping: nonNeg(q.shipping),
       lines: Array.isArray(q.lines) ? q.lines.map(normalizeQuoteLine).filter(Boolean) : []
     };
   }
@@ -1489,9 +1320,7 @@
     return Math.max(0, num(l.qty, 0)) * Math.max(0, num(l.unitPrice, 0));
   }
   function quoteTotal(q) {
-    var t = 0;
-    (q.lines || []).forEach(function (l) { t += lineTotal(l); });
-    return t;
+    return quoteGrandTotal(q);
   }
   function suggestedUnitPrice(productId) {
     var p = findProduct(productId);
@@ -1572,12 +1401,12 @@
       }
       // Absent keys are normal after a version upgrade: fill from defaults silently.
     });
-    if (inputs.qty < 1) { inputs.qty = 1; replaced = true; }
     if (inputs.lifeHours < 1) { inputs.lifeHours = 1; replaced = true; }
 
     var products;
     if (Array.isArray(raw.products)) {
-      products = raw.products.map(normalizeProduct).filter(Boolean);
+      var migrated = migrateShopState(raw);
+      products = migrated.products.map(normalizeProduct).filter(Boolean);
       if (products.length !== raw.products.length) replaced = true;
     } else {
       products = seed.products;
@@ -1588,7 +1417,7 @@
 
     return {
       state: {
-        version: 1, tab: tab, inputs: inputs, products: products,
+        version: 2, tab: tab, inputs: inputs, products: products,
         quotes: quotes, current: current
       },
       replaced: replaced
@@ -1667,30 +1496,7 @@
   var syncTimer = null;
 
   function syncInit() {
-    syncEls.panel = document.getElementById("syncPanel");
-    syncEls.input = document.getElementById("syncCode");
-    syncEls.connect = document.getElementById("syncConnect");
-    syncEls.forget = document.getElementById("syncForget");
-    syncEls.status = document.getElementById("syncStatus");
-    syncEls.note = document.getElementById("syncNote");
-    syncEls.toggle = document.getElementById("btnSync");
-    syncEls.panelEl = document.getElementById("syncPanel");
-    if (syncEls.toggle && syncEls.panelEl) {
-      syncEls.toggle.addEventListener("click", function () {
-        var open = syncEls.panelEl.hidden;
-        syncEls.panelEl.hidden = !open;
-        syncEls.toggle.setAttribute("aria-expanded", open ? "true" : "false");
-        if (open && syncEls.input) syncEls.input.focus();
-      });
-    }
     try { SYNC.code = localStorage.getItem(SYNC.codeKey) || ""; } catch (e) { SYNC.code = ""; }
-    if (syncEls.input) syncEls.input.value = SYNC.code;
-    if (syncEls.connect) syncEls.connect.addEventListener("click", function () {
-      applySyncCode(syncEls.input ? syncEls.input.value : "");
-    });
-    if (syncEls.forget) syncEls.forget.addEventListener("click", function () {
-      applySyncCode("");
-    });
     renderSyncStatus();
     if (SYNC.code) void syncPull();
   }
@@ -1715,32 +1521,12 @@
   }
 
   function renderSyncStatus() {
-    if (!syncEls.status) return;
-    var label, cls;
-    if (!SYNC.code) {
-      label = "Local only — no access code set, so this device is not sharing data.";
-      cls = "local";
-    } else if (!SYNC.tried) {
-      label = "Connecting…";
-      cls = "pending";
-    } else if (SYNC.online) {
-      label = "Synced — showing the shared data." + (SYNC.lastSyncAt ? " Last " + SYNC.lastSyncAt + "." : "");
-      cls = "ok";
-    } else {
-      label = "Showing local data — sync failed" + (SYNC.lastError ? " (" + SYNC.lastError + ")" : "") + ".";
-      cls = "warn";
-    }
-    syncEls.status.textContent = label;
-    syncEls.status.className = "sync-status " + cls;
-    if (syncEls.forget) syncEls.forget.hidden = !SYNC.code;
-    /* a visible banner, so local-only data is never mistaken for shared data */
-    var banner = function () { return document.getElementById("syncBanner"); };
-    var b = banner();
-    if (b) {
-      var show = !!SYNC.code && SYNC.tried && !SYNC.online;
-      b.textContent = show ? "Showing local data — the shared copy could not be reached." : "";
-      b.className = "banner" + (show ? " show" : "");
-    }
+    /* A visible banner, so a failed save is never mistaken for shared data. */
+    var b = document.getElementById("syncBanner");
+    if (!b) return;
+    var show = !!SYNC.code && SYNC.tried && !SYNC.online;
+    b.textContent = show ? "Showing local data — the shared copy could not be reached." : "";
+    b.className = "banner" + (show ? " show" : "");
   }
 
   function stamp() {
@@ -2092,11 +1878,8 @@
 
   var $ = function (sel) { return document.querySelector(sel); };
   var groupEls = {
-    output: $("#group-output"),
     machine: $("#group-machine"),
     labor: $("#group-labor"),
-    extras: $("#group-extras"),
-    perunit: $("#group-perunit"),
     pricing: $("#group-pricing")
   };
   var toastTimer = null;
@@ -2250,7 +2033,6 @@
         var raw = input.value;
         var v = parseFloat(raw);
         if (!isFinite(v)) v = 0;
-        if (f.key === "qty") v = Math.max(1, Math.round(v));
         if (f.key === "lifeHours") v = Math.max(1, v);
         if (f.min !== undefined) v = Math.max(f.min, v);
         if (f.max !== undefined) v = Math.min(f.max, v);
@@ -2273,110 +2055,18 @@
 
   /* ---------------- render calculator ---------------- */
 
-  var BREAKDOWN_ROWS = [
-    { key: "material", label: "Filament material", group: "prod" },
-    { key: "electricity", label: "Electricity", group: false },
-    { key: "depreciation", label: "Machine depreciation", group: false },
-    { key: "maintenance", label: "Maintenance", group: false },
-    { key: "labor", label: "Labor", group: false },
-    { key: "design", label: "Design / setup", group: "extras" },
-    { key: "hardware", label: "Hardware / inserts", group: false },
-    { key: "finishing", label: "Finishing / consumables", group: false },
-    { key: "other", label: "Other batch costs", group: false },
-    { key: "packaging", label: "Packaging", group: "unit" },
-    { key: "shipping", label: "Shipping subsidy", group: false }
-  ];
-
-  function groupLabel(group, q) {
-    var pcs = nf(q, 0) + " pc" + (q === 1 ? "" : "s");
-    if (group === "unit") return "Per unit — multiplied by " + pcs;
-    if (group === "extras") return "Extras — once per batch, not multiplied";
-    return "Production — per batch";
-  }
-
-  function renderBreakdown(c) {
-    var tb = $("#breakdown tbody");
-    var q = c.qty;
-    var html = "";
-
-    /* Round every line to cents first, then build the subtotal, failure and total
-       from those rounded figures, so the printed column adds up to the printed total. */
-    var raw = BREAKDOWN_ROWS.map(function (row) { return c[row.key]; });
-    var shown = displayedLines(raw);
-    var shownFailure = cents(c.failure);
-    var shownSubtotal = shown.sum;
-    var shownTotal = cents(shownSubtotal + shownFailure);
-    var shownUnit = cents(shownTotal / q);
-
-    BREAKDOWN_ROWS.forEach(function (row, i) {
-      if (row.group) {
-        html += "<tr class=\"grp\"><td colspan=\"3\">" + groupLabel(row.group, q) + "</td></tr>";
-      }
-      var val = shown.lines[i];
-      var cls = val === 0 ? "muted" : "";
-      html += "<tr class=\"" + cls + "\" data-row=\"" + row.key + "\"><td>" + row.label + "</td><td>" + money(val) + "</td><td>" + money(val / q) + "</td></tr>";
-    });
-    html += "<tr class=\"sum\"><td>Subtotal</td><td>" + money(shownSubtotal) + "</td><td>" + money(shownSubtotal / q) + "</td></tr>";
-    html += "<tr data-row=\"failure\"><td>Failure allowance (" + nf(c.failurePct, c.failurePct % 1 ? 1 : 0) + "% of material to labor)</td><td>" + money(shownFailure) + "</td><td>" + money(shownFailure / q) + "</td></tr>";
-    html += "<tr class=\"total\" data-row=\"total\"><td>Total batch with failure</td><td>" + money(shownTotal) + "</td><td>" + money(shownTotal / q) + "</td></tr>";
-    html += "<tr class=\"unit\" data-row=\"unit\"><td>Cost per sellable unit</td><td>—</td><td>" + money(shownUnit) + "</td></tr>";
-    tb.innerHTML = html;
-
-    var perUnitNote = $("#perUnitNote");
-    if (perUnitNote) {
-      perUnitNote.innerHTML = "The only costs that scale with quantity. A batch of <b>"
-        + nf(c.qty, 0) + " pc" + (c.qty === 1 ? "" : "s") + "</b> pays these "
-        + nf(c.qty, 0) + " time" + (c.qty === 1 ? "" : "s") + "."
-        + (c.qty === 1 ? " At 1 unit per batch there is no difference." : "");
-    }
-
-    var pkg = $("#breakdownNote");
-    if (pkg) {
-      pkg.innerHTML = "Every line is a batch amount. The per-unit column divides it by "
-        + nf(q, 0) + " pc" + (q === 1 ? "" : "s")
-        + ". <b>Packaging and shipping subsidy are the only per-unit costs</b> — they are entered per unit and multiplied by sellable qty, so they are the lines that grow with quantity. Everything else is charged once for the batch.";
-    }
-  }
-
   function render() {
     var c = compute(state.inputs);
 
     $("#rateStrip").innerHTML =
       "<span class=\"chip\">Filament <b>" + money(c.perGram) + "/g</b></span>" +
       "<span class=\"chip\">Machine <b>" + money(c.perHour) + "/h</b></span>" +
-      "<span class=\"chip\">Labor <b>" + money(c.laborPerBatch) + "/batch</b></span>";
-
-    $("#rUnitCost").textContent = money(c.unit);
-    $("#rUnitCap").textContent = "Batch " + money(c.total) + " · " + nf(c.qty, 0) + " pc" + (c.qty === 1 ? "" : "s") + " · " + gramsLoose(c.grams) + " · " + minutes(c.hours * 60);
-    $("#rRounded").textContent = moneyOrDash(c.roundedPrice);
-    $("#rMargin").textContent = pctOrDash(c.actualMargin);
-
-    $("#rMarginLabel").textContent = "target " + nf(c.marginPct, c.marginPct % 1 ? 1 : 0) + "% · tax "
-      + nf(c.taxPct, c.taxPct % 1 ? 1 : 0) + "%"
-      + (c.feePct > 0 ? " · fee " + nf(c.feePct, c.feePct % 1 ? 1 : 0) + "%" : "")
-      + (c.promoPct > 0 ? " · promo " + nf(c.promoPct, c.promoPct % 1 ? 1 : 0) + "%" : "");
-
-    var srCost = $("#srCost"), srPrice = $("#srPrice"), srMargin = $("#srMargin");
-    if (srCost) srCost.textContent = money(c.unit);
-    if (srPrice) srPrice.textContent = moneyOrDash(c.roundedPrice);
-    if (srMargin) srMargin.textContent = pctOrDash(c.actualMargin);
-    $("#rRequiredNet").textContent = moneyOrDash(c.requiredNet);
-    $("#rPriceAtMargin").textContent = moneyOrDash(c.priceAtMargin);
-    $("#rRoundedPrice").textContent = moneyOrDash(c.roundedPrice);
-    $("#rPromoPrice").textContent = moneyOrDash(c.promoPrice);
-    $("#rPlatformFee").textContent = moneyOrDash(c.platformFeeAmount + c.fixedFee);
-    $("#rNet").textContent = moneyOrDash(c.net);
-    $("#rProfit").textContent = moneyOrDash(c.profit);
-    $("#rActualMargin").textContent = pctOrDash(c.actualMargin);
-
-    $("#rPromoNote").textContent = "promo " + nf(c.promoPct, c.promoPct % 1 ? 1 : 0) + "%";
-    $("#rFeeNote").textContent = "fee " + nf(c.feePct, c.feePct % 1 ? 1 : 0) + "% · fixed " + money(c.fixedFee);
-    $("#rListedNote").textContent = "after tax, platform fee and promo";
-
-    $("#rWholesaleLabel").textContent = "discount " + nf(c.wholesalePct, c.wholesalePct % 1 ? 1 : 0) + "%";
-    $("#rWholesalePrice").textContent = c.wholesalePct > 0 ? moneyOrDash(c.wholesalePrice) : "—";
-    $("#rWholesaleProfit").textContent = c.wholesalePct > 0 ? moneyOrDash(c.wholesaleProfit) : "—";
-    $("#rWholesaleMargin").textContent = c.wholesalePct > 0 ? pctOrDash(c.wholesaleMargin) : "—";
+      "<span class=\"chip\">Labor <b>" + money(c.laborPerMinute) + "/min</b></span>";
+    $("#srFilament").textContent = money(c.perGram) + "/g";
+    $("#srMachine").textContent = money(c.perHour) + "/h";
+    $("#srLabor").textContent = money(c.laborPerMinute) + "/min";
+    $("#rMathNote").innerHTML =
+      "<b>Filament</b> = ₱/kg ÷ 1000 × (1 + waste%). <b>Machine</b> = watts ÷ 1000 × ₱/kWh + printer ÷ life + maintenance per hour. <b>Labor</b> = hourly rate ÷ 60. Failure applies only to material, machine time, and labor. The suggested price uses that one-piece cost.";
 
     var warn = $("#priceWarning");
     if (c.priceImpossible || c.thinTake) warn.classList.add("show");
@@ -2399,56 +2089,13 @@
         + nf(100 - c.takeTotal, (100 - c.takeTotal) % 1 ? 1 : 0) + "% of the selling price to cover cost. At 100% no price can hit target.";
     }
 
-    $("#rBatchCap").textContent = nf(c.qty, 0) + " pc" + (c.qty === 1 ? "" : "s") + " per batch";
-    renderBreakdown(c);
-    $("#rMathNote").innerHTML =
-      "<b>Material</b> = g ÷ 1000 × ₱/kg × (1 + waste%). <b>Machine time</b> = hours × (watts ÷ 1000 × ₱/kWh + printer ÷ life + maintenance per hour). "
-      + "<b>Failure</b> applies only to material, electricity, depreciation, maintenance and labor — not to pass-through costs. "
-      + "<b>Price</b> = (cost ÷ (1 − margin) + fixed fee) ÷ ((1 − promo) × (1 − tax − platform fee)), because promo, tax and the platform fee all come out of what the customer pays.";
-
     renderProducts(c);
   }
 
   /* ---------------- product math ---------------- */
 
   function productTotals(product, c) {
-    var g = 0, m = 0;
-    product.parts.forEach(function (p) { g += p.grams; m += p.minutes; });
-    var units = Math.max(1, product.units);
-
-    var material = g * c.perGram;
-    var machine = m / 60 * c.perHour;
-    var labor = c.laborPerBatch;
-    /* Per-product, per-batch extras. Same meaning as the calculator: charged once
-       for this product's batch, then divided by the units. */
-    var design = Math.max(0, num(product.design, 0));
-    var hardware = Math.max(0, num(product.hardware, 0));
-    var finishing = Math.max(0, num(product.finishing, 0));
-    var other = Math.max(0, num(product.other, 0));
-    var packaging = state.inputs.packaging * units;
-    var shipping = state.inputs.shipping * units;
-
-    var production = material + machine + labor;
-    var passthrough = design + hardware + finishing + other + packaging + shipping;
-    var subtotal = production + passthrough;
-    var failure = production * c.failurePct / 100;
-    var total = subtotal + failure;
-    var unit = total / units;
-
-    /* same shared chain the calculator uses, so prices cannot diverge */
-    var pr = priceFromUnit(unit, pricingRatesFrom(state.inputs));
-
-    return {
-      grams: g, minutes: m, units: units,
-      material: material, machine: machine, labor: labor,
-      design: design, hardware: hardware, finishing: finishing, other: other,
-      packaging: packaging, shipping: shipping,
-      production: production, passthrough: passthrough,
-      subtotal: subtotal, failure: failure,
-      total: total, unit: unit,
-      priceAtMargin: pr.priceAtMargin, rounded: pr.roundedPrice,
-      promoPrice: pr.promoPrice, net: pr.net, profit: pr.profit, actualMargin: pr.actualMargin
-    };
+    return pieceCost(product, c);
   }
 
   function statusClass(s) {
@@ -2479,10 +2126,8 @@
     if (t.design) rows.push(["Design / setup", t.design]);
     if (t.hardware) rows.push(["Hardware / inserts", t.hardware]);
     if (t.finishing) rows.push(["Finishing / consumables", t.finishing]);
-    if (t.other) rows.push(["Other batch costs", t.other]);
+    if (t.other) rows.push(["Other", t.other]);
     rows.push(["Failure allowance", t.failure]);
-    rows.push(["Packaging", t.packaging]);
-    if (t.shipping) rows.push(["Shipping subsidy", t.shipping]);
     return rows;
   }
 
@@ -2500,7 +2145,7 @@
     var rows = breakdownRowsFor(t);
     var shown = displayedLines(rows.map(function (r) { return r[1]; }));
     var total = cents(shown.sum);
-    return { lines: shown.lines, total: total, unit: cents(total / t.units) };
+    return { lines: shown.lines, total: total };
   }
 
   function productBreakdownHtml(t) {
@@ -2509,8 +2154,7 @@
     var out = rows.map(function (r, i) {
       return "<tr><td>" + r[0] + "</td><td>" + money(d.lines[i]) + "</td></tr>";
     }).join("");
-    out += "<tr class=\"sum\"><td>Total batch</td><td>" + money(d.total) + "</td></tr>";
-    out += "<tr class=\"unit\"><td>Per unit</td><td>" + money(d.unit) + "</td></tr>";
+    out += "<tr class=\"sum\"><td>Cost</td><td>" + money(d.total) + "</td></tr>";
     return out;
   }
 
@@ -2527,7 +2171,7 @@
         n.textContent = moneyOrDash(t.rounded);
       });
       var ucost = el.querySelector("[data-unit-cost=\"" + p.id + "\"]");
-      if (ucost) ucost.textContent = money(productDisplayTotals(t).unit);
+      if (ucost) ucost.textContent = money(productDisplayTotals(t).total);
       var tg = el.querySelector("[data-total-grams=\"" + p.id + "\"]");
       if (tg) tg.textContent = gramsLoose(t.grams);
       var tm = el.querySelector("[data-total-minutes=\"" + p.id + "\"]");
@@ -2539,15 +2183,11 @@
         if (spans[0]) spans[0].textContent = gramsLoose(t.grams);
         if (spans[1]) spans[1].textContent = minutes(t.minutes);
         var costEl = meta.querySelector(".cost");
-        if (costEl) costEl.textContent = money(productDisplayTotals(t).unit);
+        if (costEl) costEl.textContent = money(productDisplayTotals(t).total);
       }
 
       var bd = el.querySelector("[data-breakdown=\"" + p.id + "\"]");
       if (bd) bd.innerHTML = productBreakdownHtml(t);
-      var btot = el.querySelector("[data-batch-total=\"" + p.id + "\"]");
-      if (btot) btot.textContent = money(productDisplayTotals(t).total);
-      var punits = el.querySelector("[data-units=\"" + p.id + "\"]");
-      if (punits) punits.textContent = String(t.units);
     });
   }
 
@@ -2572,7 +2212,7 @@
       html += "<span class=\"prod-meta\">"
         + "<span class=\"hide-sm\">" + gramsLoose(t.grams) + "</span>"
         + "<span class=\"hide-sm\">" + minutes(t.minutes) + "</span>"
-        + "<span class=\"cost\">" + money(t.unit) + "</span>"
+        + "<span class=\"cost\">" + money(productDisplayTotals(t).total) + "</span>"
         + "<span class=\"price\" data-price-for=\"" + esc(p.id) + "\">" + moneyOrDash(t.rounded) + "</span>"
         + "</span>";
       html += "</header>";
@@ -2585,18 +2225,19 @@
         + "<select id=\"ps-" + esc(p.id) + "\" data-field=\"product:" + esc(p.id) + ":status\">"
         + STATUSES.map(function (s) { return "<option value=\"" + s + "\"" + (p.status === s ? " selected" : "") + ">" + s + "</option>"; }).join("")
         + "</select></div></div>";
-      html += "<div class=\"field\"><label for=\"pu-" + esc(p.id) + "\">Units</label><div class=\"ctl\">"
-        + "<input type=\"number\" id=\"pu-" + esc(p.id) + "\" min=\"1\" step=\"1\" data-field=\"product:" + esc(p.id) + ":units\" value=\"" + p.units + "\" /></div></div>";
+      html += "<div class=\"field\"><label for=\"ph-" + esc(p.id) + "\">Hands-on minutes</label><div class=\"ctl\">"
+        + "<input type=\"number\" id=\"ph-" + esc(p.id) + "\" min=\"0\" step=\"1\" data-field=\"product:"
+        + esc(p.id) + ":handsOnMin\" value=\"" + p.handsOnMin + "\" /></div></div>";
       html += "<div class=\"field\"><label>&nbsp;</label><div style=\"display:flex;gap:6px;flex-wrap:wrap\">"
         + "<button class=\"btn small\" type=\"button\" data-quote=\"" + esc(p.id) + "\">Copy quote</button>"
         + "<button class=\"btn small danger\" type=\"button\" data-del-product=\"" + esc(p.id) + "\">Delete</button>"
         + "</div></div>";
       html += "</div>";
 
-      html += "<p class=\"mini-h\" style=\"margin-top:12px\">Per-batch extras <span class=\"tip\">(charged once for this batch, then split across units)</span></p>";
+      html += "<p class=\"mini-h\" style=\"margin-top:12px\">Per piece</p>";
       html += "<div class=\"prod-extras\">";
       [["design", "Design / setup"], ["hardware", "Hardware / inserts"],
-       ["finishing", "Finishing / consumables"], ["other", "Other batch costs"]]
+       ["finishing", "Finishing / consumables"], ["other", "Other"]]
         .forEach(function (f) {
           html += "<div class=\"field\"><label for=\"pe-" + esc(f[0]) + "-" + esc(p.id) + "\">" + f[1] + "</label>"
             + "<div class=\"ctl money\"><span class=\"pre\">₱</span>"
@@ -2630,9 +2271,7 @@
       html += "<div><p class=\"mini-h\">Totals</p>"
         + "<div class=\"kv\"><span>Total filament</span><b data-total-grams=\"" + esc(p.id) + "\">" + gramsLoose(t.grams) + "</b></div>"
         + "<div class=\"kv\"><span>Total print time</span><b data-total-minutes=\"" + esc(p.id) + "\">" + minutes(t.minutes) + "</b></div>"
-        + "<div class=\"kv\"><span>Sellable units</span><b data-units=\"" + esc(p.id) + "\">" + t.units + "</b></div>"
-        + "<div class=\"kv\"><span>Batch total</span><b data-batch-total=\"" + esc(p.id) + "\">" + money(productDisplayTotals(t).total) + "</b></div>"
-        + "<div class=\"kv\"><span>Cost per unit</span><b data-unit-cost=\"" + esc(p.id) + "\">" + money(productDisplayTotals(t).unit) + "</b></div>"
+        + "<div class=\"kv\"><span>Cost</span><b data-unit-cost=\"" + esc(p.id) + "\">" + money(productDisplayTotals(t).total) + "</b></div>"
         + "<div class=\"kv\"><span>Suggested price</span><b data-price-for=\"" + esc(p.id) + "\">" + moneyOrDash(t.rounded) + "</b></div>"
         + "</div>";
       html += "<div><p class=\"mini-h\">Cost breakdown</p>"
@@ -2769,11 +2408,9 @@
       if (!prod) return;
       if (bits[2] === "name") {
         prod.name = el.value;
-      } else if (bits[2] === "units") {
-        prod.units = Math.max(1, Math.round(num(el.value, 1)));
-      } else if (bits[2] === "design" || bits[2] === "hardware"
+      } else if (bits[2] === "handsOnMin" || bits[2] === "design" || bits[2] === "hardware"
                  || bits[2] === "finishing" || bits[2] === "other") {
-        prod[bits[2]] = Math.max(0, num(el.value, 0));
+        prod[bits[2]] = nonNeg(el.value);
       }
     } else if (bits[0] === "part" && bits.length === 4) {
       var prod2 = findProduct(bits[1]);
@@ -2810,7 +2447,8 @@
 
   $("#btnAddProduct").addEventListener("click", function () {
     var p = {
-      id: uid("p"), name: "New product", status: "Not Started", units: 1,
+      id: uid("p"), name: "New product", status: "Not Started",
+      handsOnMin: 0, design: 0, hardware: 0, finishing: 0, other: 0,
       parts: [{ id: uid("t"), name: "Part 1", grams: 5, minutes: 30 }]
     };
     state.products.unshift(p);
@@ -2835,8 +2473,8 @@
       lines.push("- " + part.name + ": " + gramsLoose(part.grams) + ", " + minutes(part.minutes));
     });
     lines.push("");
-    lines.push("Totals: " + gramsLoose(t.grams) + " · " + minutes(t.minutes) + " · " + t.units + " unit" + (t.units === 1 ? "" : "s"));
-    lines.push("Cost per unit: " + money(t.unit));
+    lines.push("Filament: " + gramsLoose(t.grams) + " · Print time: " + minutes(t.minutes));
+    lines.push("Cost: " + money(productDisplayTotals(t).total));
     lines.push("Price: " + moneyOrDash(t.rounded));
     if (c.promoPct > 0) {
       lines.push("Promo price (" + nf(c.promoPct, c.promoPct % 1 ? 1 : 0) + "% off): " + moneyOrDash(t.promoPrice));
@@ -2882,7 +2520,7 @@
 
   var qEls = {};
   function qInit() {
-    ["qBuyer","qNumberText","qDate","qNotes","qLines","qGrand","qPreview","qLineCount","qSavedAt","qHint","qShowNumber","qDeleteSaved","qEditingBanner","qSaveNote","qOrderStatus","qPayStatus","qDeliveryStatus"]
+    ["qBuyer","qNumberText","qDate","qNotes","qPacking","qShipping","qLines","qGrand","qPreview","qLineCount","qSavedAt","qHint","qShowNumber","qDeleteSaved","qEditingBanner","qSaveNote","qOrderStatus","qPayStatus","qDeliveryStatus"]
       .forEach(function (id) { qEls[id] = document.getElementById(id); });
   }
 
@@ -2918,7 +2556,7 @@
       + "<span class=\"qdate\">" + esc(formatQuoteDate(q.date)) + "</span></div>"
       + "</div>";
     html += "<div class=\"qto\"><div class=\"lab\">Prepared for</div><div class=\"who\">"
-      + (currentQuoteBuyer(q) ? esc(q.buyer) : "<span style=\"color:#94a3b8;font-weight:500\">Buyer name</span>")
+      + (currentQuoteBuyer(q) ? esc(q.buyer) : "<span class=\"ph\">Buyer name</span>")
       + "</div></div>";
     if (!rows.length) {
       html += "<div class=\"qempty\">No line items yet.</div>";
@@ -2939,6 +2577,9 @@
       });
       html += "</tbody></table>";
     }
+    quoteChargeLines(q).forEach(function (line) {
+      html += "<div class=\"qcharge\"><span class=\"lab\">" + esc(line.label) + "</span><span class=\"val\">" + money(line.amount) + "</span></div>";
+    });
     html += "<div class=\"qsum\"><span class=\"lab\">Grand total</span><span class=\"val\">" + money(total) + "</span></div>";
     if (q.notes && q.notes.trim()) html += "<div class=\"qnotes\">" + esc(q.notes.trim()) + "</div>";
     html += "<div class=\"qfoot\">Prices in PHP. Thank you for your order.</div>";
@@ -2951,6 +2592,8 @@
     setQuoteNumberDisplay(quoteDisplayNumber(q));
     qEls.qDate.value = q.date || "";
     qEls.qNotes.value = q.notes || "";
+    if (document.activeElement !== qEls.qPacking) qEls.qPacking.value = String(q.packing || 0);
+    if (document.activeElement !== qEls.qShipping) qEls.qShipping.value = String(q.shipping || 0);
     qEls.qShowNumber.checked = q.showNumber !== false;
     qEls.qOrderStatus.value = q.orderStatus || ORDER_STATUSES[0];
     qEls.qPayStatus.value = q.payStatus || PAY_STATUSES[0];
@@ -2999,7 +2642,7 @@
       html += "<div class=\"field\"><div class=\"ctl money\"><span class=\"pre\">₱</span>"
         + "<input type=\"number\" min=\"0\" step=\"1\" data-qline=\"" + esc(l.id) + "\" data-lf=\"unitPrice\" value=\"" + l.unitPrice + "\" aria-label=\"Unit price\" /></div></div>";
       html += "<div class=\"lt\">" + money(lineTotal(l)) + "</div>";
-      html += "<button class=\"btn icon\" type=\"button\" data-qdel=\"" + esc(l.id) + "\" aria-label=\"Remove line\" style=\"margin-bottom:1px\">×</button>";
+      html += "<button class=\"btn icon danger\" type=\"button\" data-qdel=\"" + esc(l.id) + "\" aria-label=\"Remove line\" style=\"padding:5px 8px\">×</button>";
       html += "</div>";
     });
     qEls.qLines.innerHTML = html;
@@ -3202,7 +2845,8 @@
     var tableH = 52 + (rowHeights.length
       ? rowHeights.reduce(function (a, h) { return a + h.box; }, 0)
       : 60);
-    var sumH = 110;
+    var charges = quoteChargeLines(q);
+    var sumH = 110 + charges.length * 32;
     var notesH = noteLines.length ? 46 + noteLines.length * 26 : 0;
     var footH = 74;
     var H = Math.round(Math.ceil((headH + toH + tableH + sumH + notesH + footH + pad * 2) / 2) * 2);
@@ -3314,6 +2958,18 @@
 
     // grand total
     y += 18;
+    charges.forEach(function (line) {
+      ctx.fillStyle = "#64748b";
+      qCanvasFont(ctx, "600", 15);
+      ctx.textAlign = "left";
+      ctx.fillText(line.label.toUpperCase(), pad, y);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#0f172a";
+      qCanvasFont(ctx, "600", 19);
+      ctx.fillText(money(line.amount), W - pad, y);
+      ctx.textAlign = "left";
+      y += 32;
+    });
     ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
     y += 42;
@@ -3427,6 +3083,19 @@
       ensureCurrentQuote().notes = qEls.qNotes.value;
       quoteTouch();
     });
+    function readQuoteCharge(input, key) {
+      var q = ensureCurrentQuote();
+      q[key] = nonNeg(input.value);
+      quoteTouch();
+    }
+    qEls.qPacking.addEventListener("input", function () { readQuoteCharge(qEls.qPacking, "packing"); });
+    qEls.qShipping.addEventListener("input", function () { readQuoteCharge(qEls.qShipping, "shipping"); });
+    qEls.qPacking.addEventListener("blur", function () {
+      qEls.qPacking.value = String(ensureCurrentQuote().packing || 0);
+    });
+    qEls.qShipping.addEventListener("blur", function () {
+      qEls.qShipping.value = String(ensureCurrentQuote().shipping || 0);
+    });
     qEls.qShowNumber.addEventListener("change", function () {
       var q = ensureCurrentQuote();
       q.showNumber = qEls.qShowNumber.checked;
@@ -3499,13 +3168,16 @@
       quoteTouch();
     });
 
-    document.getElementById("btnNewQuote").addEventListener("click", function () {
-      var cur = ensureCurrentQuote();
+    function quoteIsBlank(q) {
       /* If nothing is on screen yet, pressing again must not create a new draft
          (and so can never burn a number). */
-      var isBlank = !currentQuoteBuyer(cur) && !(cur.lines || []).length
-        && !(cur.notes || "").trim() && (cur.isDraft || !findRecord(cur.id));
-      if (isBlank) {
+      return !currentQuoteBuyer(q) && !(q.lines || []).length
+        && !(q.notes || "").trim() && (q.isDraft || !findRecord(q.id));
+    }
+
+    function beginNewQuote() {
+      var cur = ensureCurrentQuote();
+      if (quoteIsBlank(cur)) {
         var same = quoteDisplayNumber(cur);
         if (qEls.qSaveNote) {
           qEls.qSaveNote.textContent = "New quote " + same;
@@ -3522,6 +3194,19 @@
         qEls.qSaveNote.classList.add("show");
       }
       toast("New quote " + shown);
+    }
+
+    document.getElementById("btnNewQuote").addEventListener("click", function () {
+      var cur = ensureCurrentQuote();
+      if (quoteIsBlank(cur)) { beginNewQuote(); return; }
+      openConfirm({
+        trigger: this,
+        title: "Start a new quote?",
+        body: "This replaces the quote on screen with a blank one. Anything you already saved stays in Saved quotes.",
+        confirmLabel: "New quote",
+        warnText: "Unsaved edits on this quote will be left behind.",
+        onConfirm: beginNewQuote
+      });
     });
 
     document.getElementById("btnSaveQuote").addEventListener("click", function () {
@@ -3909,8 +3594,8 @@
     if (confirmed && cb) cb();
   }
 
-  /* Completed records an incoming state would drop or alter. Shared by the real
-     import handler and by verification, so there is one rule, not two. */
+  /* Completed records an incoming state would drop or alter. Verification uses
+     this so a payload can be checked without applying it. */
   function importBlockers(incomingState) {
     var incoming = {};
     (incomingState.quotes || []).forEach(function (r) { incoming[r.id] = r; });
@@ -3928,95 +3613,21 @@
     return blockers;
   }
 
-  function download(filename, text) {
-    var blob = new Blob([text], { type: "application/json" });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-  }
-
-  $("#btnExport").addEventListener("click", function () {
-    var stamp = new Date().toISOString().slice(0, 10);
-    download("kmlabs-pricing-" + stamp + ".json", JSON.stringify(state, null, 2));
-    toast("Exported JSON");
-  });
-
-  $("#fileImport").addEventListener("change", function (ev) {
-    var file = ev.target.files && ev.target.files[0];
-    if (!file) return;
-    var reader = new FileReader();
-    reader.onload = function () {
-      var parsed = null;
-      try { parsed = JSON.parse(String(reader.result)); } catch (e) { parsed = null; }
-      if (!parsed || typeof parsed !== "object") {
-        toast("That file is not valid JSON");
-        return;
-      }
-      var norm = normalizeState(parsed);
-
-      /* A completed record must survive an import unchanged. Adding records and
-         editing non-completed ones is allowed; dropping or altering a completed
-         one is refused, and the file is not applied at all. */
-      var blockers = importBlockers(norm.state);
-      if (blockers.length) {
-        openBlocked({
-          trigger: document.getElementById("fileImport"),
-          title: "Import refused",
-          body: "This file would remove or change completed orders that must be kept:<br /><strong>"
-            + esc(blockers.join("; ")) + "</strong><br />Nothing was imported.",
-          okLabel: "Close"
-        });
-        return;
-      }
-
-      state = norm.state;
-      save();
-      syncInputs();
-      render();
-      renderTabBar();
-      applyTab();
-      toast(norm.replaced ? "Imported, with defaults filled where data was missing" : "Imported all data");
-    };
-    reader.onerror = function () { toast("Could not read that file"); };
-    reader.readAsText(file);
-    ev.target.value = "";
-  });
-
   $("#btnReset").addEventListener("click", function () {
-    var keep = completedRecords();
+    /* Calculator rates only. Products, the open quote, and saved orders stay. */
     var doReset = function () {
-      /* Reset returns rates to defaults and clears the open draft. Saved records
-         are order history, so they are all kept — completed ones especially. */
       state.inputs = Object.assign({}, DEFAULTS);
-      state.current = null;
-      ensureCurrentQuote();
       save();
       syncInputs();
       render();
-      renderQuote();
-      renderCustomers();
-      toast("Rates reset to defaults"
-        + (keep.length ? " — " + keep.length + " completed order" + (keep.length === 1 ? "" : "s") + " kept" : ""));
+      toast("Rates reset to defaults");
     };
-
-    if (!keep.length) { doReset(); return; }
-
     openConfirm({
       trigger: this,
-      title: "Reset to defaults?",
-      body: "Rates return to their defaults and the open quote is cleared. "
-        + "<strong>" + keep.length + " completed order" + (keep.length === 1 ? "" : "s")
-        + " will be kept</strong>: "
-        + esc(keep.map(function (r) {
-            return migrateQuoteNumber(r.number) + (r.buyer ? " for " + r.buyer : "");
-          }).join(", ")) + ".",
-      confirmLabel: "Reset keeping orders",
-      warnText: "Rates and the open quote are cleared. Completed orders are kept.",
+      title: "Reset calculator rates?",
+      body: "Filament, machine, labor, and pricing rates return to the shop defaults. Products, quotes, and customer orders stay as they are.",
+      confirmLabel: "Reset rates",
+      warnText: "Every product reprices from these rates.",
       onConfirm: doReset
     });
   });
@@ -4238,6 +3849,7 @@
       newQuote: function () {
         /* drives the real button, so tests cover the blank-draft guard too */
         document.getElementById('btnNewQuote').click();
+        if (modalState.open) document.getElementById('confirmOk').click();
         return quoteDisplayNumber(ensureCurrentQuote());
       },
       image: function () {
@@ -4352,6 +3964,7 @@
       },
       newQuote: function () {
         document.getElementById('btnNewQuote').click();
+        if (modalState.open) document.getElementById('confirmOk').click();
         return { number: quoteDisplayNumber(ensureCurrentQuote()),
                  savedCount: state.quotes.length,
                  blank: !currentQuoteBuyer(ensureCurrentQuote()) && !ensureCurrentQuote().lines.length };

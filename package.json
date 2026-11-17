@@ -6,7 +6,8 @@
     "prebuild": "node scripts/prebuild.mjs",
     "build": "node scripts/prebuild.mjs && node scripts/migrate.mjs && next build",
     "start": "node scripts/prebuild.mjs && next start",
-    "dev": "node scripts/prebuild.mjs && next dev"
+    "dev": "node scripts/prebuild.mjs && next dev",
+    "test": "node --test tests/shop-model.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

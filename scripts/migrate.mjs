@@ -4,7 +4,7 @@
 // POSTGRES_URL and POSTGRES_URL_NON_POOLING.
 import { readdir, readFile } from "node:fs/promises";
 import pg from "pg";
-import { looksLikePooler, resolveDatabaseUrl, resolveDirectDatabaseUrl } from "../lib/database-url.mjs";
+import { looksLikePooler, pgConfig, resolveDatabaseUrl, resolveDirectDatabaseUrl } from "../lib/database-url.mjs";
 
 const pooled = resolveDatabaseUrl();
 const url = resolveDirectDatabaseUrl();
@@ -26,7 +26,7 @@ if (pooled !== "" && pooled !== url) {
 }
 // The session lock needs a direct or session-mode connection. POSTGRES_URL goes
 // through the transaction pooler, which would drop the lock after this script exits.
-const client = new pg.Client({ connectionString: url });
+const client = new pg.Client(pgConfig(url));
 await client.connect();
 try {
   await client.query("set lock_timeout = '60s'");
