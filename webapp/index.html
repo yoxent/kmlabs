@@ -409,6 +409,9 @@
   .qpaper table.qtable th.r,.qpaper table.qtable td.r{text-align:right}
   .qpaper table.qtable td{padding:9px 0;border-bottom:1px solid var(--line-2);vertical-align:top}
   .qpaper table.qtable td.r{white-space:nowrap}
+  .qpaper .qcharge{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin-top:8px}
+  .qpaper .qcharge .lab{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:600}
+  .qpaper .qcharge .val{font-size:15px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
   .qpaper .qsum{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin-top:14px;padding-top:12px;border-top:2px solid var(--ink)}
   .qpaper .qsum .lab{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:700}
   .qpaper .qsum .val{font-size:19px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
@@ -839,6 +842,20 @@
                 <button class="btn" id="btnAddLine" type="button">Add line</button>
                 <button class="btn ghost small" id="btnNewQuote" type="button">New quote</button>
               </div>
+              <div class="grid-2" style="margin-top:12px">
+                <div class="field">
+                  <label for="qPacking">Packing</label>
+                  <div class="ctl money"><span class="pre">₱</span>
+                    <input type="number" id="qPacking" min="0" step="1" inputmode="decimal" value="0" />
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="qShipping">Shipping</label>
+                  <div class="ctl money"><span class="pre">₱</span>
+                    <input type="number" id="qShipping" min="0" step="1" inputmode="decimal" value="0" />
+                  </div>
+                </div>
+              </div>
               <div class="gt">
                 <span class="lab">Grand total</span>
                 <span class="val" id="qGrand">₱0.00</span>
@@ -1266,6 +1283,8 @@
       isDraft: q.isDraft === true,
       /* when the record was recorded, used for newest-first ordering */
       savedAt: typeof q.savedAt === "string" && q.savedAt ? q.savedAt : "",
+      packing: nonNeg(q.packing),
+      shipping: nonNeg(q.shipping),
       lines: Array.isArray(q.lines) ? q.lines.map(normalizeQuoteLine).filter(Boolean) : []
     };
   }
@@ -2497,7 +2516,7 @@
 
   var qEls = {};
   function qInit() {
-    ["qBuyer","qNumberText","qDate","qNotes","qLines","qGrand","qPreview","qLineCount","qSavedAt","qHint","qShowNumber","qDeleteSaved","qEditingBanner","qSaveNote","qOrderStatus","qPayStatus","qDeliveryStatus"]
+    ["qBuyer","qNumberText","qDate","qNotes","qPacking","qShipping","qLines","qGrand","qPreview","qLineCount","qSavedAt","qHint","qShowNumber","qDeleteSaved","qEditingBanner","qSaveNote","qOrderStatus","qPayStatus","qDeliveryStatus"]
       .forEach(function (id) { qEls[id] = document.getElementById(id); });
   }
 
@@ -2554,6 +2573,9 @@
       });
       html += "</tbody></table>";
     }
+    quoteChargeLines(q).forEach(function (line) {
+      html += "<div class=\"qcharge\"><span class=\"lab\">" + esc(line.label) + "</span><span class=\"val\">" + money(line.amount) + "</span></div>";
+    });
     html += "<div class=\"qsum\"><span class=\"lab\">Grand total</span><span class=\"val\">" + money(total) + "</span></div>";
     if (q.notes && q.notes.trim()) html += "<div class=\"qnotes\">" + esc(q.notes.trim()) + "</div>";
     html += "<div class=\"qfoot\">Prices in PHP. Thank you for your order.</div>";
@@ -2566,6 +2588,8 @@
     setQuoteNumberDisplay(quoteDisplayNumber(q));
     qEls.qDate.value = q.date || "";
     qEls.qNotes.value = q.notes || "";
+    if (document.activeElement !== qEls.qPacking) qEls.qPacking.value = String(q.packing || 0);
+    if (document.activeElement !== qEls.qShipping) qEls.qShipping.value = String(q.shipping || 0);
     qEls.qShowNumber.checked = q.showNumber !== false;
     qEls.qOrderStatus.value = q.orderStatus || ORDER_STATUSES[0];
     qEls.qPayStatus.value = q.payStatus || PAY_STATUSES[0];
@@ -2817,7 +2841,8 @@
     var tableH = 52 + (rowHeights.length
       ? rowHeights.reduce(function (a, h) { return a + h.box; }, 0)
       : 60);
-    var sumH = 110;
+    var charges = quoteChargeLines(q);
+    var sumH = 110 + charges.length * 32;
     var notesH = noteLines.length ? 46 + noteLines.length * 26 : 0;
     var footH = 74;
     var H = Math.round(Math.ceil((headH + toH + tableH + sumH + notesH + footH + pad * 2) / 2) * 2);
@@ -2929,6 +2954,18 @@
 
     // grand total
     y += 18;
+    charges.forEach(function (line) {
+      ctx.fillStyle = "#64748b";
+      qCanvasFont(ctx, "600", 15);
+      ctx.textAlign = "left";
+      ctx.fillText(line.label.toUpperCase(), pad, y);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#0f172a";
+      qCanvasFont(ctx, "600", 19);
+      ctx.fillText(money(line.amount), W - pad, y);
+      ctx.textAlign = "left";
+      y += 32;
+    });
     ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
     y += 42;
@@ -3041,6 +3078,19 @@
     qEls.qNotes.addEventListener("input", function () {
       ensureCurrentQuote().notes = qEls.qNotes.value;
       quoteTouch();
+    });
+    function readQuoteCharge(input, key) {
+      var q = ensureCurrentQuote();
+      q[key] = nonNeg(input.value);
+      quoteTouch();
+    }
+    qEls.qPacking.addEventListener("input", function () { readQuoteCharge(qEls.qPacking, "packing"); });
+    qEls.qShipping.addEventListener("input", function () { readQuoteCharge(qEls.qShipping, "shipping"); });
+    qEls.qPacking.addEventListener("blur", function () {
+      qEls.qPacking.value = String(ensureCurrentQuote().packing || 0);
+    });
+    qEls.qShipping.addEventListener("blur", function () {
+      qEls.qShipping.value = String(ensureCurrentQuote().shipping || 0);
     });
     qEls.qShowNumber.addEventListener("change", function () {
       var q = ensureCurrentQuote();
