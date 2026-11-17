@@ -298,6 +298,7 @@
   .qpaper .biz small{display:block;font-size:11px;font-weight:500;color:var(--muted);letter-spacing:0;margin-top:2px}
   .qpaper .qdoc{text-align:right;font-size:11.5px;color:var(--muted);line-height:1.6;white-space:nowrap}
   .qpaper .qdoc b{color:var(--ink);font-size:13px;letter-spacing:.02em}
+  .qpaper .qdoc .qlab{font-size:10px;letter-spacing:.06em;text-transform:uppercase;font-weight:600}
   .qpaper .qto{margin:14px 0 16px}
   .qpaper .qto .lab{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:2px}
   .qpaper .qto .who{font-size:14px;font-weight:600;color:var(--ink)}
@@ -324,6 +325,13 @@
   .qpaper .qempty{padding:22px 0;color:var(--muted);text-align:center;font-size:12px}
   .qpaper .qfoot{margin-top:18px;font-size:10px;color:var(--muted-2);text-align:center}
   .req{color:#b42318;font-weight:600}
+  /* read-only value shown where an input used to be: never editable */
+  .ro-field{
+    display:block;width:100%;font:inherit;font-size:14px;color:var(--ink);
+    background:var(--grey-soft);border:1px solid var(--line);border-radius:9px;
+    padding:8px 10px;min-width:0;font-variant-numeric:tabular-nums;font-weight:650;
+    letter-spacing:.02em;
+  }
   .switch{display:flex;align-items:center;gap:9px;margin-top:14px;cursor:pointer;user-select:none;width:fit-content}
   .switch input{position:absolute;opacity:0;width:0;height:0}
   .switch-track{
@@ -712,8 +720,8 @@
                   <div class="ctl"><input type="text" id="qBuyer" placeholder="Acme Trading" autocomplete="off" /></div>
                 </div>
                 <div class="field">
-                  <label for="qNumber">Quote number</label>
-                  <div class="ctl"><input type="text" id="qNumber" autocomplete="off" /></div>
+                  <label for="qNumberText">Quote no.</label>
+                  <div class="ctl"><output class="ro-field" id="qNumberText" aria-live="polite">00001</output></div>
                 </div>
                 <div class="field">
                   <label for="qDate">Quote date</label>
@@ -821,7 +829,7 @@
           <table class="cust" id="custTable">
             <thead>
               <tr>
-                <th>Quote</th>
+                <th>Quote no.</th>
                 <th>Buyer</th>
                 <th class="col-date">Date</th>
                 <th class="num">Items</th>
@@ -1102,7 +1110,6 @@
     return {
       version: 1,
       tab: DEFAULT_TAB,
-      quoteSeq: 1,
       quotes: [],
       current: null,
       inputs: Object.assign({}, DEFAULTS),
@@ -1156,12 +1163,32 @@
 
   /* Each line keeps its own price copy, so repricing a product never rewrites an
      old quote. Saved quotes are snapshots: editing the live quote is separate. */
+  /* A quote number is a bare 5-digit zero-padded string derived from the saved
+     records: next = highest saved number + 1. Using the max rather than the
+     count means deleting a record can never hand out a number already in use. */
   function quoteNumberValue(s) {
-    var m = /^Q-(\d+)$/i.exec(String(s || "").trim());
+    var m = /^(?:Q-)?(\d+)$/i.exec(String(s == null ? "" : s).trim());
     return m ? parseInt(m[1], 10) : 0;
   }
   function formatQuoteNumber(n) {
-    return "Q-" + String(Math.max(1, Math.round(num(n, 1)))).padStart(4, "0");
+    return String(Math.max(1, Math.round(num(n, 1)))).padStart(5, "0");
+  }
+  /* Migrates any older form (Q-0001, 0001, 4) to the current 5-digit form. */
+  function migrateQuoteNumber(s) {
+    var v = quoteNumberValue(s);
+    return formatQuoteNumber(v > 0 ? v : 1);
+  }
+  function highestRecordNumber() {
+    var max = 0;
+    state.quotes.forEach(function (q) {
+      var n = quoteNumberValue(q.number);
+      if (n > max) max = n;
+    });
+    return max;
+  }
+  /* No records -> 00001; one record -> 00002. */
+  function nextQuoteNumber() {
+    return formatQuoteNumber(highestRecordNumber() + 1);
   }
   function todayISO() {
     var d = new Date();
@@ -1183,28 +1210,37 @@
     if (!q || typeof q !== "object") return null;
     return {
       id: typeof q.id === "string" && q.id ? q.id : uid("q"),
-      number: typeof q.number === "string" && q.number.trim() ? q.number.trim() : "Q-0001",
+      number: migrateQuoteNumber(q.number),
       date: /^\d{4}-\d{2}-\d{2}$/.test(String(q.date || "")) ? q.date : todayISO(),
       buyer: typeof q.buyer === "string" ? q.buyer : "",
       notes: typeof q.notes === "string" ? q.notes : "",
       showNumber: q.showNumber === false ? false : true,
+      /* marks a draft that has not been recorded yet, so its number is derived
+         at display time rather than fixed at creation */
+      isDraft: q.isDraft === true,
       /* when the record was recorded, used for newest-first ordering */
       savedAt: typeof q.savedAt === "string" && q.savedAt ? q.savedAt : "",
       lines: Array.isArray(q.lines) ? q.lines.map(normalizeQuoteLine).filter(Boolean) : []
     };
   }
-  /* A draft shows the number it would receive, but the counter only advances
-     when the record is actually saved, so an abandoned draft never burns a
-     number and every saved record takes the next one in sequence. */
+  /* A draft has no number of its own until it is saved; the number shown is
+     always nextQuoteNumber(), so it can never drift from the records. */
   function newQuote() {
     return normalizeQuote({
       id: uid("q"),
-      number: formatQuoteNumber(state.quoteSeq),
+      number: formatQuoteNumber(1),
       date: todayISO(),
       buyer: "",
       notes: "",
-      lines: []
+      lines: [],
+      isDraft: true
     });
+  }
+  /* The number to display for a quote: its own once recorded, else the next. */
+  function quoteDisplayNumber(q) {
+    if (!q) return nextQuoteNumber();
+    if (q.isDraft || !findRecord(q.id)) return nextQuoteNumber();
+    return migrateQuoteNumber(q.number);
   }
   /* The live quote being edited; created on demand so old saves upgrade cleanly. */
   function ensureCurrentQuote() {
@@ -1228,7 +1264,7 @@
   function quoteFileName(q, ext) {
     var who = String(currentQuoteBuyer(q) || "quote").toLowerCase()
       .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "quote";
-    var num = String(q.number || "quote").replace(/[^A-Za-z0-9-]+/g, "-");
+    var num = String(quoteDisplayNumber(q)).replace(/[^A-Za-z0-9-]+/g, "-");
     return "quotation-" + num + "-" + who + "." + ext;
   }
   function currentQuoteBuyer(q) { return (q && q.buyer || "").trim(); }
@@ -1254,12 +1290,7 @@
     return { count: count, total: total };
   }
   function nextRecordNumber() {
-    var seq = state.quoteSeq;
-    state.quotes.forEach(function (q) {
-      var n = quoteNumberValue(q.number);
-      if (n >= seq) seq = n + 1;
-    });
-    return formatQuoteNumber(seq);
+    return nextQuoteNumber();
   }
 
   function normalizeState(raw) {
@@ -1297,17 +1328,11 @@
     }
     var quotes = Array.isArray(raw.quotes) ? raw.quotes.map(normalizeQuote).filter(Boolean) : seed.quotes;
     var current = raw.current ? normalizeQuote(raw.current) : null;
-    var seq = Math.max(1, Math.round(num(raw.quoteSeq, 1)));
-    /* Never hand out a number that a stored quote already uses. */
-    quotes.forEach(function (q) {
-      var n = quoteNumberValue(q.number);
-      if (n >= seq) seq = n + 1;
-    });
 
     return {
       state: {
         version: 1, tab: tab, inputs: inputs, products: products,
-        quoteSeq: seq, quotes: quotes, current: current
+        quotes: quotes, current: current
       },
       replaced: replaced
     };
@@ -1355,7 +1380,12 @@
     if (norm.replaced) {
       storageWarning = "Saved data was incomplete or malformed. The readable parts were kept and missing values were filled from defaults.";
       writeStored(JSON.stringify(state));
+      return;
     }
+    /* A silent upgrade (for example old Q-0001 numbers becoming 00001) is not
+       corruption, so it rewrites storage without raising a warning. */
+    var fresh = JSON.stringify(state);
+    if (fresh !== rawText) writeStored(fresh);
   })();
 
   function save() {
@@ -2110,7 +2140,7 @@
 
   var qEls = {};
   function qInit() {
-    ["qBuyer","qNumber","qDate","qNotes","qLines","qGrand","qPreview","qLineCount","qSavedAt","qHint","qShowNumber","qDeleteSaved","qEditingBanner","qSaveNote"]
+    ["qBuyer","qNumberText","qDate","qNotes","qLines","qGrand","qPreview","qLineCount","qSavedAt","qHint","qShowNumber","qDeleteSaved","qEditingBanner","qSaveNote"]
       .forEach(function (id) { qEls[id] = document.getElementById(id); });
   }
 
@@ -2139,7 +2169,7 @@
       + "<div class=\"biz\">KM Labs PH<small>3D printing &middot; custom parts</small></div>"
       + (q.showNumber === false
           ? "<div class=\"qdoc\">" + esc(formatQuoteDate(q.date)) + "</div>"
-          : "<div class=\"qdoc\"><b>" + esc(q.number || "Q-0001") + "</b><br />" + esc(formatQuoteDate(q.date)) + "</div>")
+          : "<div class=\"qdoc\"><span class=\"qlab\">Quote no.</span> <b>" + esc(quoteDisplayNumber(q)) + "</b><br />" + esc(formatQuoteDate(q.date)) + "</div>")
       + "</div>";
     html += "<div class=\"qto\"><div class=\"lab\">Prepared for</div><div class=\"who\">"
       + (currentQuoteBuyer(q) ? esc(q.buyer) : "<span style=\"color:#94a3b8;font-weight:500\">Buyer name</span>")
@@ -2172,7 +2202,7 @@
   function renderQuoteEditor() {
     var q = ensureCurrentQuote();
     qEls.qBuyer.value = q.buyer || "";
-    qEls.qNumber.value = q.number || "";
+    setQuoteNumberDisplay(quoteDisplayNumber(q));
     qEls.qDate.value = q.date || "";
     qEls.qNotes.value = q.notes || "";
     qEls.qShowNumber.checked = q.showNumber !== false;
@@ -2182,6 +2212,13 @@
     renderQuotePreview();
   }
 
+  /* The number is display-only. There is no input and no setter, so nothing the
+     page or a script does can change what a quote is numbered. */
+  function setQuoteNumberDisplay(val) {
+    if (!qEls.qNumberText) return;
+    qEls.qNumberText.textContent = String(val || "");
+  }
+
   /* Says plainly whether Save will create a record or update the loaded one. */
   function renderEditingBanner() {
     var el = qEls.qEditingBanner;
@@ -2189,7 +2226,7 @@
     var q = ensureCurrentQuote();
     var rec = findRecord(q.id);
     if (rec) {
-      el.innerHTML = "Editing <strong>" + esc(rec.number) + "</strong>"
+      el.innerHTML = "Editing <strong>" + esc(migrateQuoteNumber(rec.number)) + "</strong>"
         + (rec.buyer ? " for " + esc(rec.buyer) : "")
         + " — Save updates this record.";
       el.classList.add("show");
@@ -2231,7 +2268,7 @@
     var opts = "<option value=\"\">Current quote</option>";
     state.quotes.forEach(function (s) {
       opts += "<option value=\"" + esc(s.id) + "\"" + (s.id === q.id ? " selected" : "") + ">"
-        + esc(s.number) + " · " + esc(s.buyer || "no buyer") + " · " + money(quoteTotal(s)) + "</option>";
+        + esc(migrateQuoteNumber(s.number)) + " · " + esc(s.buyer || "no buyer") + " · " + money(quoteTotal(s)) + "</option>";
     });
     qEls.qSavedAt.innerHTML = opts;
     qEls.qSavedAt.value = state.quotes.some(function (s) { return s.id === q.id; }) ? q.id : "";
@@ -2445,7 +2482,7 @@
     if (q.showNumber !== false) {
       ctx.fillStyle = "#0f172a";
       qCanvasFont(ctx, "700", 24);
-      ctx.fillText(q.number || "Q-0001", W - pad, y + 32);
+      ctx.fillText(quoteDisplayNumber(q), W - pad, y + 32);
       ctx.fillStyle = "#64748b";
       qCanvasFont(ctx, "400", 18);
       ctx.fillText(formatQuoteDate(q.date), W - pad, y + 60);
@@ -2637,10 +2674,6 @@
       ensureCurrentQuote().buyer = qEls.qBuyer.value;
       quoteTouch();
     });
-    qEls.qNumber.addEventListener("input", function () {
-      ensureCurrentQuote().number = qEls.qNumber.value;
-      quoteTouch();
-    });
     qEls.qDate.addEventListener("input", function () {
       var v = qEls.qDate.value;
       if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { ensureCurrentQuote().date = v; quoteTouch(); }
@@ -2732,7 +2765,7 @@
       /* Open a copy so the saved snapshot stays byte-identical even if edited. */
       state.current = normalizeQuote(JSON.parse(JSON.stringify(found)));
       save(); renderQuote();
-      toast("Opened " + found.number);
+      toast("Opened " + migrateQuoteNumber(found.number));
     });
 
     document.getElementById("btnCopyImage").addEventListener("click", copyQuoteImage);
@@ -2748,7 +2781,7 @@
       var found = null;
       state.quotes.forEach(function (s) { if (s.id === q.id) found = s; });
       if (!found) return;
-      var label = found.number + (found.buyer ? " for " + found.buyer : "");
+      var label = migrateQuoteNumber(found.number) + (found.buyer ? " for " + found.buyer : "");
       openConfirm({
         trigger: ev.currentTarget,
         title: "Delete saved quote?",
@@ -2778,16 +2811,17 @@
     var existing = findRecord(q.id);
     var isUpdate = !!existing;
 
-    if (!isUpdate) {
-      /* A typed-in number is allowed, but it must not collide with a record. */
-      var typed = String(qEls.qNumber.value || "").trim();
-      var taken = false;
-      state.quotes.forEach(function (s) { if (s.number === typed) taken = true; });
-      q.number = (typed && !taken) ? typed : nextRecordNumber();
+    if (isUpdate) {
+      /* keep the record's own number; it never changes on re-save */
+      q.number = migrateQuoteNumber(existing.number);
+    } else {
+      /* always the derived next number; the field is not editable at all */
+      q.number = nextQuoteNumber();
     }
 
     var snapshot = normalizeQuote(JSON.parse(JSON.stringify(q)));
     snapshot.savedAt = new Date().toISOString();
+    snapshot.isDraft = false;
 
     if (isUpdate) {
       for (var i = 0; i < state.quotes.length; i++) {
@@ -2796,9 +2830,6 @@
     } else {
       state.quotes.unshift(snapshot);
     }
-    /* The counter always sits above every number in use. */
-    var n = quoteNumberValue(snapshot.number);
-    if (n >= state.quoteSeq) state.quoteSeq = n + 1;
 
     /* keep the draft pointing at the record, so the next Save updates it */
     state.current = normalizeQuote(JSON.parse(JSON.stringify(snapshot)));
@@ -2827,10 +2858,10 @@
     renderQuote();
     setTab("quotation", { persist: true, focus: false });
     if (qEls.qSaveNote) {
-      qEls.qSaveNote.textContent = "Editing " + found.number;
+      qEls.qSaveNote.textContent = "Editing " + migrateQuoteNumber(found.number);
       qEls.qSaveNote.classList.add("show");
     }
-    toast("Editing " + found.number);
+    toast("Editing " + migrateQuoteNumber(found.number));
     return JSON.parse(JSON.stringify(state.current));
   }
 
@@ -2848,6 +2879,7 @@
     if (term) {
       list = list.filter(function (q) {
         return String(q.buyer || "").toLowerCase().indexOf(term) >= 0
+          || String(migrateQuoteNumber(q.number)).toLowerCase().indexOf(term) >= 0
           || String(q.number || "").toLowerCase().indexOf(term) >= 0;
       });
     }
@@ -2891,7 +2923,7 @@
     rows.forEach(function (q) {
       var isEditing = q.id === editingId;
       html += "<tr data-record=\"" + esc(q.id) + "\">";
-      html += "<td class=\"qnum\">" + esc(q.number) + (isEditing ? " <span class=\"badge\" style=\"font-size:10px\">editing</span>" : "") + "</td>";
+      html += "<td class=\"qnum\">" + esc(migrateQuoteNumber(q.number)) + (isEditing ? " <span class=\"badge\" style=\"font-size:10px\">editing</span>" : "") + "</td>";
       html += "<td class=\"buyer\">" + esc(q.buyer || "—") + "</td>";
       html += "<td class=\"col-date\">" + esc(formatQuoteDate(q.date)) + "</td>";
       html += "<td class=\"num\">" + recordItemCount(q) + "</td>";
@@ -2928,7 +2960,7 @@
       if (delBtn) {
         var rec = findRecord(delBtn.getAttribute("data-del-record"));
         if (!rec) return;
-        var label = rec.number + (rec.buyer ? " for " + rec.buyer : "");
+        var label = migrateQuoteNumber(rec.number) + (rec.buyer ? " for " + rec.buyer : "");
         openConfirm({
           trigger: delBtn,
           title: "Delete customer order?",
@@ -3148,7 +3180,14 @@
         return JSON.parse(JSON.stringify(state.current));
       },
       saved: function () { return JSON.parse(JSON.stringify(state.quotes)); },
-      nextNumber: function () { return formatQuoteNumber(state.quoteSeq); },
+      nextNumber: function () { return nextQuoteNumber(); },
+      displayNumber: function () { return quoteDisplayNumber(ensureCurrentQuote()); },
+      numberText: function () {
+        var el = document.getElementById('qNumberText');
+        return el ? el.textContent.trim() : null;
+      },
+      numberIsInput: function () { return !!document.querySelector('#qNumberText input, input#qNumber'); },
+      previewHas: function (s) { return document.getElementById('qPreview').textContent.indexOf(s) >= 0; },
       newQuote: function () {
         state.current = newQuote();
         save(); renderQuote();
@@ -3237,13 +3276,13 @@
         var el = document.getElementById('custSearch');
         el.value = term === undefined ? '' : String(term);
         el.dispatchEvent(new Event('input', { bubbles: true }));
-        return visibleRecords().map(function (q) { return q.number; });
+        return visibleRecords().map(function (q) { return migrateQuoteNumber(q.number); });
       },
       sort: function (mode) {
         var el = document.getElementById('custSort');
         el.value = mode;
         el.dispatchEvent(new Event('change', { bubbles: true }));
-        return visibleRecords().map(function (q) { return q.number; });
+        return visibleRecords().map(function (q) { return migrateQuoteNumber(q.number); });
       },
       rowCount: function () { return document.querySelectorAll('#custBody tr').length; },
       emptyVisible: function () { return !document.getElementById('custEmpty').hidden; },
