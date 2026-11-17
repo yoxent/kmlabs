@@ -395,6 +395,12 @@
   .modal-actions .btn{padding:9px 16px}
   .modal-actions .btn.danger{background:var(--danger);border-color:var(--danger);color:#fff}
   .modal-actions .btn.danger:hover{background:var(--danger-strong);border-color:var(--danger-strong)}
+  /* info mode: single neutral acknowledgement, no destructive action offered */
+  .modal-overlay.is-info .modal-actions{justify-content:flex-end}
+  .modal-overlay.is-info #confirmCancel{border-color:var(--line);font-weight:600}
+  /* .btn sets display:inline-flex, which beats the [hidden] attribute, so the
+     red confirm must be hidden explicitly in info mode. */
+  .modal-overlay.is-info #confirmOk{display:none !important}
 
   /* ---------- customers ---------- */
   .cust-summary{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 14px}
@@ -1411,6 +1417,25 @@
     return null;
   }
   function recordIsSaved(q) { return !!(q && findRecord(q.id)); }
+
+  /* A record is completed only when all three statuses say so. Completed
+     records are locked: they cannot be deleted, replaced, or un-completed. */
+  function isCompleted(q) {
+    if (!q) return false;
+    return q.orderStatus === "Sent to buyer" && q.payStatus === "Paid" && q.deliveryStatus === "Delivered";
+  }
+  function completedRecords() {
+    return state.quotes.filter(isCompleted);
+  }
+  /* A stable description of the parts of a record that must not change. */
+  function recordFingerprint(q) {
+    return JSON.stringify({
+      buyer: q.buyer || "", notes: q.notes || "", date: q.date || "",
+      orderStatus: q.orderStatus, payStatus: q.payStatus, deliveryStatus: q.deliveryStatus,
+      lines: (q.lines || []).map(function (l) { return [l.name, l.qty, l.unitPrice]; }),
+      total: Math.round(quoteTotal(q) * 100) / 100
+    });
+  }
   function recordItemCount(q) {
     var n = 0;
     (q.lines || []).forEach(function (l) { n += Math.max(1, Math.round(num(l.qty, 1))); });
@@ -2989,17 +3014,12 @@
       var found = null;
       state.quotes.forEach(function (s) { if (s.id === q.id) found = s; });
       if (!found) return;
-      var label = migrateQuoteNumber(found.number) + (found.buyer ? " for " + found.buyer : "");
-      openConfirm({
-        trigger: ev.currentTarget,
-        title: "Delete saved quote?",
-        body: "Delete saved quote <strong>" + esc(label) + "</strong>?",
-        confirmLabel: "Delete quote",
-        onConfirm: function () {
-          state.quotes = state.quotes.filter(function (s) { return s.id !== found.id; });
-          save(); renderQuote();
-          toast("Quote deleted");
-        }
+      requestRecordDelete(found, ev.currentTarget, function () {
+        /* re-check at commit time: the record may have changed since opening */
+        if (isCompleted(found)) return;
+        state.quotes = state.quotes.filter(function (s) { return s.id !== found.id; });
+        save(); renderQuote();
+        toast("Quote deleted");
       });
     });
   }
@@ -3011,6 +3031,23 @@
   function saveQuote(opts) {
     opts = opts || {};
     var q = ensureCurrentQuote();
+
+    /* Check the lock before mutating the draft, so a refused save leaves the
+       on-screen quote exactly as the record already is. */
+    var existing = findRecord(q.id);
+    var isUpdate = !!existing;
+    if (isUpdate && isCompleted(existing)) {
+      var blockedMsg = "Completed order " + migrateQuoteNumber(existing.number) + " cannot be changed";
+      state.current = normalizeQuote(JSON.parse(JSON.stringify(existing)));
+      renderQuote();
+      if (qEls.qSaveNote) {
+        qEls.qSaveNote.textContent = blockedMsg;
+        qEls.qSaveNote.classList.add("show");
+      }
+      toast(blockedMsg);
+      return { record: existing, created: false, blocked: true, message: blockedMsg };
+    }
+
     q.buyer = qEls.qBuyer.value;
     q.date = qEls.qDate.value || q.date;
     q.notes = qEls.qNotes.value;
@@ -3018,9 +3055,6 @@
     q.orderStatus = qEls.qOrderStatus.value || ORDER_STATUSES[0];
     q.payStatus = qEls.qPayStatus.value || PAY_STATUSES[0];
     q.deliveryStatus = qEls.qDeliveryStatus.value || DELIVERY_STATUSES[0];
-
-    var existing = findRecord(q.id);
-    var isUpdate = !!existing;
 
     if (isUpdate) {
       /* keep the record's own number; it never changes on re-save */
@@ -3174,24 +3208,18 @@
       if (delBtn) {
         var rec = findRecord(delBtn.getAttribute("data-del-record"));
         if (!rec) return;
-        var label = migrateQuoteNumber(rec.number) + (rec.buyer ? " for " + rec.buyer : "");
-        openConfirm({
-          trigger: delBtn,
-          title: "Delete customer order?",
-          body: "Delete customer order <strong>" + esc(label) + "</strong>?",
-          confirmLabel: "Delete order",
-          onConfirm: function () {
-            state.quotes = state.quotes.filter(function (x) { return x.id !== rec.id; });
-            /* If the draft was that record, detach it into a fresh draft. */
-            if (state.current && state.current.id === rec.id) {
-              var draft = normalizeQuote(JSON.parse(JSON.stringify(state.current)));
-              draft.id = uid("q");
-              draft.number = nextRecordNumber();
-              state.current = draft;
-            }
-            save(); renderQuote(); renderCustomers();
-            toast("Order deleted");
+        requestRecordDelete(rec, delBtn, function () {
+          if (isCompleted(rec)) return;
+          state.quotes = state.quotes.filter(function (x) { return x.id !== rec.id; });
+          /* If the draft was that record, detach it into a fresh draft. */
+          if (state.current && state.current.id === rec.id) {
+            var draft = normalizeQuote(JSON.parse(JSON.stringify(state.current)));
+            draft.id = uid("q");
+            draft.number = nextRecordNumber();
+            state.current = draft;
           }
+          save(); renderQuote(); renderCustomers();
+          toast("Order deleted");
         });
         return;
       }
@@ -3257,10 +3285,53 @@
     modalEls.confirmTitle.textContent = opts.title || "Delete item?";
     modalEls.confirmBody.innerHTML = opts.body || "";
     modalEls.confirmOk.textContent = opts.confirmLabel || "Delete";
+    /* Info mode: no destructive action is offered at all, so the red button is
+       removed rather than disabled, and OK simply closes. */
+    var info = opts.info === true;
+    modalEls.confirmOverlay.classList.toggle("is-info", info);
+    modalEls.confirmOk.hidden = info;
+    modalEls.confirmCancel.textContent = info ? (opts.okLabel || "Close") : "Cancel";
+    modalEls.confirmWarn.hidden = opts.warn === false;
+    modalEls.confirmWarn.textContent = opts.warnText || "This cannot be undone.";
     modalEls.confirmOverlay.hidden = false;
     document.body.style.overflow = "hidden";
-    /* focus the neutral Cancel, so a stray Enter never destroys anything */
+    /* focus the neutral button, so a stray Enter never destroys anything */
     modalEls.confirmCancel.focus();
+  }
+
+  /* Explain why an action is refused, with a single acknowledgement button. */
+  function openBlocked(opts) {
+    openConfirm({
+      trigger: opts.trigger,
+      title: opts.title,
+      body: opts.body,
+      info: true,
+      okLabel: opts.okLabel || "Close",
+      warn: false
+    });
+  }
+
+  /* The single gate every record deletion goes through: a completed record is
+     refused here, so no button or keyboard path can remove one. */
+  function requestRecordDelete(rec, trigger, doDelete) {
+    var label = migrateQuoteNumber(rec.number) + (rec.buyer ? " for " + rec.buyer : "");
+    if (isCompleted(rec)) {
+      openBlocked({
+        trigger: trigger,
+        title: "Completed order",
+        body: "<strong>" + esc(label) + "</strong> is a completed transaction "
+          + "(sent, paid and delivered), so it cannot be deleted."
+      });
+      return false;
+    }
+    openConfirm({
+      trigger: trigger,
+      title: "Delete customer order?",
+      body: "Delete customer order <strong>" + esc(label) + "</strong>?",
+      confirmLabel: "Delete order",
+      onConfirm: doDelete
+    });
+    return true;
   }
 
   function closeConfirm(confirmed) {
@@ -3277,6 +3348,25 @@
       try { trigger.focus(); } catch (e) { /* trigger may be gone after re-render */ }
     }
     if (confirmed && cb) cb();
+  }
+
+  /* Completed records an incoming state would drop or alter. Shared by the real
+     import handler and by verification, so there is one rule, not two. */
+  function importBlockers(incomingState) {
+    var incoming = {};
+    (incomingState.quotes || []).forEach(function (r) { incoming[r.id] = r; });
+    var blockers = [];
+    completedRecords().forEach(function (cur) {
+      var inc = incoming[cur.id];
+      if (!inc) {
+        blockers.push(migrateQuoteNumber(cur.number) + (cur.buyer ? " for " + cur.buyer : "")
+          + " (missing from the file)");
+      } else if (recordFingerprint(inc) !== recordFingerprint(cur)) {
+        blockers.push(migrateQuoteNumber(cur.number) + (cur.buyer ? " for " + cur.buyer : "")
+          + " (contents would change)");
+      }
+    });
+    return blockers;
   }
 
   function download(filename, text) {
@@ -3309,6 +3399,22 @@
         return;
       }
       var norm = normalizeState(parsed);
+
+      /* A completed record must survive an import unchanged. Adding records and
+         editing non-completed ones is allowed; dropping or altering a completed
+         one is refused, and the file is not applied at all. */
+      var blockers = importBlockers(norm.state);
+      if (blockers.length) {
+        openBlocked({
+          trigger: document.getElementById("fileImport"),
+          title: "Import refused",
+          body: "This file would remove or change completed orders that must be kept:<br /><strong>"
+            + esc(blockers.join("; ")) + "</strong><br />Nothing was imported.",
+          okLabel: "Close"
+        });
+        return;
+      }
+
       state = norm.state;
       save();
       syncInputs();
@@ -3323,11 +3429,37 @@
   });
 
   $("#btnReset").addEventListener("click", function () {
-    state.inputs = Object.assign({}, DEFAULTS);
-    save();
-    syncInputs();
-    render();
-    toast("Rates reset to defaults");
+    var keep = completedRecords();
+    var doReset = function () {
+      /* Reset returns rates to defaults and clears the open draft. Saved records
+         are order history, so they are all kept — completed ones especially. */
+      state.inputs = Object.assign({}, DEFAULTS);
+      state.current = null;
+      ensureCurrentQuote();
+      save();
+      syncInputs();
+      render();
+      renderQuote();
+      renderCustomers();
+      toast("Rates reset to defaults"
+        + (keep.length ? " — " + keep.length + " completed order" + (keep.length === 1 ? "" : "s") + " kept" : ""));
+    };
+
+    if (!keep.length) { doReset(); return; }
+
+    openConfirm({
+      trigger: this,
+      title: "Reset to defaults?",
+      body: "Rates return to their defaults and the open quote is cleared. "
+        + "<strong>" + keep.length + " completed order" + (keep.length === 1 ? "" : "s")
+        + " will be kept</strong>: "
+        + esc(keep.map(function (r) {
+            return migrateQuoteNumber(r.number) + (r.buyer ? " for " + r.buyer : "");
+          }).join(", ")) + ".",
+      confirmLabel: "Reset keeping orders",
+      warnText: "Rates and the open quote are cleared. Completed orders are kept.",
+      onConfirm: doReset
+    });
   });
 
   /* ---------------- init ---------------- */
@@ -3527,6 +3659,53 @@
         return Array.prototype.map.call(document.querySelectorAll('#custBody tr'), function (tr) {
           return Array.prototype.map.call(tr.querySelectorAll('.col-status .stat'), function (s) { return s.textContent; });
         });
+      },
+      /* completion lock helpers for verification */
+      isCompleted: function (id) {
+        var r = findRecord(id);
+        return r ? isCompleted(r) : false;
+      },
+      completedIds: function () { return completedRecords().map(function (r) { return r.id; }); },
+      completedNumbers: function () { return completedRecords().map(function (r) { return migrateQuoteNumber(r.number); }); },
+      deleteViaCustomers: function (id) {
+        var btn = document.querySelector('[data-del-record="' + id + '"]');
+        if (!btn) return 'no-button';
+        btn.click();
+        return 'clicked';
+      },
+      deleteViaQuotation: function () {
+        var btn = document.getElementById('qDeleteSaved');
+        if (!btn || btn.hidden) return 'no-button';
+        btn.click();
+        return 'clicked';
+      },
+      modalInfo: function () {
+        var ok = modalEls.confirmOk;
+        return { open: modalState.open,
+                 isInfo: modalEls.confirmOverlay.classList.contains('is-info'),
+                 title: modalEls.confirmTitle.textContent,
+                 body: modalEls.confirmBody.textContent,
+                 okHidden: ok.hidden,
+                 okVisible: ok.offsetParent !== null,
+                 okText: ok.textContent,
+                 cancelText: modalEls.confirmCancel.textContent };
+      },
+      clickOk: function () { document.getElementById('confirmOk').click(); },
+      clickCancel: function () { document.getElementById('confirmCancel').click(); },
+      resetClick: function () { document.getElementById('btnReset').click(); },
+      importPayload: function (obj) {
+        /* the same rule the real import handler uses */
+        var norm = normalizeState(typeof obj === 'string' ? JSON.parse(obj) : obj);
+        return importBlockers(norm.state);
+      },
+      completeRecord: function (id) {
+        var r = findRecord(id);
+        if (!r) return null;
+        r.orderStatus = 'Sent to buyer';
+        r.payStatus = 'Paid';
+        r.deliveryStatus = 'Delivered';
+        save(); renderCustomers();
+        return { id: r.id, completed: isCompleted(r) };
       }
     }
   };
