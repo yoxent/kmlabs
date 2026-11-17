@@ -1,0 +1,24 @@
+{
+  "name": "kmlabs",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "prebuild": "node scripts/prebuild.mjs",
+    "build": "node scripts/prebuild.mjs && node scripts/migrate.mjs && next build",
+    "start": "node scripts/prebuild.mjs && next start -p ${PORT:-3000}",
+    "dev": "node scripts/prebuild.mjs && next dev -p ${PORT:-3000}"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.2.17",
+    "next": "15.5.4",
+    "pg": "^8.13.1",
+    "react": "19.1.0",
+    "react-dom": "19.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.0",
+    "typescript": "^5.9.3"
+  }
+}

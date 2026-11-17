@@ -52,6 +52,24 @@
   .brand h1{margin:0;font-size:15px;font-weight:650;letter-spacing:-.01em}
   .brand p{margin:0;font-size:12px;color:var(--muted)}
   .top-actions{display:flex;gap:8px;flex-wrap:wrap}
+  /* ---------- sync panel ---------- */
+  .sync-panel{background:#fff;border-bottom:1px solid var(--line)}
+  .sync-panel[hidden]{display:none}
+  .sync-inner{
+    max-width:1240px;margin:0 auto;padding:14px 20px;display:flex;gap:9px;flex-wrap:wrap;align-items:center;
+  }
+  .sync-inner label{font-size:12px;color:var(--muted);font-weight:550;white-space:nowrap}
+  .sync-inner input[type="password"]{
+    flex:1 1 240px;min-width:0;font:inherit;font-size:13px;padding:8px 10px;
+    border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink);
+  }
+  .sync-inner input[type="password"]:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(13,107,95,.12)}
+  .sync-status{flex:1 1 100%;margin:2px 0 0;font-size:12.5px;font-weight:550}
+  .sync-status.ok{color:var(--green)}
+  .sync-status.warn{color:var(--danger)}
+  .sync-status.local{color:var(--muted)}
+  .sync-status.pending{color:var(--muted)}
+  .sync-inner .note{flex:1 1 100%;margin:0;font-size:11.5px}
   .btn{
     appearance:none;border:1px solid var(--line);background:#fff;color:var(--ink-2);
     font:inherit;font-size:13px;font-weight:550;padding:8px 12px;border-radius:9px;
@@ -538,12 +556,24 @@
       <label class="btn" for="fileImport" role="button" tabindex="0">Import JSON</label>
       <input type="file" id="fileImport" accept="application/json,.json" hidden />
       <button class="btn ghost" id="btnReset" type="button">Reset to defaults</button>
+      <button class="btn" id="btnSync" type="button" aria-expanded="false" aria-controls="syncPanel">Sync</button>
+    </div>
+  </div>
+  <div class="sync-panel" id="syncPanel" hidden>
+    <div class="sync-inner">
+      <label for="syncCode">Shared access code</label>
+      <input type="password" id="syncCode" autocomplete="off" placeholder="Enter the shop's access code" />
+      <button class="btn primary" id="syncConnect" type="button">Connect</button>
+      <button class="btn ghost" id="syncForget" type="button" hidden>Forget code</button>
+      <p class="sync-status pending" id="syncStatus" role="status"></p>
+      <p class="note" id="syncNote">One code for the whole shop. This device remembers it and shares products, rates, quotes and orders with every other device using the same code.</p>
     </div>
   </div>
 </header>
 
 <main>
   <div class="wrap">
+    <div class="banner" id="syncBanner" role="status"></div>
     <div class="banner" id="storageBanner" role="status"></div>
 
     <div class="tabbar" id="tabbar" role="tablist" aria-label="App sections"></div>
@@ -1546,8 +1576,198 @@
     if (fresh !== rawText) writeStored(fresh);
   })();
 
+  /* ---------------- cross-device sync ---------------- */
+
+  /* The server holds one shared dataset for the business. localStorage stays the
+     offline cache: the app always opens from it, then reconciles with the server
+     when a code is present and the network answers. */
+  var SYNC = {
+    codeKey: "kmlabs.sync.code",
+    lockKey: "kmlabs.sync.lock",
+    code: "",
+    online: false,        /* last server contact succeeded */
+    tried: false,         /* a sync attempt has completed at least once */
+    pushing: false,
+    pending: false,
+    lastError: "",
+    lastSyncAt: "",
+  };
+  var syncEls = {};
+  var syncTimer = null;
+
+  function syncInit() {
+    syncEls.panel = document.getElementById("syncPanel");
+    syncEls.input = document.getElementById("syncCode");
+    syncEls.connect = document.getElementById("syncConnect");
+    syncEls.forget = document.getElementById("syncForget");
+    syncEls.status = document.getElementById("syncStatus");
+    syncEls.note = document.getElementById("syncNote");
+    syncEls.toggle = document.getElementById("btnSync");
+    syncEls.panelEl = document.getElementById("syncPanel");
+    if (syncEls.toggle && syncEls.panelEl) {
+      syncEls.toggle.addEventListener("click", function () {
+        var open = syncEls.panelEl.hidden;
+        syncEls.panelEl.hidden = !open;
+        syncEls.toggle.setAttribute("aria-expanded", open ? "true" : "false");
+        if (open && syncEls.input) syncEls.input.focus();
+      });
+    }
+    try { SYNC.code = localStorage.getItem(SYNC.codeKey) || ""; } catch (e) { SYNC.code = ""; }
+    if (syncEls.input) syncEls.input.value = SYNC.code;
+    if (syncEls.connect) syncEls.connect.addEventListener("click", function () {
+      applySyncCode(syncEls.input ? syncEls.input.value : "");
+    });
+    if (syncEls.forget) syncEls.forget.addEventListener("click", function () {
+      applySyncCode("");
+    });
+    renderSyncStatus();
+    if (SYNC.code) void syncPull();
+  }
+
+  function applySyncCode(raw) {
+    var code = String(raw || "").trim();
+    SYNC.code = code;
+    try {
+      if (code) localStorage.setItem(SYNC.codeKey, code);
+      else localStorage.removeItem(SYNC.codeKey);
+    } catch (e) { /* private mode: keep it in memory only */ }
+    if (syncEls.input) syncEls.input.value = code;
+    renderSyncStatus();
+    if (code) void syncPull();
+    else { SYNC.online = false; SYNC.lastError = ""; renderSyncStatus(); }
+  }
+
+  function syncHeaders() {
+    var h = { "content-type": "application/json" };
+    if (SYNC.code) h["x-kmlabs-code"] = SYNC.code;
+    return h;
+  }
+
+  function renderSyncStatus() {
+    if (!syncEls.status) return;
+    var label, cls;
+    if (!SYNC.code) {
+      label = "Local only — no access code set, so this device is not sharing data.";
+      cls = "local";
+    } else if (!SYNC.tried) {
+      label = "Connecting…";
+      cls = "pending";
+    } else if (SYNC.online) {
+      label = "Synced — showing the shared data." + (SYNC.lastSyncAt ? " Last " + SYNC.lastSyncAt + "." : "");
+      cls = "ok";
+    } else {
+      label = "Showing local data — sync failed" + (SYNC.lastError ? " (" + SYNC.lastError + ")" : "") + ".";
+      cls = "warn";
+    }
+    syncEls.status.textContent = label;
+    syncEls.status.className = "sync-status " + cls;
+    if (syncEls.forget) syncEls.forget.hidden = !SYNC.code;
+    /* a visible banner, so local-only data is never mistaken for shared data */
+    var banner = function () { return document.getElementById("syncBanner"); };
+    var b = banner();
+    if (b) {
+      var show = !!SYNC.code && SYNC.tried && !SYNC.online;
+      b.textContent = show ? "Showing local data — the shared copy could not be reached." : "";
+      b.className = "banner" + (show ? " show" : "");
+    }
+  }
+
+  function stamp() {
+    var d = new Date();
+    return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  }
+
+  /* The server is the source of truth: its state replaces local state, and the
+     local copy is rewritten from it so an offline reload matches. */
+  function adoptServerState(remote) {
+    if (!remote) return false;
+    var incoming = normalizeState(remote).state;
+    state = incoming;
+    writeStored(JSON.stringify(state));
+    syncInputs();
+    renderTabBar();
+    applyTab();
+    renderQuote();
+    renderCustomers();
+    render();
+    return true;
+  }
+
+  async function syncPull() {
+    if (!SYNC.code) return false;
+    try {
+      var res = await fetch("/api/state", { headers: syncHeaders(), cache: "no-store" });
+      SYNC.tried = true;
+      if (!res.ok) {
+        SYNC.online = false;
+        SYNC.lastError = res.status === 401 ? "wrong access code" : "server error " + res.status;
+        renderSyncStatus();
+        return false;
+      }
+      var data = await res.json();
+      SYNC.online = true;
+      SYNC.lastError = "";
+      SYNC.lastSyncAt = stamp();
+      if (data && data.state) adoptServerState(data.state);
+      renderSyncStatus();
+      return true;
+    } catch (e) {
+      SYNC.tried = true;
+      SYNC.online = false;
+      SYNC.lastError = "offline";
+      renderSyncStatus();
+      return false;
+    }
+  }
+
+  /* Pushes the whole dataset. Coalesced so a burst of edits sends one request,
+     and skipped entirely when no code is set (the app then stays local-only). */
+  function syncPush() {
+    if (!SYNC.code) return;
+    SYNC.pending = true;
+    if (syncTimer) clearTimeout(syncTimer);
+    syncTimer = setTimeout(function () { void flushPush(); }, 350);
+  }
+
+  async function flushPush() {
+    if (!SYNC.code || SYNC.pushing || !SYNC.pending) return;
+    SYNC.pending = false;
+    SYNC.pushing = true;
+    try {
+      var res = await fetch("/api/state/write", {
+        method: "POST",
+        headers: syncHeaders(),
+        body: JSON.stringify(state),
+        cache: "no-store"
+      });
+      SYNC.tried = true;
+      if (!res.ok) {
+        SYNC.online = false;
+        SYNC.lastError = res.status === 401 ? "wrong access code" : "server error " + res.status;
+        renderSyncStatus();
+        return;
+      }
+      var data = await res.json();
+      SYNC.online = true;
+      SYNC.lastError = "";
+      SYNC.lastSyncAt = stamp();
+      /* the server may have restored a completed order the client omitted */
+      if (data && data.state) adoptServerState(data.state);
+      renderSyncStatus();
+    } catch (e) {
+      SYNC.tried = true;
+      SYNC.online = false;
+      SYNC.lastError = "offline";
+      renderSyncStatus();
+    } finally {
+      SYNC.pushing = false;
+      if (SYNC.pending) void flushPush();
+    }
+  }
+
   function save() {
     writeStored(JSON.stringify(state));
+    syncPush();
   }
 
   /* ---------------- DOM refs ---------------- */
@@ -3472,6 +3692,7 @@
   qInit();
   modalInit();
   custInit();
+  syncInit();
   if (!state.current) {
     /* A draft is free until it is saved; saving is what takes a number. */
     ensureCurrentQuote();
@@ -3707,6 +3928,21 @@
         save(); renderCustomers();
         return { id: r.id, completed: isCompleted(r) };
       }
+    },
+    /* sync helpers for verification */
+    sync: {
+      status: function () {
+        return { code: !!SYNC.code, online: SYNC.online, tried: SYNC.tried,
+                 error: SYNC.lastError, lastSyncAt: SYNC.lastSyncAt };
+      },
+      setCode: function (c) { applySyncCode(c); return !!SYNC.code; },
+      pull: function () { return syncPull(); },
+      push: function () { return flushPush(); },
+      bannerText: function () {
+        var b = document.getElementById("syncBanner");
+        return b ? b.textContent.trim() : "";
+      },
+      statusText: function () { return syncEls.status ? syncEls.status.textContent : ""; }
     }
   };
 })();
