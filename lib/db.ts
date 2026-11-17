@@ -1,6 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import pg from "pg";
-import { resolveDatabaseUrl } from "./database-url.mjs";
+import { pgConfig, resolveDatabaseUrl } from "./database-url.mjs";
 
 const databaseUrl = resolveDatabaseUrl();
 const onVercel = process.env.VERCEL === "1";
@@ -16,7 +16,7 @@ function getPool(): pg.Pool {
   // One connection per instance. Supabase's transaction pooler is already in front,
   // and a larger pool on each serverless instance exhausts it.
   pool ??= new pg.Pool({
-    connectionString: databaseUrl,
+    ...pgConfig(databaseUrl),
     max: onVercel ? 1 : 5,
     idleTimeoutMillis: onVercel ? 5_000 : 30_000,
     connectionTimeoutMillis: 10_000,
