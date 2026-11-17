@@ -1,0 +1,1545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KMLabs — 3D Print Pricing</title>
+<style>
+  :root{
+    --ink:#0f172a;
+    --ink-2:#1e293b;
+    --muted:#64748b;
+    --muted-2:#94a3b8;
+    --line:#e2e8f0;
+    --line-2:#eef2f7;
+    --bg:#f5f7fa;
+    --card:#ffffff;
+    --accent:#0d6b5f;
+    --accent-soft:#e8f4f1;
+    --amber:#b54708;
+    --amber-soft:#fffaeb;
+    --green:#047857;
+    --green-soft:#ecfdf3;
+    --grey:#475569;
+    --grey-soft:#f1f5f9;
+    --radius:14px;
+    --shadow:0 1px 2px rgba(16,24,40,.04), 0 1px 3px rgba(16,24,40,.06);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;
+    font-size:14px;
+    line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+
+  /* ---------- header ---------- */
+  .topbar{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+  .topbar-in{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:64px;padding-top:10px;padding-bottom:10px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:12px;min-width:0}
+  .mark{
+    width:36px;height:36px;border-radius:10px;flex:none;
+    background:linear-gradient(160deg,#0d6b5f,#0b3f38);color:#fff;
+    display:grid;place-items:center;font-size:12px;font-weight:700;letter-spacing:.06em;
+  }
+  .brand h1{margin:0;font-size:15px;font-weight:650;letter-spacing:-.01em}
+  .brand p{margin:0;font-size:12px;color:var(--muted)}
+  .top-actions{display:flex;gap:8px;flex-wrap:wrap}
+  .btn{
+    appearance:none;border:1px solid var(--line);background:#fff;color:var(--ink-2);
+    font:inherit;font-size:13px;font-weight:550;padding:8px 12px;border-radius:9px;
+    cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
+  }
+  .btn:hover{background:#f8fafc;border-color:#cbd5e1}
+  .btn:active{transform:translateY(.5px)}
+  .btn.ghost{color:var(--muted);background:transparent}
+  .btn.ghost:hover{color:var(--ink)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.primary:hover{background:#0a5a4f}
+  .btn.small{font-size:12px;padding:5px 9px;border-radius:7px}
+  .btn.icon{padding:5px 8px;font-size:12px;line-height:1}
+  .btn:disabled{opacity:.4;cursor:default}
+
+  /* ---------- layout ---------- */
+  main{padding:22px 0 64px}
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:22px;align-items:start}
+  .stack{display:flex;flex-direction:column;gap:18px;min-width:0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+  .card-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line-2)}
+  .card-h h2{margin:0;font-size:13px;font-weight:650;letter-spacing:.02em;text-transform:uppercase;color:var(--muted)}
+  .card-h .sub{font-size:12px;color:var(--muted-2)}
+  .card-b{padding:14px 18px 18px}
+
+  /* ---------- fields ---------- */
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}
+  .grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 16px}
+  .field{display:flex;flex-direction:column;gap:5px;min-width:0}
+  .field label{font-size:12px;color:var(--muted);font-weight:500;display:flex;align-items:center;gap:4px}
+  .field label .tip{color:var(--muted-2);font-weight:400}
+  .ctl{position:relative;display:flex;align-items:center}
+  .ctl .pre,.ctl .suf{
+    position:absolute;font-size:12px;color:var(--muted-2);pointer-events:none;
+    top:50%;transform:translateY(-50%);
+  }
+  .ctl .pre{left:10px}
+  .ctl .suf{right:10px}
+  input[type="number"],input[type="text"],select{
+    width:100%;font:inherit;font-size:14px;color:var(--ink);
+    background:#fff;border:1px solid var(--line);border-radius:9px;
+    padding:8px 10px;min-width:0;
+    font-variant-numeric:tabular-nums;
+  }
+  input[type="number"]{padding-right:38px}
+  .ctl.money input{padding-left:22px;padding-right:10px}
+  .ctl.money.has-suf input{padding-right:38px}
+  input:hover,select:hover{border-color:#cbd5e1}
+  input:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(13,107,95,.12)}
+  input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+  input[type=number]{-moz-appearance:textfield;appearance:textfield}
+
+  /* ---------- results ---------- */
+  .rate-strip{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 2px}
+  .chip{
+    display:inline-flex;align-items:center;gap:6px;background:var(--accent-soft);color:#0a4f47;
+    border-radius:999px;padding:5px 10px;font-size:12px;font-variant-numeric:tabular-nums;
+  }
+  .chip b{font-weight:650}
+  .hero{background:#fff;border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+  .hero-top{padding:18px 18px 16px;background:linear-gradient(170deg,#0f2a27,#0b1b19 70%);color:#e7f2f0}
+  .hero-top .lab{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:#8fb3ad;font-weight:600}
+  .hero-top .val{font-size:36px;line-height:1.1;font-weight:650;letter-spacing:-.02em;margin-top:6px;font-variant-numeric:tabular-nums}
+  .hero-top .cap{font-size:12px;color:#9dbab5;margin-top:6px;font-variant-numeric:tabular-nums}
+  .hero-split{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line-2)}
+  .hero-split div{padding:12px 18px}
+  .hero-split div+div{border-left:1px solid var(--line-2)}
+  .hero-split .lab{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted-2);font-weight:600}
+  .hero-split .val{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:3px}
+
+  .pricing .row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:8px 0}
+  .pricing .row+.row{border-top:1px dashed var(--line-2)}
+  .pricing .row .k{font-size:12.5px;color:var(--muted)}
+  .pricing .row .k small{display:block;color:var(--muted-2);font-size:11px}
+  .pricing .row .v{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .pricing .row.strong .v{font-size:20px;font-weight:700;letter-spacing:-.01em}
+  .pricing .row.strong .k{color:var(--ink);font-weight:550}
+
+  table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  th,td{text-align:right;padding:7px 0;font-size:13px}
+  th:first-child,td:first-child{text-align:left}
+  thead th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted-2);font-weight:600;border-bottom:1px solid var(--line);padding-bottom:6px}
+  tbody td{border-bottom:1px solid var(--line-2);color:var(--ink-2)}
+  tbody tr:last-child td{border-bottom:none}
+  tr.muted td{color:var(--muted)}
+  tr.sum td{font-weight:600;color:var(--ink)}
+  tr.total td{font-weight:700;color:var(--ink);border-top:1px solid var(--line);border-bottom:none}
+  tr.unit td{font-weight:700;color:var(--accent)}
+  tr.grp td{
+    background:#f8fafc;border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+    font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);
+    font-weight:650;padding:5px 0 5px;
+  }
+  .group-note{
+    margin:0 0 14px;font-size:12.5px;color:var(--muted);line-height:1.5;
+    background:#f8fafc;border:1px solid var(--line-2);border-radius:9px;padding:9px 11px;
+  }
+  .group-note b{color:var(--ink-2);font-weight:650}
+
+  .note{font-size:12px;color:var(--muted);margin:10px 0 0}
+  .note b{color:var(--ink-2);font-weight:600}
+  .warning{
+    display:none;margin:0 0 10px;padding:9px 11px;border-radius:9px;font-size:12.5px;line-height:1.45;
+    background:#fef3f2;border:1px solid #fecdca;color:#b42318;
+  }
+  .warning.show{display:block}
+  .warning b{font-weight:650}
+  .warning.caution{background:var(--amber-soft);border-color:#fedf89;color:#93370d}
+  .banner{
+    display:none;margin-bottom:16px;padding:10px 14px;border-radius:10px;
+    background:var(--amber-soft);border:1px solid #fedf89;color:#93370d;font-size:13px;
+  }
+  .banner.show{display:block}
+  #toast{
+    position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(14px);
+    background:#0f172a;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;
+    opacity:0;pointer-events:none;transition:opacity .18s ease,transform .18s ease;z-index:50;
+    box-shadow:0 8px 24px rgba(15,23,42,.22);
+  }
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  /* compact result bar, narrow screens only */
+  .sticky-result{
+    display:none;position:fixed;left:0;right:0;bottom:0;z-index:30;
+    align-items:center;justify-content:space-between;gap:12px;
+    padding:10px 16px;background:rgba(15,42,39,.97);color:#e7f2f0;
+    border-top:1px solid rgba(255,255,255,.08);
+    backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  }
+  .sticky-result .sr-item{display:flex;flex-direction:column;gap:1px;min-width:0}
+  .sticky-result .sr-lab{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:#8fb3ad;font-weight:600}
+  .sticky-result .sr-val{font-size:17px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+  .sticky-result .sr-val.accent{color:#7fdcc9}
+
+  /* ---------- products ---------- */
+  .products-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:0 0 12px}
+  .products-head h2{margin:0;font-size:18px;font-weight:650;letter-spacing:-.01em}
+  .products-head p{margin:3px 0 0;font-size:12.5px;color:var(--muted)}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .toolbar input[type="search"]{
+    font:inherit;font-size:13px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;min-width:190px;
+  }
+  .toolbar select{width:auto;font-size:13px;padding:8px 10px;min-width:130px}
+  .plist{display:flex;flex-direction:column;gap:10px}
+  .prod{background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
+  .prod-h{display:flex;align-items:center;gap:12px;padding:12px 14px;cursor:pointer;user-select:none}
+  .prod-h:hover{background:#fcfdfe}
+  .prod-name{font-weight:600;font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .prod-meta{display:flex;gap:14px;margin-left:auto;align-items:center;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .prod-meta .cost{color:var(--ink);font-weight:600}
+  .prod-meta .price{color:var(--accent);font-weight:700}
+  .badge{font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px;white-space:nowrap;letter-spacing:.01em}
+  .badge.ns{background:var(--grey-soft);color:var(--grey)}
+  .badge.ip{background:var(--amber-soft);color:var(--amber)}
+  .badge.dn{background:var(--green-soft);color:var(--green)}
+  .caret{width:0;height:0;flex:none;margin-right:2px;border-left:5px solid #94a3b8;border-top:4px solid transparent;border-bottom:4px solid transparent;transition:transform .15s ease}
+  .prod.open .caret{transform:rotate(90deg)}
+  .prod-b{border-top:1px solid var(--line-2);padding:14px;display:none;background:#fcfdfe}
+  .prod.open .prod-b{display:block}
+  .prod-top{display:grid;grid-template-columns:minmax(0,1.6fr) 130px 90px auto;gap:10px;align-items:end;margin-bottom:14px}
+  .parts{width:100%;border-collapse:collapse}
+  .parts th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted-2);font-weight:600;padding:0 0 6px;text-align:left;border-bottom:1px solid var(--line)}
+  .parts td{padding:6px 8px 6px 0;border-bottom:1px solid var(--line-2);vertical-align:middle}
+  .parts td.num{text-align:right}
+  .parts input{padding:6px 8px;font-size:13px;border-radius:7px}
+  .parts .reorder{display:flex;gap:4px;justify-content:flex-end}
+  .prod-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:18px;margin-top:16px}
+  .mini-h{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted-2);font-weight:600;margin:0 0 6px}
+  .kv{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:4px 0;color:var(--muted);font-variant-numeric:tabular-nums}
+  .kv b{color:var(--ink-2);font-weight:600}
+  .empty{padding:26px 14px;text-align:center;color:var(--muted);font-size:13px;border:1px dashed var(--line);border-radius:12px;background:#fff}
+
+  @media (max-width:1020px){
+    .layout{grid-template-columns:1fr}
+    .prod-grid{grid-template-columns:1fr}
+    .sticky-result{display:flex !important}
+    body{padding-bottom:64px}
+  }
+  @media (max-width:720px){
+    .wrap{padding:0 14px}
+    .grid-3{grid-template-columns:1fr 1fr}
+    .prod-top{grid-template-columns:1fr 1fr;}
+    .prod-meta{gap:10px;font-size:12px}
+    .prod-meta .hide-sm{display:none}
+    .hero-top .val{font-size:30px}
+  }
+  @media (max-width:520px){
+    .grid-2,.grid-3{grid-template-columns:1fr}
+    .prod-top{grid-template-columns:1fr 1fr}
+    .prod-top > .field:first-child{grid-column:1 / -1}
+    .top-actions{width:100%}
+    .top-actions .btn{flex:1;justify-content:center}
+    .prod-meta{display:none}
+    .parts .col-hide{display:none}
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap topbar-in">
+    <div class="brand">
+      <span class="mark">KM</span>
+      <div>
+        <h1>KMLabs 3D Print Pricing</h1>
+        <p>Single-batch cost calculator</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="btn" id="btnExport" type="button">Export JSON</button>
+      <label class="btn" for="fileImport" role="button" tabindex="0">Import JSON</label>
+      <input type="file" id="fileImport" accept="application/json,.json" hidden />
+      <button class="btn ghost" id="btnReset" type="button">Reset to defaults</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+    <div class="banner" id="storageBanner" role="status"></div>
+
+    <div class="layout">
+      <!-- ============ INPUTS ============ -->
+      <div class="stack">
+        <section class="card">
+          <div class="card-h">
+            <h2>Batch output</h2>
+            <span class="sub">One print run, before failure allowance</span>
+          </div>
+          <div class="card-b">
+            <div class="grid-3" id="group-output"></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-h">
+            <h2>Filament &amp; machine</h2>
+            <span class="sub">Rates used for every print</span>
+          </div>
+          <div class="card-b">
+            <div class="grid-2" id="group-machine"></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-h">
+            <h2>Labor</h2>
+            <span class="sub">Hands-on time for the whole batch</span>
+          </div>
+          <div class="card-b">
+            <div class="grid-2" id="group-labor"></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-h">
+            <h2>Per-batch extras</h2>
+            <span class="sub">Charged once per batch</span>
+          </div>
+          <div class="card-b">
+            <p class="group-note" id="extrasNote">Charged <b>once per batch</b> and not divided per piece. Making more units does not multiply these — the batch carries them once.</p>
+            <div class="grid-2" id="group-extras"></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-h">
+            <h2>Per-unit costs</h2>
+            <span class="sub">Multiplied by sellable qty</span>
+          </div>
+          <div class="card-b">
+            <div class="grid-2" id="group-perunit"></div>
+            <p class="note" id="perUnitNote">The only costs that scale with quantity.</p>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-h">
+            <h2>Pricing</h2>
+            <span class="sub">Target margin and tax</span>
+          </div>
+          <div class="card-b">
+            <div class="grid-2" id="group-pricing"></div>
+            <p class="note"><b>Changes reprice everything instantly.</b> Every edit recalculates the batch, the unit cost and all products below, and is saved in this browser. Use <b>Reset to defaults</b> to return every rate to the shop's standard figures.</p>
+          </div>
+        </section>
+      </div>
+
+      <!-- ============ RESULTS ============ -->
+      <div class="stack">
+        <div class="rate-strip" id="rateStrip"></div>
+
+        <div class="hero">
+          <div class="hero-top">
+            <div class="lab">Cost per sellable unit</div>
+            <div class="val" id="rUnitCost">—</div>
+            <div class="cap" id="rUnitCap">—</div>
+          </div>
+          <div class="hero-split">
+            <div>
+              <div class="lab">Rounded price</div>
+              <div class="val" id="rRounded">—</div>
+            </div>
+            <div>
+              <div class="lab">Margin at that price</div>
+              <div class="val" id="rMargin">—</div>
+            </div>
+          </div>
+        </div>
+
+        <section class="card pricing">
+          <div class="card-h">
+            <h2>Price &amp; profit</h2>
+            <span class="sub" id="rMarginLabel">target 70%</span>
+          </div>
+          <div class="card-b">
+            <div class="warning" id="priceWarning" role="alert"></div>
+            <div class="row">
+              <div class="k">Profit needed per unit<small>cost ÷ (1 − target margin)</small></div>
+              <div class="v" id="rRequiredNet">—</div>
+            </div>
+            <div class="row">
+              <div class="k">Listed price needed<small id="rListedNote">after tax, fees and promo</small></div>
+              <div class="v" id="rPriceAtMargin">—</div>
+            </div>
+            <div class="row strong">
+              <div class="k">Rounded price<small>up to the next ₱5</small></div>
+              <div class="v" id="rRoundedPrice">—</div>
+            </div>
+            <div class="row">
+              <div class="k">Customer pays after promo<small id="rPromoNote">promo 0%</small></div>
+              <div class="v" id="rPromoPrice">—</div>
+            </div>
+            <div class="row">
+              <div class="k">Platform fee<small id="rFeeNote">fee 0% · fixed ₱0.00</small></div>
+              <div class="v" id="rPlatformFee">—</div>
+            </div>
+            <div class="row">
+              <div class="k">Net revenue per unit<small>after tax, platform fees and shipping subsidy</small></div>
+              <div class="v" id="rNet">—</div>
+            </div>
+            <div class="row">
+              <div class="k">Profit per unit</div>
+              <div class="v" id="rProfit">—</div>
+            </div>
+            <div class="row">
+              <div class="k">Actual margin</div>
+              <div class="v" id="rActualMargin">—</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card pricing">
+          <div class="card-h">
+            <h2>Wholesale</h2>
+            <span class="sub" id="rWholesaleLabel">discount 0%</span>
+          </div>
+          <div class="card-b">
+            <div class="row">
+              <div class="k">Indicative wholesale price<small>retail less wholesale discount</small></div>
+              <div class="v" id="rWholesalePrice">—</div>
+            </div>
+            <div class="row">
+              <div class="k">Wholesale profit per unit<small>after tax</small></div>
+              <div class="v" id="rWholesaleProfit">—</div>
+            </div>
+            <div class="row">
+              <div class="k">Wholesale margin</div>
+              <div class="v" id="rWholesaleMargin">—</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-h">
+            <h2>Cost breakdown</h2>
+            <span class="sub" id="rBatchCap">—</span>
+          </div>
+          <div class="card-b">
+            <table id="breakdown">
+              <thead>
+                <tr><th>Line</th><th>Per batch</th><th>Per unit</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+            <p class="note" id="breakdownNote"></p>
+            <p class="note" id="rMathNote"></p>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- ============ PRODUCTS ============ -->
+    <section style="margin-top:34px">
+      <div class="products-head">
+        <div>
+          <h2>Products</h2>
+          <p>Saved prints priced with the rates above. The calculator stays the source of truth for rates.</p>
+        </div>
+        <div class="toolbar">
+          <input type="search" id="search" placeholder="Search products" aria-label="Search products" />
+          <select id="statusFilter" aria-label="Filter by status">
+            <option value="all">All statuses</option>
+            <option value="Not Started">Not Started</option>
+            <option value="In Progress">In Progress</option>
+            <option value="Done">Done</option>
+          </select>
+          <button class="btn primary" id="btnAddProduct" type="button">Add product</button>
+        </div>
+      </div>
+      <div class="plist" id="plist"></div>
+    </section>
+  </div>
+</main>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<div class="sticky-result" id="stickyResult">
+  <div class="sr-item">
+    <span class="sr-lab">Unit cost</span>
+    <span class="sr-val" id="srCost">—</span>
+  </div>
+  <div class="sr-item">
+    <span class="sr-lab">Rounded price</span>
+    <span class="sr-val accent" id="srPrice">—</span>
+  </div>
+  <div class="sr-item">
+    <span class="sr-lab">Margin</span>
+    <span class="sr-val" id="srMargin">—</span>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var STORE_KEY = "kmlabs.pricing.v1";
+
+  var FIELDS = [
+    { key:"qty",            group:"output",  label:"Sellable qty per batch", tip:"pieces",  step:"1",    min:1,   money:false, suf:"pcs" },
+    { key:"printHours",     group:"output",  label:"Print time per batch",   tip:"hours",   step:"0.01", min:0,   money:false, suf:"h" },
+    { key:"grams",          group:"output",  label:"Filament per batch",     tip:"",        step:"0.1",  min:0,   money:false, suf:"g" },
+
+    { key:"pricePerKg",     group:"machine", label:"Filament price",         tip:"per kg",  step:"1",    min:0,   money:true,  suf:"/kg" },
+    { key:"wastePct",       group:"machine", label:"Waste / purge",          tip:"%",       step:"0.1",  min:0,   money:false, suf:"%" },
+    { key:"failurePct",     group:"machine", label:"Failure / reprint",      tip:"%",       step:"0.1",  min:0,   money:false, suf:"%" },
+    { key:"watts",          group:"machine", label:"Printer power",          tip:"",        step:"1",    min:0,   money:false, suf:"W" },
+    { key:"kwh",            group:"machine", label:"Electricity",            tip:"per kWh", step:"0.01", min:0,   money:true,  suf:"/kWh" },
+    { key:"printerPrice",   group:"machine", label:"Printer price",          tip:"",        step:"100",  min:0,   money:true,  suf:"" },
+    { key:"lifeHours",      group:"machine", label:"Useful life",            tip:"print hours", step:"100", min:1, money:false, suf:"h" },
+    { key:"maintPerHour",   group:"machine", label:"Maintenance",            tip:"per print-hour", step:"0.1", min:0, money:true, suf:"/h" },
+
+    { key:"laborRate",      group:"labor",   label:"Labor rate",             tip:"per hour", step:"1",   min:0,   money:true,  suf:"/h" },
+    { key:"handsOnMin",     group:"labor",   label:"Hands-on labor per batch", tip:"minutes", step:"1", min:0,   money:false, suf:"min" },
+    { key:"designFee",      group:"extras",  label:"Design / setup fee",     tip:"per batch", step:"1",  min:0,   money:true,  suf:"" },
+    { key:"hardware",       group:"extras",  label:"Hardware / inserts",     tip:"per batch", step:"1",  min:0,   money:true,  suf:"" },
+    { key:"finishing",      group:"extras",  label:"Finishing / consumables", tip:"per batch", step:"1", min:0,   money:true,  suf:"" },
+    { key:"packaging",      group:"perunit", label:"Packaging",              tip:"per unit", step:"0.5", min:0,   money:true,  suf:"/pc" },
+    { key:"shipping",       group:"perunit", label:"Shipping subsidy",       tip:"per unit, seller-funded", step:"1", min:0, money:true, suf:"/pc" },
+    { key:"other",          group:"extras",  label:"Other batch costs",      tip:"per batch", step:"1",  min:0,   money:true,  suf:"" },
+
+    { key:"targetMarginPct", group:"pricing", label:"Target margin",         tip:"%",       step:"1",    min:0,   max:99, money:false, suf:"%" },
+    { key:"taxPct",          group:"pricing", label:"Percentage tax",        tip:"% of selling price", step:"0.1", min:0, max:99, money:false, suf:"%" },
+    { key:"platformFeePct",  group:"pricing", label:"Selling platform fee",  tip:"% of selling price", step:"0.1", min:0, max:99, money:false, suf:"%" },
+    { key:"platformFixedFee",group:"pricing", label:"Fixed platform / payment fee", tip:"per unit", step:"1", min:0, money:true, suf:"/pc" },
+    { key:"promoPct",        group:"pricing", label:"Discount / promo",      tip:"% off listed price", step:"0.1", min:0, max:99, money:false, suf:"%" },
+    { key:"wholesaleDiscountPct", group:"pricing", label:"Wholesale discount from retail", tip:"%, 0 hides wholesale", step:"1", min:0, max:99, money:false, suf:"%" }
+  ];
+
+  var DEFAULTS = {
+    qty:1, printHours:0.30, grams:10,
+    pricePerKg:1000, wastePct:5, failurePct:5, watts:150, kwh:16,
+    printerPrice:50000, lifeHours:5000, maintPerHour:2,
+    laborRate:100, handsOnMin:10, designFee:0, hardware:0, finishing:0,
+    packaging:5, shipping:0, other:0,
+    targetMarginPct:70, taxPct:3,
+    platformFeePct:0, platformFixedFee:0, promoPct:0, wholesaleDiscountPct:0
+  };
+
+  var STATUSES = ["Not Started", "In Progress", "Done"];
+
+  /* ---------------- formatting ---------------- */
+
+  function roundTo(n, d) {
+    var f = Math.pow(10, d);
+    return Math.round((Number(n) + Number.EPSILON) * f) / f;
+  }
+  function group(intStr) {
+    return intStr.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  }
+  function nf(n, d) {
+    if (d === undefined) d = 2;
+    var v = Number(n);
+    if (!isFinite(v)) v = 0;
+    var neg = v < 0;
+    var s = Math.abs(v).toFixed(d);
+    var parts = s.split(".");
+    var out = group(parts[0]) + (d > 0 ? "." + parts[1] : "");
+    return (neg ? "-" : "") + out;
+  }
+  function money(n) { return "₱" + nf(n, 2); }
+  function moneyOrDash(n) { return isFinite(Number(n)) ? money(n) : "—"; }
+  function pctOrDash(n) { return isFinite(Number(n)) ? pct(n) : "—"; }
+  function gramsLoose(n) {
+    var r = roundTo(n, 2);
+    var d = Math.abs(r - Math.round(r)) < 1e-9 ? 0 : 2;
+    return nf(r, d) + " g";
+  }
+  function minutes(n) {
+    var r = roundTo(n, 1);
+    return (Math.abs(r - Math.round(r)) < 1e-9 ? nf(r, 0) : nf(r, 1)) + " min";
+  }
+  function pct(n) { return nf(n, 2) + "%"; }
+  function nnum(n, d) { return nf(n, d === undefined ? 2 : d); }
+
+  /* ---------------- model ---------------- */
+
+  function num(v, fallback) {
+    var n = typeof v === "number" ? v : parseFloat(v);
+    return isFinite(n) ? n : fallback;
+  }
+
+  function compute(inp) {
+    var qty = Math.max(1, num(inp.qty, 1));
+    var hours = Math.max(0, num(inp.printHours, 0));
+    var g = Math.max(0, num(inp.grams, 0));
+
+    var material = g / 1000 * num(inp.pricePerKg, 0) * (1 + Math.max(0, num(inp.wastePct, 0)) / 100);
+    var electricity = hours * num(inp.watts, 0) / 1000 * num(inp.kwh, 0);
+    var depreciation = hours * num(inp.printerPrice, 0) / Math.max(1, num(inp.lifeHours, 1));
+    var maintenance = hours * num(inp.maintPerHour, 0);
+    var labor = num(inp.laborRate, 0) * num(inp.handsOnMin, 0) / 60;
+
+    var design = Math.max(0, num(inp.designFee, 0));
+    var hardware = Math.max(0, num(inp.hardware, 0));
+    var finishing = Math.max(0, num(inp.finishing, 0));
+    var packaging = Math.max(0, num(inp.packaging, 0)) * qty;
+    var shipping = Math.max(0, num(inp.shipping, 0)) * qty;
+    var other = Math.max(0, num(inp.other, 0));
+
+    var production = material + electricity + depreciation + maintenance + labor;
+    var passthrough = design + hardware + finishing + packaging + shipping + other;
+    var subtotal = production + passthrough;
+
+    var failurePct = Math.max(0, num(inp.failurePct, 0));
+    var failure = production * failurePct / 100;
+    var total = subtotal + failure;
+    var unit = total / qty;
+
+    var marginPct = Math.min(99, Math.max(0, num(inp.targetMarginPct, 0)));
+    var taxPct = Math.min(99, Math.max(0, num(inp.taxPct, 0)));
+    var feePct = Math.min(99, Math.max(0, num(inp.platformFeePct, 0)));
+    var promoPct = Math.min(99, Math.max(0, num(inp.promoPct, 0)));
+    var wholesalePct = Math.min(99, Math.max(0, num(inp.wholesaleDiscountPct, 0)));
+    var fixedFee = Math.max(0, num(inp.platformFixedFee, 0));
+
+    var marginFactor = 1 - marginPct / 100;
+    var taxFactor = 1 - taxPct / 100;
+    var feeFactor = 1 - feePct / 100;
+    var promoFactor = 1 - promoPct / 100;
+
+    /* Tax and platform fee both come out of what the customer pays, so they compound
+       with the promo discount: listed x (1 - promo) x (1 - tax - fee) - fixed fee. */
+    var takeRateFactor = 1 - (taxPct + feePct) / 100;
+    var retained = promoFactor * takeRateFactor;
+
+    var requiredNet = marginFactor > 0 ? unit / marginFactor : NaN;
+    var priceAtMargin = (isFinite(requiredNet) && retained > 0 && marginFactor > 0)
+      ? (requiredNet + fixedFee) / retained
+      : NaN;
+    var roundedPrice = isFinite(priceAtMargin) ? Math.ceil((priceAtMargin - 1e-9) / 5) * 5 : NaN;
+
+    var promoPrice = isFinite(roundedPrice) ? roundedPrice * promoFactor : NaN;
+    var platformFeeAmount = isFinite(promoPrice) ? promoPrice * feePct / 100 : NaN;
+    var taxAmount = isFinite(promoPrice) ? promoPrice * taxPct / 100 : NaN;
+
+    var shippingPerUnit = Math.max(0, num(inp.shipping, 0));
+    var netSales = isFinite(promoPrice) ? promoPrice * takeRateFactor - fixedFee : NaN;
+    var net = isFinite(netSales) ? netSales - shippingPerUnit : NaN;
+    var costExShipping = unit - shippingPerUnit;
+    var profit = net - costExShipping;
+    var actualMargin = netSales > 0 ? profit / netSales * 100 : NaN;
+
+    var wholesalePrice = wholesalePct > 0 && isFinite(roundedPrice) ? roundedPrice * (1 - wholesalePct / 100) : NaN;
+    var wholesaleNet = isFinite(wholesalePrice) ? wholesalePrice * taxFactor : NaN;
+    var wholesaleProfit = isFinite(wholesaleNet) ? wholesaleNet - unit : NaN;
+    var wholesaleMargin = isFinite(wholesaleNet) && wholesaleNet > 0 ? wholesaleProfit / wholesaleNet * 100 : NaN;
+
+    var takeTotal = marginPct + feePct + taxPct;
+    var priceImpossible = takeTotal >= 100 || retained <= 0 || marginFactor <= 0;
+    var thinTake = !priceImpossible && takeTotal >= 90;
+
+    if (priceImpossible) {
+      requiredNet = NaN;
+      priceAtMargin = NaN;
+      roundedPrice = NaN;
+      promoPrice = NaN;
+      platformFeeAmount = NaN;
+      taxAmount = NaN;
+      netSales = NaN;
+      net = NaN;
+      profit = NaN;
+      actualMargin = NaN;
+      wholesalePrice = NaN;
+      wholesaleNet = NaN;
+      wholesaleProfit = NaN;
+      wholesaleMargin = NaN;
+    }
+
+    var perGram = num(inp.pricePerKg, 0) / 1000 * (1 + Math.max(0, num(inp.wastePct, 0)) / 100);
+    var perHour = num(inp.watts, 0) / 1000 * num(inp.kwh, 0)
+      + num(inp.printerPrice, 0) / Math.max(1, num(inp.lifeHours, 1))
+      + num(inp.maintPerHour, 0);
+    var laborPerBatch = num(inp.laborRate, 0) * num(inp.handsOnMin, 0) / 60;
+
+    return {
+      qty: qty, hours: hours, grams: g, failurePct: failurePct,
+      material: material, electricity: electricity, depreciation: depreciation,
+      maintenance: maintenance, labor: labor,
+      design: design, hardware: hardware, finishing: finishing,
+      packaging: packaging, shipping: shipping, other: other,
+      production: production, passthrough: passthrough, subtotal: subtotal,
+      failure: failure, total: total, unit: unit,
+      marginPct: marginPct, taxPct: taxPct, feePct: feePct, promoPct: promoPct,
+      wholesalePct: wholesalePct, fixedFee: fixedFee, takeTotal: takeTotal,
+      priceImpossible: priceImpossible, thinTake: thinTake,
+      requiredNet: requiredNet, priceAtMargin: priceAtMargin,
+      roundedPrice: roundedPrice, promoPrice: promoPrice,
+      platformFeeAmount: platformFeeAmount, taxAmount: taxAmount,
+      netSales: netSales, net: net, profit: profit, actualMargin: actualMargin,
+      wholesalePrice: wholesalePrice, wholesaleNet: wholesaleNet,
+      wholesaleProfit: wholesaleProfit, wholesaleMargin: wholesaleMargin,
+      perGram: perGram, perHour: perHour, laborPerBatch: laborPerBatch
+    };
+  }
+
+  /* ---------------- state ---------------- */
+
+  function uid(prefix) {
+    return (prefix || "id") + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-3);
+  }
+
+  function seedState() {
+    return {
+      version: 1,
+      inputs: Object.assign({}, DEFAULTS),
+      products: [
+        {
+          id: uid("p"), name: "Katinko 3g Hinge Type Case", status: "Done", units: 1,
+          parts: [
+            { id: uid("t"), name: "Case", grams: 11, minutes: 34 },
+            { id: uid("t"), name: "Curve", grams: 5, minutes: 31 },
+            { id: uid("t"), name: "Flat", grams: 5, minutes: 23 }
+          ]
+        },
+        {
+          id: uid("p"), name: "Katinko 3g Pickleball", status: "Done", units: 1,
+          parts: [
+            { id: uid("t"), name: "Paddle", grams: 9, minutes: 35 },
+            { id: uid("t"), name: "Ball", grams: 7, minutes: 38 }
+          ]
+        },
+        {
+          id: uid("p"), name: "Pop Grip", status: "In Progress", units: 1,
+          parts: [
+            { id: uid("t"), name: "Grip body", grams: 8, minutes: 40 }
+          ]
+        }
+      ]
+    };
+  }
+
+  function normalizePart(p) {
+    return {
+      id: typeof p.id === "string" && p.id ? p.id : uid("t"),
+      name: typeof p.name === "string" && p.name.trim() ? p.name : "Part",
+      grams: Math.max(0, num(p.grams, 0)),
+      minutes: Math.max(0, num(p.minutes, 0))
+    };
+  }
+
+  function normalizeProduct(p) {
+    if (!p || typeof p !== "object") return null;
+    return {
+      id: typeof p.id === "string" && p.id ? p.id : uid("p"),
+      name: typeof p.name === "string" && p.name.trim() ? p.name : "Untitled product",
+      status: STATUSES.indexOf(p.status) >= 0 ? p.status : "Not Started",
+      units: Math.max(1, Math.round(num(p.units, 1))),
+      parts: Array.isArray(p.parts) ? p.parts.map(normalizePart) : []
+    };
+  }
+
+  function normalizeState(raw) {
+    var seed = seedState();
+    if (!raw || typeof raw !== "object") return { state: seed, replaced: false };
+    var inputs = Object.assign({}, DEFAULTS);
+    var replaced = false;
+    var src = raw.inputs && typeof raw.inputs === "object" ? raw.inputs : {};
+    FIELDS.forEach(function (f) {
+      var has = Object.prototype.hasOwnProperty.call(src, f.key);
+      var v = src[f.key];
+      if (typeof v === "number" && isFinite(v)) {
+        inputs[f.key] = v;
+      } else if (typeof v === "string" && v.trim() !== "" && isFinite(parseFloat(v))) {
+        inputs[f.key] = parseFloat(v);
+      } else if (has && v !== null && v !== undefined && v !== "") {
+        // A value is present but unreadable — that is real corruption worth reporting.
+        replaced = true;
+      }
+      // Absent keys are normal after a version upgrade: fill from defaults silently.
+    });
+    if (inputs.qty < 1) { inputs.qty = 1; replaced = true; }
+    if (inputs.lifeHours < 1) { inputs.lifeHours = 1; replaced = true; }
+
+    var products;
+    if (Array.isArray(raw.products)) {
+      products = raw.products.map(normalizeProduct).filter(Boolean);
+      if (products.length !== raw.products.length) replaced = true;
+    } else {
+      products = seed.products;
+      replaced = true;
+    }
+    return { state: { version: 1, inputs: inputs, products: products }, replaced: replaced };
+  }
+
+  var memoryStore = null;
+  function readStored() {
+    try {
+      if (typeof localStorage === "undefined") return null;
+      return localStorage.getItem(STORE_KEY);
+    } catch (e) { return memoryStore; }
+  }
+  function writeStored(text) {
+    try {
+      if (typeof localStorage === "undefined") { memoryStore = text; return true; }
+      localStorage.setItem(STORE_KEY, text);
+      return true;
+    } catch (e) { memoryStore = text; return false; }
+  }
+
+  var state;
+  var storageWarning = "";
+  (function boot() {
+    var rawText = readStored();
+    if (rawText === null || rawText === undefined || rawText === "") {
+      state = seedState();
+      writeStored(JSON.stringify(state));
+      return;
+    }
+    var parsed = null;
+    var corrupt = false;
+    try {
+      parsed = JSON.parse(rawText);
+    } catch (e) {
+      corrupt = true;
+    }
+    if (corrupt) {
+      state = seedState();
+      storageWarning = "Saved data could not be read, so the calculator was reset to defaults. Nothing else on this device was touched.";
+      writeStored(JSON.stringify(state));
+      return;
+    }
+    var norm = normalizeState(parsed);
+    state = norm.state;
+    if (norm.replaced) {
+      storageWarning = "Saved data was incomplete or malformed. The readable parts were kept and missing values were filled from defaults.";
+      writeStored(JSON.stringify(state));
+    }
+  })();
+
+  function save() {
+    writeStored(JSON.stringify(state));
+  }
+
+  /* ---------------- DOM refs ---------------- */
+
+  var $ = function (sel) { return document.querySelector(sel); };
+  var groupEls = {
+    output: $("#group-output"),
+    machine: $("#group-machine"),
+    labor: $("#group-labor"),
+    extras: $("#group-extras"),
+    perunit: $("#group-perunit"),
+    pricing: $("#group-pricing")
+  };
+  var toastTimer = null;
+  function toast(msg) {
+    var t = $("#toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove("show"); }, 2200);
+  }
+
+  /* ---------------- input rendering ---------------- */
+
+  var inputEls = {};
+
+  function buildInputs() {
+    FIELDS.forEach(function (f) {
+      var holder = groupEls[f.group];
+      if (!holder) return;
+      var field = document.createElement("div");
+      field.className = "field";
+
+      var label = document.createElement("label");
+      label.setAttribute("for", "i-" + f.key);
+      label.textContent = f.label;
+      if (f.tip) {
+        var tip = document.createElement("span");
+        tip.className = "tip";
+        tip.textContent = "(" + f.tip + ")";
+        label.appendChild(document.createTextNode(" "));
+        label.appendChild(tip);
+      }
+      field.appendChild(label);
+
+      var ctl = document.createElement("div");
+      ctl.className = "ctl" + (f.money ? " money" : "") + (f.suf && f.money ? " has-suf" : "");
+
+      if (f.money) {
+        var pre = document.createElement("span");
+        pre.className = "pre";
+        pre.textContent = "₱";
+        ctl.appendChild(pre);
+      }
+
+      var input = document.createElement("input");
+      input.type = "number";
+      input.id = "i-" + f.key;
+      input.dataset.key = f.key;
+      input.step = f.step;
+      input.min = String(f.min);
+      if (f.max !== undefined) input.max = String(f.max);
+      input.value = String(state.inputs[f.key]);
+      input.setAttribute("inputmode", "decimal");
+      ctl.appendChild(input);
+
+      if (f.suf) {
+        var suf = document.createElement("span");
+        suf.className = "suf";
+        suf.textContent = f.suf;
+        ctl.appendChild(suf);
+      }
+
+      field.appendChild(ctl);
+      holder.appendChild(field);
+      inputEls[f.key] = input;
+
+      input.addEventListener("input", function () {
+        var raw = input.value;
+        var v = parseFloat(raw);
+        if (!isFinite(v)) v = 0;
+        if (f.key === "qty") v = Math.max(1, Math.round(v));
+        if (f.key === "lifeHours") v = Math.max(1, v);
+        if (f.min !== undefined) v = Math.max(f.min, v);
+        if (f.max !== undefined) v = Math.min(f.max, v);
+        state.inputs[f.key] = v;
+        save();
+        render();
+      });
+      input.addEventListener("blur", function () {
+        input.value = String(state.inputs[f.key]);
+      });
+    });
+  }
+
+  function syncInputs() {
+    FIELDS.forEach(function (f) {
+      var el = inputEls[f.key];
+      if (el && document.activeElement !== el) el.value = String(state.inputs[f.key]);
+    });
+  }
+
+  /* ---------------- render calculator ---------------- */
+
+  var BREAKDOWN_ROWS = [
+    { key: "material", label: "Filament material", group: "prod" },
+    { key: "electricity", label: "Electricity", group: false },
+    { key: "depreciation", label: "Machine depreciation", group: false },
+    { key: "maintenance", label: "Maintenance", group: false },
+    { key: "labor", label: "Labor", group: false },
+    { key: "design", label: "Design / setup", group: "extras" },
+    { key: "hardware", label: "Hardware / inserts", group: false },
+    { key: "finishing", label: "Finishing / consumables", group: false },
+    { key: "other", label: "Other batch costs", group: false },
+    { key: "packaging", label: "Packaging", group: "unit" },
+    { key: "shipping", label: "Shipping subsidy", group: false }
+  ];
+
+  function groupLabel(group, q) {
+    var pcs = nf(q, 0) + " pc" + (q === 1 ? "" : "s");
+    if (group === "unit") return "Per unit — multiplied by " + pcs;
+    if (group === "extras") return "Extras — once per batch, not multiplied";
+    return "Production — per batch";
+  }
+
+  function renderBreakdown(c) {
+    var tb = $("#breakdown tbody");
+    var q = c.qty;
+    var html = "";
+    BREAKDOWN_ROWS.forEach(function (row) {
+      if (row.group) {
+        html += "<tr class=\"grp\"><td colspan=\"3\">" + groupLabel(row.group, q) + "</td></tr>";
+      }
+      var val = c[row.key];
+      var cls = val === 0 ? "muted" : "";
+      html += "<tr class=\"" + cls + "\" data-row=\"" + row.key + "\"><td>" + row.label + "</td><td>" + money(val) + "</td><td>" + money(val / q) + "</td></tr>";
+    });
+    html += "<tr class=\"sum\"><td>Subtotal</td><td>" + money(c.subtotal) + "</td><td>" + money(c.subtotal / q) + "</td></tr>";
+    html += "<tr data-row=\"failure\"><td>Failure allowance (" + nf(c.failurePct, c.failurePct % 1 ? 1 : 0) + "% of material to labor)</td><td>" + money(c.failure) + "</td><td>" + money(c.failure / q) + "</td></tr>";
+    html += "<tr class=\"total\" data-row=\"total\"><td>Total batch with failure</td><td>" + money(c.total) + "</td><td>" + money(c.total / q) + "</td></tr>";
+    html += "<tr class=\"unit\" data-row=\"unit\"><td>Cost per sellable unit</td><td>—</td><td>" + money(c.unit) + "</td></tr>";
+    tb.innerHTML = html;
+
+    var perUnitNote = $("#perUnitNote");
+    if (perUnitNote) {
+      perUnitNote.innerHTML = "The only costs that scale with quantity. A batch of <b>"
+        + nf(c.qty, 0) + " pc" + (c.qty === 1 ? "" : "s") + "</b> pays these "
+        + nf(c.qty, 0) + " time" + (c.qty === 1 ? "" : "s") + "."
+        + (c.qty === 1 ? " At 1 unit per batch there is no difference." : "");
+    }
+
+    var pkg = $("#breakdownNote");
+    if (pkg) {
+      pkg.innerHTML = "Every line is a batch amount. The per-unit column divides it by "
+        + nf(q, 0) + " pc" + (q === 1 ? "" : "s")
+        + ". <b>Packaging and shipping subsidy are the only per-unit costs</b> — they are entered per unit and multiplied by sellable qty, so they are the lines that grow with quantity. Everything else is charged once for the batch.";
+    }
+  }
+
+  function render() {
+    var c = compute(state.inputs);
+
+    $("#rateStrip").innerHTML =
+      "<span class=\"chip\">Filament <b>" + money(c.perGram) + "/g</b></span>" +
+      "<span class=\"chip\">Machine <b>" + money(c.perHour) + "/h</b></span>" +
+      "<span class=\"chip\">Labor <b>" + money(c.laborPerBatch) + "/batch</b></span>";
+
+    $("#rUnitCost").textContent = money(c.unit);
+    $("#rUnitCap").textContent = "Batch " + money(c.total) + " · " + nf(c.qty, 0) + " pc" + (c.qty === 1 ? "" : "s") + " · " + gramsLoose(c.grams) + " · " + minutes(c.hours * 60);
+    $("#rRounded").textContent = moneyOrDash(c.roundedPrice);
+    $("#rMargin").textContent = pctOrDash(c.actualMargin);
+
+    $("#rMarginLabel").textContent = "target " + nf(c.marginPct, c.marginPct % 1 ? 1 : 0) + "% · tax "
+      + nf(c.taxPct, c.taxPct % 1 ? 1 : 0) + "%"
+      + (c.feePct > 0 ? " · fee " + nf(c.feePct, c.feePct % 1 ? 1 : 0) + "%" : "")
+      + (c.promoPct > 0 ? " · promo " + nf(c.promoPct, c.promoPct % 1 ? 1 : 0) + "%" : "");
+
+    var srCost = $("#srCost"), srPrice = $("#srPrice"), srMargin = $("#srMargin");
+    if (srCost) srCost.textContent = money(c.unit);
+    if (srPrice) srPrice.textContent = moneyOrDash(c.roundedPrice);
+    if (srMargin) srMargin.textContent = pctOrDash(c.actualMargin);
+    $("#rRequiredNet").textContent = moneyOrDash(c.requiredNet);
+    $("#rPriceAtMargin").textContent = moneyOrDash(c.priceAtMargin);
+    $("#rRoundedPrice").textContent = moneyOrDash(c.roundedPrice);
+    $("#rPromoPrice").textContent = moneyOrDash(c.promoPrice);
+    $("#rPlatformFee").textContent = moneyOrDash(c.platformFeeAmount + c.fixedFee);
+    $("#rNet").textContent = moneyOrDash(c.net);
+    $("#rProfit").textContent = moneyOrDash(c.profit);
+    $("#rActualMargin").textContent = pctOrDash(c.actualMargin);
+
+    $("#rPromoNote").textContent = "promo " + nf(c.promoPct, c.promoPct % 1 ? 1 : 0) + "%";
+    $("#rFeeNote").textContent = "fee " + nf(c.feePct, c.feePct % 1 ? 1 : 0) + "% · fixed " + money(c.fixedFee);
+    $("#rListedNote").textContent = "after tax, platform fee and promo";
+
+    $("#rWholesaleLabel").textContent = "discount " + nf(c.wholesalePct, c.wholesalePct % 1 ? 1 : 0) + "%";
+    $("#rWholesalePrice").textContent = c.wholesalePct > 0 ? moneyOrDash(c.wholesalePrice) : "—";
+    $("#rWholesaleProfit").textContent = c.wholesalePct > 0 ? moneyOrDash(c.wholesaleProfit) : "—";
+    $("#rWholesaleMargin").textContent = c.wholesalePct > 0 ? pctOrDash(c.wholesaleMargin) : "—";
+
+    var warn = $("#priceWarning");
+    if (c.priceImpossible || c.thinTake) warn.classList.add("show");
+    else { warn.classList.remove("show"); warn.textContent = ""; }
+
+    if (c.priceImpossible) {
+      warn.classList.remove("caution");
+      warn.innerHTML = "<b>No price can hit this target.</b> Target margin "
+        + nf(c.marginPct, c.marginPct % 1 ? 1 : 0) + "% + platform fee "
+        + nf(c.feePct, c.feePct % 1 ? 1 : 0) + "% + tax "
+        + nf(c.taxPct, c.taxPct % 1 ? 1 : 0) + "% = "
+        + nf(c.takeTotal, c.takeTotal % 1 ? 1 : 0) + "%. Once those reach 100% nothing is left to cover cost, so the price is not shown. Lower a rate to fix this.";
+    } else if (c.thinTake) {
+      warn.classList.add("caution");
+      warn.innerHTML = "<b>Margins are very thin.</b> Target margin "
+        + nf(c.marginPct, c.marginPct % 1 ? 1 : 0) + "% + platform fee "
+        + nf(c.feePct, c.feePct % 1 ? 1 : 0) + "% + tax "
+        + nf(c.taxPct, c.taxPct % 1 ? 1 : 0) + "% = "
+        + nf(c.takeTotal, c.takeTotal % 1 ? 1 : 0) + "%, leaving "
+        + nf(100 - c.takeTotal, (100 - c.takeTotal) % 1 ? 1 : 0) + "% of the selling price to cover cost. At 100% no price can hit target.";
+    }
+
+    $("#rBatchCap").textContent = nf(c.qty, 0) + " pc" + (c.qty === 1 ? "" : "s") + " per batch";
+    renderBreakdown(c);
+    $("#rMathNote").innerHTML =
+      "<b>Material</b> = g ÷ 1000 × ₱/kg × (1 + waste%). <b>Machine time</b> = hours × (watts ÷ 1000 × ₱/kWh + printer ÷ life + maintenance per hour). "
+      + "<b>Failure</b> applies only to material, electricity, depreciation, maintenance and labor — not to pass-through costs. "
+      + "<b>Price</b> = (cost ÷ (1 − margin) + fixed fee) ÷ ((1 − promo) × (1 − tax − platform fee)), because promo, tax and the platform fee all come out of what the customer pays.";
+
+    renderProducts(c);
+  }
+
+  /* ---------------- product math ---------------- */
+
+  function productTotals(product, c) {
+    var g = 0, m = 0;
+    product.parts.forEach(function (p) { g += p.grams; m += p.minutes; });
+    var units = Math.max(1, product.units);
+
+    var material = g * c.perGram;
+    var machine = m / 60 * c.perHour;
+    var labor = c.laborPerBatch;
+    var packaging = state.inputs.packaging * units;
+    var shipping = state.inputs.shipping * units;
+    var production = material + machine + labor;
+    var subtotal = production + packaging + shipping;
+    var failure = production * c.failurePct / 100;
+    var total = subtotal + failure;
+    var unit = total / units;
+
+    var taxFactor = 1 - c.taxPct / 100;
+    var marginFactor = 1 - c.marginPct / 100;
+    var retained = (1 - c.promoPct / 100) * (1 - (c.taxPct + c.feePct) / 100);
+    var requiredNet = marginFactor > 0 ? unit / marginFactor : NaN;
+    var priceAtMargin = (isFinite(requiredNet) && retained > 0 && marginFactor > 0)
+      ? (requiredNet + c.fixedFee) / retained
+      : NaN;
+    var rounded = isFinite(priceAtMargin) ? Math.ceil((priceAtMargin - 1e-9) / 5) * 5 : NaN;
+    var promoPrice = isFinite(rounded) ? rounded * (1 - c.promoPct / 100) : NaN;
+    var netSales = isFinite(promoPrice) ? promoPrice * (1 - (c.taxPct + c.feePct) / 100) - c.fixedFee : NaN;
+    var net = isFinite(netSales) ? netSales - c.shipping : NaN;
+    var profit = net - (unit - c.shipping);
+    var actualMargin = netSales > 0 ? profit / netSales * 100 : NaN;
+
+    return {
+      grams: g, minutes: m, units: units,
+      material: material, machine: machine, labor: labor,
+      packaging: packaging, shipping: shipping,
+      production: production, subtotal: subtotal, failure: failure,
+      total: total, unit: unit,
+      priceAtMargin: priceAtMargin, rounded: rounded,
+      promoPrice: promoPrice, net: net, profit: profit, actualMargin: actualMargin
+    };
+  }
+
+  function statusClass(s) {
+    return s === "Done" ? "dn" : s === "In Progress" ? "ip" : "ns";
+  }
+
+  var ui = { search: "", status: "all", open: {} };
+
+  function visibleProducts() {
+    var q = ui.search.trim().toLowerCase();
+    return state.products.filter(function (p) {
+      if (ui.status !== "all" && p.status !== ui.status) return false;
+      if (!q) return true;
+      return p.name.toLowerCase().indexOf(q) >= 0;
+    });
+  }
+
+  function esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function breakdownRowsFor(t) {
+    var rows = [
+      ["Material", t.material],
+      ["Machine time", t.machine],
+      ["Labor", t.labor],
+      ["Failure allowance", t.failure],
+      ["Packaging", t.packaging]
+    ];
+    if (t.shipping) rows.push(["Shipping subsidy", t.shipping]);
+    return rows;
+  }
+
+  /* Patches only the computed readouts, so typing never loses focus or caret. */
+  function refreshProductNumbers(c) {
+    state.products.forEach(function (p) {
+      var t = productTotals(p, c);
+      var el = document.querySelector("[data-product=\"" + p.id + "\"]");
+      if (!el) return;
+
+      var nameEl = el.querySelector(".prod-name");
+      if (nameEl) nameEl.textContent = p.name;
+
+      Array.prototype.forEach.call(el.querySelectorAll("[data-price-for=\"" + p.id + "\"]"), function (n) {
+        n.textContent = moneyOrDash(t.rounded);
+      });
+      var ucost = el.querySelector("[data-unit-cost=\"" + p.id + "\"]");
+      if (ucost) ucost.textContent = money(t.unit);
+      var tg = el.querySelector("[data-total-grams=\"" + p.id + "\"]");
+      if (tg) tg.textContent = gramsLoose(t.grams);
+      var tm = el.querySelector("[data-total-minutes=\"" + p.id + "\"]");
+      if (tm) tm.textContent = minutes(t.minutes);
+
+      var meta = el.querySelector(".prod-meta");
+      if (meta) {
+        var spans = meta.querySelectorAll(".hide-sm");
+        if (spans[0]) spans[0].textContent = gramsLoose(t.grams);
+        if (spans[1]) spans[1].textContent = minutes(t.minutes);
+        var costEl = meta.querySelector(".cost");
+        if (costEl) costEl.textContent = money(t.unit);
+      }
+
+      var bd = el.querySelector("[data-breakdown=\"" + p.id + "\"]");
+      if (bd) {
+        var rows = breakdownRowsFor(t);
+        var out = "";
+        rows.forEach(function (r) {
+          out += "<tr><td>" + r[0] + "</td><td>" + money(r[1]) + "</td></tr>";
+        });
+        out += "<tr class=\"sum\"><td>Total batch</td><td>" + money(t.total) + "</td></tr>";
+        out += "<tr class=\"unit\"><td>Per unit</td><td>" + money(t.unit) + "</td></tr>";
+        bd.innerHTML = out;
+      }
+      var btot = el.querySelector("[data-batch-total=\"" + p.id + "\"]");
+      if (btot) btot.textContent = money(t.total);
+      var punits = el.querySelector("[data-units=\"" + p.id + "\"]");
+      if (punits) punits.textContent = String(t.units);
+    });
+  }
+
+  function renderProducts(c) {
+    var list = $("#plist");
+    var items = visibleProducts();
+
+    if (!items.length) {
+      list.innerHTML = "<div class=\"empty\">No products match this view.</div>";
+      return;
+    }
+
+    var html = "";
+    items.forEach(function (p) {
+      var t = productTotals(p, c);
+      var open = !!ui.open[p.id];
+      html += "<article class=\"prod" + (open ? " open" : "") + "\" data-product=\"" + esc(p.id) + "\">";
+      html += "<header class=\"prod-h\" data-toggle=\"" + esc(p.id) + "\">";
+      html += "<span class=\"caret\"></span>";
+      html += "<span class=\"prod-name\">" + esc(p.name) + "</span>";
+      html += "<span class=\"badge " + statusClass(p.status) + "\">" + esc(p.status) + "</span>";
+      html += "<span class=\"prod-meta\">"
+        + "<span class=\"hide-sm\">" + gramsLoose(t.grams) + "</span>"
+        + "<span class=\"hide-sm\">" + minutes(t.minutes) + "</span>"
+        + "<span class=\"cost\">" + money(t.unit) + "</span>"
+        + "<span class=\"price\" data-price-for=\"" + esc(p.id) + "\">" + moneyOrDash(t.rounded) + "</span>"
+        + "</span>";
+      html += "</header>";
+
+      html += "<div class=\"prod-b\">";
+      html += "<div class=\"prod-top\">";
+      html += "<div class=\"field\"><label for=\"pn-" + esc(p.id) + "\">Product name</label><div class=\"ctl\">"
+        + "<input type=\"text\" id=\"pn-" + esc(p.id) + "\" data-field=\"product:" + esc(p.id) + ":name\" value=\"" + esc(p.name) + "\" /></div></div>";
+      html += "<div class=\"field\"><label for=\"ps-" + esc(p.id) + "\">Status</label><div class=\"ctl\">"
+        + "<select id=\"ps-" + esc(p.id) + "\" data-field=\"product:" + esc(p.id) + ":status\">"
+        + STATUSES.map(function (s) { return "<option value=\"" + s + "\"" + (p.status === s ? " selected" : "") + ">" + s + "</option>"; }).join("")
+        + "</select></div></div>";
+      html += "<div class=\"field\"><label for=\"pu-" + esc(p.id) + "\">Units</label><div class=\"ctl\">"
+        + "<input type=\"number\" id=\"pu-" + esc(p.id) + "\" min=\"1\" step=\"1\" data-field=\"product:" + esc(p.id) + ":units\" value=\"" + p.units + "\" /></div></div>";
+      html += "<div class=\"field\"><label>&nbsp;</label><div style=\"display:flex;gap:6px;flex-wrap:wrap\">"
+        + "<button class=\"btn small\" type=\"button\" data-quote=\"" + esc(p.id) + "\">Copy quote</button>"
+        + "<button class=\"btn small\" type=\"button\" data-del-product=\"" + esc(p.id) + "\">" + (ui.pendingDelete === p.id ? "Confirm delete" : "Delete") + "</button>"
+        + "</div></div>";
+      html += "</div>";
+
+      html += "<table class=\"parts\"><thead><tr>"
+        + "<th style=\"width:42%\">Print</th>"
+        + "<th style=\"width:18%\">Grams</th>"
+        + "<th style=\"width:18%\">Minutes</th>"
+        + "<th></th></tr></thead><tbody>";
+      p.parts.forEach(function (part, i) {
+        var fid = "part:" + p.id + ":" + part.id;
+        html += "<tr>"
+          + "<td><input type=\"text\" data-field=\"" + esc(fid) + ":name\" value=\"" + esc(part.name) + "\" aria-label=\"Part name\" /></td>"
+          + "<td class=\"num\"><input type=\"number\" min=\"0\" step=\"0.1\" data-field=\"" + esc(fid) + ":grams\" value=\"" + part.grams + "\" aria-label=\"Grams\" /></td>"
+          + "<td class=\"num\"><input type=\"number\" min=\"0\" step=\"1\" data-field=\"" + esc(fid) + ":minutes\" value=\"" + part.minutes + "\" aria-label=\"Minutes\" /></td>"
+          + "<td class=\"num\"><span class=\"reorder\">"
+          + "<button class=\"btn icon\" type=\"button\" data-move=\"" + esc(p.id) + ":" + i + ":-1\" aria-label=\"Move up\"" + (i === 0 ? " disabled" : "") + ">↑</button>"
+          + "<button class=\"btn icon\" type=\"button\" data-move=\"" + esc(p.id) + ":" + i + ":1\" aria-label=\"Move down\"" + (i === p.parts.length - 1 ? " disabled" : "") + ">↓</button>"
+          + "<button class=\"btn icon\" type=\"button\" data-del-part=\"" + esc(p.id) + ":" + esc(part.id) + "\" aria-label=\"Delete part\" style=\"padding:5px 8px\">×</button>"
+          + "</span></td></tr>";
+      });
+      html += "</tbody></table>";
+
+      html += "<div style=\"margin-top:10px\"><button class=\"btn small\" type=\"button\" data-add-part=\"" + esc(p.id) + "\">Add part</button></div>";
+
+      html += "<div class=\"prod-grid\">";
+      html += "<div><p class=\"mini-h\">Totals</p>"
+        + "<div class=\"kv\"><span>Total filament</span><b data-total-grams=\"" + esc(p.id) + "\">" + gramsLoose(t.grams) + "</b></div>"
+        + "<div class=\"kv\"><span>Total print time</span><b data-total-minutes=\"" + esc(p.id) + "\">" + minutes(t.minutes) + "</b></div>"
+        + "<div class=\"kv\"><span>Sellable units</span><b data-units=\"" + esc(p.id) + "\">" + t.units + "</b></div>"
+        + "<div class=\"kv\"><span>Batch total</span><b data-batch-total=\"" + esc(p.id) + "\">" + money(t.total) + "</b></div>"
+        + "<div class=\"kv\"><span>Cost per unit</span><b data-unit-cost=\"" + esc(p.id) + "\">" + money(t.unit) + "</b></div>"
+        + "<div class=\"kv\"><span>Suggested price</span><b data-price-for=\"" + esc(p.id) + "\">" + moneyOrDash(t.rounded) + "</b></div>"
+        + "</div>";
+      html += "<div><p class=\"mini-h\">Cost breakdown</p>"
+        + "<table><tbody data-breakdown=\"" + esc(p.id) + "\">"
+        + breakdownRowsFor(t).map(function (r) { return "<tr><td>" + r[0] + "</td><td>" + money(r[1]) + "</td></tr>"; }).join("")
+        + "<tr class=\"sum\"><td>Total batch</td><td>" + money(t.total) + "</td></tr>"
+        + "<tr class=\"unit\"><td>Per unit</td><td>" + money(t.unit) + "</td></tr>"
+        + "</tbody></table></div>";
+      html += "</div></div>";
+      html += "</article>";
+    });
+
+    list.innerHTML = html;
+  }
+
+  /* ---------------- product event handling ---------------- */
+
+  function findProduct(id) {
+    for (var i = 0; i < state.products.length; i++) if (state.products[i].id === id) return state.products[i];
+    return null;
+  }
+  function findPart(product, id) {
+    for (var i = 0; i < product.parts.length; i++) if (product.parts[i].id === id) return product.parts[i];
+    return null;
+  }
+
+  var plist = $("#plist");
+
+  plist.addEventListener("click", function (ev) {
+    var t = ev.target;
+    if (!(t instanceof Element)) return;
+
+    var toggle = t.closest("[data-toggle]");
+    if (toggle) {
+      var pid = toggle.getAttribute("data-toggle");
+      ui.open[pid] = !ui.open[pid];
+      ui.pendingDelete = null;
+      render();
+      return;
+    }
+
+    var addPart = t.closest("[data-add-part]");
+    if (addPart) {
+      var prod = findProduct(addPart.getAttribute("data-add-part"));
+      if (prod) {
+        prod.parts.push({ id: uid("t"), name: "New part", grams: 5, minutes: 30 });
+        ui.open[prod.id] = true;
+        save(); render();
+        toast("Part added");
+      }
+      return;
+    }
+
+    var move = t.closest("[data-move]");
+    if (move) {
+      var parts = move.getAttribute("data-move").split(":");
+      var mp = findProduct(parts[0]);
+      var idx = parseInt(parts[1], 10);
+      var dir = parseInt(parts[2], 10);
+      if (mp) {
+        var to = idx + dir;
+        if (to >= 0 && to < mp.parts.length) {
+          var tmp = mp.parts[idx];
+          mp.parts[idx] = mp.parts[to];
+          mp.parts[to] = tmp;
+          save(); render();
+        }
+      }
+      return;
+    }
+
+    var delPart = t.closest("[data-del-part]");
+    if (delPart) {
+      var dp = delPart.getAttribute("data-del-part").split(":");
+      var dprod = findProduct(dp[0]);
+      if (dprod) {
+        dprod.parts = dprod.parts.filter(function (x) { return x.id !== dp[1]; });
+        save(); render();
+        toast("Part deleted");
+      }
+      return;
+    }
+
+    var delProd = t.closest("[data-del-product]");
+    if (delProd) {
+      var id = delProd.getAttribute("data-del-product");
+      if (ui.pendingDelete === id) {
+        state.products = state.products.filter(function (x) { return x.id !== id; });
+        ui.pendingDelete = null;
+        delete ui.open[id];
+        save(); render();
+        toast("Product deleted");
+      } else {
+        ui.pendingDelete = id;
+        render();
+        var again = document.querySelector("[data-del-product=\"" + id + "\"]");
+        if (again) again.focus();
+      }
+      return;
+    }
+
+    var quote = t.closest("[data-quote]");
+    if (quote) {
+      copyQuote(quote.getAttribute("data-quote"));
+      return;
+    }
+  });
+
+  plist.addEventListener("input", function (ev) {
+    var el = ev.target;
+    if (!el || !el.dataset || !el.dataset.field) return;
+    var path = el.dataset.field;
+    var bits = path.split(":");
+    var selStart = el.selectionStart;
+
+    if (bits[0] === "product" && bits.length === 3) {
+      var prod = findProduct(bits[1]);
+      if (!prod) return;
+      if (bits[2] === "name") {
+        prod.name = el.value;
+      } else if (bits[2] === "units") {
+        prod.units = Math.max(1, Math.round(num(el.value, 1)));
+      }
+    } else if (bits[0] === "part" && bits.length === 4) {
+      var prod2 = findProduct(bits[1]);
+      if (!prod2) return;
+      var part = findPart(prod2, bits[2]);
+      if (!part) return;
+      if (bits[3] === "name") part.name = el.value;
+      if (bits[3] === "grams") part.grams = Math.max(0, num(el.value, 0));
+      if (bits[3] === "minutes") part.minutes = Math.max(0, num(el.value, 0));
+    }
+    save();
+    refreshProductNumbers(compute(state.inputs));
+  });
+
+  plist.addEventListener("change", function (ev) {
+    var el = ev.target;
+    if (el && el.dataset && el.dataset.field && /:status$/.test(el.dataset.field)) {
+      var bits = el.dataset.field.split(":");
+      var prod = findProduct(bits[1]);
+      if (!prod) return;
+      if (STATUSES.indexOf(el.value) >= 0) prod.status = el.value;
+      save(); render();
+    }
+  });
+
+  $("#search").addEventListener("input", function (ev) {
+    ui.search = ev.target.value;
+    renderProducts(compute(state.inputs));
+  });
+  $("#statusFilter").addEventListener("change", function (ev) {
+    ui.status = ev.target.value;
+    renderProducts(compute(state.inputs));
+  });
+
+  $("#btnAddProduct").addEventListener("click", function () {
+    var p = {
+      id: uid("p"), name: "New product", status: "Not Started", units: 1,
+      parts: [{ id: uid("t"), name: "Part 1", grams: 5, minutes: 30 }]
+    };
+    state.products.unshift(p);
+    ui.open[p.id] = true;
+    save(); render();
+    var nameInput = document.querySelector("[data-field=\"product:" + p.id + ":name\"]");
+    if (nameInput) { nameInput.focus(); nameInput.select(); }
+  });
+
+  /* ---------------- quote ---------------- */
+
+  function quoteText(productId) {
+    var p = findProduct(productId);
+    if (!p) return "";
+    var c = compute(state.inputs);
+    var t = productTotals(p, c);
+    var lines = [];
+    lines.push("KMLabs — 3D print quote");
+    lines.push(p.name);
+    lines.push("");
+    p.parts.forEach(function (part) {
+      lines.push("- " + part.name + ": " + gramsLoose(part.grams) + ", " + minutes(part.minutes));
+    });
+    lines.push("");
+    lines.push("Totals: " + gramsLoose(t.grams) + " · " + minutes(t.minutes) + " · " + t.units + " unit" + (t.units === 1 ? "" : "s"));
+    lines.push("Cost per unit: " + money(t.unit));
+    lines.push("Price: " + moneyOrDash(t.rounded));
+    if (c.promoPct > 0) {
+      lines.push("Promo price (" + nf(c.promoPct, c.promoPct % 1 ? 1 : 0) + "% off): " + moneyOrDash(t.promoPrice));
+    }
+    lines.push("(" + nf(c.marginPct, c.marginPct % 1 ? 1 : 0) + "% target margin, "
+      + nf(c.taxPct, c.taxPct % 1 ? 1 : 0) + "% tax"
+      + (c.feePct > 0 ? ", " + nf(c.feePct, c.feePct % 1 ? 1 : 0) + "% platform fee" : "")
+      + " included)");
+    if (c.wholesalePct > 0) {
+      lines.push("Wholesale (" + nf(c.wholesalePct, c.wholesalePct % 1 ? 1 : 0) + "% off retail): " + moneyOrDash(t.rounded * (1 - c.wholesalePct / 100)));
+    }
+    lines.push("");
+    lines.push("Quote valid 30 days. Prices in PHP.");
+    return lines.join("\n");
+  }
+
+  function copyQuote(productId) {
+    var text = quoteText(productId);
+    if (!text) return;
+    function done() { toast("Quote copied to clipboard"); }
+    function fallback() {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      document.body.removeChild(ta);
+      if (ok) done();
+      else toast("Copy failed — select the text manually");
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  /* ---------------- import / export / reset ---------------- */
+
+  function download(filename, text) {
+    var blob = new Blob([text], { type: "application/json" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  $("#btnExport").addEventListener("click", function () {
+    var stamp = new Date().toISOString().slice(0, 10);
+    download("kmlabs-pricing-" + stamp + ".json", JSON.stringify(state, null, 2));
+    toast("Exported JSON");
+  });
+
+  $("#fileImport").addEventListener("change", function (ev) {
+    var file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var parsed = null;
+      try { parsed = JSON.parse(String(reader.result)); } catch (e) { parsed = null; }
+      if (!parsed || typeof parsed !== "object") {
+        toast("That file is not valid JSON");
+        return;
+      }
+      var norm = normalizeState(parsed);
+      state = norm.state;
+      save();
+      syncInputs();
+      render();
+      toast(norm.replaced ? "Imported, with defaults filled where data was missing" : "Imported all data");
+    };
+    reader.onerror = function () { toast("Could not read that file"); };
+    reader.readAsText(file);
+    ev.target.value = "";
+  });
+
+  $("#btnReset").addEventListener("click", function () {
+    state.inputs = Object.assign({}, DEFAULTS);
+    save();
+    syncInputs();
+    render();
+    toast("Rates reset to defaults");
+  });
+
+  /* ---------------- init ---------------- */
+
+  buildInputs();
+  syncInputs();
+  if (storageWarning) {
+    var b = $("#storageBanner");
+    b.textContent = storageWarning;
+    b.classList.add("show");
+  }
+  render();
+
+  /* small public surface for verification and debugging */
+  window.KM = {
+    compute: function (overrides) { return compute(Object.assign({}, state.inputs, overrides || {})); },
+    productTotals: function (id) { return productTotals(findProduct(id), compute(state.inputs)); },
+    defaults: Object.assign({}, DEFAULTS),
+    state: function () { return JSON.parse(JSON.stringify(state)); },
+    storageKey: STORE_KEY,
+    quote: quoteText
+  };
+})();
+</script>
+</body>
+</html>
