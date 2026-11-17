@@ -1169,10 +1169,6 @@
   var STORE_KEY = "kmlabs.pricing.v1";
 
   var FIELDS = [
-    { key:"qty",            group:"output",  label:"Sellable qty per batch", tip:"pieces",  step:"1",    min:1,   money:false, suf:"pcs" },
-    { key:"printHours",     group:"output",  label:"Print time per batch",   tip:"hours",   step:"0.01", min:0,   money:false, suf:"h" },
-    { key:"grams",          group:"output",  label:"Filament per batch",     tip:"",        step:"0.1",  min:0,   money:false, suf:"g" },
-
     { key:"pricePerKg",     group:"machine", label:"Filament price",         tip:"per kg",  step:"1",    min:0,   money:true,  suf:"/kg" },
     { key:"wastePct",       group:"machine", label:"Waste / purge",          tip:"%",       step:"0.1",  min:0,   money:false, suf:"%" },
     { key:"failurePct",     group:"machine", label:"Failure / reprint",      tip:"%",       step:"0.1",  min:0,   money:false, suf:"%" },
@@ -1183,13 +1179,6 @@
     { key:"maintPerHour",   group:"machine", label:"Maintenance",            tip:"per print-hour", step:"0.1", min:0, money:true, suf:"/h" },
 
     { key:"laborRate",      group:"labor",   label:"Labor rate",             tip:"per hour", step:"1",   min:0,   money:true,  suf:"/h" },
-    { key:"handsOnMin",     group:"labor",   label:"Hands-on labor per batch", tip:"minutes", step:"1", min:0,   money:false, suf:"min" },
-    { key:"designFee",      group:"extras",  label:"Design / setup fee",     tip:"per batch", step:"1",  min:0,   money:true,  suf:"" },
-    { key:"hardware",       group:"extras",  label:"Hardware / inserts",     tip:"per batch", step:"1",  min:0,   money:true,  suf:"" },
-    { key:"finishing",      group:"extras",  label:"Finishing / consumables", tip:"per batch", step:"1", min:0,   money:true,  suf:"" },
-    { key:"packaging",      group:"perunit", label:"Packaging",              tip:"per unit", step:"0.5", min:0,   money:true,  suf:"/pc" },
-    { key:"shipping",       group:"perunit", label:"Shipping subsidy",       tip:"per unit, seller-funded", step:"1", min:0, money:true, suf:"/pc" },
-    { key:"other",          group:"extras",  label:"Other batch costs",      tip:"per batch", step:"1",  min:0,   money:true,  suf:"" },
 
     { key:"targetMarginPct", group:"pricing", label:"Target margin",         tip:"%",       step:"1",    min:0,   max:99, money:false, suf:"%" },
     { key:"taxPct",          group:"pricing", label:"Percentage tax",        tip:"% of selling price", step:"0.1", min:0, max:99, money:false, suf:"%" },
@@ -1200,11 +1189,9 @@
   ];
 
   var DEFAULTS = {
-    qty:1, printHours:0.30, grams:10,
     pricePerKg:1000, wastePct:5, failurePct:5, watts:150, kwh:16,
     printerPrice:50000, lifeHours:5000, maintPerHour:2,
-    laborRate:100, handsOnMin:10, designFee:0, hardware:0, finishing:0,
-    packaging:5, shipping:0, other:0,
+    laborRate:100,
     targetMarginPct:70, taxPct:3,
     platformFeePct:0, platformFixedFee:0, promoPct:0, wholesaleDiscountPct:0
   };
@@ -1276,77 +1263,11 @@
 
   /* The rate bag every caller hands to priceFromUnit, read from calculator inputs. */
   function pricingRatesFrom(inp) {
-    return {
-      marginPct: inp.targetMarginPct, taxPct: inp.taxPct,
-      feePct: inp.platformFeePct, promoPct: inp.promoPct,
-      wholesalePct: inp.wholesaleDiscountPct, fixedFee: inp.platformFixedFee,
-      shipping: inp.shipping
-    };
+    return deriveRates(inp).pricing;
   }
 
   function compute(inp) {
-    var qty = Math.max(1, num(inp.qty, 1));
-    var hours = Math.max(0, num(inp.printHours, 0));
-    var g = Math.max(0, num(inp.grams, 0));
-
-    var material = g / 1000 * num(inp.pricePerKg, 0) * (1 + Math.max(0, num(inp.wastePct, 0)) / 100);
-    var electricity = hours * num(inp.watts, 0) / 1000 * num(inp.kwh, 0);
-    var depreciation = hours * num(inp.printerPrice, 0) / Math.max(1, num(inp.lifeHours, 1));
-    var maintenance = hours * num(inp.maintPerHour, 0);
-    var labor = num(inp.laborRate, 0) * num(inp.handsOnMin, 0) / 60;
-
-    var design = Math.max(0, num(inp.designFee, 0));
-    var hardware = Math.max(0, num(inp.hardware, 0));
-    var finishing = Math.max(0, num(inp.finishing, 0));
-    var packaging = Math.max(0, num(inp.packaging, 0)) * qty;
-    var shipping = Math.max(0, num(inp.shipping, 0)) * qty;
-    var other = Math.max(0, num(inp.other, 0));
-
-    var production = material + electricity + depreciation + maintenance + labor;
-    var passthrough = design + hardware + finishing + packaging + shipping + other;
-    var subtotal = production + passthrough;
-
-    var failurePct = Math.max(0, num(inp.failurePct, 0));
-    var failure = production * failurePct / 100;
-    var total = subtotal + failure;
-    var unit = total / qty;
-
-    var pr = priceFromUnit(unit, pricingRatesFrom(inp));
-    var marginPct = pr.marginPct, taxPct = pr.taxPct, feePct = pr.feePct, promoPct = pr.promoPct;
-    var wholesalePct = pr.wholesalePct, fixedFee = pr.fixedFee, takeTotal = pr.takeTotal;
-    var priceImpossible = pr.priceImpossible, thinTake = pr.thinTake;
-    var requiredNet = pr.requiredNet, priceAtMargin = pr.priceAtMargin;
-    var roundedPrice = pr.roundedPrice, promoPrice = pr.promoPrice;
-    var platformFeeAmount = pr.platformFeeAmount, taxAmount = pr.taxAmount;
-    var netSales = pr.netSales, net = pr.net, profit = pr.profit, actualMargin = pr.actualMargin;
-    var wholesalePrice = pr.wholesalePrice, wholesaleNet = pr.wholesaleNet;
-    var wholesaleProfit = pr.wholesaleProfit, wholesaleMargin = pr.wholesaleMargin;
-
-    var perGram = num(inp.pricePerKg, 0) / 1000 * (1 + Math.max(0, num(inp.wastePct, 0)) / 100);
-    var perHour = num(inp.watts, 0) / 1000 * num(inp.kwh, 0)
-      + num(inp.printerPrice, 0) / Math.max(1, num(inp.lifeHours, 1))
-      + num(inp.maintPerHour, 0);
-    var laborPerBatch = num(inp.laborRate, 0) * num(inp.handsOnMin, 0) / 60;
-
-    return {
-      qty: qty, hours: hours, grams: g, failurePct: failurePct,
-      material: material, electricity: electricity, depreciation: depreciation,
-      maintenance: maintenance, labor: labor,
-      design: design, hardware: hardware, finishing: finishing,
-      packaging: packaging, shipping: shipping, other: other,
-      production: production, passthrough: passthrough, subtotal: subtotal,
-      failure: failure, total: total, unit: unit,
-      marginPct: marginPct, taxPct: taxPct, feePct: feePct, promoPct: promoPct,
-      wholesalePct: wholesalePct, fixedFee: fixedFee, takeTotal: takeTotal,
-      priceImpossible: priceImpossible, thinTake: thinTake,
-      requiredNet: requiredNet, priceAtMargin: priceAtMargin,
-      roundedPrice: roundedPrice, promoPrice: promoPrice,
-      platformFeeAmount: platformFeeAmount, taxAmount: taxAmount,
-      netSales: netSales, net: net, profit: profit, actualMargin: actualMargin,
-      wholesalePrice: wholesalePrice, wholesaleNet: wholesaleNet,
-      wholesaleProfit: wholesaleProfit, wholesaleMargin: wholesaleMargin,
-      perGram: perGram, perHour: perHour, laborPerBatch: laborPerBatch
-    };
+    return deriveRates(inp);
   }
 
   /* ---------------- state ---------------- */
@@ -1373,14 +1294,14 @@
 
   function seedState() {
     return {
-      version: 1,
+      version: 2,
       tab: DEFAULT_TAB,
       quotes: [],
       current: null,
       inputs: Object.assign({}, DEFAULTS),
       products: [
         {
-          id: uid("p"), name: "Katinko 3g Hinge Type Case", status: "Done", units: 1,
+          id: uid("p"), name: "Katinko 3g Hinge Type Case", status: "Done", handsOnMin: 10,
           parts: [
             { id: uid("t"), name: "Case", grams: 11, minutes: 34 },
             { id: uid("t"), name: "Curve", grams: 5, minutes: 31 },
@@ -1388,14 +1309,14 @@
           ]
         },
         {
-          id: uid("p"), name: "Katinko 3g Pickleball", status: "Done", units: 1,
+          id: uid("p"), name: "Katinko 3g Pickleball", status: "Done", handsOnMin: 10,
           parts: [
             { id: uid("t"), name: "Paddle", grams: 9, minutes: 35 },
             { id: uid("t"), name: "Ball", grams: 7, minutes: 38 }
           ]
         },
         {
-          id: uid("p"), name: "Pop Grip", status: "In Progress", units: 1,
+          id: uid("p"), name: "Pop Grip", status: "In Progress", handsOnMin: 10,
           parts: [
             { id: uid("t"), name: "Grip body", grams: 8, minutes: 40 }
           ]
@@ -1419,12 +1340,11 @@
       id: typeof p.id === "string" && p.id ? p.id : uid("p"),
       name: typeof p.name === "string" && p.name.trim() ? p.name : "Untitled product",
       status: STATUSES.indexOf(p.status) >= 0 ? p.status : "Not Started",
-      units: Math.max(1, Math.round(num(p.units, 1))),
-      /* per-batch extras; absent on older saves, which load as 0 silently */
-      design: Math.max(0, num(p.design, 0)),
-      hardware: Math.max(0, num(p.hardware, 0)),
-      finishing: Math.max(0, num(p.finishing, 0)),
-      other: Math.max(0, num(p.other, 0)),
+      handsOnMin: nonNeg(p.handsOnMin),
+      design: nonNeg(p.design),
+      hardware: nonNeg(p.hardware),
+      finishing: nonNeg(p.finishing),
+      other: nonNeg(p.other),
       parts: Array.isArray(p.parts) ? p.parts.map(normalizePart) : []
     };
   }
@@ -1529,9 +1449,7 @@
     return Math.max(0, num(l.qty, 0)) * Math.max(0, num(l.unitPrice, 0));
   }
   function quoteTotal(q) {
-    var t = 0;
-    (q.lines || []).forEach(function (l) { t += lineTotal(l); });
-    return t;
+    return quoteGrandTotal(q);
   }
   function suggestedUnitPrice(productId) {
     var p = findProduct(productId);
@@ -1612,12 +1530,12 @@
       }
       // Absent keys are normal after a version upgrade: fill from defaults silently.
     });
-    if (inputs.qty < 1) { inputs.qty = 1; replaced = true; }
     if (inputs.lifeHours < 1) { inputs.lifeHours = 1; replaced = true; }
 
     var products;
     if (Array.isArray(raw.products)) {
-      products = raw.products.map(normalizeProduct).filter(Boolean);
+      var migrated = migrateShopState(raw);
+      products = migrated.products.map(normalizeProduct).filter(Boolean);
       if (products.length !== raw.products.length) replaced = true;
     } else {
       products = seed.products;
@@ -1628,7 +1546,7 @@
 
     return {
       state: {
-        version: 1, tab: tab, inputs: inputs, products: products,
+        version: 2, tab: tab, inputs: inputs, products: products,
         quotes: quotes, current: current
       },
       replaced: replaced
@@ -2290,7 +2208,6 @@
         var raw = input.value;
         var v = parseFloat(raw);
         if (!isFinite(v)) v = 0;
-        if (f.key === "qty") v = Math.max(1, Math.round(v));
         if (f.key === "lifeHours") v = Math.max(1, v);
         if (f.min !== undefined) v = Math.max(f.min, v);
         if (f.max !== undefined) v = Math.min(f.max, v);
@@ -2384,39 +2301,7 @@
     $("#rateStrip").innerHTML =
       "<span class=\"chip\">Filament <b>" + money(c.perGram) + "/g</b></span>" +
       "<span class=\"chip\">Machine <b>" + money(c.perHour) + "/h</b></span>" +
-      "<span class=\"chip\">Labor <b>" + money(c.laborPerBatch) + "/batch</b></span>";
-
-    $("#rUnitCost").textContent = money(c.unit);
-    $("#rUnitCap").textContent = "Batch " + money(c.total) + " · " + nf(c.qty, 0) + " pc" + (c.qty === 1 ? "" : "s") + " · " + gramsLoose(c.grams) + " · " + minutes(c.hours * 60);
-    $("#rRounded").textContent = moneyOrDash(c.roundedPrice);
-    $("#rMargin").textContent = pctOrDash(c.actualMargin);
-
-    $("#rMarginLabel").textContent = "target " + nf(c.marginPct, c.marginPct % 1 ? 1 : 0) + "% · tax "
-      + nf(c.taxPct, c.taxPct % 1 ? 1 : 0) + "%"
-      + (c.feePct > 0 ? " · fee " + nf(c.feePct, c.feePct % 1 ? 1 : 0) + "%" : "")
-      + (c.promoPct > 0 ? " · promo " + nf(c.promoPct, c.promoPct % 1 ? 1 : 0) + "%" : "");
-
-    var srCost = $("#srCost"), srPrice = $("#srPrice"), srMargin = $("#srMargin");
-    if (srCost) srCost.textContent = money(c.unit);
-    if (srPrice) srPrice.textContent = moneyOrDash(c.roundedPrice);
-    if (srMargin) srMargin.textContent = pctOrDash(c.actualMargin);
-    $("#rRequiredNet").textContent = moneyOrDash(c.requiredNet);
-    $("#rPriceAtMargin").textContent = moneyOrDash(c.priceAtMargin);
-    $("#rRoundedPrice").textContent = moneyOrDash(c.roundedPrice);
-    $("#rPromoPrice").textContent = moneyOrDash(c.promoPrice);
-    $("#rPlatformFee").textContent = moneyOrDash(c.platformFeeAmount + c.fixedFee);
-    $("#rNet").textContent = moneyOrDash(c.net);
-    $("#rProfit").textContent = moneyOrDash(c.profit);
-    $("#rActualMargin").textContent = pctOrDash(c.actualMargin);
-
-    $("#rPromoNote").textContent = "promo " + nf(c.promoPct, c.promoPct % 1 ? 1 : 0) + "%";
-    $("#rFeeNote").textContent = "fee " + nf(c.feePct, c.feePct % 1 ? 1 : 0) + "% · fixed " + money(c.fixedFee);
-    $("#rListedNote").textContent = "after tax, platform fee and promo";
-
-    $("#rWholesaleLabel").textContent = "discount " + nf(c.wholesalePct, c.wholesalePct % 1 ? 1 : 0) + "%";
-    $("#rWholesalePrice").textContent = c.wholesalePct > 0 ? moneyOrDash(c.wholesalePrice) : "—";
-    $("#rWholesaleProfit").textContent = c.wholesalePct > 0 ? moneyOrDash(c.wholesaleProfit) : "—";
-    $("#rWholesaleMargin").textContent = c.wholesalePct > 0 ? pctOrDash(c.wholesaleMargin) : "—";
+      "<span class=\"chip\">Labor <b>" + money(c.laborPerMinute) + "/min</b></span>";
 
     var warn = $("#priceWarning");
     if (c.priceImpossible || c.thinTake) warn.classList.add("show");
@@ -2439,56 +2324,15 @@
         + nf(100 - c.takeTotal, (100 - c.takeTotal) % 1 ? 1 : 0) + "% of the selling price to cover cost. At 100% no price can hit target.";
     }
 
-    $("#rBatchCap").textContent = nf(c.qty, 0) + " pc" + (c.qty === 1 ? "" : "s") + " per batch";
-    renderBreakdown(c);
-    $("#rMathNote").innerHTML =
-      "<b>Material</b> = g ÷ 1000 × ₱/kg × (1 + waste%). <b>Machine time</b> = hours × (watts ÷ 1000 × ₱/kWh + printer ÷ life + maintenance per hour). "
-      + "<b>Failure</b> applies only to material, electricity, depreciation, maintenance and labor — not to pass-through costs. "
-      + "<b>Price</b> = (cost ÷ (1 − margin) + fixed fee) ÷ ((1 − promo) × (1 − tax − platform fee)), because promo, tax and the platform fee all come out of what the customer pays.";
-
     renderProducts(c);
   }
 
   /* ---------------- product math ---------------- */
 
   function productTotals(product, c) {
-    var g = 0, m = 0;
-    product.parts.forEach(function (p) { g += p.grams; m += p.minutes; });
-    var units = Math.max(1, product.units);
-
-    var material = g * c.perGram;
-    var machine = m / 60 * c.perHour;
-    var labor = c.laborPerBatch;
-    /* Per-product, per-batch extras. Same meaning as the calculator: charged once
-       for this product's batch, then divided by the units. */
-    var design = Math.max(0, num(product.design, 0));
-    var hardware = Math.max(0, num(product.hardware, 0));
-    var finishing = Math.max(0, num(product.finishing, 0));
-    var other = Math.max(0, num(product.other, 0));
-    var packaging = state.inputs.packaging * units;
-    var shipping = state.inputs.shipping * units;
-
-    var production = material + machine + labor;
-    var passthrough = design + hardware + finishing + other + packaging + shipping;
-    var subtotal = production + passthrough;
-    var failure = production * c.failurePct / 100;
-    var total = subtotal + failure;
-    var unit = total / units;
-
-    /* same shared chain the calculator uses, so prices cannot diverge */
-    var pr = priceFromUnit(unit, pricingRatesFrom(state.inputs));
-
-    return {
-      grams: g, minutes: m, units: units,
-      material: material, machine: machine, labor: labor,
-      design: design, hardware: hardware, finishing: finishing, other: other,
-      packaging: packaging, shipping: shipping,
-      production: production, passthrough: passthrough,
-      subtotal: subtotal, failure: failure,
-      total: total, unit: unit,
-      priceAtMargin: pr.priceAtMargin, rounded: pr.roundedPrice,
-      promoPrice: pr.promoPrice, net: pr.net, profit: pr.profit, actualMargin: pr.actualMargin
-    };
+    var totals = pieceCost(product, c);
+    totals.units = 1;
+    return totals;
   }
 
   function statusClass(s) {
