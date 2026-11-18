@@ -1075,7 +1075,7 @@
               <span>Show quote number</span>
             </label>
             <label class="check-inline" for="qShowProduction">
-              <input type="checkbox" id="qShowProduction" checked />
+              <input type="checkbox" id="qShowProduction" />
               <span>Show materials and print time</span>
             </label>
           </div>
@@ -1546,7 +1546,7 @@
       buyer: typeof q.buyer === "string" ? q.buyer : "",
       notes: typeof q.notes === "string" ? q.notes : "",
       showNumber: q.showNumber === false ? false : true,
-      showProduction: q.showProduction === false ? false : true,
+      showProduction: q.showProduction === true,
       /* order/payment/delivery tracking, stored with the record.
          "Sent to buyer" is the previous name of "Quote Sent". */
       orderStatus: (function (order) {
@@ -3645,7 +3645,7 @@
         + "</tr></thead><tbody>";
       rows.forEach(function (r) {
         html += "<tr><td class=\"qname\"><span class=\"qname-title\">" + esc(r.name) + "</span>"
-          + (q.showProduction !== false && r.production ? "<span class=\"qprod\">" + esc(r.production) + "</span>" : "")
+          + (q.showProduction === true && r.production ? "<span class=\"qprod\">" + esc(r.production) + "</span>" : "")
           + "</td>"
           + "<td class=\"r\">" + nf(r.qty, 0) + "</td>"
           + "<td class=\"r\">" + money(r.unit) + "</td>"
@@ -3679,7 +3679,7 @@
       qEls.qShowNumber.checked = q.showNumber !== false;
     }
     if (qEls.qShowProduction && document.activeElement !== qEls.qShowProduction) {
-      qEls.qShowProduction.checked = q.showProduction !== false;
+      qEls.qShowProduction.checked = q.showProduction === true;
     }
     setIfIdle(qEls.qOrderStatus, q.orderStatus || ORDER_STATUSES[0]);
     setIfIdle(qEls.qPayStatus, q.payStatus || PAY_STATUSES[0]);
@@ -3994,7 +3994,7 @@
     var rowHeights = rows.map(function (r) {
       var n = wrapQuoteName(pctx, r.name, nameColW, 2).length;
       var detail = [];
-      if (q.showProduction !== false && r.production) {
+      if (q.showProduction === true && r.production) {
         qCanvasFont(pctx, "400", 14);
         detail = wrapQuoteName(pctx, r.production, nameColW, 2);
       }
