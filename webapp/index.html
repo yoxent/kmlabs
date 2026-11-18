@@ -141,7 +141,7 @@
   /* Each stack is its own column, so folding a card only pulls up the cards beneath it. */
   .stack{display:flex;flex-direction:column;gap:18px;min-width:0}
   #panel-calculator .rate-strip{grid-column:1 / -1;margin:0}
-  #panel-calculator .sect-tip{position:relative;text-decoration:underline;text-underline-offset:3px;cursor:help}
+  #panel-calculator .sect-tip{position:relative;text-decoration:underline dotted;text-decoration-color:color-mix(in srgb, currentColor 80%, transparent);text-underline-offset:3px;cursor:help}
   #panel-calculator .sect-tip-box{
     display:none;position:absolute;z-index:30;top:calc(100% + 8px);left:0;
     width:max-content;max-width:360px;padding:8px 10px;
@@ -843,6 +843,7 @@
           <p>Each product is one sellable item and can use more than one material. The Calculator supplies spool prices and shop rates. The quotation repeats the production and the calculated price.</p>
         </div>
         <div class="toolbar">
+          <button class="btn" id="productSort" type="button" aria-label="Sorted by product name, A to Z">A → Z</button>
           <input type="search" id="search" placeholder="Search products" aria-label="Search products" />
           <select id="statusFilter" aria-label="Filter by status">
             <option value="all">All statuses</option>
@@ -1267,7 +1268,7 @@
 
   function seedState() {
     var seeded = {
-      version: 2,
+      version: 3,
       tab: DEFAULT_TAB,
       quotes: [],
       current: null,
@@ -1311,6 +1312,9 @@
         materialId: req.materialId
       };
     });
+    var plan = batchPlan(product);
+    product.batchQuantity = plan.planned;
+    product.successfulQuantity = plan.successful;
     return product;
   }
 
@@ -1325,7 +1329,8 @@
       name: typeof p.name === "string" && p.name.trim() ? p.name : "Part",
       grams: Math.max(0, num(p.grams, 0)),
       minutes: Math.max(0, num(p.minutes, 0)),
-      materialId: materialId
+      materialId: materialId,
+      durationBasis: measurementBasis(p)
     };
   }
 
@@ -1336,6 +1341,8 @@
       name: typeof p.name === "string" && p.name.trim() ? p.name : "Untitled product",
       status: STATUSES.indexOf(p.status) >= 0 ? p.status : "Not Started",
       handsOnMin: nonNeg(p.handsOnMin),
+      batchQuantity: batchPlan(p).planned,
+      successfulQuantity: batchPlan(p).successful,
       design: nonNeg(p.design),
       hardware: nonNeg(p.hardware),
       finishing: nonNeg(p.finishing),
@@ -1557,8 +1564,10 @@
     inputs.pricePerKg = spoolPerGram(inputs.filaments[0]) * 1000;
 
     var products;
+    var shopVersion = 3;
     if (Array.isArray(raw.products)) {
       var migrated = migrateShopState(raw);
+      shopVersion = migrated.version;
       products = migrated.products.map(function (p) { return normalizeProduct(p, inputs.filaments); }).filter(Boolean);
       if (products.length !== raw.products.length) replaced = true;
     } else {
@@ -1570,7 +1579,7 @@
 
     return {
       state: {
-        version: 2, tab: tab, inputs: inputs, products: products,
+        version: shopVersion, tab: tab, inputs: inputs, products: products,
         quotes: quotes, current: current
       },
       replaced: replaced
@@ -2587,15 +2596,30 @@
     return s === "Done" ? "dn" : s === "In Progress" ? "ip" : "ns";
   }
 
-  var ui = { search: "", status: "all", open: {}, custSearch: "", custSort: "date-desc" };
+  var ui = { search: "", status: "all", open: {}, productSort: "az", custSearch: "", custSort: "date-desc" };
 
   function visibleProducts() {
     var q = ui.search.trim().toLowerCase();
+    var dir = ui.productSort === "za" ? -1 : 1;
     return state.products.filter(function (p) {
       if (ui.status !== "all" && p.status !== ui.status) return false;
       if (!q) return true;
       return p.name.toLowerCase().indexOf(q) >= 0;
+    }).sort(function (a, b) {
+      var cmp = String(a.name || "").localeCompare(String(b.name || ""), undefined, { sensitivity: "base", numeric: true });
+      if (cmp) return cmp * dir;
+      return String(a.id).localeCompare(String(b.id)) * dir;
     });
+  }
+
+  function syncProductSortButton() {
+    var btn = $("#productSort");
+    if (!btn) return;
+    var az = ui.productSort !== "za";
+    btn.textContent = az ? "A → Z" : "Z → A";
+    btn.setAttribute("aria-label", az
+      ? "Sorted by product name, A to Z"
+      : "Sorted by product name, Z to A");
   }
 
   function esc(s) {
@@ -2603,16 +2627,19 @@
   }
 
   function breakdownRowsFor(t) {
+    var loss = !!(t && t.totalLoss);
     var rows = [
-      ["Material", t.material],
-      ["Machine time", t.machine],
-      ["Labor", t.labor]
+      ["Material", loss ? t.batchMaterial : t.material],
+      ["Machine time", loss ? t.batchMachine : t.machine],
+      ["Labor", loss ? t.batchLabor : t.labor]
     ];
-    if (t.design) rows.push(["Design / setup", t.design]);
-    if (t.hardware) rows.push(["Hardware / inserts", t.hardware]);
-    if (t.finishing) rows.push(["Finishing / consumables", t.finishing]);
-    if (t.other) rows.push(["Other", t.other]);
-    rows.push(["Failure allowance", t.failure]);
+    if (!loss) {
+      if (t.design) rows.push(["Design / setup", t.design]);
+      if (t.hardware) rows.push(["Hardware / inserts", t.hardware]);
+      if (t.finishing) rows.push(["Finishing / consumables", t.finishing]);
+      if (t.other) rows.push(["Other", t.other]);
+    }
+    rows.push(["Failure allowance", loss ? t.batchFailure : t.failure]);
     return rows;
   }
 
@@ -2639,8 +2666,14 @@
     var out = rows.map(function (r, i) {
       return "<tr><td>" + r[0] + "</td><td>" + money(d.lines[i]) + "</td></tr>";
     }).join("");
-    out += "<tr class=\"sum\"><td>Cost</td><td>" + money(d.total) + "</td></tr>";
+    out += "<tr class=\"sum\"><td>" + (t.totalLoss ? "Batch cost" : "Cost per piece") + "</td><td>"
+      + (t.totalLoss ? money(t.batchCost) : money(d.total)) + "</td></tr>";
     return out;
+  }
+
+  function unitCostText(t) {
+    if (!t || t.totalLoss || !isFinite(Number(t.cost))) return "—";
+    return money(productDisplayTotals(t).total);
   }
 
   function refreshProductNumbers(c) {
@@ -2656,7 +2689,9 @@
         n.textContent = moneyOrDash(t.rounded);
       });
       var ucost = el.querySelector("[data-unit-cost=\"" + p.id + "\"]");
-      if (ucost) ucost.textContent = money(productDisplayTotals(t).total);
+      if (ucost) ucost.textContent = unitCostText(t);
+      var bcost = el.querySelector("[data-batch-cost=\"" + p.id + "\"]");
+      if (bcost) bcost.textContent = money(t.batchCost);
       var tg = el.querySelector("[data-total-grams=\"" + p.id + "\"]");
       if (tg) tg.textContent = gramsLoose(t.grams);
       var tm = el.querySelector("[data-total-minutes=\"" + p.id + "\"]");
@@ -2668,7 +2703,7 @@
         if (spans[0]) spans[0].textContent = gramsLoose(t.grams);
         if (spans[1]) spans[1].textContent = minutes(t.minutes);
         var costEl = meta.querySelector(".cost");
-        if (costEl) costEl.textContent = money(productDisplayTotals(t).total);
+        if (costEl) costEl.textContent = unitCostText(t);
       }
 
       var bd = el.querySelector("[data-breakdown=\"" + p.id + "\"]");
@@ -2696,6 +2731,8 @@
       setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":name"), p.name);
       setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":status"), p.status);
       setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":handsOnMin"), p.handsOnMin);
+      setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":batchQuantity"), p.batchQuantity);
+      setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":successfulQuantity"), p.successfulQuantity);
       ["design", "hardware", "finishing", "other"].forEach(function (key) {
         setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":" + key), p[key]);
       });
@@ -2704,11 +2741,13 @@
         setIfIdle(fieldByAttr(root, "data-field", mid + ":label"), req.label);
         setIfIdle(fieldByAttr(root, "data-field", mid + ":material"), req.materialId);
         setIfIdle(fieldByAttr(root, "data-field", mid + ":grams"), req.grams);
+        setIfIdle(fieldByAttr(root, "data-field", mid + ":basis"), measurementBasis(req));
       });
       (p.parts || []).forEach(function (part) {
         var fid = "part:" + p.id + ":" + part.id;
         setIfIdle(fieldByAttr(root, "data-field", fid + ":name"), part.name);
         setIfIdle(fieldByAttr(root, "data-field", fid + ":minutes"), part.minutes);
+        setIfIdle(fieldByAttr(root, "data-field", fid + ":basis"), measurementBasis(part));
       });
     });
   }
@@ -2744,7 +2783,7 @@
       html += "<span class=\"prod-meta\">"
         + "<span class=\"hide-sm\">" + gramsLoose(t.grams) + "</span>"
         + "<span class=\"hide-sm\">" + minutes(t.minutes) + "</span>"
-        + "<span class=\"cost\">" + money(productDisplayTotals(t).total) + "</span>"
+        + "<span class=\"cost\">" + unitCostText(t) + "</span>"
         + "<span class=\"price\" data-price-for=\"" + esc(p.id) + "\">" + moneyOrDash(t.rounded) + "</span>"
         + "</span>";
       html += "</header>";
@@ -2766,6 +2805,17 @@
         + "</div></div>";
       html += "</div>";
 
+      html += "<p class=\"mini-h\" style=\"margin-top:12px\">Batch</p>";
+      html += "<p class=\"note\" style=\"margin:0 0 8px\">Quantity per batch is how many pieces this run is planned to make. Per-piece grams, minutes, and hands-on time are multiplied by that quantity. A line marked This batch is the slicer total for the run and is not multiplied. Cost per piece divides the batch by the successful pieces. None successful is a total loss, and the price is left blank.</p>";
+      html += "<div class=\"prod-extras\">";
+      html += "<div class=\"field\"><label for=\"pb-" + esc(p.id) + "\">Quantity per batch</label><div class=\"ctl\">"
+        + "<input type=\"number\" id=\"pb-" + esc(p.id) + "\" min=\"1\" step=\"1\" data-field=\"product:"
+        + esc(p.id) + ":batchQuantity\" value=\"" + p.batchQuantity + "\" /></div></div>";
+      html += "<div class=\"field\"><label for=\"psq-" + esc(p.id) + "\">Successful pieces</label><div class=\"ctl\">"
+        + "<input type=\"number\" id=\"psq-" + esc(p.id) + "\" min=\"0\" step=\"1\" data-field=\"product:"
+        + esc(p.id) + ":successfulQuantity\" value=\"" + p.successfulQuantity + "\" /></div></div>";
+      html += "</div>";
+
       html += "<p class=\"mini-h\" style=\"margin-top:12px\">Per piece</p>";
       html += "<div class=\"prod-extras\">";
       [["design", "Design / setup"], ["hardware", "Hardware / inserts"],
@@ -2779,11 +2829,12 @@
       html += "</div>";
 
       html += "<p class=\"mini-h\" style=\"margin-top:4px\">Materials</p>";
-      html += "<p class=\"note\" style=\"margin:0 0 8px\">Each line is filament for one finished piece. Print time is recorded on its own lines below.</p>";
+      html += "<p class=\"note\" style=\"margin:0 0 8px\">Each line is filament. Per piece is for one finished piece. This batch is the filament for the whole run.</p>";
       html += "<table class=\"parts\"><thead><tr>"
-        + "<th style=\"width:34%\">Label</th>"
-        + "<th style=\"width:28%\">Material</th>"
-        + "<th style=\"width:16%\">Grams</th>"
+        + "<th style=\"width:26%\">Label</th>"
+        + "<th style=\"width:22%\">Material</th>"
+        + "<th style=\"width:14%\">Grams</th>"
+        + "<th style=\"width:18%\">Basis</th>"
         + "<th></th></tr></thead><tbody>";
       var reqs = Array.isArray(p.materialRequirements) ? p.materialRequirements : [];
       reqs.forEach(function (req, i) {
@@ -2794,6 +2845,9 @@
           + materialOptions(req.materialId)
           + "</select></td>"
           + "<td class=\"num\"><input type=\"number\" min=\"0\" step=\"0.1\" data-field=\"" + esc(mid) + ":grams\" value=\"" + req.grams + "\" aria-label=\"Grams\" /></td>"
+          + "<td class=\"mat\"><select data-field=\"" + esc(mid) + ":basis\" aria-label=\"Gram basis\">"
+          + basisOptions(measurementBasis(req))
+          + "</select></td>"
           + "<td class=\"num\"><span class=\"reorder\">"
           + "<button class=\"btn icon\" type=\"button\" data-move-material=\"" + esc(p.id) + ":" + i + ":-1\" aria-label=\"Move material up\"" + (i === 0 ? " disabled" : "") + ">↑</button>"
           + "<button class=\"btn icon\" type=\"button\" data-move-material=\"" + esc(p.id) + ":" + i + ":1\" aria-label=\"Move material down\"" + (i === reqs.length - 1 ? " disabled" : "") + ">↓</button>"
@@ -2805,14 +2859,18 @@
 
       html += "<p class=\"mini-h\" style=\"margin-top:16px\">Print time</p>";
       html += "<table class=\"parts\"><thead><tr>"
-        + "<th style=\"width:55%\">Print</th>"
-        + "<th style=\"width:18%\">Minutes</th>"
+        + "<th style=\"width:40%\">Print</th>"
+        + "<th style=\"width:16%\">Minutes</th>"
+        + "<th style=\"width:22%\">Basis</th>"
         + "<th></th></tr></thead><tbody>";
       p.parts.forEach(function (part, i) {
         var fid = "part:" + p.id + ":" + part.id;
         html += "<tr>"
           + "<td><input type=\"text\" data-field=\"" + esc(fid) + ":name\" value=\"" + esc(part.name) + "\" aria-label=\"Print name\" /></td>"
           + "<td class=\"num\"><input type=\"number\" min=\"0\" step=\"1\" data-field=\"" + esc(fid) + ":minutes\" value=\"" + part.minutes + "\" aria-label=\"Minutes\" /></td>"
+          + "<td class=\"mat\"><select data-field=\"" + esc(fid) + ":basis\" aria-label=\"Time basis\">"
+          + basisOptions(measurementBasis(part))
+          + "</select></td>"
           + "<td class=\"num\"><span class=\"reorder\">"
           + "<button class=\"btn icon\" type=\"button\" data-move=\"" + esc(p.id) + ":" + i + ":-1\" aria-label=\"Move print up\"" + (i === 0 ? " disabled" : "") + ">↑</button>"
           + "<button class=\"btn icon\" type=\"button\" data-move=\"" + esc(p.id) + ":" + i + ":1\" aria-label=\"Move print down\"" + (i === p.parts.length - 1 ? " disabled" : "") + ">↓</button>"
@@ -2825,9 +2883,10 @@
 
       html += "<div class=\"prod-grid\">";
       html += "<div><p class=\"mini-h\">Totals</p>"
-        + "<div class=\"kv\"><span>Total filament</span><b data-total-grams=\"" + esc(p.id) + "\">" + gramsLoose(t.grams) + "</b></div>"
-        + "<div class=\"kv\"><span>Total print time</span><b data-total-minutes=\"" + esc(p.id) + "\">" + minutes(t.minutes) + "</b></div>"
-        + "<div class=\"kv\"><span>Cost</span><b data-unit-cost=\"" + esc(p.id) + "\">" + money(productDisplayTotals(t).total) + "</b></div>"
+        + "<div class=\"kv\"><span>Batch filament</span><b data-total-grams=\"" + esc(p.id) + "\">" + gramsLoose(t.grams) + "</b></div>"
+        + "<div class=\"kv\"><span>Batch print time</span><b data-total-minutes=\"" + esc(p.id) + "\">" + minutes(t.minutes) + "</b></div>"
+        + "<div class=\"kv\"><span>Batch cost</span><b data-batch-cost=\"" + esc(p.id) + "\">" + money(t.batchCost) + "</b></div>"
+        + "<div class=\"kv\"><span>Cost per piece</span><b data-unit-cost=\"" + esc(p.id) + "\">" + unitCostText(t) + "</b></div>"
         + "<div class=\"kv\"><span>Suggested price</span><b data-price-for=\"" + esc(p.id) + "\">" + moneyOrDash(t.rounded) + "</b></div>"
         + "</div>";
       html += "<div><p class=\"mini-h\">Cost breakdown</p>"
@@ -2849,6 +2908,12 @@
     for (var i = 0; i < state.products.length; i++) if (state.products[i].id === id) return state.products[i];
     return null;
   }
+  function basisOptions(selected) {
+    var basis = measurementBasis({ measurementBasis: selected });
+    return "<option value=\"per_unit\"" + (basis === "per_unit" ? " selected" : "") + ">Per piece</option>"
+      + "<option value=\"per_batch\"" + (basis === "per_batch" ? " selected" : "") + ">This batch</option>";
+  }
+
   function materialOptions(selectedId) {
     var list = filamentsFromInputs(state.inputs);
     return list.map(function (f) {
@@ -2866,6 +2931,8 @@
      separate from the selling price the calculator produced. */
   function productionSummary(product) {
     if (!product) return "";
+    var plan = batchPlan(product);
+    var share = plan.successful > 0 ? plan.successful : plan.planned;
     var reqs = Array.isArray(product.materialRequirements)
       ? product.materialRequirements
       : materialRequirementsFor(product);
@@ -2873,11 +2940,17 @@
     var order = [];
     reqs.forEach(function (req) {
       var name = materialName(req.materialId);
+      var g = nonNeg(req.grams);
+      if (measurementBasis(req) === "per_batch" && share > 0) g = g / share;
       if (!gramsByName[name]) { gramsByName[name] = 0; order.push(name); }
-      gramsByName[name] += nonNeg(req.grams);
+      gramsByName[name] += g;
     });
     var totalMinutes = 0;
-    (product.parts || []).forEach(function (part) { totalMinutes += nonNeg(part.minutes); });
+    (product.parts || []).forEach(function (part) {
+      var m = nonNeg(part.minutes);
+      if (measurementBasis(part) === "per_batch" && share > 0) m = m / share;
+      totalMinutes += m;
+    });
     if (!order.length && totalMinutes === 0) return "";
     if (!order.length) return minutes(totalMinutes);
     return order.map(function (name) { return name + " " + gramsLoose(gramsByName[name]); }).join(", ")
@@ -3095,6 +3168,21 @@
       } else if (bits[2] === "handsOnMin" || bits[2] === "design" || bits[2] === "hardware"
                  || bits[2] === "finishing" || bits[2] === "other") {
         prod[bits[2]] = nonNeg(el.value);
+      } else if (bits[2] === "batchQuantity" || bits[2] === "successfulQuantity") {
+        var plan = batchPlan(prod);
+        if (bits[2] === "batchQuantity") {
+          var nextQty = Math.max(1, Math.round(num(el.value, plan.planned)));
+          var full = prod.successfulQuantity == null || Number(prod.successfulQuantity) === plan.planned;
+          prod.batchQuantity = nextQty;
+          prod.successfulQuantity = full ? nextQty : Math.min(nextQty, Math.max(0, Math.round(num(prod.successfulQuantity, nextQty))));
+          var successInput = document.getElementById("psq-" + prod.id);
+          if (successInput && document.activeElement !== successInput) successInput.value = String(prod.successfulQuantity);
+        } else {
+          var nextOk = Math.round(num(el.value, plan.planned));
+          if (!isFinite(nextOk) || nextOk < 0) nextOk = 0;
+          if (nextOk > plan.planned) nextOk = plan.planned;
+          prod.successfulQuantity = nextOk;
+        }
       }
     } else if (bits[0] === "material" && bits.length === 4) {
       var mprod = findProduct(bits[1]);
@@ -3136,6 +3224,23 @@
       req.materialId = el.value;
       save();
       refreshProductNumbers(compute(state.inputs));
+      return;
+    }
+    if ((bits[0] === "material" || bits[0] === "part") && bits[3] === "basis") {
+      if (el.value !== "per_unit" && el.value !== "per_batch") return;
+      var bprod = findProduct(bits[1]);
+      if (!bprod) return;
+      if (bits[0] === "material") {
+        var breq = findMaterial(bprod, bits[2]);
+        if (!breq) return;
+        breq.measurementBasis = el.value;
+      } else {
+        var bpart = findPart(bprod, bits[2]);
+        if (!bpart) return;
+        bpart.durationBasis = el.value;
+      }
+      save();
+      refreshProductNumbers(compute(state.inputs));
     }
   });
 
@@ -3152,6 +3257,7 @@
     var p = {
       id: uid("p"), name: "New product", status: "Not Started",
       handsOnMin: 0, design: 0, hardware: 0, finishing: 0, other: 0,
+      batchQuantity: 12, successfulQuantity: 12,
       parts: [blankPart("Print 1", 0, 30)],
       materialRequirements: [blankMaterial("Material", 5)]
     };
@@ -3178,15 +3284,19 @@
       var spool = materialName(req.materialId);
       var label = typeof req.label === "string" ? req.label.trim() : "";
       var title = label && label !== spool ? label + " (" + spool + ")" : spool;
-      lines.push("- " + title + ": " + gramsLoose(req.grams));
+      var basisLabel = measurementBasis(req) === "per_batch" ? "this batch" : "per piece";
+      lines.push("- " + title + ": " + gramsLoose(req.grams) + " (" + basisLabel + ")");
     });
     lines.push("Print time");
     (p.parts || []).forEach(function (part) {
-      lines.push("- " + part.name + ": " + minutes(part.minutes));
+      var timeBasis = measurementBasis(part) === "per_batch" ? "this batch" : "per piece";
+      lines.push("- " + part.name + ": " + minutes(part.minutes) + " (" + timeBasis + ")");
     });
     lines.push("");
-    lines.push("Filament: " + gramsLoose(t.grams) + " · Print time: " + minutes(t.minutes));
-    lines.push("Cost: " + money(productDisplayTotals(t).total));
+    lines.push("Batch: " + t.batchQuantity + " planned, " + t.successfulQuantity + " successful");
+    lines.push("Batch filament: " + gramsLoose(t.grams) + " · Batch print time: " + minutes(t.minutes));
+    lines.push("Batch cost: " + money(t.batchCost));
+    lines.push("Cost per piece: " + unitCostText(t));
     lines.push("Price: " + moneyOrDash(t.rounded));
     if (c.promoPct > 0) {
       lines.push("Promo price (" + nf(c.promoPct, c.promoPct % 1 ? 1 : 0) + "% off): " + moneyOrDash(t.promoPrice));
