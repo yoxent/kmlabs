@@ -882,6 +882,7 @@
           <p>Each row is one spool. Cost per gram is the spool price divided by net grams, before the waste percentage on the Calculator. Changing a price reprices every product that uses that spool.</p>
         </div>
         <div class="toolbar">
+          <button class="btn" id="materialSort" type="button" aria-label="Sorted by material name, A to Z">A → Z</button>
           <input type="search" id="materialSearch" placeholder="Search materials" aria-label="Search materials" />
           <button class="btn primary" id="btnAddFilament" type="button">Add material</button>
         </div>
@@ -916,6 +917,7 @@
           <p>Each product is one sellable item and can use more than one material. Materials supplies the spool prices. The Calculator supplies the shop rates. The quotation repeats the production and the calculated price.</p>
         </div>
         <div class="toolbar">
+          <button class="btn" id="productFold" type="button" aria-label="Expand all products">Expand all</button>
           <button class="btn" id="productSort" type="button" aria-label="Sorted by product name, A to Z">A → Z</button>
           <input type="search" id="search" placeholder="Search products" aria-label="Search products" />
           <select id="statusFilter" aria-label="Filter by status">
@@ -2561,12 +2563,28 @@
 
   function visibleFilaments(list) {
     var q = filamentQuery();
-    if (!q) return list;
     var editing = editingFilamentId();
-    return list.filter(function (f) {
-      if (f.id === editing) return true;
+    var shown = list.filter(function (f) {
+      if (!q || f.id === editing) return true;
       return String(f.name || "").toLowerCase().indexOf(q) >= 0;
     });
+    var dir = ui && ui.materialSort === "za" ? -1 : 1;
+    shown.sort(function (a, b) {
+      var cmp = String(a.name || "").localeCompare(String(b.name || ""), undefined, { sensitivity: "base", numeric: true });
+      if (cmp) return cmp * dir;
+      return String(a.id).localeCompare(String(b.id)) * dir;
+    });
+    return shown;
+  }
+
+  function syncMaterialSortButton() {
+    var btn = $("#materialSort");
+    if (!btn) return;
+    var az = !ui || ui.materialSort !== "za";
+    btn.textContent = az ? "A → Z" : "Z → A";
+    btn.setAttribute("aria-label", az
+      ? "Sorted by material name, A to Z"
+      : "Sorted by material name, Z to A");
   }
 
   function filamentRowHtml(fil, canRemove) {
@@ -2701,6 +2719,15 @@
         render();
       });
     }
+    var materialSort = $("#materialSort");
+    if (materialSort) {
+      materialSort.addEventListener("click", function () {
+        ui.materialSort = ui.materialSort === "za" ? "az" : "za";
+        syncMaterialSortButton();
+        render();
+      });
+    }
+    syncMaterialSortButton();
     $("#btnAddFilament").addEventListener("click", function () {
       var fil = { id: uid("fil"), name: "New material", spoolPrice: 1000, netGrams: 1000 };
       ui.materialSearch = "";
@@ -2762,7 +2789,7 @@
     return s === "Done" ? "dn" : s === "In Progress" ? "ip" : "ns";
   }
 
-  var ui = { search: "", status: "all", open: {}, productSort: "az", materialSearch: "", custSearch: "", custSort: "date-desc" };
+  var ui = { search: "", status: "all", open: {}, productSort: "az", materialSearch: "", materialSort: "az", custSearch: "", custSort: "date-desc" };
 
   function visibleProducts() {
     var q = ui.search.trim().toLowerCase();
@@ -2786,6 +2813,16 @@
     btn.setAttribute("aria-label", az
       ? "Sorted by product name, A to Z"
       : "Sorted by product name, Z to A");
+  }
+
+  function syncProductFoldButton() {
+    var btn = $("#productFold");
+    if (!btn) return;
+    var items = visibleProducts();
+    var expand = !items.length || items.some(function (p) { return !ui.open[p.id]; });
+    btn.disabled = items.length === 0;
+    btn.textContent = expand ? "Expand all" : "Collapse all";
+    btn.setAttribute("aria-label", expand ? "Expand all products" : "Collapse all products");
   }
 
   function esc(s) {
@@ -2922,6 +2959,7 @@
   function renderProducts(c) {
     var list = $("#plist");
     if (!list) return;
+    syncProductFoldButton();
     var sig = productViewSignature();
     if (list.getAttribute("data-sig") === sig) {
       refreshProductNumbers(c);
@@ -3461,6 +3499,16 @@
   $("#productSort").addEventListener("click", function () {
     ui.productSort = ui.productSort === "za" ? "az" : "za";
     syncProductSortButton();
+    renderProducts(compute(state.inputs));
+  });
+  $("#productFold").addEventListener("click", function () {
+    var items = visibleProducts();
+    if (!items.length) return;
+    var expand = items.some(function (p) { return !ui.open[p.id]; });
+    items.forEach(function (p) {
+      if (expand) ui.open[p.id] = true;
+      else delete ui.open[p.id];
+    });
     renderProducts(compute(state.inputs));
   });
 
