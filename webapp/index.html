@@ -141,18 +141,26 @@
   /* Each stack is its own column, so folding a card only pulls up the cards beneath it. */
   .stack{display:flex;flex-direction:column;gap:18px;min-width:0}
   #panel-calculator .rate-strip{grid-column:1 / -1;margin:0}
-  #panel-calculator .sect-tip{position:relative;text-decoration:underline dotted;text-decoration-color:color-mix(in srgb, currentColor 80%, transparent);text-underline-offset:3px;cursor:help}
-  #panel-calculator .sect-tip-box{
+  .sect-tip{position:relative;text-decoration:underline dotted;text-decoration-color:color-mix(in srgb, currentColor 80%, transparent);text-underline-offset:3px;cursor:help}
+  .sect-tip:hover{z-index:6}
+  .sect-tip-box{
     display:none;position:absolute;z-index:30;top:calc(100% + 8px);left:0;
-    width:max-content;max-width:360px;padding:8px 10px;
+    width:max-content;max-width:min(360px,70vw);padding:8px 10px;
     background:var(--popover);color:var(--popover-foreground);
     border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:var(--shadow);
     font-size:12.5px;font-weight:500;line-height:1.45;letter-spacing:0;text-transform:none;text-decoration:none;
     text-align:left;white-space:normal;pointer-events:none;
   }
-  #panel-calculator .sect-tip:hover .sect-tip-box{display:block}
-  #panel-calculator .sect-tip-box span{display:block}
-  #panel-calculator .sect-tip-box span+span{margin-top:6px}
+  .sect-tip:hover .sect-tip-box{display:block}
+  /* Open toward the empty side once the label sits on the right of its row. */
+  @media (min-width:521px){
+    .labor-round .sect-tip.tip-end .sect-tip-box{left:auto;right:0}
+  }
+  @media (min-width:901px){
+    .prod-extras .sect-tip.tip-end .sect-tip-box{left:auto;right:0}
+  }
+  .sect-tip-box span{display:block}
+  .sect-tip-box span+span{margin-top:6px}
   .card{background:var(--km-card);border:1px solid var(--line);border-radius:var(--radius-xl);box-shadow:var(--shadow)}
   .card-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line-2)}
   .card-h h2{margin:0;font-size:13px;font-weight:650;letter-spacing:.02em;text-transform:uppercase;color:var(--km-muted)}
@@ -327,6 +335,9 @@
   }
   .plist{display:flex;flex-direction:column;gap:10px}
   .prod{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-xl);box-shadow:var(--shadow);overflow:hidden}
+  /* A closed card is only its header. Let the summary notes drop below it. */
+  .prod:not(.open){overflow:visible}
+  .prod:not(.open) .prod-h{border-radius:var(--radius-xl)}
   .prod-h{display:flex;align-items:center;gap:12px;padding:12px 14px;cursor:pointer;user-select:none}
   .prod-h:hover{background:var(--surface-2)}
   .prod-name{font-weight:600;font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -336,6 +347,7 @@
   .prod-meta{display:flex;gap:14px;margin-left:auto;align-items:center;font-size:12.5px;color:var(--km-muted);font-variant-numeric:tabular-nums}
   .prod-meta .cost{color:var(--ink);font-weight:600}
   .prod-meta .price{color:var(--accent-ink);font-weight:700}
+  .prod-meta .sect-tip.tip-end .sect-tip-box{left:auto;right:0}
   .badge{font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px;white-space:nowrap;letter-spacing:.01em}
   .caret{width:0;height:0;flex:none;margin-right:2px;border-left:5px solid var(--muted-foreground);border-top:4px solid transparent;border-bottom:4px solid transparent;transition:transform .15s ease}
   .prod.open .caret{transform:rotate(90deg)}
@@ -785,7 +797,7 @@
     }
     @page{margin:14mm}
     body{background:var(--surface)}
-    header.topbar,.tabbar,#toast,.sticky-result,.previewbar,.preview-settings,.qeditor,.qlib,
+    header.topbar,.tabbar,#toast,.sticky-result,.back-to-top,.previewbar,.preview-settings,.qeditor,.qlib,
     body > .wrap > .banner,#storageBanner,.qfoot-note,.modal-overlay,.img-preview{display:none !important}
     main{padding:0 !important}
     .wrap{padding:0 !important;max-width:none !important}
@@ -896,7 +908,7 @@
           <div class="card-h">
             <h2>
               <button class="card-toggle" type="button" aria-expanded="true" aria-controls="calc-panel-pricing">
-                <span class="sect-tip">Pricing<span class="sect-tip-box" aria-hidden="true"><span>One-piece cost adds design, hardware, finishing, packaging, and other on top of material, machine time, labor, and failure. Packaging wraps one finished piece. Packing on a quotation is the charge for the whole order.</span><span>Suggested price starts from that cost, keeps the target margin after tax, the platform fee, and any promo, and adds the fixed fee. Round price on the product rounds to the nearest whole amount. It is off until checked.</span><span>Wholesale, when it is set, is the ₱5 price minus the wholesale discount. The product card does not show it.</span></span></span>
+                <span class="sect-tip">Pricing<span class="sect-tip-box" aria-hidden="true"><span>One-piece cost adds design, hardware, finishing, packaging, and other on top of material, machine time, labor, and failure. Packaging wraps one finished piece. Packing on a quotation is the charge for the whole order.</span><span>Suggested selling price starts from that cost, keeps the target margin after tax, the platform fee, and any promo, and adds the fixed fee. Round price on the product rounds to the nearest whole amount. It is off until checked.</span><span>Wholesale, when it is set, is the ₱5 price minus the wholesale discount. The product card does not show it.</span></span></span>
                 <span class="sub">Target margin and tax</span>
                 <span class="chev" aria-hidden="true"></span>
               </button>
@@ -2904,7 +2916,7 @@
     var out = rows.map(function (r, i) {
       return "<tr><td>" + r[0] + "</td><td>" + money(d.lines[i]) + "</td></tr>";
     }).join("");
-    out += "<tr class=\"sum\"><td>" + (t.totalLoss ? "Batch cost" : "Cost per piece") + "</td><td>"
+    out += "<tr class=\"sum\"><td>" + (t.totalLoss ? "Batch cost" : "Manufacturing cost") + "</td><td>"
       + (t.totalLoss ? money(t.batchCost) : money(d.total)) + "</td></tr>";
     return out;
   }
@@ -2939,10 +2951,10 @@
       if (meta) {
         var piece = pieceFigures(p);
         var spans = meta.querySelectorAll(".hide-sm");
-        if (spans[0]) spans[0].textContent = gramsLoose(piece.grams);
-        if (spans[1]) spans[1].textContent = minutes(piece.minutes);
+        if (spans[0]) spans[0].firstElementChild.textContent = gramsLoose(piece.grams);
+        if (spans[1]) spans[1].firstElementChild.textContent = minutes(piece.minutes);
         var costEl = meta.querySelector(".cost");
-        if (costEl) costEl.textContent = unitCostText(t);
+        if (costEl) costEl.firstElementChild.textContent = unitCostText(t);
       }
 
       var bd = el.querySelector("[data-breakdown=\"" + p.id + "\"]");
@@ -3061,6 +3073,11 @@
     if (parts[index]) setIfIdle(fieldByAttr(card, "data-field", "part:" + product.id + ":" + parts[index].id + ":name"), value);
   }
 
+  function fieldTip(label, tip, end) {
+    return "<span class=\"sect-tip" + (end ? " tip-end" : "") + "\">" + label
+      + "<span class=\"sect-tip-box\" aria-hidden=\"true\"><span>" + esc(tip) + "</span></span></span>";
+  }
+
   function pairedMoveButtons(productId, index, last) {
     return "<span class=\"reorder\">"
       + "<button class=\"btn icon\" type=\"button\" data-move-material=\"" + esc(productId) + ":" + index + ":-1\" aria-label=\"Move line up\"" + (index === 0 ? " disabled" : "") + ">↑</button>"
@@ -3097,10 +3114,14 @@
       html += "<span class=\"prod-name\">" + esc(p.name) + "</span>";
       var piece = pieceFigures(p);
       html += "<span class=\"prod-meta\">"
-        + "<span class=\"hide-sm\" title=\"Filament per piece\">" + gramsLoose(piece.grams) + "</span>"
-        + "<span class=\"hide-sm\" title=\"Print time per piece\">" + minutes(piece.minutes) + "</span>"
-        + "<span class=\"cost\">" + unitCostText(t) + "</span>"
-        + "<span class=\"price\" data-price-for=\"" + esc(p.id) + "\">" + moneyOrDash(sellingPrice(p, t)) + "</span>"
+        + "<span class=\"hide-sm sect-tip tip-end\"><span>" + gramsLoose(piece.grams) + "</span>"
+        + "<span class=\"sect-tip-box\" aria-hidden=\"true\"><span>Filament per piece</span></span></span>"
+        + "<span class=\"hide-sm sect-tip tip-end\"><span>" + minutes(piece.minutes) + "</span>"
+        + "<span class=\"sect-tip-box\" aria-hidden=\"true\"><span>Print time per piece</span></span></span>"
+        + "<span class=\"cost sect-tip tip-end\"><span>" + unitCostText(t) + "</span>"
+        + "<span class=\"sect-tip-box\" aria-hidden=\"true\"><span>Manufacturing cost</span></span></span>"
+        + "<span class=\"price sect-tip tip-end\"><span data-price-for=\"" + esc(p.id) + "\">" + moneyOrDash(sellingPrice(p, t)) + "</span>"
+        + "<span class=\"sect-tip-box\" aria-hidden=\"true\"><span>Suggested selling price</span></span></span>"
         + "</span>";
       html += "</header>";
 
@@ -3117,22 +3138,22 @@
       html += "</div>";
 
       html += "<p class=\"mini-h\" style=\"margin-top:12px\">Batch</p>";
-      html += "<p class=\"note\" style=\"margin:0 0 8px\">Quantity per batch is how many pieces this run is planned to make. Per-piece grams, minutes, and labor are multiplied by that quantity. A line marked This batch is the total for the run and is not multiplied. Grams marked This batch are the slicer total, including purge and support, and the waste percentage is not added again. Cost per piece divides the batch by the successful pieces. None successful is a total loss, and the price is left blank.</p>";
+      html += "<p class=\"note\" style=\"margin:0 0 8px\">Quantity per batch is how many pieces this run is planned to make. Per-piece grams, minutes, and labor are multiplied by that quantity. A line marked This batch is the total for the run and is not multiplied. Grams marked This batch are the slicer total, including purge and support, and the waste percentage is not added again. Manufacturing cost divides the batch by the successful pieces. None successful is a total loss, and the selling price is left blank.</p>";
       html += "<div class=\"batch-row\">";
       html += "<div class=\"field-panel batch-qty\">";
-      html += "<div class=\"field\"><label for=\"pb-" + esc(p.id) + "\">Quantity per batch</label><div class=\"ctl\">"
+      html += "<div class=\"field\"><label for=\"pb-" + esc(p.id) + "\">" + fieldTip("Quantity per batch", "How many pieces this run is planned to make. Per-piece grams, minutes, and labor are multiplied by this number.") + "</label><div class=\"ctl\">"
         + "<input type=\"number\" id=\"pb-" + esc(p.id) + "\" min=\"1\" step=\"1\" data-field=\"product:"
         + esc(p.id) + ":batchQuantity\" value=\"" + p.batchQuantity + "\" /></div></div>";
-      html += "<div class=\"field\"><label for=\"psq-" + esc(p.id) + "\">Successful pieces</label><div class=\"ctl\">"
+      html += "<div class=\"field\"><label for=\"psq-" + esc(p.id) + "\">" + fieldTip("Successful pieces", "How many of the planned pieces can be sold. Manufacturing cost divides the batch by this number. None successful leaves the selling price blank.") + "</label><div class=\"ctl\">"
         + "<input type=\"number\" id=\"psq-" + esc(p.id) + "\" min=\"0\" step=\"1\" data-field=\"product:"
         + esc(p.id) + ":successfulQuantity\" value=\"" + p.successfulQuantity + "\" /></div></div>";
       html += "</div>";
       html += "<div class=\"field-panel labor-section\">";
-      html += "<div class=\"field\"><label for=\"pl-" + esc(p.id) + "\">Labor</label>"
+      html += "<div class=\"field\"><label for=\"pl-" + esc(p.id) + "\">" + fieldTip("Labor", "The labor for this product, in pesos. The basis says whether that amount is for one piece or for the whole batch.") + "</label>"
         + "<div class=\"ctl money\"><span class=\"pre\">₱</span>"
         + "<input type=\"number\" id=\"pl-" + esc(p.id) + "\" min=\"0\" step=\"0.01\" data-field=\"product:"
         + esc(p.id) + ":laborCost\" value=\"" + p.laborCost + "\" aria-label=\"Labor cost\" /></div></div>";
-      html += "<div class=\"field\"><label for=\"plb-" + esc(p.id) + "\">Basis</label><div class=\"ctl\">"
+      html += "<div class=\"field\"><label for=\"plb-" + esc(p.id) + "\">" + fieldTip("Basis", "Per piece multiplies the labor by the quantity per batch. This batch is the labor for the whole run and is not multiplied.") + "</label><div class=\"ctl\">"
         + "<select id=\"plb-" + esc(p.id) + "\" data-field=\"product:" + esc(p.id) + ":laborBasis\" aria-label=\"Labor basis\">"
         + basisOptions(p.laborBasis)
         + "</select></div></div>";
@@ -3140,18 +3161,19 @@
         + "<label class=\"check-inline check-dot\" for=\"pr-" + esc(p.id) + "\">"
         + "<input type=\"checkbox\" id=\"pr-" + esc(p.id) + "\" data-field=\"product:" + esc(p.id) + ":roundPrice\""
         + (p.roundPrice ? " checked" : "") + " />"
-        + "<span>Round price</span></label></div>";
+        + fieldTip("Round price", "Rounds the suggested selling price to the nearest peso. Leave it off to keep the centavos.", true) + "</label></div>";
       html += "</div></div>";
 
-      html += "<p class=\"mini-h\" style=\"margin-top:12px\">Per piece</p>";
+      html += "<p class=\"mini-h\" style=\"margin-top:12px\">" + fieldTip("Per piece", "Added to each successful piece, after the batch is divided. The failure allowance does not include these amounts.") + "</p>";
       html += "<div class=\"field-panel prod-extras\">";
-      [["design", "Design / setup"], ["hardware", "Hardware / inserts"],
-       ["finishing", "Finishing / consumables"],
-       ["packaging", "Packaging", "Wrap for one finished piece. Quotation packing covers the whole order."],
-       ["other", "Other"]]
+      [["design", "Design / setup", "Artwork, a print file, or a jig for this piece."],
+       ["hardware", "Hardware / inserts", "A bought part in one piece, such as a magnet, screw, or heat-set insert."],
+       ["finishing", "Finishing / consumables", "Paint, glue, sandpaper, or similar work on one finished piece."],
+       ["packaging", "Packaging", "Wrap for one finished piece. Packing on a quotation is the charge for the whole order.", true],
+       ["other", "Other", "Any other cost that belongs to one finished piece.", true]]
         .forEach(function (f) {
-          html += "<div class=\"field\"><label for=\"pe-" + esc(f[0]) + "-" + esc(p.id) + "\""
-            + (f[2] ? " title=\"" + esc(f[2]) + "\"" : "") + ">" + f[1] + "</label>"
+          html += "<div class=\"field\"><label for=\"pe-" + esc(f[0]) + "-" + esc(p.id) + "\">"
+            + fieldTip(f[1], f[2], f[3]) + "</label>"
             + "<div class=\"ctl money\"><span class=\"pre\">₱</span>"
             + "<input type=\"number\" id=\"pe-" + esc(f[0]) + "-" + esc(p.id) + "\" min=\"0\" step=\"1\" data-field=\"product:"
             + esc(p.id) + ":" + f[0] + "\" value=\"" + p[f[0]] + "\" aria-label=\"" + f[1] + "\" /></div></div>";
@@ -3215,8 +3237,8 @@
         + "<div class=\"kv\"><span>Batch filament</span><b data-total-grams=\"" + esc(p.id) + "\">" + gramsLoose(t.grams) + "</b></div>"
         + "<div class=\"kv\"><span>Batch print time</span><b data-total-minutes=\"" + esc(p.id) + "\">" + minutes(t.minutes) + "</b></div>"
         + "<div class=\"kv\"><span>Batch cost</span><b data-batch-cost=\"" + esc(p.id) + "\">" + money(t.batchCost) + "</b></div>"
-        + "<div class=\"kv\"><span>Cost per piece</span><b data-unit-cost=\"" + esc(p.id) + "\">" + unitCostText(t) + "</b></div>"
-        + "<div class=\"kv\"><span>Suggested price</span><b data-price-for=\"" + esc(p.id) + "\">" + moneyOrDash(sellingPrice(p, t)) + "</b></div>"
+        + "<div class=\"kv\"><span>Manufacturing cost</span><b data-unit-cost=\"" + esc(p.id) + "\">" + unitCostText(t) + "</b></div>"
+        + "<div class=\"kv\"><span>Suggested selling price</span><b data-price-for=\"" + esc(p.id) + "\">" + moneyOrDash(sellingPrice(p, t)) + "</b></div>"
         + "</div>";
       html += "<div class=\"field-panel\"><p class=\"mini-h\">Cost breakdown</p>"
         + "<table><tbody data-breakdown=\"" + esc(p.id) + "\">"
@@ -3731,7 +3753,7 @@
 
   $("#btnAddProduct").addEventListener("click", function () {
     var p = {
-      id: uid("p"), name: "New product",
+      id: uid("p"), name: "_New product",
       laborCost: 22, laborBasis: "per_unit", roundPrice: true,
       design: 0, hardware: 0, finishing: 0, packaging: 0, other: 0,
       batchQuantity: 12, successfulQuantity: 12,
