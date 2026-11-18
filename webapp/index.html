@@ -423,12 +423,31 @@
   .previewwrap{position:sticky;top:calc(var(--topbar-h,64px) + 66px)}
   .previewbar{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-bottom:10px}
   .previewbar-row{display:flex;gap:8px;flex-wrap:wrap}
+  .preview-settings{
+    display:flex;flex-direction:column;align-items:flex-start;gap:8px;
+    margin:10px 0 0;padding:10px 12px;
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);
+  }
+  .preview-settings .lab{
+    font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:650;
+  }
+  .preview-settings .check-inline{font-size:13px;color:var(--ink-2)}
+  /* 16px with a 1px ring leaves a 14px box. An 8px dot inset by 3px sits in
+     the middle; percentage centering landed on half pixels and looked low. */
+  .preview-settings .check-inline input{width:16px;height:16px;border-width:1px;border-radius:50%}
+  .preview-settings .check-inline input:checked{background:var(--field);border-color:var(--km-accent)}
+  .preview-settings .check-inline input:checked::after{
+    left:3px;top:3px;width:8px;height:8px;border:0;border-radius:50%;
+    background:var(--km-accent);transform:none;
+  }
   .qpaper{
     background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-xl);box-shadow:var(--shadow);
     padding:26px 24px;font-size:12.5px;color:var(--ink-2);
   }
   .qpaper .qbrand{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding-bottom:14px;border-bottom:2px solid var(--ink)}
-  .qpaper .biz{font-size:17px;font-weight:700;letter-spacing:-.01em;color:var(--ink)}
+  .qpaper .biz{display:flex;align-items:center;gap:10px;min-width:0}
+  .qpaper .qlogo{width:40px;height:40px;border-radius:50%;flex:none;display:block;object-fit:cover}
+  .qpaper .biz-text{font-size:17px;font-weight:700;letter-spacing:-.01em;color:var(--ink);min-width:0}
   .qpaper .biz small{display:block;font-size:11px;font-weight:500;color:var(--km-muted);letter-spacing:0;margin-top:2px}
   .qpaper .qdoc{text-align:right;font-size:11.5px;color:var(--km-muted);line-height:1.6;white-space:nowrap}
   .qpaper .qdoc b{color:var(--ink);font-size:13px;letter-spacing:.02em}
@@ -468,9 +487,13 @@
   .qpaper .qsum{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin-top:14px;padding-top:12px;border-top:2px solid var(--ink)}
   .qpaper .qsum .lab{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:700}
   .qpaper .qsum .val{font-size:19px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+  .qpaper .qpay{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin-top:8px}
+  .qpaper .qpay .lab{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:600}
+  .qpaper .qpay .val{font-size:15px;font-weight:650;color:var(--ink);font-variant-numeric:tabular-nums}
+  .qpaper .qpay.balance{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+  .qpaper .qpay.balance .val{font-weight:700}
   .qpaper .qnotes{margin-top:16px;padding-top:12px;border-top:1px solid var(--line);font-size:11.5px;color:var(--km-muted);white-space:pre-wrap}
   .qpaper .qempty{padding:22px 0;color:var(--km-muted);text-align:center;font-size:12px}
-  .qpaper .qfoot{margin-top:18px;font-size:10px;color:var(--muted-2);text-align:center}
   .req{color:var(--destructive);font-weight:600}
   .field.needs-attention label{color:var(--destructive);font-weight:650}
   .field.needs-attention input{
@@ -559,6 +582,19 @@
   /* .btn sets display:inline-flex, which beats the [hidden] attribute, so the
      red confirm must be hidden explicitly in info mode. */
   .modal-overlay.is-info #confirmOk{display:none !important}
+
+  /* The copied quotation, shown full size. Any click dismisses it. */
+  .img-preview{
+    position:fixed;inset:0;z-index:110;display:flex;align-items:center;justify-content:center;
+    padding:28px;background:var(--overlay);cursor:pointer;
+    backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);
+  }
+  .img-preview[hidden]{display:none}
+  .img-preview img{
+    display:block;max-width:min(920px,100%);max-height:calc(100vh - 56px);
+    width:auto;height:auto;background:#fff;cursor:pointer;
+    border-radius:var(--radius-lg);box-shadow:var(--shadow-float);
+  }
 
   /* ---------- customers ---------- */
   .cust-summary{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 14px}
@@ -688,8 +724,8 @@
     }
     @page{margin:14mm}
     body{background:var(--surface)}
-    header.topbar,.tabbar,#toast,.sticky-result,.previewbar,.qeditor,.qlib,
-    body > .wrap > .banner,#storageBanner,.qfoot-note,.modal-overlay{display:none !important}
+    header.topbar,.tabbar,#toast,.sticky-result,.previewbar,.preview-settings,.qeditor,.qlib,
+    body > .wrap > .banner,#storageBanner,.qfoot-note,.modal-overlay,.img-preview{display:none !important}
     main{padding:0 !important}
     .wrap{padding:0 !important;max-width:none !important}
     .tabpanel[hidden]{display:none !important}
@@ -768,7 +804,7 @@
           <div class="card-h">
             <h2>
               <button class="card-toggle" type="button" aria-expanded="true" aria-controls="calc-panel-materials">
-                <span class="sect-tip">Materials<span class="sect-tip-box" aria-hidden="true"><span>Material = each requirement's grams × (spool price ÷ net grams) × (1 + waste%).</span></span></span>
+                <span class="sect-tip">Materials<span class="sect-tip-box" aria-hidden="true"><span>Per-piece filament = grams × (spool price ÷ net grams) × (1 + waste%). Grams marked This batch are the slicer total and are not increased by the waste percentage.</span></span></span>
                 <span class="sub">Filament library</span>
                 <span class="chev" aria-hidden="true"></span>
               </button>
@@ -779,7 +815,7 @@
             <div class="filament-add">
               <button class="btn small" id="btnAddFilament" type="button">Add material</button>
             </div>
-            <p class="note">Each material requirement uses the spool selected on the product. Changing a spool price reprices products that use it. Waste is applied on top.</p>
+            <p class="note">Each material requirement uses the spool selected on the product. Changing a spool price reprices products that use it. The waste percentage is added to per-piece grams. Grams marked This batch already include purge and support, so they are not increased again.</p>
           </div>
         </section>
 
@@ -875,14 +911,8 @@
                   <p class="attn" id="qBuyerHint">Add a buyer name first.</p>
                 </div>
                 <div class="field">
-                  <div class="label-row">
-                    <label for="qNumberText">Quote no.</label>
-                    <label class="check-inline" for="qShowNumber">
-                      <input type="checkbox" id="qShowNumber" checked />
-                      <span>Show quote number</span>
-                    </label>
-                  </div>
-                  <div class="ctl"><output class="ro-field" id="qNumberText" aria-live="polite">00001</output></div>
+                  <label for="qNumberText">Quote no.</label>
+                  <div class="ctl"><output class="ro-field" id="qNumberText" aria-live="polite">KM00001</output></div>
                 </div>
                 <div class="field">
                   <label for="qDate">Quote date</label>
@@ -989,6 +1019,7 @@
               <button class="btn blue" id="btnSaveQuote" type="button">Save quote</button>
             </div>
             <div class="previewbar-row">
+              <button class="btn" id="btnPreviewImage" type="button">Preview image</button>
               <button class="btn primary" id="btnCopyImage" type="button">Copy image</button>
               <button class="btn" id="btnDownloadPng" type="button">Download PNG</button>
               <button class="btn" id="btnPrintPdf" type="button">Save as PDF</button>
@@ -996,6 +1027,17 @@
           </div>
           <p class="note" id="qSaveNote" role="status" aria-live="polite"></p>
           <div class="qpaper" id="qPreview" aria-live="polite"></div>
+          <div class="preview-settings">
+            <span class="lab">Preview</span>
+            <label class="check-inline" for="qShowNumber">
+              <input type="checkbox" id="qShowNumber" checked />
+              <span>Show quote number</span>
+            </label>
+            <label class="check-inline" for="qShowProduction">
+              <input type="checkbox" id="qShowProduction" checked />
+              <span>Show materials and print time</span>
+            </label>
+          </div>
           <p class="note" id="qFootNote">The preview is exactly what the image contains. Copy image pastes the PNG straight into Messenger or a chat.</p>
         </div>
       </div>
@@ -1064,6 +1106,10 @@
 </main>
 
 <div id="toast" role="status" aria-live="polite"></div>
+
+<div class="img-preview" id="imgPreview" hidden>
+  <img id="imgPreviewPic" alt="Quotation image that Copy image will copy" />
+</div>
 
 <!-- one shared confirm dialog, used by product, part and quote deletion -->
 <div class="modal-overlay" id="confirmOverlay" hidden>
@@ -1230,6 +1276,12 @@
     var r = roundTo(n, 1);
     return (Math.abs(r - Math.round(r)) < 1e-9 ? nf(r, 0) : nf(r, 1)) + " min";
   }
+  /* Quote lines keep the number against its unit: 21g, 88min. */
+  function quoteGrams(n) { return gramsLoose(n).replace(/ g$/, "g"); }
+  function quoteMinutes(n) { return minutes(n).replace(/ min$/, "min"); }
+  function tightUnits(text) {
+    return String(text || "").replace(/(\d[\d,]*(?:\.\d+)?)\s+(g|min)\b/gi, "$1$2");
+  }
   function pct(n) { return nf(n, 2) + "%"; }
   function nnum(n, d) { return nf(n, d === undefined ? 2 : d); }
 
@@ -1374,17 +1426,17 @@
 
   /* Each line keeps its own price copy, so repricing a product never rewrites an
      old quote. Saved quotes are snapshots: editing the live quote is separate. */
-  /* A quote number is a bare 5-digit zero-padded string derived from the saved
+  /* A quote code is KM plus a 5-digit zero-padded string derived from the saved
      records: next = highest saved number + 1. Using the max rather than the
      count means deleting a record can never hand out a number already in use. */
   function quoteNumberValue(s) {
-    var m = /^(?:Q-)?(\d+)$/i.exec(String(s == null ? "" : s).trim());
+    var m = /^(?:KM|Q-)?(\d+)$/i.exec(String(s == null ? "" : s).trim());
     return m ? parseInt(m[1], 10) : 0;
   }
   function formatQuoteNumber(n) {
-    return String(Math.max(1, Math.round(num(n, 1)))).padStart(5, "0");
+    return "KM" + String(Math.max(1, Math.round(num(n, 1)))).padStart(5, "0");
   }
-  /* Migrates any older form (Q-0001, 0001, 4) to the current 5-digit form. */
+  /* Migrates any older form (Q-0001, 0001, 4) to KM plus five digits. */
   function migrateQuoteNumber(s) {
     var v = quoteNumberValue(s);
     return formatQuoteNumber(v > 0 ? v : 1);
@@ -1397,7 +1449,7 @@
     });
     return max;
   }
-  /* No records -> 00001; one record -> 00002. */
+  /* No records -> KM00001; one record -> KM00002. */
   function nextQuoteNumber() {
     return formatQuoteNumber(highestRecordNumber() + 1);
   }
@@ -1427,6 +1479,7 @@
       buyer: typeof q.buyer === "string" ? q.buyer : "",
       notes: typeof q.notes === "string" ? q.notes : "",
       showNumber: q.showNumber === false ? false : true,
+      showProduction: q.showProduction === false ? false : true,
       /* order/payment/delivery tracking, stored with the record */
       orderStatus: ORDER_STATUSES.indexOf(q.orderStatus) >= 0 ? q.orderStatus : ORDER_STATUSES[0],
       payStatus: PAY_STATUSES.indexOf(q.payStatus) >= 0 ? q.payStatus : PAY_STATUSES[0],
@@ -1470,6 +1523,13 @@
   }
   function quoteTotal(q) {
     return quoteGrandTotal(q);
+  }
+  /* Half the shown total is due up front. Both amounts are rounded to cents and
+     the balance is whatever is left, so the two lines add back to the total. */
+  function quotePaymentSplit(total) {
+    var centsTotal = Math.round((Number(total) || 0) * 100);
+    var down = Math.round(centsTotal * 0.5);
+    return { down: down / 100, balance: (centsTotal - down) / 100 };
   }
   function suggestedUnitPrice(productId) {
     var p = findProduct(productId);
@@ -1630,7 +1690,7 @@
       writeStored(JSON.stringify(state));
       return;
     }
-    /* A silent upgrade (for example old Q-0001 numbers becoming 00001) is not
+    /* A silent upgrade (for example old Q-0001 or 00001 numbers becoming KM00001) is not
        corruption, so it rewrites storage without raising a warning. */
     var fresh = JSON.stringify(state);
     if (fresh !== rawText) writeStored(fresh);
@@ -1729,6 +1789,7 @@
     incoming.current = draftAfterAdopt(localDraft, localRec, remoteRec);
     incoming.tab = tabAfterSync(state && state.tab, incoming.tab, tabExists);
     state = incoming;
+    rememberMissingProduction();
     writeStored(JSON.stringify(state));
     syncInputs();
     renderTabBar();
@@ -2699,9 +2760,10 @@
 
       var meta = el.querySelector(".prod-meta");
       if (meta) {
+        var piece = pieceFigures(p);
         var spans = meta.querySelectorAll(".hide-sm");
-        if (spans[0]) spans[0].textContent = gramsLoose(t.grams);
-        if (spans[1]) spans[1].textContent = minutes(t.minutes);
+        if (spans[0]) spans[0].textContent = gramsLoose(piece.grams);
+        if (spans[1]) spans[1].textContent = minutes(piece.minutes);
         var costEl = meta.querySelector(".cost");
         if (costEl) costEl.textContent = unitCostText(t);
       }
@@ -2780,9 +2842,10 @@
       html += "<span class=\"caret\"></span>";
       html += "<span class=\"prod-name\">" + esc(p.name) + "</span>";
       html += "<span class=\"badge " + statusClass(p.status) + "\">" + esc(p.status) + "</span>";
+      var piece = pieceFigures(p);
       html += "<span class=\"prod-meta\">"
-        + "<span class=\"hide-sm\">" + gramsLoose(t.grams) + "</span>"
-        + "<span class=\"hide-sm\">" + minutes(t.minutes) + "</span>"
+        + "<span class=\"hide-sm\" title=\"Filament per piece\">" + gramsLoose(piece.grams) + "</span>"
+        + "<span class=\"hide-sm\" title=\"Print time per piece\">" + minutes(piece.minutes) + "</span>"
         + "<span class=\"cost\">" + unitCostText(t) + "</span>"
         + "<span class=\"price\" data-price-for=\"" + esc(p.id) + "\">" + moneyOrDash(t.rounded) + "</span>"
         + "</span>";
@@ -2800,13 +2863,13 @@
         + "<input type=\"number\" id=\"ph-" + esc(p.id) + "\" min=\"0\" step=\"1\" data-field=\"product:"
         + esc(p.id) + ":handsOnMin\" value=\"" + p.handsOnMin + "\" /></div></div>";
       html += "<div class=\"field\"><label>&nbsp;</label><div style=\"display:flex;gap:6px;flex-wrap:wrap\">"
-        + "<button class=\"btn small\" type=\"button\" data-quote=\"" + esc(p.id) + "\">Copy quote</button>"
+        + "<button class=\"btn small\" type=\"button\" data-quote=\"" + esc(p.id) + "\">Copy costing</button>"
         + "<button class=\"btn small danger\" type=\"button\" data-del-product=\"" + esc(p.id) + "\">Delete</button>"
         + "</div></div>";
       html += "</div>";
 
       html += "<p class=\"mini-h\" style=\"margin-top:12px\">Batch</p>";
-      html += "<p class=\"note\" style=\"margin:0 0 8px\">Quantity per batch is how many pieces this run is planned to make. Per-piece grams, minutes, and hands-on time are multiplied by that quantity. A line marked This batch is the slicer total for the run and is not multiplied. Cost per piece divides the batch by the successful pieces. None successful is a total loss, and the price is left blank.</p>";
+      html += "<p class=\"note\" style=\"margin:0 0 8px\">Quantity per batch is how many pieces this run is planned to make. Per-piece grams, minutes, and hands-on time are multiplied by that quantity. A line marked This batch is the slicer total for the run, including purge and support: it is not multiplied, and the waste percentage is not added again. Cost per piece divides the batch by the successful pieces. None successful is a total loss, and the price is left blank.</p>";
       html += "<div class=\"prod-extras\">";
       html += "<div class=\"field\"><label for=\"pb-" + esc(p.id) + "\">Quantity per batch</label><div class=\"ctl\">"
         + "<input type=\"number\" id=\"pb-" + esc(p.id) + "\" min=\"1\" step=\"1\" data-field=\"product:"
@@ -2829,7 +2892,7 @@
       html += "</div>";
 
       html += "<p class=\"mini-h\" style=\"margin-top:4px\">Materials</p>";
-      html += "<p class=\"note\" style=\"margin:0 0 8px\">Each line is filament. Per piece is for one finished piece. This batch is the filament for the whole run.</p>";
+      html += "<p class=\"note\" style=\"margin:0 0 8px\">Each line is filament. Per piece is for one finished piece, and the waste percentage is added. This batch is the slicer total for the run, including purge and support, so waste is not added again.</p>";
       html += "<table class=\"parts\"><thead><tr>"
         + "<th style=\"width:26%\">Label</th>"
         + "<th style=\"width:22%\">Material</th>"
@@ -2927,12 +2990,35 @@
     return list.length ? list[0].name : "PLA";
   }
 
+  /* One sellable piece. A per-batch slicer total is shared across the pieces
+     that succeeded, or across the plan when none succeeded. */
+  function pieceShare(product) {
+    var plan = batchPlan(product);
+    return plan.successful > 0 ? plan.successful : plan.planned;
+  }
+  function scaledMeasure(row, amount, share) {
+    var n = nonNeg(amount);
+    if (measurementBasis(row) === "per_batch" && share > 0) return n / share;
+    return n;
+  }
+  function pieceFigures(product) {
+    if (!product) return { grams: 0, minutes: 0 };
+    var share = pieceShare(product);
+    var reqs = Array.isArray(product.materialRequirements)
+      ? product.materialRequirements
+      : materialRequirementsFor(product);
+    var grams = 0;
+    reqs.forEach(function (req) { grams += scaledMeasure(req, req.grams, share); });
+    var totalMinutes = 0;
+    (product.parts || []).forEach(function (part) { totalMinutes += scaledMeasure(part, part.minutes, share); });
+    return { grams: grams, minutes: totalMinutes };
+  }
+
   /* What a quote shows for one product: the materials and time it takes to make,
      separate from the selling price the calculator produced. */
   function productionSummary(product) {
     if (!product) return "";
-    var plan = batchPlan(product);
-    var share = plan.successful > 0 ? plan.successful : plan.planned;
+    var share = pieceShare(product);
     var reqs = Array.isArray(product.materialRequirements)
       ? product.materialRequirements
       : materialRequirementsFor(product);
@@ -2940,27 +3026,42 @@
     var order = [];
     reqs.forEach(function (req) {
       var name = materialName(req.materialId);
-      var g = nonNeg(req.grams);
-      if (measurementBasis(req) === "per_batch" && share > 0) g = g / share;
+      var g = scaledMeasure(req, req.grams, share);
       if (!gramsByName[name]) { gramsByName[name] = 0; order.push(name); }
       gramsByName[name] += g;
     });
     var totalMinutes = 0;
-    (product.parts || []).forEach(function (part) {
-      var m = nonNeg(part.minutes);
-      if (measurementBasis(part) === "per_batch" && share > 0) m = m / share;
-      totalMinutes += m;
-    });
+    (product.parts || []).forEach(function (part) { totalMinutes += scaledMeasure(part, part.minutes, share); });
     if (!order.length && totalMinutes === 0) return "";
-    if (!order.length) return minutes(totalMinutes);
-    return order.map(function (name) { return name + " " + gramsLoose(gramsByName[name]); }).join(", ")
-      + " · " + minutes(totalMinutes);
+    if (!order.length) return quoteMinutes(totalMinutes);
+    return order.map(function (name) { return name + " " + quoteGrams(gramsByName[name]); }).join(", ")
+      + " · " + quoteMinutes(totalMinutes);
   }
 
+  /* The line keeps the production text from when the product was chosen.
+     A later edit to the product does not rewrite this quote. */
   function lineProduction(line) {
-    if (line && typeof line.production === "string" && line.production) return line.production;
-    var product = line && line.productId ? findProduct(line.productId) : null;
-    return productionSummary(product);
+    if (line && typeof line.production === "string") return line.production;
+    return "";
+  }
+  function rememberLineProduction(q) {
+    if (!q || !Array.isArray(q.lines)) return false;
+    var changed = false;
+    q.lines.forEach(function (line) {
+      if (!line || !line.productId) return;
+      if (typeof line.production === "string" && line.production.trim()) return;
+      var p = findProduct(line.productId);
+      if (!p) return;
+      line.production = productionSummary(p);
+      changed = true;
+    });
+    return changed;
+  }
+  function rememberMissingProduction() {
+    var changed = false;
+    if (state.current && rememberLineProduction(state.current)) changed = true;
+    (state.quotes || []).forEach(function (q) { if (rememberLineProduction(q)) changed = true; });
+    if (changed) save();
   }
 
   function blankMaterial(label, grams) {
@@ -3321,7 +3422,7 @@
   function copyQuote(productId) {
     var text = quoteText(productId);
     if (!text) return;
-    function done() { toast("Quote copied to clipboard"); }
+    function done() { toast("Costing copied to clipboard"); }
     function fallback() {
       var ta = document.createElement("textarea");
       ta.value = text;
@@ -3347,13 +3448,13 @@
 
   var qEls = {};
   function qInit() {
-    ["qBuyer","qNumberText","qDate","qNotes","qPacking","qShipping","qLines","qGrand","qPreview","qLineCount","qSavedAt","qHint","qShowNumber","qDeleteSaved","qEditingBanner","qSaveNote","qOrderStatus","qPayStatus","qDeliveryStatus"]
+    ["qBuyer","qNumberText","qDate","qNotes","qPacking","qShipping","qLines","qGrand","qPreview","qLineCount","qSavedAt","qHint","qShowNumber","qShowProduction","qDeleteSaved","qEditingBanner","qSaveNote","qOrderStatus","qPayStatus","qDeliveryStatus"]
       .forEach(function (id) { qEls[id] = document.getElementById(id); });
   }
 
   function quoteRows(q) {
     return (q.lines || []).map(function (l) {
-      return { name: l.name, qty: l.qty, unit: l.unitPrice, total: lineTotal(l), production: lineProduction(l) };
+      return { name: l.name, qty: l.qty, unit: l.unitPrice, total: lineTotal(l), production: tightUnits(lineProduction(l)) };
     });
   }
 
@@ -3373,12 +3474,15 @@
     var total = quoteTotal(q);
     var html = "";
     html += "<div class=\"qbrand\">"
-      + "<div class=\"biz\">KM Labs PH<small>3D printing &middot; custom parts</small></div>"
+      + "<div class=\"biz\">"
+      + "<img class=\"qlogo\" src=\"/logo.png\" alt=\"\" width=\"40\" height=\"40\" />"
+      + "<div class=\"biz-text\">KM Labs PH<small>3D printing • Laser • Paper Crafts</small></div>"
+      + "</div>"
       /* The number is always in the DOM so the header can never reflow; hiding it
          uses visibility, which keeps its exact line box and the date's position. */
       + "<div class=\"qdoc\">"
       + "<span class=\"qnum-line" + (q.showNumber === false ? " is-hidden" : "") + "\">"
-      + "<span class=\"qlab\">Quote no.</span> <b>" + esc(quoteDisplayNumber(q)) + "</b>"
+      + "<b>" + esc(quoteDisplayNumber(q)) + "</b>"
       + "</span>"
       + "<span class=\"qdate\">" + esc(formatQuoteDate(q.date)) + "</span></div>"
       + "</div>";
@@ -3398,7 +3502,7 @@
         + "</tr></thead><tbody>";
       rows.forEach(function (r) {
         html += "<tr><td class=\"qname\"><span class=\"qname-title\">" + esc(r.name) + "</span>"
-          + (r.production ? "<span class=\"qprod\">" + esc(r.production) + "</span>" : "")
+          + (q.showProduction !== false && r.production ? "<span class=\"qprod\">" + esc(r.production) + "</span>" : "")
           + "</td>"
           + "<td class=\"r\">" + nf(r.qty, 0) + "</td>"
           + "<td class=\"r\">" + money(r.unit) + "</td>"
@@ -3409,9 +3513,11 @@
     quoteChargeLines(q).forEach(function (line) {
       html += "<div class=\"qcharge\"><span class=\"lab\">" + esc(line.label) + "</span><span class=\"val\">" + money(line.amount) + "</span></div>";
     });
-    html += "<div class=\"qsum\"><span class=\"lab\">Grand total</span><span class=\"val\">" + money(total) + "</span></div>";
+    html += "<div class=\"qsum\"><span class=\"lab\">Total</span><span class=\"val\">" + money(total) + "</span></div>";
+    var split = quotePaymentSplit(total);
+    html += "<div class=\"qpay\"><span class=\"lab\">Down payment (50%)</span><span class=\"val\">" + money(split.down) + "</span></div>";
+    html += "<div class=\"qpay balance\"><span class=\"lab\">Remaining balance</span><span class=\"val\">" + money(split.balance) + "</span></div>";
     if (q.notes && q.notes.trim()) html += "<div class=\"qnotes\">" + esc(q.notes.trim()) + "</div>";
-    html += "<div class=\"qfoot\">Prices in PHP. Thank you for your order.</div>";
     qEls.qPreview.innerHTML = html;
   }
 
@@ -3425,6 +3531,9 @@
     setIfIdle(qEls.qShipping, q.shipping || 0);
     if (qEls.qShowNumber && document.activeElement !== qEls.qShowNumber) {
       qEls.qShowNumber.checked = q.showNumber !== false;
+    }
+    if (qEls.qShowProduction && document.activeElement !== qEls.qShowProduction) {
+      qEls.qShowProduction.checked = q.showProduction !== false;
     }
     setIfIdle(qEls.qOrderStatus, q.orderStatus || ORDER_STATUSES[0]);
     setIfIdle(qEls.qPayStatus, q.payStatus || PAY_STATUSES[0]);
@@ -3590,6 +3699,18 @@
     ctx.font = qImgFont(weight, size);
   }
 
+  /* The quotation mark is the same logo as the app header. Loaded once so the
+     preview image can draw it without waiting on a fresh request each export. */
+  var quoteLogoImg = new Image();
+  quoteLogoImg.src = "/logo.png";
+  function quoteLogoReady() {
+    if (quoteLogoImg.complete) return Promise.resolve();
+    return new Promise(function (resolve) {
+      quoteLogoImg.addEventListener("load", function () { resolve(); }, { once: true });
+      quoteLogoImg.addEventListener("error", function () { resolve(); }, { once: true });
+    });
+  }
+
   /* Wraps a product name into at most maxLines lines inside maxW. When the name
      still does not fit, the last line is trimmed and given an ellipsis so the
      cut is visible rather than looking like a typo. */
@@ -3709,7 +3830,7 @@
     var rowHeights = rows.map(function (r) {
       var n = wrapQuoteName(pctx, r.name, nameColW, 2).length;
       var detail = [];
-      if (r.production) {
+      if (q.showProduction !== false && r.production) {
         qCanvasFont(pctx, "400", 14);
         detail = wrapQuoteName(pctx, r.production, nameColW, 2);
       }
@@ -3721,10 +3842,9 @@
       ? rowHeights.reduce(function (a, h) { return a + h.box; }, 0)
       : 60);
     var charges = quoteChargeLines(q);
-    var sumH = 110 + charges.length * 32;
+    var sumH = 206 + charges.length * 32;
     var notesH = noteLines.length ? 46 + noteLines.length * 26 : 0;
-    var footH = 74;
-    var H = Math.round(Math.ceil((headH + toH + tableH + sumH + notesH + footH + pad * 2) / 2) * 2);
+    var H = Math.round(Math.ceil((headH + toH + tableH + sumH + notesH + pad * 2) / 2) * 2);
 
     var canvas = document.createElement("canvas");
     canvas.width = W * scale;
@@ -3739,12 +3859,25 @@
     var y = pad;
 
     // brand block
+    var logoSize = 68;
+    var textX = pad;
+    if (quoteLogoImg.complete && quoteLogoImg.naturalWidth) {
+      var logoY = y + 4;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(pad + logoSize / 2, logoY + logoSize / 2, logoSize / 2, 0, Math.PI * 2);
+      ctx.closePath();
+      ctx.clip();
+      ctx.drawImage(quoteLogoImg, pad, logoY, logoSize, logoSize);
+      ctx.restore();
+      textX = pad + logoSize + 18;
+    }
     ctx.fillStyle = "#0f172a";
     qCanvasFont(ctx, "700", 40);
-    ctx.fillText("KM Labs PH", pad, y + 40);
+    ctx.fillText("KM Labs PH", textX, y + 40);
     qCanvasFont(ctx, "400", 19);
     ctx.fillStyle = "#64748b";
-    ctx.fillText("3D printing · custom parts", pad, y + 70);
+    ctx.fillText("3D printing • Laser • Paper Crafts", textX, y + 70);
 
     ctx.textAlign = "right";
     /* The date is drawn at the same y in both states. When the number is off its
@@ -3859,13 +3992,36 @@
     y += 42;
     ctx.fillStyle = "#64748b";
     qCanvasFont(ctx, "700", 15);
-    ctx.fillText("GRAND TOTAL", pad, y);
+    ctx.fillText("TOTAL", pad, y);
     ctx.textAlign = "right";
     ctx.fillStyle = "#0f172a";
     qCanvasFont(ctx, "700", 34);
     ctx.fillText(money(total), W - pad, y + 8);
     ctx.textAlign = "left";
-    y += 40;
+    y += 48;
+    var split = quotePaymentSplit(total);
+    ctx.fillStyle = "#64748b";
+    qCanvasFont(ctx, "600", 15);
+    ctx.fillText("DOWN PAYMENT (50%)", pad, y);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#0f172a";
+    qCanvasFont(ctx, "600", 22);
+    ctx.fillText(money(split.down), W - pad, y);
+    ctx.textAlign = "left";
+    y += 22;
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
+    y += 26;
+    ctx.fillStyle = "#64748b";
+    qCanvasFont(ctx, "700", 15);
+    ctx.fillText("REMAINING BALANCE", pad, y);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#0f172a";
+    qCanvasFont(ctx, "700", 22);
+    ctx.fillText(money(split.balance), W - pad, y);
+    ctx.textAlign = "left";
+    y += 36;
 
     if (noteLines.length) {
       y += 16;
@@ -3876,12 +4032,6 @@
       qCanvasFont(ctx, "400", 17);
       noteLines.forEach(function (ln) { ctx.fillText(ln, pad, y); y += 26; });
     }
-
-    y = H - pad;
-    ctx.fillStyle = "#94a3b8";
-    qCanvasFont(ctx, "400", 15);
-    ctx.textAlign = "center";
-    ctx.fillText("Prices in PHP. Thank you for your order.", W / 2, y);
 
     return canvas;
   }
@@ -3933,9 +4083,37 @@
     return true;
   }
 
+  function closeImagePreview() {
+    var overlay = document.getElementById("imgPreview");
+    if (!overlay || overlay.hidden) return;
+    overlay.hidden = true;
+    var img = document.getElementById("imgPreviewPic");
+    if (img) img.removeAttribute("src");
+    var confirm = document.getElementById("confirmOverlay");
+    if (!confirm || confirm.hidden) document.body.style.overflow = "";
+  }
+
+  /* Shows the same picture Copy image puts on the clipboard. A click anywhere,
+     including on the picture, dismisses it. */
+  function openImagePreview() {
+    var q = ensureCurrentQuote();
+    return quoteLogoReady().then(function () {
+      var canvas = drawQuoteCanvas(q);
+      var overlay = document.getElementById("imgPreview");
+      var img = document.getElementById("imgPreviewPic");
+      if (!overlay || !img) return;
+      img.src = canvas.toDataURL("image/png");
+      overlay.hidden = false;
+      document.body.style.overflow = "hidden";
+    }).catch(function () {
+      toast("Could not build the image");
+    });
+  }
+
   function copyQuoteImage() {
     if (!requireBuyer()) return Promise.resolve(false);
     var q = ensureCurrentQuote();
+    return quoteLogoReady().then(function () {
     var canvas = drawQuoteCanvas(q);
     return canvasToBlob(canvas).then(function (blob) {
       var canClipboardImage = navigator.clipboard && navigator.clipboard.write
@@ -3956,17 +4134,20 @@
       toast("Could not build the image");
       return false;
     });
+    });
   }
 
   function downloadQuotePng() {
     if (!requireBuyer()) return Promise.resolve(false);
     var q = ensureCurrentQuote();
+    return quoteLogoReady().then(function () {
     var canvas = drawQuoteCanvas(q);
     return canvasToBlob(canvas).then(function (blob) {
       downloadBlob(blob, quoteFileName(q, "png"));
       toast("Quotation PNG downloaded");
       return true;
     }).catch(function () { toast("Could not build the image"); return false; });
+    });
   }
 
   /* ---------------- quotation wiring ---------------- */
@@ -4003,6 +4184,11 @@
     qEls.qShowNumber.addEventListener("change", function () {
       var q = ensureCurrentQuote();
       q.showNumber = qEls.qShowNumber.checked;
+      save(); renderQuotePreview();
+    });
+    qEls.qShowProduction.addEventListener("change", function () {
+      var q = ensureCurrentQuote();
+      q.showProduction = qEls.qShowProduction.checked;
       save(); renderQuotePreview();
     });
 
@@ -4134,7 +4320,12 @@
       toast("Opened " + migrateQuoteNumber(found.number));
     });
 
+    document.getElementById("btnPreviewImage").addEventListener("click", openImagePreview);
     document.getElementById("btnCopyImage").addEventListener("click", copyQuoteImage);
+    document.getElementById("imgPreview").addEventListener("click", closeImagePreview);
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape") closeImagePreview();
+    });
     document.getElementById("btnDownloadPng").addEventListener("click", downloadQuotePng);
     document.getElementById("btnPrintPdf").addEventListener("click", function () {
       if (!requireBuyer()) return;
@@ -4185,6 +4376,7 @@
     q.date = qEls.qDate.value || q.date;
     q.notes = qEls.qNotes.value;
     q.showNumber = qEls.qShowNumber.checked;
+    q.showProduction = qEls.qShowProduction.checked;
     q.orderStatus = qEls.qOrderStatus.value || ORDER_STATUSES[0];
     q.payStatus = qEls.qPayStatus.value || PAY_STATUSES[0];
     q.deliveryStatus = qEls.qDeliveryStatus.value || DELIVERY_STATUSES[0];
@@ -4737,6 +4929,7 @@
   }
   wireQuote();
   wireCustomers();
+  rememberMissingProduction();
   renderQuote();
   renderCustomers();
   syncTopbarHeight();

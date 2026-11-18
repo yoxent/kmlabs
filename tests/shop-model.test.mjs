@@ -168,6 +168,27 @@ test("shop waste applies to each material requirement from its own spool", () =>
   assert.equal(Math.round(piece.material * 100) / 100, 33);
 });
 
+test("slicer grams for the batch are not increased by the waste allowance", () => {
+  const rates = deriveRates(Object.assign({}, ratesInput, {
+    wastePct: 10,
+    filaments: [{ id: "pla", name: "PLA", spoolPrice: 1000, netGrams: 1000 }],
+  }));
+  const estimate = pieceCost({
+    batchQuantity: 1,
+    materialRequirements: [{ grams: 100, materialId: "pla", measurementBasis: "per_unit" }],
+    handsOnMin: 0,
+  }, rates);
+  const slicer = pieceCost({
+    batchQuantity: 4,
+    materialRequirements: [{ grams: 100, materialId: "pla", measurementBasis: "per_batch" }],
+    handsOnMin: 0,
+  }, rates);
+  assert.equal(Math.round(estimate.material * 100) / 100, 110);
+  assert.equal(slicer.grams, 100);
+  assert.equal(Math.round(slicer.batchMaterial * 100) / 100, 100);
+  assert.equal(Math.round(slicer.material * 100) / 100, 25);
+});
+
 test("a print row without a material list still supplies one requirement per row", () => {
   const reqs = materialRequirementsFor({
     parts: [{ id: "t1", name: "Case", grams: 11, minutes: 34, materialId: "petg" }],

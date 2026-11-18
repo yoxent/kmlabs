@@ -1,6 +1,6 @@
 import { sql, transaction } from "./db";
 import { mergeSharedFilaments } from "./shop-model.mjs";
-import { isCompleted, normalizeNumber, numberValue, PLACEHOLDER, type QuoteRecord } from "./record";
+import { formatQuoteCode, isCompleted, normalizeNumber, numberValue, PLACEHOLDER, type QuoteRecord } from "./record";
 
 export const ROW_ID = "shared";
 
@@ -140,7 +140,7 @@ export async function writeState(
       );
       const start = Number(taken[0]!.start);
       needs.forEach((idx, i) => {
-        numbered[idx] = { ...numbered[idx]!, number: String(start + i).padStart(5, "0") };
+        numbered[idx] = { ...numbered[idx]!, number: formatQuoteCode(start + i) };
       });
     }
 
