@@ -137,13 +137,46 @@
 
   /* ---------- layout ---------- */
   main{padding:22px 0 64px}
-  .layout{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:22px;align-items:start}
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+  /* Each stack is its own column, so folding a card only pulls up the cards beneath it. */
   .stack{display:flex;flex-direction:column;gap:18px;min-width:0}
+  #panel-calculator .rate-strip{grid-column:1 / -1;margin:0}
+  /* The formula is a reference for later, so it stays a narrow card under the
+     rate panels instead of taking a slot beside them. */
+  #panel-calculator [data-calc-panel="rates"]{grid-column:1 / -1;justify-self:start;width:100%;max-width:400px}
   .card{background:var(--km-card);border:1px solid var(--line);border-radius:var(--radius-xl);box-shadow:var(--shadow)}
   .card-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line-2)}
   .card-h h2{margin:0;font-size:13px;font-weight:650;letter-spacing:.02em;text-transform:uppercase;color:var(--km-muted)}
   .card-h .sub{font-size:12px;color:var(--muted-2)}
   .card-b{padding:14px 18px 18px}
+  /* Calculator cards fold from the header. The button fills the header so the
+     whole bar is the control, and a collapsed card drops the divider. */
+  #panel-calculator .card-h{padding:0;border-bottom:0;align-items:stretch}
+  #panel-calculator .card-h h2{flex:1;min-width:0;display:flex}
+  #panel-calculator .card-toggle{
+    appearance:none;border:0;background:transparent;color:inherit;font:inherit;text-align:left;
+    width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:14px 18px;cursor:pointer;text-transform:uppercase;
+    border-bottom:1px solid var(--line-2);
+    border-radius:var(--radius-xl) var(--radius-xl) 0 0;
+  }
+  #panel-calculator .card-toggle:hover{background:var(--hover)}
+  #panel-calculator .card-toggle:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
+  #panel-calculator .card.is-collapsed .card-toggle{border-bottom-color:transparent;border-radius:var(--radius-xl)}
+  #panel-calculator .card-toggle .sub{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:400}
+  #panel-calculator .chev{
+    width:7px;height:7px;flex:none;color:var(--muted-2);
+    border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;
+    transform:translateY(-2px) rotate(45deg);
+  }
+  #panel-calculator .card.is-collapsed .chev{transform:translateY(0) rotate(-45deg)}
+  .filament-row{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}
+  .filament-row + .filament-row{margin-top:14px;padding-top:14px;border-top:1px solid var(--line-2)}
+  .filament-top{grid-column:1 / -1;display:flex;align-items:flex-end;gap:8px}
+  .filament-top .field{flex:1;min-width:0}
+  .filament-top .btn{margin-bottom:1px}
+  .filament-row .filament-rate{grid-column:1 / -1;margin:0}
+  .filament-add{margin-top:12px}
 
   /* ---------- fields ---------- */
   .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}
@@ -312,7 +345,9 @@
   .parts th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted-2);font-weight:600;padding:0 0 6px;text-align:left;border-bottom:1px solid var(--line)}
   .parts td{padding:6px 8px 6px 0;border-bottom:1px solid var(--line-2);vertical-align:middle}
   .parts td.num{text-align:right}
-  .parts input{padding:6px 8px;font-size:13px;border-radius:var(--radius-sm)}
+  .parts input,.parts select{padding:6px 8px;font-size:13px;border-radius:var(--radius-sm)}
+  .parts select{padding-right:28px}
+  .parts td.mat{text-align:left}
   .parts .reorder{display:flex;gap:4px;justify-content:flex-end}
   .prod-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:18px;margin-top:16px}
   .mini-h{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted-2);font-weight:600;margin:0 0 6px}
@@ -360,6 +395,7 @@
   .litem [data-qdel]{justify-self:end}
   .litem .field label{font-size:11px}
   .litem .lt{font-size:13px;font-weight:600;padding:9px 0;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .litem .lprod{grid-column:1 / -1;font-size:12px;color:var(--km-muted);line-height:1.4}
   .lines-head{display:grid;grid-template-columns:minmax(0,1fr) 74px 108px minmax(0,96px) 32px;gap:8px;padding:0 0 2px}
   .lines-head span{font-size:11px;color:var(--km-muted);font-weight:500}
   .lines-head span:nth-child(4){text-align:right}
@@ -376,7 +412,8 @@
   .qlib button[aria-current="true"]{border-color:var(--km-accent);background:var(--accent-soft)}
   .qlib .qmeta{color:var(--km-muted);font-size:11.5px;white-space:nowrap;font-variant-numeric:tabular-nums}
   .previewwrap{position:sticky;top:calc(var(--topbar-h,64px) + 66px)}
-  .previewbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .previewbar{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-bottom:10px}
+  .previewbar-row{display:flex;gap:8px;flex-wrap:wrap}
   .qpaper{
     background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-xl);box-shadow:var(--shadow);
     padding:26px 24px;font-size:12.5px;color:var(--ink-2);
@@ -400,8 +437,13 @@
   .qpaper table.qtable col:nth-child(1){width:40%}
   .qpaper table.qtable td.qname{
     overflow-wrap:anywhere;word-break:break-word;
-    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
     padding-right:12px;
+  }
+  .qpaper table.qtable td.qname .qname-title{
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  }
+  .qpaper table.qtable td.qname .qprod{
+    display:block;margin-top:3px;font-size:11px;line-height:1.35;color:var(--km-muted);font-weight:500;
   }
   .qpaper table.qtable th.r,.qpaper table.qtable td.r{padding-left:12px}
   .qpaper table.qtable th{
@@ -533,6 +575,12 @@
 
   @media (max-width:1020px){
     .layout{grid-template-columns:1fr}
+    #panel-calculator .stack{display:contents}
+    #panel-calculator [data-calc-panel="materials"]{order:1}
+    #panel-calculator [data-calc-panel="machine"]{order:2}
+    #panel-calculator [data-calc-panel="labor"]{order:3}
+    #panel-calculator [data-calc-panel="pricing"]{order:4}
+    #panel-calculator [data-calc-panel="rates"]{order:5}
     .prod-grid{grid-template-columns:1fr}
     .sticky-result{display:flex !important}
     body{padding-bottom:64px}
@@ -546,7 +594,7 @@
     .hero-top .val{font-size:30px}
   }
   @media (max-width:520px){
-    .grid-2,.grid-3{grid-template-columns:1fr}
+    .grid-2,.grid-3,.filament-row{grid-template-columns:1fr}
     .prod-top{grid-template-columns:1fr 1fr}
     .prod-top > .field:first-child{grid-column:1 / -1}
     .top-actions{width:100%}
@@ -566,12 +614,13 @@
     .tabbtn{flex:1 1 0;min-width:0;padding:9px 6px;font-size:12.5px}
     .litem{
       grid-template-columns:minmax(0,1fr) 72px 30px;
-      grid-template-areas:"prod prod del" "qty price price" "ltotal ltotal ltotal";
+      grid-template-areas:"prod prod del" "qty price price" "spec spec spec" "ltotal ltotal ltotal";
       gap:8px;padding:10px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface-2);
     }
     .litem .field:nth-child(1){grid-area:prod}
     .litem .field:nth-child(2){grid-area:qty}
     .litem .field:nth-child(3){grid-area:price}
+    .litem .lprod{grid-area:spec}
     .litem .lt{grid-area:ltotal;justify-self:stretch;text-align:right;padding:8px 0 0;border-top:1px solid var(--line)}
     .litem [data-qdel]{grid-area:del;align-self:start}
     .qpaper{padding:20px 16px}
@@ -659,7 +708,7 @@
       <img class="mark" src="/logo.png" alt="" width="52" height="52" />
       <div>
         <h1>KMLabs</h1>
-        <p>Shop rates and product pricing</p>
+        <p>Products, priced from the shop's rates</p>
       </div>
     </div>
     <div class="top-actions">
@@ -679,39 +728,77 @@
 
     <div class="tabbar" id="tabbar" role="tablist" aria-label="App sections"></div>
 
-    <section class="tabpanel" id="panel-calculator" role="tabpanel" aria-labelledby="tab-calculator" tabindex="0">
+    <section class="tabpanel" id="panel-calculator" role="tabpanel" aria-labelledby="tab-calculator" tabindex="0" hidden>
     <div class="calc-tools">
       <button class="btn ghost" id="btnReset" type="button">Reset to defaults</button>
     </div>
+    <p class="note" style="margin:0 0 14px">These rates assist the products. A product records the material, grams, and print time. The quotation shows that production and the price calculated from these rates.</p>
     <div class="layout">
+      <div class="rate-strip" id="rateStrip"></div>
       <!-- ============ INPUTS ============ -->
       <div class="stack">
-        <section class="card">
+        <section class="card" data-calc-panel="materials">
           <div class="card-h">
-            <h2>Filament &amp; machine</h2>
-            <span class="sub">Rates used for every print</span>
+            <h2>
+              <button class="card-toggle" type="button" aria-expanded="true" aria-controls="calc-panel-materials">
+                <span>Materials</span>
+                <span class="sub">Filament library</span>
+                <span class="chev" aria-hidden="true"></span>
+              </button>
+            </h2>
           </div>
-          <div class="card-b">
+          <div class="card-b" id="calc-panel-materials">
+            <div id="filamentLibrary"></div>
+            <div class="filament-add">
+              <button class="btn small" id="btnAddFilament" type="button">Add material</button>
+            </div>
+            <p class="note">Each print uses the material selected on the product. Changing a spool price reprices those prints. Waste is applied on top.</p>
+          </div>
+        </section>
+
+        <section class="card" data-calc-panel="labor">
+          <div class="card-h">
+            <h2>
+              <button class="card-toggle" type="button" aria-expanded="true" aria-controls="calc-panel-labor">
+                <span>Labor</span>
+                <span class="sub">Hourly rate for every product</span>
+                <span class="chev" aria-hidden="true"></span>
+              </button>
+            </h2>
+          </div>
+          <div class="card-b" id="calc-panel-labor">
+            <div class="grid-2" id="group-labor"></div>
+          </div>
+        </section>
+      </div>
+
+      <div class="stack">
+        <section class="card" data-calc-panel="machine">
+          <div class="card-h">
+            <h2>
+              <button class="card-toggle" type="button" aria-expanded="true" aria-controls="calc-panel-machine">
+                <span>Machine</span>
+                <span class="sub">Power, depreciation, and maintenance</span>
+                <span class="chev" aria-hidden="true"></span>
+              </button>
+            </h2>
+          </div>
+          <div class="card-b" id="calc-panel-machine">
             <div class="grid-2" id="group-machine"></div>
           </div>
         </section>
 
-        <section class="card">
+        <section class="card" data-calc-panel="pricing">
           <div class="card-h">
-            <h2>Labor</h2>
-            <span class="sub">Hourly rate for every product</span>
+            <h2>
+              <button class="card-toggle" type="button" aria-expanded="true" aria-controls="calc-panel-pricing">
+                <span>Pricing</span>
+                <span class="sub">Target margin and tax</span>
+                <span class="chev" aria-hidden="true"></span>
+              </button>
+            </h2>
           </div>
-          <div class="card-b">
-            <div class="grid-2" id="group-labor"></div>
-          </div>
-        </section>
-
-        <section class="card">
-          <div class="card-h">
-            <h2>Pricing</h2>
-            <span class="sub">Target margin and tax</span>
-          </div>
-          <div class="card-b">
+          <div class="card-b" id="calc-panel-pricing">
             <div class="warning" id="priceWarning" role="alert"></div>
             <div class="grid-2" id="group-pricing"></div>
             <p class="note">Changes reprice every product instantly and are saved in this browser. Use Reset to defaults to return every rate to the shop's standard figures.</p>
@@ -719,28 +806,29 @@
         </section>
       </div>
 
-      <!-- ============ RESULTS ============ -->
-      <div class="stack">
-        <div class="rate-strip" id="rateStrip"></div>
-        <section class="card">
+      <section class="card" data-calc-panel="rates">
           <div class="card-h">
-            <h2>Rates used on every product</h2>
-            <span class="sub">Per gram, per hour, per minute</span>
+            <h2>
+              <button class="card-toggle" type="button" aria-expanded="true" aria-controls="calc-panel-rates">
+                <span>Rates assisting each product</span>
+                <span class="sub">Per gram, per hour, per minute</span>
+                <span class="chev" aria-hidden="true"></span>
+              </button>
+            </h2>
           </div>
-          <div class="card-b">
+          <div class="card-b" id="calc-panel-rates">
             <p class="note" id="rMathNote"></p>
           </div>
         </section>
-      </div>
     </div>
     </section>
 
     <!-- ============ PRODUCTS ============ -->
-    <section class="tabpanel" id="panel-products" role="tabpanel" aria-labelledby="tab-products" tabindex="0" hidden>
+    <section class="tabpanel" id="panel-products" role="tabpanel" aria-labelledby="tab-products" tabindex="0">
       <div class="products-head">
         <div>
           <h2>Products</h2>
-          <p>Saved prints priced with the rates from the Calculator tab. Change a rate there and every product here reprices.</p>
+          <p>Each product is a print you can sell. The Calculator supplies material prices and shop rates. The quotation repeats the production and the calculated price.</p>
         </div>
         <div class="toolbar">
           <input type="search" id="search" placeholder="Search products" aria-label="Search products" />
@@ -828,7 +916,7 @@
                 </div>
               </div>
 
-              <p class="note" id="qHint">Add lines from your saved products, then hand the quote over as a PNG.</p>
+              <p class="note" id="qHint">Add a product to a line. The quote shows that product's materials, weight, and print time, and the selling price calculated from the shop rates.</p>
             </div>
           </section>
 
@@ -882,11 +970,15 @@
 
         <div class="previewwrap">
           <div class="previewbar">
-            <button class="btn primary" id="btnCopyImage" type="button">Copy image</button>
-            <button class="btn" id="btnDownloadPng" type="button">Download PNG</button>
-            <button class="btn" id="btnPrintPdf" type="button">Save as PDF</button>
-            <button class="btn ghost" id="btnNewQuote" type="button">New quote</button>
-            <button class="btn blue" id="btnSaveQuote" type="button">Save quote</button>
+            <div class="previewbar-row">
+              <button class="btn ghost" id="btnNewQuote" type="button">New quote</button>
+              <button class="btn blue" id="btnSaveQuote" type="button">Save quote</button>
+            </div>
+            <div class="previewbar-row">
+              <button class="btn primary" id="btnCopyImage" type="button">Copy image</button>
+              <button class="btn" id="btnDownloadPng" type="button">Download PNG</button>
+              <button class="btn" id="btnPrintPdf" type="button">Save as PDF</button>
+            </div>
           </div>
           <p class="note" id="qSaveNote" role="status" aria-live="polite"></p>
           <div class="qpaper" id="qPreview" aria-live="polite"></div>
@@ -1038,7 +1130,6 @@
   var STORE_KEY = "kmlabs.pricing.v1";
 
   var FIELDS = [
-    { key:"pricePerKg",     group:"machine", label:"Filament price",         tip:"per kg",  step:"1",    min:0,   money:true,  suf:"/kg" },
     { key:"wastePct",       group:"machine", label:"Waste / purge",          tip:"%",       step:"0.1",  min:0,   money:false, suf:"%" },
     { key:"failurePct",     group:"machine", label:"Failure / reprint",      tip:"%",       step:"0.1",  min:0,   money:false, suf:"%" },
     { key:"watts",          group:"machine", label:"Printer power",          tip:"",        step:"1",    min:0,   money:false, suf:"W" },
@@ -1072,12 +1163,12 @@
   /* One registry drives the bar and the panels: adding a section means adding an
      entry here plus its <section class="tabpanel" id="panel-<id>"> markup. */
   var TABS = [
-    { id: "calculator", label: "Calculator", panel: "panel-calculator" },
     { id: "products",   label: "Products",   panel: "panel-products" },
+    { id: "calculator", label: "Calculator", panel: "panel-calculator" },
     { id: "quotation",  label: "Quotation",  panel: "panel-quotation" },
     { id: "customers",  label: "Customers",  panel: "panel-customers" }
   ];
-  var DEFAULT_TAB = "calculator";
+  var DEFAULT_TAB = "products";
   function tabExists(id) {
     for (var i = 0; i < TABS.length; i++) if (TABS[i].id === id) return true;
     return false;
@@ -1167,43 +1258,49 @@
       tab: DEFAULT_TAB,
       quotes: [],
       current: null,
-      inputs: Object.assign({}, DEFAULTS),
+      inputs: Object.assign({}, DEFAULTS, { filaments: filamentsFromInputs(DEFAULTS) }),
       products: [
         {
           id: uid("p"), name: "Katinko 3g Hinge Type Case", status: "Done", handsOnMin: 10,
           parts: [
-            { id: uid("t"), name: "Case", grams: 11, minutes: 34 },
-            { id: uid("t"), name: "Curve", grams: 5, minutes: 31 },
-            { id: uid("t"), name: "Flat", grams: 5, minutes: 23 }
+            { id: uid("t"), name: "Case", grams: 11, minutes: 34, materialId: "pla" },
+            { id: uid("t"), name: "Curve", grams: 5, minutes: 31, materialId: "pla" },
+            { id: uid("t"), name: "Flat", grams: 5, minutes: 23, materialId: "pla" }
           ]
         },
         {
           id: uid("p"), name: "Katinko 3g Pickleball", status: "Done", handsOnMin: 10,
           parts: [
-            { id: uid("t"), name: "Paddle", grams: 9, minutes: 35 },
-            { id: uid("t"), name: "Ball", grams: 7, minutes: 38 }
+            { id: uid("t"), name: "Paddle", grams: 9, minutes: 35, materialId: "pla" },
+            { id: uid("t"), name: "Ball", grams: 7, minutes: 38, materialId: "pla" }
           ]
         },
         {
           id: uid("p"), name: "Pop Grip", status: "In Progress", handsOnMin: 10,
           parts: [
-            { id: uid("t"), name: "Grip body", grams: 8, minutes: 40 }
+            { id: uid("t"), name: "Grip body", grams: 8, minutes: 40, materialId: "pla" }
           ]
         }
       ]
     };
   }
 
-  function normalizePart(p) {
+  function normalizePart(p, filaments) {
+    var list = Array.isArray(filaments) && filaments.length ? filaments : filamentsFromInputs({});
+    var materialId = partMaterialId(p);
+    var known = false;
+    for (var i = 0; i < list.length; i++) if (list[i].id === materialId) known = true;
+    if (!known) materialId = list[0].id;
     return {
       id: typeof p.id === "string" && p.id ? p.id : uid("t"),
       name: typeof p.name === "string" && p.name.trim() ? p.name : "Part",
       grams: Math.max(0, num(p.grams, 0)),
-      minutes: Math.max(0, num(p.minutes, 0))
+      minutes: Math.max(0, num(p.minutes, 0)),
+      materialId: materialId
     };
   }
 
-  function normalizeProduct(p) {
+  function normalizeProduct(p, filaments) {
     if (!p || typeof p !== "object") return null;
     return {
       id: typeof p.id === "string" && p.id ? p.id : uid("p"),
@@ -1214,7 +1311,7 @@
       hardware: nonNeg(p.hardware),
       finishing: nonNeg(p.finishing),
       other: nonNeg(p.other),
-      parts: Array.isArray(p.parts) ? p.parts.map(normalizePart) : []
+      parts: Array.isArray(p.parts) ? p.parts.map(function (part) { return normalizePart(part, filaments); }) : []
     };
   }
 
@@ -1266,7 +1363,8 @@
       productId: typeof l.productId === "string" ? l.productId : "",
       name: typeof l.name === "string" && l.name.trim() ? l.name : "Item",
       qty: Math.max(1, Math.round(num(l.qty, 1))),
-      unitPrice: Math.max(0, num(l.unitPrice, 0))
+      unitPrice: Math.max(0, num(l.unitPrice, 0)),
+      production: typeof l.production === "string" ? l.production : ""
     };
   }
   function normalizeQuote(q) {
@@ -1402,11 +1500,22 @@
       // Absent keys are normal after a version upgrade: fill from defaults silently.
     });
     if (inputs.lifeHours < 1) { inputs.lifeHours = 1; replaced = true; }
+    var legacyPrice = DEFAULTS.pricePerKg;
+    if (typeof src.pricePerKg === "number" && isFinite(src.pricePerKg)) legacyPrice = src.pricePerKg;
+    else if (typeof src.pricePerKg === "string" && src.pricePerKg.trim() !== "" && isFinite(parseFloat(src.pricePerKg))) {
+      legacyPrice = parseFloat(src.pricePerKg);
+    }
+    if (src.filaments !== undefined && !Array.isArray(src.filaments)) replaced = true;
+    inputs.filaments = filamentsFromInputs({
+      pricePerKg: legacyPrice,
+      filaments: Array.isArray(src.filaments) ? src.filaments : undefined
+    });
+    inputs.pricePerKg = spoolPerGram(inputs.filaments[0]) * 1000;
 
     var products;
     if (Array.isArray(raw.products)) {
       var migrated = migrateShopState(raw);
-      products = migrated.products.map(normalizeProduct).filter(Boolean);
+      products = migrated.products.map(function (p) { return normalizeProduct(p, inputs.filaments); }).filter(Boolean);
       if (products.length !== raw.products.length) replaced = true;
     } else {
       products = seed.products;
@@ -1731,9 +1840,9 @@
 
   /* ---------------- customers refresh ---------------- */
 
-  /* Polling is deliberately narrow: only on the Customers tab, only while the
-     page is visible, every 8s, and it asks for a small revision stamp first so
-     the full customer list is only pulled when something actually changed. */
+  /* While the page is visible, ask for the revision stamp every 8s. The full
+     shop record, including the material library, is pulled only when another
+     machine has saved a newer revision. */
   var REFRESH_MS = 8000;
   var refreshTicks = 0;
   var refreshPulls = 0;
@@ -1741,7 +1850,6 @@
 
   function refreshShouldRun() {
     return !!SYNC.code
-      && state.tab === "customers"
       && typeof document !== "undefined"
       && document.visibilityState === "visible";
   }
@@ -1932,7 +2040,7 @@
       }
     });
     document.body.setAttribute("data-tab", active);
-    /* the Customers refresh timer runs only while that tab is showing */
+    /* Keep asking the shared database for a newer shop record on every tab. */
     if (typeof refreshSync === "function") refreshSync();
   }
 
@@ -2056,20 +2164,178 @@
     });
   }
 
+  function ensureFilaments() {
+    if (!state.inputs.filaments || !state.inputs.filaments.length) {
+      state.inputs.filaments = filamentsFromInputs(state.inputs);
+    }
+    return state.inputs.filaments;
+  }
+
+  function findFilament(id) {
+    var list = ensureFilaments();
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  }
+
+  function defaultMaterialId() {
+    var list = ensureFilaments();
+    for (var i = 0; i < list.length; i++) if (list[i].id === "pla") return "pla";
+    return list[0].id;
+  }
+
+  function printsUsing(id) {
+    var n = 0;
+    state.products.forEach(function (p) {
+      (p.parts || []).forEach(function (part) { if (part.materialId === id) n++; });
+    });
+    return n;
+  }
+
+  function filamentRowHtml(fil, canRemove) {
+    var id = esc(fil.id);
+    return "<div class=\"filament-row\" data-filament=\"" + id + "\">"
+      + "<div class=\"filament-top\">"
+      + "<div class=\"field\"><label for=\"fil-name-" + id + "\">Name</label>"
+      + "<div class=\"ctl\"><input type=\"text\" id=\"fil-name-" + id + "\" data-filament-field=\"name\" value=\"" + esc(fil.name) + "\" /></div></div>"
+      + (canRemove
+        ? "<button class=\"btn small danger\" type=\"button\" data-del-filament=\"" + id + "\">Remove</button>"
+        : "")
+      + "</div>"
+      + "<div class=\"field\"><label for=\"fil-price-" + id + "\">Spool price <span class=\"tip\">(purchase)</span></label>"
+      + "<div class=\"ctl money\"><span class=\"pre\">₱</span>"
+      + "<input type=\"number\" id=\"fil-price-" + id + "\" min=\"0\" step=\"1\" inputmode=\"decimal\" data-filament-field=\"spoolPrice\" value=\"" + fil.spoolPrice + "\" /></div></div>"
+      + "<div class=\"field\"><label for=\"fil-grams-" + id + "\">Net weight <span class=\"tip\">(on the spool)</span></label>"
+      + "<div class=\"ctl\"><input type=\"number\" id=\"fil-grams-" + id + "\" min=\"1\" step=\"1\" inputmode=\"decimal\" data-filament-field=\"netGrams\" value=\"" + fil.netGrams + "\" />"
+      + "<span class=\"suf\">g</span></div></div>"
+      + "<p class=\"note filament-rate\" data-filament-rate=\"" + id + "\"></p>"
+      + "</div>";
+  }
+
+  function syncFilamentLibrary() {
+    var list = ensureFilaments();
+    var host = $("#filamentLibrary");
+    if (!host) return;
+    var sig = list.map(function (f) { return f.id; }).join("|");
+    if (host.getAttribute("data-ids") !== sig) {
+      host.setAttribute("data-ids", sig);
+      host.innerHTML = list.map(function (f) { return filamentRowHtml(f, list.length > 1); }).join("");
+    }
+    list.forEach(function (fil) {
+      var row = host.querySelector('[data-filament="' + fil.id + '"]');
+      if (!row) return;
+      ["name", "spoolPrice", "netGrams"].forEach(function (field) {
+        var input = row.querySelector('[data-filament-field="' + field + '"]');
+        if (input && document.activeElement !== input) input.value = String(fil[field]);
+      });
+      var rate = row.querySelector("[data-filament-rate]");
+      if (rate) rate.innerHTML = "<b>" + esc(fil.name || "Material") + "</b> costs " + money(spoolPerGram(fil)) + "/g before waste.";
+    });
+    state.inputs.pricePerKg = spoolPerGram(list[0]) * 1000;
+  }
+
+  function readFilamentField(fil, field, raw) {
+    if (field === "name") {
+      fil.name = raw;
+      return;
+    }
+    var n = parseFloat(raw);
+    if (field === "spoolPrice") fil.spoolPrice = !isFinite(n) || n < 0 ? 0 : n;
+    if (field === "netGrams") fil.netGrams = !isFinite(n) || n < 1 ? 1 : n;
+  }
+
+  function wireFilament() {
+    var host = $("#filamentLibrary");
+    host.addEventListener("input", function (ev) {
+      var el = ev.target;
+      if (!(el instanceof Element)) return;
+      var row = el.closest("[data-filament]");
+      if (!row) return;
+      var fil = findFilament(row.getAttribute("data-filament"));
+      var field = el.getAttribute("data-filament-field");
+      if (!fil || !field) return;
+      readFilamentField(fil, field, el.value);
+      save();
+      render();
+    });
+    host.addEventListener("focusout", function (ev) {
+      var el = ev.target;
+      if (!(el instanceof Element)) return;
+      var row = el.closest("[data-filament]");
+      if (!row) return;
+      var fil = findFilament(row.getAttribute("data-filament"));
+      var field = el.getAttribute("data-filament-field");
+      if (!fil || !field) return;
+      if (field === "name" && !String(fil.name || "").trim()) fil.name = "Material";
+      if (field === "name") el.value = fil.name;
+      if (field === "spoolPrice") el.value = String(fil.spoolPrice);
+      if (field === "netGrams") el.value = String(fil.netGrams);
+      save();
+      render();
+    });
+    host.addEventListener("click", function (ev) {
+      var t = ev.target;
+      if (!(t instanceof Element)) return;
+      var btn = t.closest("[data-del-filament]");
+      if (!btn) return;
+      var id = btn.getAttribute("data-del-filament");
+      var list = ensureFilaments();
+      if (list.length < 2) return;
+      var fil = findFilament(id);
+      if (!fil) return;
+      var fallback = null;
+      for (var i = 0; i < list.length; i++) if (list[i].id !== id) { fallback = list[i]; break; }
+      var used = printsUsing(id);
+      openConfirm({
+        trigger: btn,
+        title: "Remove material?",
+        body: used
+          ? "Remove <strong>" + esc(fil.name) + "</strong>? " + used + " print" + (used === 1 ? "" : "s")
+            + " use it and will switch to <strong>" + esc(fallback.name) + "</strong>."
+          : "Remove <strong>" + esc(fil.name) + "</strong> from the library?",
+        confirmLabel: "Remove material",
+        onConfirm: function () {
+          state.products.forEach(function (p) {
+            (p.parts || []).forEach(function (part) {
+              if (part.materialId === id) part.materialId = fallback.id;
+            });
+          });
+          state.inputs.filaments = ensureFilaments().filter(function (f) { return f.id !== id; });
+          save();
+          render();
+          toast(fil.name + " removed");
+        }
+      });
+    });
+    $("#btnAddFilament").addEventListener("click", function () {
+      var fil = { id: uid("fil"), name: "New material", spoolPrice: 1000, netGrams: 1000 };
+      ensureFilaments().push(fil);
+      save();
+      render();
+      var input = document.getElementById("fil-name-" + fil.id);
+      if (input) { input.focus(); input.select(); }
+    });
+    syncFilamentLibrary();
+  }
+
   /* ---------------- render calculator ---------------- */
 
   function render() {
     var c = compute(state.inputs);
+    syncFilamentLibrary();
+    var materials = c.filaments || [];
 
-    $("#rateStrip").innerHTML =
-      "<span class=\"chip\">Filament <b>" + money(c.perGram) + "/g</b></span>" +
-      "<span class=\"chip\">Machine <b>" + money(c.perHour) + "/h</b></span>" +
-      "<span class=\"chip\">Labor <b>" + money(c.laborPerMinute) + "/min</b></span>";
-    $("#srFilament").textContent = money(c.perGram) + "/g";
+    $("#rateStrip").innerHTML = materials.map(function (fil) {
+      return "<span class=\"chip\">" + esc(fil.name) + " <b>" + money(fil.perGram) + "/g</b></span>";
+    }).join("")
+      + "<span class=\"chip\">Machine <b>" + money(c.perHour) + "/h</b></span>"
+      + "<span class=\"chip\">Labor <b>" + money(c.laborPerMinute) + "/min</b></span>";
+    $("#srFilament").textContent = materials.length > 1
+      ? materials.length + " materials"
+      : money(c.perGram) + "/g";
     $("#srMachine").textContent = money(c.perHour) + "/h";
     $("#srLabor").textContent = money(c.laborPerMinute) + "/min";
     $("#rMathNote").innerHTML =
-      "<b>Filament</b> = ₱/kg ÷ 1000 × (1 + waste%). <b>Machine</b> = watts ÷ 1000 × ₱/kWh + printer ÷ life + maintenance per hour. <b>Labor</b> = hourly rate ÷ 60. Failure applies only to material, machine time, and labor. The suggested price uses that one-piece cost.";
+      "<b>Material</b> = that print's spool price ÷ net grams × (1 + waste%). <b>Machine</b> = watts ÷ 1000 × ₱/kWh + printer ÷ life + maintenance per hour. <b>Labor</b> = hourly rate ÷ 60. Failure applies only to material, machine time, and labor. The suggested price uses that one-piece cost.";
 
     var warn = $("#priceWarning");
     if (c.priceImpossible || c.thinTake) warn.classList.add("show");
@@ -2250,14 +2516,18 @@
       html += "</div>";
 
       html += "<table class=\"parts\"><thead><tr>"
-        + "<th style=\"width:42%\">Print</th>"
-        + "<th style=\"width:18%\">Grams</th>"
-        + "<th style=\"width:18%\">Minutes</th>"
+        + "<th style=\"width:30%\">Print</th>"
+        + "<th style=\"width:22%\">Material</th>"
+        + "<th style=\"width:15%\">Grams</th>"
+        + "<th style=\"width:15%\">Minutes</th>"
         + "<th></th></tr></thead><tbody>";
       p.parts.forEach(function (part, i) {
         var fid = "part:" + p.id + ":" + part.id;
         html += "<tr>"
           + "<td><input type=\"text\" data-field=\"" + esc(fid) + ":name\" value=\"" + esc(part.name) + "\" aria-label=\"Part name\" /></td>"
+          + "<td class=\"mat\"><select data-field=\"" + esc(fid) + ":material\" aria-label=\"Material\">"
+          + materialOptions(part.materialId)
+          + "</select></td>"
           + "<td class=\"num\"><input type=\"number\" min=\"0\" step=\"0.1\" data-field=\"" + esc(fid) + ":grams\" value=\"" + part.grams + "\" aria-label=\"Grams\" /></td>"
           + "<td class=\"num\"><input type=\"number\" min=\"0\" step=\"1\" data-field=\"" + esc(fid) + ":minutes\" value=\"" + part.minutes + "\" aria-label=\"Minutes\" /></td>"
           + "<td class=\"num\"><span class=\"reorder\">"
@@ -2294,6 +2564,52 @@
     for (var i = 0; i < state.products.length; i++) if (state.products[i].id === id) return state.products[i];
     return null;
   }
+  function materialOptions(selectedId) {
+    var list = filamentsFromInputs(state.inputs);
+    return list.map(function (f) {
+      return "<option value=\"" + esc(f.id) + "\"" + (f.id === selectedId ? " selected" : "") + ">" + esc(f.name) + "</option>";
+    }).join("");
+  }
+
+  function materialName(id) {
+    var list = filamentsFromInputs(state.inputs);
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i].name;
+    return list.length ? list[0].name : "PLA";
+  }
+
+  /* What a quote shows for one product: the materials and time it takes to make,
+     separate from the selling price the calculator produced. */
+  function productionSummary(product) {
+    if (!product || !Array.isArray(product.parts) || !product.parts.length) return "";
+    var gramsByName = {};
+    var order = [];
+    var totalMinutes = 0;
+    product.parts.forEach(function (part) {
+      var name = materialName(part.materialId);
+      if (!gramsByName[name]) { gramsByName[name] = 0; order.push(name); }
+      gramsByName[name] += nonNeg(part.grams);
+      totalMinutes += nonNeg(part.minutes);
+    });
+    var materials = order.map(function (name) { return name + " " + gramsLoose(gramsByName[name]); });
+    return materials.join(", ") + " · " + minutes(totalMinutes);
+  }
+
+  function lineProduction(line) {
+    if (line && typeof line.production === "string" && line.production) return line.production;
+    var product = line && line.productId ? findProduct(line.productId) : null;
+    return productionSummary(product);
+  }
+
+  function blankPart(name, grams, minutes) {
+    return {
+      id: uid("t"),
+      name: name,
+      grams: grams,
+      minutes: minutes,
+      materialId: defaultMaterialId()
+    };
+  }
+
   function findPart(product, id) {
     for (var i = 0; i < product.parts.length; i++) if (product.parts[i].id === id) return product.parts[i];
     return null;
@@ -2317,7 +2633,7 @@
     if (addPart) {
       var prod = findProduct(addPart.getAttribute("data-add-part"));
       if (prod) {
-        prod.parts.push({ id: uid("t"), name: "New part", grams: 5, minutes: 30 });
+        prod.parts.push(blankPart("New part", 5, 30));
         ui.open[prod.id] = true;
         save(); render();
         toast("Part added");
@@ -2404,6 +2720,7 @@
     if (!el || !el.dataset || !el.dataset.field) return;
     var path = el.dataset.field;
     var bits = path.split(":");
+    if (bits[0] === "part" && bits[3] === "material") return;
     var selStart = el.selectionStart;
 
     if (bits[0] === "product" && bits.length === 3) {
@@ -2430,12 +2747,25 @@
 
   plist.addEventListener("change", function (ev) {
     var el = ev.target;
-    if (el && el.dataset && el.dataset.field && /:status$/.test(el.dataset.field)) {
-      var bits = el.dataset.field.split(":");
+    if (!el || !el.dataset || !el.dataset.field) return;
+    var bits = el.dataset.field.split(":");
+    if (bits[0] === "product" && bits[2] === "status") {
       var prod = findProduct(bits[1]);
       if (!prod) return;
       if (STATUSES.indexOf(el.value) >= 0) prod.status = el.value;
       save(); render();
+      return;
+    }
+    if (bits[0] === "part" && bits[3] === "material") {
+      var prod2 = findProduct(bits[1]);
+      if (!prod2) return;
+      var part = findPart(prod2, bits[2]);
+      if (!part) return;
+      var known = filamentsFromInputs(state.inputs).some(function (f) { return f.id === el.value; });
+      if (!known) return;
+      part.materialId = el.value;
+      save();
+      refreshProductNumbers(compute(state.inputs));
     }
   });
 
@@ -2452,7 +2782,7 @@
     var p = {
       id: uid("p"), name: "New product", status: "Not Started",
       handsOnMin: 0, design: 0, hardware: 0, finishing: 0, other: 0,
-      parts: [{ id: uid("t"), name: "Part 1", grams: 5, minutes: 30 }]
+      parts: [blankPart("Part 1", 5, 30)]
     };
     state.products.unshift(p);
     ui.open[p.id] = true;
@@ -2473,7 +2803,7 @@
     lines.push(p.name);
     lines.push("");
     p.parts.forEach(function (part) {
-      lines.push("- " + part.name + ": " + gramsLoose(part.grams) + ", " + minutes(part.minutes));
+      lines.push("- " + part.name + " (" + materialName(part.materialId) + "): " + gramsLoose(part.grams) + ", " + minutes(part.minutes));
     });
     lines.push("");
     lines.push("Filament: " + gramsLoose(t.grams) + " · Print time: " + minutes(t.minutes));
@@ -2529,7 +2859,7 @@
 
   function quoteRows(q) {
     return (q.lines || []).map(function (l) {
-      return { name: l.name, qty: l.qty, unit: l.unitPrice, total: lineTotal(l) };
+      return { name: l.name, qty: l.qty, unit: l.unitPrice, total: lineTotal(l), production: lineProduction(l) };
     });
   }
 
@@ -2573,7 +2903,9 @@
           }).join("")
         + "</tr></thead><tbody>";
       rows.forEach(function (r) {
-        html += "<tr><td class=\"qname\">" + esc(r.name) + "</td>"
+        html += "<tr><td class=\"qname\"><span class=\"qname-title\">" + esc(r.name) + "</span>"
+          + (r.production ? "<span class=\"qprod\">" + esc(r.production) + "</span>" : "")
+          + "</td>"
           + "<td class=\"r\">" + nf(r.qty, 0) + "</td>"
           + "<td class=\"r\">" + money(r.unit) + "</td>"
           + "<td class=\"r\">" + money(r.total) + "</td></tr>";
@@ -2646,6 +2978,8 @@
         + "<input type=\"number\" min=\"0\" step=\"1\" data-qline=\"" + esc(l.id) + "\" data-lf=\"unitPrice\" value=\"" + l.unitPrice + "\" aria-label=\"Unit price\" /></div></div>";
       html += "<div class=\"lt\">" + money(lineTotal(l)) + "</div>";
       html += "<button class=\"btn icon danger\" type=\"button\" data-qdel=\"" + esc(l.id) + "\" aria-label=\"Remove line\" style=\"padding:5px 8px\">×</button>";
+      var made = lineProduction(l);
+      if (made) html += "<div class=\"lprod\">" + esc(made) + "</div>";
       html += "</div>";
     });
     qEls.qLines.innerHTML = html;
@@ -2842,8 +3176,14 @@
     qCanvasFont(pctx, "500", 19);
     var rowHeights = rows.map(function (r) {
       var n = wrapQuoteName(pctx, r.name, nameColW, 2).length;
+      var detail = [];
+      if (r.production) {
+        qCanvasFont(pctx, "400", 14);
+        detail = wrapQuoteName(pctx, r.production, nameColW, 2);
+      }
       var textH = Math.max(18, n * lineH + 2);
-      return { lines: n, box: Math.max(rowH, 12 + n * lineH) + 18 };
+      var detailH = detail.length * 18;
+      return { lines: n, detail: detail, box: Math.max(rowH, 12 + n * lineH + detailH) + 18 };
     });
     var tableH = 52 + (rowHeights.length
       ? rowHeights.reduce(function (a, h) { return a + h.box; }, 0)
@@ -2941,6 +3281,15 @@
         nameLines.forEach(function (ln, i) {
           ctx.fillText(ln, x0 + colOf.name.left, y + i * lineH);
         });
+        var detailH = 0;
+        if (pre.detail && pre.detail.length) {
+          qCanvasFont(ctx, "400", 14);
+          ctx.fillStyle = "#64748b";
+          pre.detail.forEach(function (ln, i) {
+            ctx.fillText(ln, x0 + colOf.name.left, y + textH + 2 + i * 18);
+          });
+          detailH = pre.detail.length * 18;
+        }
 
         ctx.textAlign = "right";
         qCanvasFont(ctx, "400", 19);
@@ -2952,10 +3301,10 @@
         ctx.fillText(money(r.total), x0 + colOf.total.right, y);
         ctx.textAlign = "left";
 
-        y += textH;
+        y += textH + detailH;
         ctx.strokeStyle = "#f1f5f9"; ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
-        y += pre.box - textH;
+        y += pre.box - textH - detailH;
       });
     }
 
@@ -3143,6 +3492,9 @@
       if (p) {
         line.name = p.name;
         line.unitPrice = suggestedUnitPrice(pid);
+        line.production = productionSummary(p);
+      } else {
+        line.production = "";
       }
       save(); renderQuoteLines(); renderQuotePreview(); renderQuoteSavedList();
     });
@@ -3166,7 +3518,8 @@
         productId: first ? first.id : "",
         name: first ? first.name : "Custom item",
         qty: 1,
-        unitPrice: first ? suggestedUnitPrice(first.id) : 0
+        unitPrice: first ? suggestedUnitPrice(first.id) : 0,
+        production: first ? productionSummary(first) : ""
       }));
       quoteTouch();
     });
@@ -3619,7 +3972,7 @@
   $("#btnReset").addEventListener("click", function () {
     /* Calculator rates only. Products, the open quote, and saved orders stay. */
     var doReset = function () {
-      state.inputs = Object.assign({}, DEFAULTS);
+      state.inputs = Object.assign({}, DEFAULTS, { filaments: filamentsFromInputs(DEFAULTS) });
       save();
       syncInputs();
       render();
@@ -3769,6 +4122,43 @@
     wait: function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   };
 
+  var CALC_PANELS_KEY = "kmlabs-calc-panels";
+
+  function readCalcPanels() {
+    try {
+      var raw = localStorage.getItem(CALC_PANELS_KEY);
+      var parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch (e) { return {}; }
+  }
+
+  function setCalcPanel(card, open) {
+    var body = card.querySelector(".card-b");
+    var btn = card.querySelector(".card-toggle");
+    if (!body || !btn) return;
+    card.classList.toggle("is-collapsed", !open);
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) body.removeAttribute("hidden");
+    else body.setAttribute("hidden", "");
+  }
+
+  function wireCalcPanels() {
+    var root = document.getElementById("panel-calculator");
+    if (!root) return;
+    var saved = readCalcPanels();
+    root.querySelectorAll("[data-calc-panel]").forEach(function (card) {
+      var id = card.getAttribute("data-calc-panel");
+      setCalcPanel(card, saved[id] !== false);
+      card.querySelector(".card-toggle").addEventListener("click", function () {
+        var open = card.classList.contains("is-collapsed");
+        setCalcPanel(card, open);
+        var state = readCalcPanels();
+        state[id] = open;
+        try { localStorage.setItem(CALC_PANELS_KEY, JSON.stringify(state)); } catch (e) {}
+      });
+    });
+  }
+
   function bootApp() {
     if (appBooted) return;
     appBooted = true;
@@ -3777,6 +4167,8 @@
 
   buildInputs();
   syncInputs();
+  wireFilament();
+  wireCalcPanels();
   renderTabBar();
   wireTabs();
   applyTab();
@@ -3826,7 +4218,8 @@
         var q = ensureCurrentQuote();
         q.lines.push(normalizeQuoteLine({
           id: uid("l"), productId: p.id, name: p.name,
-          qty: qty === undefined ? 1 : qty, unitPrice: suggestedUnitPrice(p.id)
+          qty: qty === undefined ? 1 : qty, unitPrice: suggestedUnitPrice(p.id),
+          production: productionSummary(p)
         }));
         save(); renderQuote();
         return JSON.parse(JSON.stringify(q.lines[q.lines.length - 1]));

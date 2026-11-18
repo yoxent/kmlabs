@@ -2,10 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   deriveRates,
+  filamentsFromInputs,
+  mergeSharedFilaments,
   pieceCost,
   quoteGrandTotal,
   quoteChargeLines,
   migrateShopState,
+  spoolPerGram,
   tabAfterSync,
 } from "../lib/shop-model.mjs";
 
@@ -58,6 +61,78 @@ test("failure ignores extras", () => {
   }, rates);
   assert.equal(piece.failure, 0);
   assert.equal(piece.cost, 80);
+});
+
+test("the current filament price is one PLA spool of 1 kg", () => {
+  const list = filamentsFromInputs({ pricePerKg: 1000 });
+  assert.equal(list.length, 1);
+  assert.equal(list[0].id, "pla");
+  assert.equal(list[0].name, "PLA");
+  assert.equal(list[0].spoolPrice, 1000);
+  assert.equal(list[0].netGrams, 1000);
+  assert.equal(spoolPerGram(list[0]), 1);
+  const fromPrice = deriveRates(ratesInput);
+  const fromSpool = deriveRates(Object.assign({}, ratesInput, { filaments: list }));
+  assert.equal(fromSpool.perGram, fromPrice.perGram);
+});
+
+test("an older save cannot wipe a material library another machine stored", () => {
+  const stored = { pricePerKg: 1000, filaments: [{ id: "pla", name: "PLA", spoolPrice: 1000, netGrams: 1000 }, { id: "petg", name: "PETG", spoolPrice: 1800, netGrams: 1000 }] };
+  const kept = mergeSharedFilaments({ pricePerKg: 1000 }, stored);
+  assert.equal(kept.filaments.length, 2);
+  assert.equal(kept.filaments[1].name, "PETG");
+  const replaced = mergeSharedFilaments({ filaments: [{ id: "pla", name: "PLA", spoolPrice: 900, netGrams: 1000 }] }, stored);
+  assert.equal(replaced.filaments.length, 1);
+  assert.equal(replaced.filaments[0].spoolPrice, 900);
+});
+
+test("the library keeps each material's own spool", () => {
+  const list = filamentsFromInputs({
+    filaments: [
+      { id: "pla", name: "PLA", spoolPrice: 1000, netGrams: 1000 },
+      { id: "petg", name: "PETG", spoolPrice: 1800, netGrams: 1000 },
+    ],
+  });
+  assert.equal(list.length, 2);
+  assert.equal(list[1].name, "PETG");
+  assert.equal(spoolPerGram(list[1]), 1.8);
+  const rates = deriveRates({ wastePct: 0, filaments: list });
+  const piece = pieceCost({
+    parts: [{ grams: 10, minutes: 0, materialId: "petg" }],
+    handsOnMin: 0,
+  }, rates);
+  assert.equal(piece.material, 18);
+});
+
+test("each print is costed from its own material, and a missing material is PLA", () => {
+  const rates = deriveRates(Object.assign({}, ratesInput, {
+    filaments: [
+      { id: "pla", name: "PLA", spoolPrice: 1000, netGrams: 1000 },
+      { id: "petg", name: "PETG", spoolPrice: 3000, netGrams: 1000 },
+    ],
+  }));
+  const piece = pieceCost({
+    parts: [
+      { grams: 10, minutes: 0, materialId: "pla" },
+      { grams: 10, minutes: 0, materialId: "petg" },
+      { grams: 4, minutes: 0 },
+    ],
+    handsOnMin: 0,
+  }, rates);
+  assert.equal(piece.material, 44);
+  assert.equal(piece.grams, 24);
+});
+
+test("a saved filament price becomes the PLA spool, and the spool replaces price per kg", () => {
+  const list = filamentsFromInputs({ pricePerKg: 850 });
+  assert.equal(list[0].name, "PLA");
+  assert.equal(list[0].spoolPrice, 850);
+  assert.equal(spoolPerGram(list[0]), 0.85);
+  const rates = deriveRates(Object.assign({}, ratesInput, {
+    pricePerKg: 1000,
+    filaments: [{ name: "PLA", spoolPrice: 500, netGrams: 250 }],
+  }));
+  assert.equal(rates.perGram, 2);
 });
 
 test("waste and a higher filament price change the piece cost", () => {
@@ -132,6 +207,7 @@ test("version 1 with one unit keeps grams and copies calculator hands-on minutes
   assert.equal(out.products[0].grams, undefined);
   assert.equal(out.products[0].parts[0].grams, 8);
   assert.equal(out.products[0].parts[0].minutes, 16);
+  assert.equal(out.products[0].parts[0].materialId, "pla");
   assert.equal(out.products[0].design, 3);
   assert.equal(out.products[0].handsOnMin, 12);
   assert.equal(out.products[0].units, undefined);

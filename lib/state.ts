@@ -1,4 +1,5 @@
 import { sql, transaction } from "./db";
+import { mergeSharedFilaments } from "./shop-model.mjs";
 import { isCompleted, normalizeNumber, numberValue, PLACEHOLDER, type QuoteRecord } from "./record";
 
 export const ROW_ID = "shared";
@@ -152,6 +153,9 @@ export async function writeState(
     });
 
     const merged: AppState = { ...clean, quotes: numbered };
+    /* Materials live in this same shared record. A save from a page that has
+       not learned the library yet must not erase spools another machine added. */
+    merged.inputs = mergeSharedFilaments(merged.inputs, current?.state.inputs);
     /* `current` is each device's own draft, so it is not part of the shared
        dataset and must never be stored where another device could adopt it. */
     delete (merged as Record<string, unknown>).current;
