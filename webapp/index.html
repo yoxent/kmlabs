@@ -444,18 +444,18 @@
     background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-xl);box-shadow:var(--shadow);
     padding:26px 24px;font-size:12.5px;color:var(--ink-2);
   }
-  .qpaper .qbrand{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding-bottom:14px;border-bottom:2px solid var(--ink)}
-  .qpaper .biz{display:flex;align-items:center;gap:10px;min-width:0}
+  .qpaper .qbrand{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-bottom:14px;border-bottom:2px solid var(--ink)}
+  .qpaper .biz{display:flex;align-items:center;gap:10px;min-width:0;height:40px}
   .qpaper .qlogo{width:40px;height:40px;border-radius:50%;flex:none;display:block;object-fit:cover}
-  .qpaper .biz-text{font-size:17px;font-weight:700;letter-spacing:-.01em;color:var(--ink);min-width:0}
-  .qpaper .biz small{display:block;font-size:11px;font-weight:500;color:var(--km-muted);letter-spacing:0;margin-top:2px}
-  .qpaper .qdoc{text-align:right;font-size:11.5px;color:var(--km-muted);line-height:1.6;white-space:nowrap}
-  .qpaper .qdoc b{color:var(--ink);font-size:13px;letter-spacing:.02em}
+  .qpaper .biz-text{display:flex;flex-direction:column;justify-content:center;height:40px;font-size:17px;font-weight:700;letter-spacing:-.01em;color:var(--ink);min-width:0;line-height:1}
+  .qpaper .biz small{display:block;font-size:11px;font-weight:500;color:var(--km-muted);letter-spacing:0;line-height:1;margin-top:3px}
+  .qpaper .qdoc{display:flex;flex-direction:column;justify-content:center;align-items:flex-end;height:40px;text-align:right;font-size:11.5px;color:var(--km-muted);line-height:1;white-space:nowrap}
+  .qpaper .qdoc b{color:var(--ink);font-size:13px;letter-spacing:.02em;line-height:1}
   .qpaper .qdoc .qlab{font-size:10px;letter-spacing:.06em;text-transform:uppercase;font-weight:600}
   /* the number always occupies its line; hiding it must not change layout */
-  .qpaper .qdoc .qnum-line{display:block}
+  .qpaper .qdoc .qnum-line{display:block;line-height:1}
   .qpaper .qdoc .qnum-line.is-hidden{visibility:hidden}
-  .qpaper .qdoc .qdate{display:block;line-height:18px}
+  .qpaper .qdoc .qdate{display:block;line-height:1;margin-top:3px}
   .qpaper .qto{margin:14px 0 16px}
   .qpaper .qto .lab{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--km-muted);font-weight:600;margin-bottom:2px}
   .qpaper .qto .who{font-size:14px;font-weight:600;color:var(--ink)}
@@ -480,6 +480,7 @@
   }
   .qpaper table.qtable th.r,.qpaper table.qtable td.r{text-align:right}
   .qpaper table.qtable td{padding:9px 0;border-bottom:1px solid var(--line-2);vertical-align:top}
+  .qpaper table.qtable tbody tr:last-child td{border-bottom:none}
   .qpaper table.qtable td.r{white-space:nowrap}
   .qpaper .qcharge{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin-top:8px}
   .qpaper .qcharge .lab{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:600}
@@ -1272,15 +1273,39 @@
     var d = Math.abs(r - Math.round(r)) < 1e-9 ? 0 : 2;
     return nf(r, d) + " g";
   }
+  /* Under an hour stays in minutes. Up to a day is hours and leftover minutes.
+     A day or more is days and leftover hours. */
   function minutes(n) {
-    var r = roundTo(n, 1);
-    return (Math.abs(r - Math.round(r)) < 1e-9 ? nf(r, 0) : nf(r, 1)) + " min";
+    var total = Number(n);
+    if (!isFinite(total) || total < 0) total = 0;
+    if (total < 60) {
+      var r = roundTo(total, 1);
+      return (Math.abs(r - Math.round(r)) < 1e-9 ? nf(r, 0) : nf(r, 1)) + " min";
+    }
+    var whole = Math.round(total);
+    if (whole < 24 * 60) {
+      var h = Math.floor(whole / 60);
+      var m = whole % 60;
+      return m ? h + " h " + m + " min" : h + " h";
+    }
+    var hours = Math.round(whole / 60);
+    var d = Math.floor(hours / 24);
+    var hr = hours % 24;
+    return hr ? d + " d " + hr + " h" : d + " d";
   }
-  /* Quote lines keep the number against its unit: 21g, 88min. */
+  /* Quote lines keep a short duration against its unit: 21g, 88min.
+     Hour and day forms keep their spaces. */
   function quoteGrams(n) { return gramsLoose(n).replace(/ g$/, "g"); }
-  function quoteMinutes(n) { return minutes(n).replace(/ min$/, "min"); }
+  function quoteMinutes(n) {
+    var text = minutes(n);
+    if (text.indexOf(" h") >= 0 || text.indexOf(" d") >= 0) return text;
+    return text.replace(/ min$/, "min");
+  }
   function tightUnits(text) {
-    return String(text || "").replace(/(\d[\d,]*(?:\.\d+)?)\s+(g|min)\b/gi, "$1$2");
+    return String(text || "").replace(/(\d[\d,]*(?:\.\d+)?)\s+(g|min)\b/gi, function (full, num, unit, offset, str) {
+      if (String(unit).toLowerCase() === "min" && /\b[hd]\s+$/i.test(str.slice(0, offset))) return full;
+      return num + unit;
+    });
   }
   function pct(n) { return nf(n, 2) + "%"; }
   function nnum(n, d) { return nf(n, d === undefined ? 2 : d); }
@@ -2863,7 +2888,7 @@
         + "<input type=\"number\" id=\"ph-" + esc(p.id) + "\" min=\"0\" step=\"1\" data-field=\"product:"
         + esc(p.id) + ":handsOnMin\" value=\"" + p.handsOnMin + "\" /></div></div>";
       html += "<div class=\"field\"><label>&nbsp;</label><div style=\"display:flex;gap:6px;flex-wrap:wrap\">"
-        + "<button class=\"btn small\" type=\"button\" data-quote=\"" + esc(p.id) + "\">Copy costing</button>"
+        + "<button class=\"btn small\" type=\"button\" data-quote=\"" + esc(p.id) + "\">Copy quote</button>"
         + "<button class=\"btn small danger\" type=\"button\" data-del-product=\"" + esc(p.id) + "\">Delete</button>"
         + "</div></div>";
       html += "</div>";
@@ -3376,53 +3401,43 @@
 
   /* ---------------- quote ---------------- */
 
+  /* Buyer paste: one piece and the selling price. Batch size, shop cost,
+     margin, promo, and wholesale stay on the product card. */
   function quoteText(productId) {
     var p = findProduct(productId);
     if (!p) return "";
-    var c = compute(state.inputs);
-    var t = productTotals(p, c);
+    var t = productTotals(p, compute(state.inputs));
+    var share = pieceShare(p);
     var lines = [];
-    lines.push("KMLabs — 3D print quote");
+    lines.push("KM Labs PH");
     lines.push(p.name);
     lines.push("");
-    lines.push("Materials");
-    (p.materialRequirements || []).forEach(function (req) {
-      var spool = materialName(req.materialId);
-      var label = typeof req.label === "string" ? req.label.trim() : "";
-      var title = label && label !== spool ? label + " (" + spool + ")" : spool;
-      var basisLabel = measurementBasis(req) === "per_batch" ? "this batch" : "per piece";
-      lines.push("- " + title + ": " + gramsLoose(req.grams) + " (" + basisLabel + ")");
-    });
-    lines.push("Print time");
-    (p.parts || []).forEach(function (part) {
-      var timeBasis = measurementBasis(part) === "per_batch" ? "this batch" : "per piece";
-      lines.push("- " + part.name + ": " + minutes(part.minutes) + " (" + timeBasis + ")");
-    });
+    var reqs = p.materialRequirements || [];
+    if (reqs.length) {
+      lines.push("Materials (per piece)");
+      reqs.forEach(function (req) {
+        var spool = materialName(req.materialId);
+        var label = typeof req.label === "string" ? req.label.trim() : "";
+        var title = label && label !== spool ? label + " (" + spool + ")" : spool;
+        lines.push("- " + title + ": " + gramsLoose(scaledMeasure(req, req.grams, share)));
+      });
+    }
+    var parts = p.parts || [];
+    if (parts.length) {
+      lines.push("Print time (per piece)");
+      parts.forEach(function (part) {
+        lines.push("- " + part.name + ": " + minutes(scaledMeasure(part, part.minutes, share)));
+      });
+    }
     lines.push("");
-    lines.push("Batch: " + t.batchQuantity + " planned, " + t.successfulQuantity + " successful");
-    lines.push("Batch filament: " + gramsLoose(t.grams) + " · Batch print time: " + minutes(t.minutes));
-    lines.push("Batch cost: " + money(t.batchCost));
-    lines.push("Cost per piece: " + unitCostText(t));
     lines.push("Price: " + moneyOrDash(t.rounded));
-    if (c.promoPct > 0) {
-      lines.push("Promo price (" + nf(c.promoPct, c.promoPct % 1 ? 1 : 0) + "% off): " + moneyOrDash(t.promoPrice));
-    }
-    lines.push("(" + nf(c.marginPct, c.marginPct % 1 ? 1 : 0) + "% target margin, "
-      + nf(c.taxPct, c.taxPct % 1 ? 1 : 0) + "% tax"
-      + (c.feePct > 0 ? ", " + nf(c.feePct, c.feePct % 1 ? 1 : 0) + "% platform fee" : "")
-      + " included)");
-    if (c.wholesalePct > 0) {
-      lines.push("Wholesale (" + nf(c.wholesalePct, c.wholesalePct % 1 ? 1 : 0) + "% off retail): " + moneyOrDash(t.rounded * (1 - c.wholesalePct / 100)));
-    }
-    lines.push("");
-    lines.push("Quote valid 30 days. Prices in PHP.");
     return lines.join("\n");
   }
 
   function copyQuote(productId) {
     var text = quoteText(productId);
     if (!text) return;
-    function done() { toast("Costing copied to clipboard"); }
+    function done() { toast("Quote copied to clipboard"); }
     function fallback() {
       var ta = document.createElement("textarea");
       ta.value = text;
@@ -3858,11 +3873,46 @@
 
     var y = pad;
 
-    // brand block
+    // brand block: logo, name, and quote number share one height and sit centered in it
     var logoSize = 68;
+    var lineGap = 8;
+    function fontBox(weight, size, sample) {
+      qCanvasFont(ctx, weight, size);
+      var m = ctx.measureText(sample);
+      return {
+        ascent: m.actualBoundingBoxAscent || size * 0.8,
+        descent: m.actualBoundingBoxDescent || size * 0.2
+      };
+    }
+    function stackHeight(a, b) {
+      return a.ascent + a.descent + lineGap + b.ascent + b.descent;
+    }
+    var nameBox = fontBox("700", 40, "KM Labs PH");
+    var tagBox = fontBox("400", 19, "3D printing • Laser • Paper Crafts");
+    var numBox = fontBox("700", 24, quoteDisplayNumber(q));
+    var dateBox = fontBox("400", 18, formatQuoteDate(q.date));
+    var blockH = Math.max(logoSize, stackHeight(nameBox, tagBox), stackHeight(numBox, dateBox));
+    function stackBases(a, b) {
+      var top = y + (blockH - stackHeight(a, b)) / 2;
+      var base1 = top + a.ascent;
+      return { base1: base1, base2: base1 + a.descent + lineGap + b.ascent };
+    }
+    var leftStack = stackBases(nameBox, tagBox);
+    /* The number sits on the name and the date sits on the tagline, so the
+       shorter right group stays centered in the same band as the logo. */
+    function baseAtCenter(center, box) {
+      return center - (box.descent - box.ascent) / 2;
+    }
+    function inkCenter(base, box) {
+      return base + (box.descent - box.ascent) / 2;
+    }
+    var rightStack = {
+      base1: baseAtCenter(inkCenter(leftStack.base1, nameBox), numBox),
+      base2: baseAtCenter(inkCenter(leftStack.base2, tagBox), dateBox)
+    };
     var textX = pad;
+    var logoY = y + (blockH - logoSize) / 2;
     if (quoteLogoImg.complete && quoteLogoImg.naturalWidth) {
-      var logoY = y + 4;
       ctx.save();
       ctx.beginPath();
       ctx.arc(pad + logoSize / 2, logoY + logoSize / 2, logoSize / 2, 0, Math.PI * 2);
@@ -3872,25 +3922,26 @@
       ctx.restore();
       textX = pad + logoSize + 18;
     }
+    ctx.textAlign = "left";
     ctx.fillStyle = "#0f172a";
     qCanvasFont(ctx, "700", 40);
-    ctx.fillText("KM Labs PH", textX, y + 40);
-    qCanvasFont(ctx, "400", 19);
+    ctx.fillText("KM Labs PH", textX, leftStack.base1);
     ctx.fillStyle = "#64748b";
-    ctx.fillText("3D printing • Laser • Paper Crafts", textX, y + 70);
-
+    qCanvasFont(ctx, "400", 19);
+    ctx.fillText("3D printing • Laser • Paper Crafts", textX, leftStack.base2);
     ctx.textAlign = "right";
     /* The date is drawn at the same y in both states. When the number is off its
        ink is simply skipped, leaving the reserved line above the date. */
     if (q.showNumber !== false) {
       ctx.fillStyle = "#0f172a";
       qCanvasFont(ctx, "700", 24);
-      ctx.fillText(quoteDisplayNumber(q), W - pad, y + 32);
+      ctx.fillText(quoteDisplayNumber(q), W - pad, rightStack.base1);
     }
     ctx.fillStyle = "#64748b";
     qCanvasFont(ctx, "400", 18);
-    ctx.fillText(formatQuoteDate(q.date), W - pad, y + 60);
+    ctx.fillText(formatQuoteDate(q.date), W - pad, rightStack.base2);
     ctx.textAlign = "left";
+    brandAdvance = Math.max(brandAdvance, Math.ceil(blockH + 24));
 
     y += brandAdvance;
     ctx.strokeStyle = "#0f172a";
@@ -3967,9 +4018,13 @@
         ctx.textAlign = "left";
 
         y += textH + detailH;
-        ctx.strokeStyle = "#f1f5f9"; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
-        y += pre.box - textH - detailH;
+        /* The last row has nothing below it to divide, so it keeps the gap and
+           drops the hairline. Earlier rows keep the line and the row padding. */
+        if (ri < rows.length - 1) {
+          ctx.strokeStyle = "#f1f5f9"; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
+          y += pre.box - textH - detailH;
+        }
       });
     }
 
@@ -4008,11 +4063,15 @@
     qCanvasFont(ctx, "600", 22);
     ctx.fillText(money(split.down), W - pad, y);
     ctx.textAlign = "left";
-    y += 22;
+    /* The rule sits halfway between the two amounts, the same space the
+       preview uses above and below its balance line. */
+    var payGap = 16;
+    y += (ctx.measureText(money(split.down)).actualBoundingBoxDescent || 5) + payGap;
     ctx.strokeStyle = "#cbd5e1";
     ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
-    y += 26;
+    qCanvasFont(ctx, "700", 22);
+    y += payGap + (ctx.measureText(money(split.balance)).actualBoundingBoxAscent || 16);
     ctx.fillStyle = "#64748b";
     qCanvasFont(ctx, "700", 15);
     ctx.fillText("REMAINING BALANCE", pad, y);
@@ -4021,18 +4080,37 @@
     qCanvasFont(ctx, "700", 22);
     ctx.fillText(money(split.balance), W - pad, y);
     ctx.textAlign = "left";
-    y += 36;
+    var bottom = y + ((ctx.measureText(money(split.balance)).actualBoundingBoxDescent) || 6);
 
     if (noteLines.length) {
-      y += 16;
+      y = bottom + 16;
       ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
       y += 30;
       ctx.fillStyle = "#475569";
       qCanvasFont(ctx, "400", 17);
-      noteLines.forEach(function (ln) { ctx.fillText(ln, pad, y); y += 26; });
+      noteLines.forEach(function (ln) {
+        ctx.fillText(ln, pad, y);
+        bottom = y + ((ctx.measureText(ln).actualBoundingBoxDescent) || 5);
+        y += 26;
+      });
     }
 
+    /* The sheet was sized from an estimate, which left a band of empty paper
+       under the last line. The brand block starts at the top inset, so the
+       bottom keeps that same margin. */
+    var fitted = Math.ceil(bottom + pad);
+    if (fitted < H) {
+      var trimmed = document.createElement("canvas");
+      trimmed.width = canvas.width;
+      trimmed.height = Math.round(fitted * scale);
+      trimmed.getContext("2d").drawImage(
+        canvas,
+        0, 0, canvas.width, trimmed.height,
+        0, 0, canvas.width, trimmed.height
+      );
+      return trimmed;
+    }
     return canvas;
   }
 
