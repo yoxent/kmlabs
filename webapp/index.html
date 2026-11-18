@@ -325,24 +325,22 @@
   .toolbar input[type="search"]{
     font:inherit;font-size:13px;padding:8px 10px;border:1px solid var(--field-line);border-radius:var(--radius-md);background:var(--field);min-width:190px;
   }
-  .toolbar select{width:auto;font-size:13px;padding:8px 32px 8px 10px;min-width:130px}
   .plist{display:flex;flex-direction:column;gap:10px}
   .prod{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-xl);box-shadow:var(--shadow);overflow:hidden}
   .prod-h{display:flex;align-items:center;gap:12px;padding:12px 14px;cursor:pointer;user-select:none}
   .prod-h:hover{background:var(--surface-2)}
   .prod-name{font-weight:600;font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .prod-name.is-duplicate{color:var(--destructive)}
+  .prod-actions{display:flex;gap:6px;flex-wrap:wrap}
   .prod-meta{display:flex;gap:14px;margin-left:auto;align-items:center;font-size:12.5px;color:var(--km-muted);font-variant-numeric:tabular-nums}
   .prod-meta .cost{color:var(--ink);font-weight:600}
   .prod-meta .price{color:var(--accent-ink);font-weight:700}
   .badge{font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px;white-space:nowrap;letter-spacing:.01em}
-  .badge.ns{background:var(--muted);color:var(--muted-foreground);border:1px solid var(--border)}
-  .badge.ip{background:var(--amber-soft);color:var(--amber);border:1px solid color-mix(in oklch, var(--amber) 35%, var(--card))}
-  .badge.dn{background:var(--green-soft);color:var(--green);border:1px solid color-mix(in oklch, var(--green) 35%, var(--card))}
   .caret{width:0;height:0;flex:none;margin-right:2px;border-left:5px solid var(--muted-foreground);border-top:4px solid transparent;border-bottom:4px solid transparent;transition:transform .15s ease}
   .prod.open .caret{transform:rotate(90deg)}
   .prod-b{border-top:1px solid var(--border);padding:14px;display:none;background:var(--card)}
   .prod.open .prod-b{display:block}
-  .prod-top{display:grid;grid-template-columns:minmax(0,1.6fr) 130px 90px auto;gap:10px;align-items:end;margin-bottom:14px}
+  .prod-top{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(110px,140px) minmax(120px,150px) auto;gap:10px;align-items:end;margin-bottom:14px}
   .parts{width:100%;border-collapse:collapse}
   .parts th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted-2);font-weight:600;padding:0 0 6px;text-align:left;border-bottom:1px solid var(--line)}
   .parts td{padding:6px 8px 6px 0;border-bottom:1px solid var(--line-2);vertical-align:middle}
@@ -351,6 +349,23 @@
   .parts select{padding-right:28px}
   .parts td.mat{text-align:left}
   .parts .reorder{display:flex;gap:4px;justify-content:flex-end}
+  /* One part is one row. Label is shared. The next three columns are the filament,
+     and minutes plus the second basis are the print time. */
+  .pair-sheet{margin-top:4px;overflow-x:auto}
+  .pair-groups,.pair-row{
+    display:grid;grid-template-columns:minmax(7rem,1.3fr) minmax(6.5rem,1.05fr) 4.6rem minmax(6.6rem,.75fr) 4.6rem minmax(6.6rem,.75fr) 6.2rem;
+    gap:8px;align-items:center;min-width:680px;
+  }
+  .pair-own{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted-2);font-weight:600;padding:0 0 4px;border-bottom:1px solid var(--line)}
+  .pair-own-mat{grid-column:2 / span 3}
+  .pair-own-time{grid-column:5 / span 2}
+  .pair-head{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted-2);font-weight:600;padding:6px 0;border-bottom:1px solid var(--line)}
+  .pair-line{min-height:46px;padding:6px 0;border-bottom:1px solid var(--line-2)}
+  .pair-line input,.pair-line select{width:100%;min-width:0;padding:6px 8px;font-size:13px;border-radius:var(--radius-sm)}
+  .pair-line select{padding-right:28px}
+  .pair-line .reorder{display:flex;gap:4px;justify-content:flex-end}
+  .pair-gap{color:var(--muted-2);font-size:12.5px}
+  .pair-add{margin-top:10px}
   .prod-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:18px;margin-top:16px}
   .mini-h{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted-2);font-weight:600;margin:0 0 6px}
   .kv{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:4px 0;color:var(--km-muted);font-variant-numeric:tabular-nums}
@@ -493,9 +508,17 @@
   .qpaper .qempty{padding:22px 0;color:var(--km-muted);text-align:center;font-size:12px}
   .req{color:var(--destructive);font-weight:600}
   .field.needs-attention label{color:var(--destructive);font-weight:650}
-  .field.needs-attention input{
+  .field.needs-attention input,
+  input[aria-invalid="true"]{
     border-color:var(--destructive);
     background:var(--danger-soft);
+    box-shadow:0 0 0 3px color-mix(in oklch, var(--destructive) 32%, transparent);
+  }
+  .field.needs-attention input:hover,
+  .field.needs-attention input:focus,
+  input[aria-invalid="true"]:hover,
+  input[aria-invalid="true"]:focus{
+    border-color:var(--destructive);
     box-shadow:0 0 0 3px color-mix(in oklch, var(--destructive) 32%, transparent);
   }
   .field.needs-attention .attn{display:block}
@@ -650,9 +673,8 @@
     .layout{grid-template-columns:1fr}
     #panel-calculator .stack{display:contents}
     #panel-calculator [data-calc-panel="machine"]{order:1}
-    #panel-calculator [data-calc-panel="labor"]{order:2}
-    #panel-calculator [data-calc-panel="loss"]{order:3}
-    #panel-calculator [data-calc-panel="pricing"]{order:4}
+    #panel-calculator [data-calc-panel="loss"]{order:2}
+    #panel-calculator [data-calc-panel="pricing"]{order:3}
     .prod-grid{grid-template-columns:1fr}
     .sticky-result{display:flex !important}
     body{padding-bottom:64px}
@@ -803,7 +825,7 @@
     <div class="calc-tools">
       <button class="btn ghost" id="btnReset" type="button">Reset to defaults</button>
     </div>
-    <p class="note" style="margin:0 0 14px">Labor, machine, production loss, and pricing. Spool prices live on Materials. A product records each material and its grams, and the print time separately. The quotation shows that production and the price calculated from these rates.</p>
+    <p class="note" style="margin:0 0 14px">Machine, production loss, and pricing. Labor is a cost on each product, per piece or for the batch. Spool prices live on Materials. A product records each material and its grams, and the print time separately. The quotation shows that production and the price calculated from these rates.</p>
     <div class="layout">
       <div class="rate-strip" id="rateStrip"></div>
       <div class="stack">
@@ -839,21 +861,6 @@
       </div>
 
       <div class="stack">
-        <section class="card" data-calc-panel="labor">
-          <div class="card-h">
-            <h2>
-              <button class="card-toggle" type="button" aria-expanded="true" aria-controls="calc-panel-labor">
-                <span class="sect-tip">Labor<span class="sect-tip-box" aria-hidden="true"><span>Labor = hands-on minutes ÷ 60 × the hourly rate.</span></span></span>
-                <span class="sub">Hourly rate for every product</span>
-                <span class="chev" aria-hidden="true"></span>
-              </button>
-            </h2>
-          </div>
-          <div class="card-b" id="calc-panel-labor">
-            <div class="grid-2" id="group-labor"></div>
-          </div>
-        </section>
-
         <section class="card" data-calc-panel="pricing">
           <div class="card-h">
             <h2>
@@ -920,12 +927,6 @@
           <button class="btn" id="productFold" type="button" aria-label="Expand all products">Expand all</button>
           <button class="btn" id="productSort" type="button" aria-label="Sorted by product name, A to Z">A → Z</button>
           <input type="search" id="search" placeholder="Search products" aria-label="Search products" />
-          <select id="statusFilter" aria-label="Filter by status">
-            <option value="all">All statuses</option>
-            <option value="Not Started">Not Started</option>
-            <option value="In Progress">In Progress</option>
-            <option value="Done">Done</option>
-          </select>
           <button class="btn primary" id="btnAddProduct" type="button">Add product</button>
         </div>
       </div>
@@ -1176,10 +1177,6 @@
     <span class="sr-lab">Machine</span>
     <span class="sr-val" id="srMachine">—</span>
   </div>
-  <div class="sr-item">
-    <span class="sr-lab">Labor</span>
-    <span class="sr-val accent" id="srLabor">—</span>
-  </div>
 </div>
 
 </div><!-- /#appRoot -->
@@ -1240,8 +1237,6 @@
     { key:"lifeHours",      group:"machine", label:"Useful life",            tip:"print hours", step:"100", min:1, money:false, suf:"h" },
     { key:"maintPerHour",   group:"machine", label:"Maintenance",            tip:"per print-hour", step:"0.1", min:0, money:true, suf:"/h" },
 
-    { key:"laborRate",      group:"labor",   label:"Labor rate",             tip:"per hour", step:"1",   min:0,   money:true,  suf:"/h" },
-
     { key:"targetMarginPct", group:"pricing", label:"Target margin",         tip:"%",       step:"1",    min:0,   max:99, money:false, suf:"%" },
     { key:"taxPct",          group:"pricing", label:"Percentage tax",        tip:"% of selling price", step:"0.1", min:0, max:99, money:false, suf:"%" },
     { key:"platformFeePct",  group:"pricing", label:"Selling platform fee",  tip:"% of selling price", step:"0.1", min:0, max:99, money:false, suf:"%" },
@@ -1253,12 +1248,9 @@
   var DEFAULTS = {
     pricePerKg:1000, wastePct:5, failurePct:5, watts:150, kwh:16,
     printerPrice:50000, lifeHours:5000, maintPerHour:2,
-    laborRate:100,
     targetMarginPct:70, taxPct:3,
     platformFeePct:0, platformFixedFee:0, promoPct:0, wholesaleDiscountPct:0
   };
-
-  var STATUSES = ["Not Started", "In Progress", "Done"];
 
   /* ---------------- tabs ---------------- */
 
@@ -1394,7 +1386,7 @@
       inputs: Object.assign({}, DEFAULTS, { filaments: filamentsFromInputs(DEFAULTS) }),
       products: [
         {
-          id: uid("p"), name: "Katinko 3g Hinge Type Case", status: "Done", handsOnMin: 10,
+          id: uid("p"), name: "Katinko 3g Hinge Type Case", laborCost: 16.67, laborBasis: "per_unit",
           parts: [
             { id: uid("t"), name: "Case", grams: 11, minutes: 34, materialId: "pla" },
             { id: uid("t"), name: "Curve", grams: 5, minutes: 31, materialId: "pla" },
@@ -1402,14 +1394,14 @@
           ]
         },
         {
-          id: uid("p"), name: "Katinko 3g Pickleball", status: "Done", handsOnMin: 10,
+          id: uid("p"), name: "Katinko 3g Pickleball", laborCost: 16.67, laborBasis: "per_unit",
           parts: [
             { id: uid("t"), name: "Paddle", grams: 9, minutes: 35, materialId: "pla" },
             { id: uid("t"), name: "Ball", grams: 7, minutes: 38, materialId: "pla" }
           ]
         },
         {
-          id: uid("p"), name: "Pop Grip", status: "In Progress", handsOnMin: 10,
+          id: uid("p"), name: "Pop Grip", laborCost: 16.67, laborBasis: "per_unit",
           parts: [
             { id: uid("t"), name: "Grip body", grams: 8, minutes: 40, materialId: "pla" }
           ]
@@ -1453,13 +1445,20 @@
     };
   }
 
-  function normalizeProduct(p, filaments) {
+  function storedLabor(p, laborRate) {
+    var labor = laborCostOf(p, { laborRate: laborRate });
+    if (p && p.laborCost != null && p.laborCost !== "") return labor;
+    return { cost: Math.round(labor.cost * 100) / 100, basis: labor.basis };
+  }
+
+  function normalizeProduct(p, filaments, laborRate) {
     if (!p || typeof p !== "object") return null;
+    var labor = storedLabor(p, laborRate);
     return {
       id: typeof p.id === "string" && p.id ? p.id : uid("p"),
       name: typeof p.name === "string" && p.name.trim() ? p.name : "Untitled product",
-      status: STATUSES.indexOf(p.status) >= 0 ? p.status : "Not Started",
-      handsOnMin: nonNeg(p.handsOnMin),
+      laborCost: labor.cost,
+      laborBasis: labor.basis,
       batchQuantity: batchPlan(p).planned,
       successfulQuantity: batchPlan(p).successful,
       design: nonNeg(p.design),
@@ -1703,7 +1702,7 @@
     if (Array.isArray(raw.products)) {
       var migrated = migrateShopState(raw);
       shopVersion = migrated.version;
-      products = migrated.products.map(function (p) { return normalizeProduct(p, inputs.filaments); }).filter(Boolean);
+      products = migrated.products.map(function (p) { return normalizeProduct(p, inputs.filaments, inputs.laborRate); }).filter(Boolean);
       if (products.length !== raw.products.length) replaced = true;
     } else {
       products = seed.products;
@@ -2291,7 +2290,6 @@
   var groupEls = {
     machine: $("#group-machine"),
     loss: $("#group-loss"),
-    labor: $("#group-labor"),
     pricing: $("#group-pricing")
   };
   var toastTimer = null;
@@ -2749,11 +2747,9 @@
     var materials = c.filaments || [];
 
     $("#rateStrip").innerHTML = "<span class=\"chip\">Materials <b>" + materials.length + "</b></span>"
-      + "<span class=\"chip\">Machine <b>" + money(c.perHour) + "/h</b></span>"
-      + "<span class=\"chip\">Labor <b>" + money(c.laborPerMinute) + "/min</b></span>";
+      + "<span class=\"chip\">Machine <b>" + money(c.perHour) + "/h</b></span>";
     $("#srFilament").textContent = String(materials.length);
     $("#srMachine").textContent = money(c.perHour) + "/h";
-    $("#srLabor").textContent = money(c.laborPerMinute) + "/min";
 
     var warn = $("#priceWarning");
     if (c.priceImpossible || c.thinTake) warn.classList.add("show");
@@ -2785,17 +2781,12 @@
     return pieceCost(product, c);
   }
 
-  function statusClass(s) {
-    return s === "Done" ? "dn" : s === "In Progress" ? "ip" : "ns";
-  }
-
-  var ui = { search: "", status: "all", open: {}, productSort: "az", materialSearch: "", materialSort: "az", custSearch: "", custSort: "date-desc" };
+  var ui = { search: "", open: {}, productSort: "az", materialSearch: "", materialSort: "az", custSearch: "", custSort: "date-desc" };
 
   function visibleProducts() {
     var q = ui.search.trim().toLowerCase();
     var dir = ui.productSort === "za" ? -1 : 1;
     return state.products.filter(function (p) {
-      if (ui.status !== "all" && p.status !== ui.status) return false;
       if (!q) return true;
       return p.name.toLowerCase().indexOf(q) >= 0;
     }).sort(function (a, b) {
@@ -2913,6 +2904,7 @@
       var bd = el.querySelector("[data-breakdown=\"" + p.id + "\"]");
       if (bd) bd.innerHTML = productBreakdownHtml(t);
     });
+    syncProductNameFlags();
   }
 
   /* Ids and open/closed state. Typed values stay out of this, so a keystroke
@@ -2925,7 +2917,7 @@
       var parts = (p.parts || []).map(function (part) { return part.id; }).join(".");
       return p.id + (ui.open[p.id] ? "+" : "-") + ":" + p.name + ":" + reqs + ":" + parts;
     }).join("|");
-    return ui.search + "\n" + ui.status + "\n" + ui.productSort + "\n" + fils + "\n" + prods;
+    return ui.search + "\n" + ui.productSort + "\n" + fils + "\n" + prods;
   }
 
   function patchProductFields() {
@@ -2933,8 +2925,8 @@
       var root = fieldByAttr(document, "data-product", p.id);
       if (!root) return;
       setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":name"), p.name);
-      setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":status"), p.status);
-      setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":handsOnMin"), p.handsOnMin);
+      setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":laborCost"), p.laborCost);
+      setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":laborBasis"), p.laborBasis);
       setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":batchQuantity"), p.batchQuantity);
       setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":successfulQuantity"), p.successfulQuantity);
       ["design", "hardware", "finishing", "other"].forEach(function (key) {
@@ -2954,6 +2946,81 @@
         setIfIdle(fieldByAttr(root, "data-field", fid + ":basis"), measurementBasis(part));
       });
     });
+  }
+
+  /* A material line and a print line on the same row are one part. The lists
+     stay independent for costing, and this index is what keeps them together. */
+  function lineIndex(list, id) {
+    if (!Array.isArray(list)) return -1;
+    for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === id) return i;
+    return -1;
+  }
+
+  function pairedCount(product) {
+    var reqs = product && Array.isArray(product.materialRequirements) ? product.materialRequirements.length : 0;
+    var parts = product && Array.isArray(product.parts) ? product.parts.length : 0;
+    return Math.max(reqs, parts);
+  }
+
+  function swapLine(list, from, to) {
+    if (!Array.isArray(list)) return;
+    if (from < 0 || to < 0 || from >= list.length || to >= list.length || from === to) return;
+    var tmp = list[from];
+    list[from] = list[to];
+    list[to] = tmp;
+  }
+
+  function movePairedLine(product, index, dir) {
+    if (!product) return false;
+    var to = index + dir;
+    var n = pairedCount(product);
+    if (index < 0 || to < 0 || index >= n || to >= n) return false;
+    if (!Array.isArray(product.materialRequirements)) product.materialRequirements = [];
+    if (!Array.isArray(product.parts)) product.parts = [];
+    swapLine(product.materialRequirements, index, to);
+    swapLine(product.parts, index, to);
+    return true;
+  }
+
+  function removePairedLine(product, index) {
+    if (!product || index < 0) return false;
+    var reqs = Array.isArray(product.materialRequirements) ? product.materialRequirements : [];
+    var parts = Array.isArray(product.parts) ? product.parts : [];
+    if (index >= reqs.length && index >= parts.length) return false;
+    if (index < reqs.length) reqs.splice(index, 1);
+    if (index < parts.length) parts.splice(index, 1);
+    return true;
+  }
+
+  function addPairedLine(product, label, grams, minutes) {
+    if (!product) return;
+    if (!Array.isArray(product.materialRequirements)) product.materialRequirements = [];
+    if (!Array.isArray(product.parts)) product.parts = [];
+    var reqs = product.materialRequirements;
+    var parts = product.parts;
+    var name = label || "Part";
+    var count = Math.max(reqs.length, parts.length);
+    while (reqs.length < count) reqs.push(blankMaterial(parts[reqs.length] ? parts[reqs.length].name : name, grams));
+    while (parts.length < count) parts.push(blankPart(reqs[parts.length] ? reqs[parts.length].label : name, 0, minutes));
+    reqs.push(blankMaterial(name, grams));
+    parts.push(blankPart(name, 0, minutes));
+  }
+
+  function mirrorPairedName(product, index, value, card) {
+    if (!product || index < 0) return;
+    var reqs = product.materialRequirements || [];
+    var parts = product.parts || [];
+    if (reqs[index]) reqs[index].label = value;
+    if (parts[index]) parts[index].name = value;
+    if (!card) return;
+    if (reqs[index]) setIfIdle(fieldByAttr(card, "data-field", "material:" + product.id + ":" + reqs[index].id + ":label"), value);
+    if (parts[index]) setIfIdle(fieldByAttr(card, "data-field", "part:" + product.id + ":" + parts[index].id + ":name"), value);
+  }
+
+  function pairedMoveButtons(productId, index, last) {
+    return "<span class=\"reorder\">"
+      + "<button class=\"btn icon\" type=\"button\" data-move-material=\"" + esc(productId) + ":" + index + ":-1\" aria-label=\"Move line up\"" + (index === 0 ? " disabled" : "") + ">↑</button>"
+      + "<button class=\"btn icon\" type=\"button\" data-move-material=\"" + esc(productId) + ":" + index + ":1\" aria-label=\"Move line down\"" + (index === last ? " disabled" : "") + ">↓</button>";
   }
 
   function renderProducts(c) {
@@ -2984,7 +3051,6 @@
       html += "<header class=\"prod-h\" data-toggle=\"" + esc(p.id) + "\">";
       html += "<span class=\"caret\"></span>";
       html += "<span class=\"prod-name\">" + esc(p.name) + "</span>";
-      html += "<span class=\"badge " + statusClass(p.status) + "\">" + esc(p.status) + "</span>";
       var piece = pieceFigures(p);
       html += "<span class=\"prod-meta\">"
         + "<span class=\"hide-sm\" title=\"Filament per piece\">" + gramsLoose(piece.grams) + "</span>"
@@ -2997,22 +3063,25 @@
       html += "<div class=\"prod-b\">";
       html += "<div class=\"prod-top\">";
       html += "<div class=\"field\"><label for=\"pn-" + esc(p.id) + "\">Product name</label><div class=\"ctl\">"
-        + "<input type=\"text\" id=\"pn-" + esc(p.id) + "\" data-field=\"product:" + esc(p.id) + ":name\" value=\"" + esc(p.name) + "\" /></div></div>";
-      html += "<div class=\"field\"><label for=\"ps-" + esc(p.id) + "\">Status</label><div class=\"ctl\">"
-        + "<select id=\"ps-" + esc(p.id) + "\" data-field=\"product:" + esc(p.id) + ":status\">"
-        + STATUSES.map(function (s) { return "<option value=\"" + s + "\"" + (p.status === s ? " selected" : "") + ">" + s + "</option>"; }).join("")
+        + "<input type=\"text\" id=\"pn-" + esc(p.id) + "\" data-field=\"product:" + esc(p.id) + ":name\" value=\"" + esc(p.name) + "\" aria-describedby=\"pnh-" + esc(p.id) + "\" /></div>"
+        + "<p class=\"attn\" id=\"pnh-" + esc(p.id) + "\">Another product already uses this name.</p></div>";
+      html += "<div class=\"field\"><label for=\"pl-" + esc(p.id) + "\">Labor</label>"
+        + "<div class=\"ctl money\"><span class=\"pre\">₱</span>"
+        + "<input type=\"number\" id=\"pl-" + esc(p.id) + "\" min=\"0\" step=\"0.01\" data-field=\"product:"
+        + esc(p.id) + ":laborCost\" value=\"" + p.laborCost + "\" aria-label=\"Labor cost\" /></div></div>";
+      html += "<div class=\"field\"><label for=\"plb-" + esc(p.id) + "\">Basis</label><div class=\"ctl\">"
+        + "<select id=\"plb-" + esc(p.id) + "\" data-field=\"product:" + esc(p.id) + ":laborBasis\" aria-label=\"Labor basis\">"
+        + basisOptions(p.laborBasis)
         + "</select></div></div>";
-      html += "<div class=\"field\"><label for=\"ph-" + esc(p.id) + "\">Hands-on minutes</label><div class=\"ctl\">"
-        + "<input type=\"number\" id=\"ph-" + esc(p.id) + "\" min=\"0\" step=\"1\" data-field=\"product:"
-        + esc(p.id) + ":handsOnMin\" value=\"" + p.handsOnMin + "\" /></div></div>";
-      html += "<div class=\"field\"><label>&nbsp;</label><div style=\"display:flex;gap:6px;flex-wrap:wrap\">"
+      html += "<div class=\"field\"><label>&nbsp;</label><div class=\"prod-actions\">"
+        + "<button class=\"btn small\" type=\"button\" data-dup-product=\"" + esc(p.id) + "\">Duplicate</button>"
         + "<button class=\"btn small\" type=\"button\" data-quote=\"" + esc(p.id) + "\">Copy quote</button>"
         + "<button class=\"btn small danger\" type=\"button\" data-del-product=\"" + esc(p.id) + "\">Delete</button>"
         + "</div></div>";
       html += "</div>";
 
       html += "<p class=\"mini-h\" style=\"margin-top:12px\">Batch</p>";
-      html += "<p class=\"note\" style=\"margin:0 0 8px\">Quantity per batch is how many pieces this run is planned to make. Per-piece grams, minutes, and hands-on time are multiplied by that quantity. A line marked This batch is the slicer total for the run, including purge and support: it is not multiplied, and the waste percentage is not added again. Cost per piece divides the batch by the successful pieces. None successful is a total loss, and the price is left blank.</p>";
+      html += "<p class=\"note\" style=\"margin:0 0 8px\">Quantity per batch is how many pieces this run is planned to make. Per-piece grams, minutes, and labor are multiplied by that quantity. A line marked This batch is the total for the run and is not multiplied. Grams marked This batch are the slicer total, including purge and support, and the waste percentage is not added again. Cost per piece divides the batch by the successful pieces. None successful is a total loss, and the price is left blank.</p>";
       html += "<div class=\"prod-extras\">";
       html += "<div class=\"field\"><label for=\"pb-" + esc(p.id) + "\">Quantity per batch</label><div class=\"ctl\">"
         + "<input type=\"number\" id=\"pb-" + esc(p.id) + "\" min=\"1\" step=\"1\" data-field=\"product:"
@@ -3034,58 +3103,57 @@
         });
       html += "</div>";
 
-      html += "<p class=\"mini-h\" style=\"margin-top:4px\">Materials</p>";
-      html += "<p class=\"note\" style=\"margin:0 0 8px\">Each line is filament. Per piece is for one finished piece, and the waste percentage is added. This batch is the slicer total for the run, including purge and support, so waste is not added again.</p>";
-      html += "<table class=\"parts\"><thead><tr>"
-        + "<th style=\"width:26%\">Label</th>"
-        + "<th style=\"width:22%\">Material</th>"
-        + "<th style=\"width:14%\">Grams</th>"
-        + "<th style=\"width:18%\">Basis</th>"
-        + "<th></th></tr></thead><tbody>";
+      html += "<p class=\"note\" style=\"margin:4px 0 10px\">Each line is one part. Material, grams, and the first basis are the filament. Minutes and the second basis are the print time. Per piece is for one finished piece, and the waste percentage is added. This batch is the slicer total for the run, including purge and support, so waste is not added again.</p>";
       var reqs = Array.isArray(p.materialRequirements) ? p.materialRequirements : [];
-      reqs.forEach(function (req, i) {
-        var mid = "material:" + p.id + ":" + req.id;
-        html += "<tr>"
-          + "<td><input type=\"text\" data-field=\"" + esc(mid) + ":label\" value=\"" + esc(req.label) + "\" aria-label=\"Material label\" /></td>"
-          + "<td class=\"mat\"><select data-field=\"" + esc(mid) + ":material\" aria-label=\"Material\">"
-          + materialOptions(req.materialId)
-          + "</select></td>"
-          + "<td class=\"num\"><input type=\"number\" min=\"0\" step=\"0.1\" data-field=\"" + esc(mid) + ":grams\" value=\"" + req.grams + "\" aria-label=\"Grams\" /></td>"
-          + "<td class=\"mat\"><select data-field=\"" + esc(mid) + ":basis\" aria-label=\"Gram basis\">"
-          + basisOptions(measurementBasis(req))
-          + "</select></td>"
-          + "<td class=\"num\"><span class=\"reorder\">"
-          + "<button class=\"btn icon\" type=\"button\" data-move-material=\"" + esc(p.id) + ":" + i + ":-1\" aria-label=\"Move material up\"" + (i === 0 ? " disabled" : "") + ">↑</button>"
-          + "<button class=\"btn icon\" type=\"button\" data-move-material=\"" + esc(p.id) + ":" + i + ":1\" aria-label=\"Move material down\"" + (i === reqs.length - 1 ? " disabled" : "") + ">↓</button>"
-          + "<button class=\"btn icon danger\" type=\"button\" data-del-material=\"" + esc(p.id) + ":" + esc(req.id) + "\" aria-label=\"Delete material\" style=\"padding:5px 8px\">×</button>"
-          + "</span></td></tr>";
-      });
-      html += "</tbody></table>";
-      html += "<div style=\"margin-top:10px\"><button class=\"btn small\" type=\"button\" data-add-material=\"" + esc(p.id) + "\">Add material</button></div>";
-
-      html += "<p class=\"mini-h\" style=\"margin-top:16px\">Print time</p>";
-      html += "<table class=\"parts\"><thead><tr>"
-        + "<th style=\"width:40%\">Print</th>"
-        + "<th style=\"width:16%\">Minutes</th>"
-        + "<th style=\"width:22%\">Basis</th>"
-        + "<th></th></tr></thead><tbody>";
-      p.parts.forEach(function (part, i) {
-        var fid = "part:" + p.id + ":" + part.id;
-        html += "<tr>"
-          + "<td><input type=\"text\" data-field=\"" + esc(fid) + ":name\" value=\"" + esc(part.name) + "\" aria-label=\"Print name\" /></td>"
-          + "<td class=\"num\"><input type=\"number\" min=\"0\" step=\"1\" data-field=\"" + esc(fid) + ":minutes\" value=\"" + part.minutes + "\" aria-label=\"Minutes\" /></td>"
-          + "<td class=\"mat\"><select data-field=\"" + esc(fid) + ":basis\" aria-label=\"Time basis\">"
-          + basisOptions(measurementBasis(part))
-          + "</select></td>"
-          + "<td class=\"num\"><span class=\"reorder\">"
-          + "<button class=\"btn icon\" type=\"button\" data-move=\"" + esc(p.id) + ":" + i + ":-1\" aria-label=\"Move print up\"" + (i === 0 ? " disabled" : "") + ">↑</button>"
-          + "<button class=\"btn icon\" type=\"button\" data-move=\"" + esc(p.id) + ":" + i + ":1\" aria-label=\"Move print down\"" + (i === p.parts.length - 1 ? " disabled" : "") + ">↓</button>"
-          + "<button class=\"btn icon danger\" type=\"button\" data-del-part=\"" + esc(p.id) + ":" + esc(part.id) + "\" aria-label=\"Delete print\" style=\"padding:5px 8px\">×</button>"
-          + "</span></td></tr>";
-      });
-      html += "</tbody></table>";
-
-      html += "<div style=\"margin-top:10px\"><button class=\"btn small\" type=\"button\" data-add-part=\"" + esc(p.id) + "\">Add print</button></div>";
+      var parts = Array.isArray(p.parts) ? p.parts : [];
+      var rowCount = Math.max(reqs.length, parts.length);
+      var lastRow = rowCount - 1;
+      html += "<div class=\"pair-sheet\">";
+      html += "<div class=\"pair-groups\"><span class=\"pair-own pair-own-mat\">Materials</span><span class=\"pair-own pair-own-time\">Print time</span></div>";
+      html += "<div class=\"pair-row pair-head\"><span>Label</span><span>Material</span><span>Grams</span><span>Basis</span><span>Minutes</span><span>Basis</span><span></span></div>";
+      for (var ri = 0; ri < rowCount; ri++) {
+        var req = reqs[ri];
+        var part = parts[ri];
+        var lineLabel = req && typeof req.label === "string" ? req.label : (part && typeof part.name === "string" ? part.name : "");
+        html += "<div class=\"pair-row pair-line\">";
+        if (req) {
+          html += "<input type=\"text\" data-field=\"material:" + esc(p.id) + ":" + esc(req.id) + ":label\" value=\"" + esc(lineLabel) + "\" aria-label=\"Label\" />";
+        } else if (part) {
+          html += "<input type=\"text\" data-field=\"part:" + esc(p.id) + ":" + esc(part.id) + ":name\" value=\"" + esc(lineLabel) + "\" aria-label=\"Label\" />";
+        } else {
+          html += "<span class=\"pair-gap\">—</span>";
+        }
+        if (req) {
+          var mid = "material:" + p.id + ":" + req.id;
+          html += "<select data-field=\"" + esc(mid) + ":material\" aria-label=\"Material\">"
+            + materialOptions(req.materialId)
+            + "</select>"
+            + "<input type=\"number\" min=\"0\" step=\"0.1\" data-field=\"" + esc(mid) + ":grams\" value=\"" + req.grams + "\" aria-label=\"Grams\" />"
+            + "<select data-field=\"" + esc(mid) + ":basis\" aria-label=\"Gram basis\">"
+            + basisOptions(measurementBasis(req))
+            + "</select>";
+        } else {
+          html += "<span class=\"pair-gap\">—</span><span class=\"pair-gap\">—</span><span class=\"pair-gap\">—</span>";
+        }
+        if (part) {
+          var fid = "part:" + p.id + ":" + part.id;
+          html += "<input type=\"number\" min=\"0\" step=\"1\" data-field=\"" + esc(fid) + ":minutes\" value=\"" + part.minutes + "\" aria-label=\"Minutes\" />"
+            + "<select data-field=\"" + esc(fid) + ":basis\" aria-label=\"Time basis\">"
+            + basisOptions(measurementBasis(part))
+            + "</select>";
+        } else {
+          html += "<span class=\"pair-gap\">—</span><span class=\"pair-gap\">—</span>";
+        }
+        html += pairedMoveButtons(p.id, ri, lastRow);
+        if (req) {
+          html += "<button class=\"btn icon danger\" type=\"button\" data-del-material=\"" + esc(p.id) + ":" + esc(req.id) + "\" aria-label=\"Delete line\" style=\"padding:5px 8px\">×</button>";
+        } else if (part) {
+          html += "<button class=\"btn icon danger\" type=\"button\" data-del-part=\"" + esc(p.id) + ":" + esc(part.id) + "\" aria-label=\"Delete line\" style=\"padding:5px 8px\">×</button>";
+        }
+        html += "</span></div>";
+      }
+      html += "<div class=\"pair-add\"><button class=\"btn small\" type=\"button\" data-add-material=\"" + esc(p.id) + "\">Add line</button></div>";
+      html += "</div>";
 
       html += "<div class=\"prod-grid\">";
       html += "<div><p class=\"mini-h\">Totals</p>"
@@ -3106,6 +3174,7 @@
     list.innerHTML = html;
     list.setAttribute("data-sig", sig);
     restoreFieldFocus(list, mem);
+    syncProductNameFlags();
   }
 
   /* ---------------- product event handling ---------------- */
@@ -3255,30 +3324,22 @@
     if (addMaterial) {
       var mprod = findProduct(addMaterial.getAttribute("data-add-material"));
       if (mprod) {
-        if (!Array.isArray(mprod.materialRequirements)) mprod.materialRequirements = [];
-        mprod.materialRequirements.push(blankMaterial("Material", 5));
+        addPairedLine(mprod, "Line", 5, 30);
         ui.open[mprod.id] = true;
         save(); render();
-        toast("Material added");
+        toast("Line added");
       }
       return;
     }
 
-    var moveMaterial = t.closest("[data-move-material]");
+    var moveMaterial = t.closest("[data-move-material], [data-move]");
     if (moveMaterial) {
-      var mbits = moveMaterial.getAttribute("data-move-material").split(":");
+      var mspec = moveMaterial.getAttribute("data-move-material") || moveMaterial.getAttribute("data-move");
+      var mbits = mspec.split(":");
       var mm = findProduct(mbits[0]);
       var midx = parseInt(mbits[1], 10);
       var mdir = parseInt(mbits[2], 10);
-      if (mm && Array.isArray(mm.materialRequirements)) {
-        var mto = midx + mdir;
-        if (mto >= 0 && mto < mm.materialRequirements.length) {
-          var mtmp = mm.materialRequirements[midx];
-          mm.materialRequirements[midx] = mm.materialRequirements[mto];
-          mm.materialRequirements[mto] = mtmp;
-          save(); render();
-        }
-      }
+      if (movePairedLine(mm, midx, mdir)) { save(); render(); }
       return;
     }
 
@@ -3288,18 +3349,19 @@
       var dmProd = findProduct(dm[0]);
       if (dmProd) {
         var dmReq = findMaterial(dmProd, dm[1]);
-        var dmLabel = dmReq && dmReq.label ? dmReq.label : "this material";
+        var dmLabel = dmReq && dmReq.label ? dmReq.label : "this line";
         openConfirm({
           trigger: delMaterial,
-          title: "Delete material?",
+          title: "Delete line?",
           body: "Delete <strong>" + esc(dmLabel) + "</strong> from <strong>" + esc(dmProd.name) + "</strong>?",
-          confirmLabel: "Delete material",
+          confirmLabel: "Delete line",
           onConfirm: function () {
             var target = findProduct(dm[0]);
-            if (!target || !Array.isArray(target.materialRequirements)) return;
-            target.materialRequirements = target.materialRequirements.filter(function (x) { return x.id !== dm[1]; });
+            if (!target) return;
+            var index = lineIndex(target.materialRequirements, dm[1]);
+            if (!removePairedLine(target, index)) return;
             save(); render();
-            toast("Material deleted");
+            toast("Line deleted");
           }
         });
       }
@@ -3310,28 +3372,10 @@
     if (addPart) {
       var prod = findProduct(addPart.getAttribute("data-add-part"));
       if (prod) {
-        prod.parts.push(blankPart("New print", 0, 30));
+        addPairedLine(prod, "New print", 5, 30);
         ui.open[prod.id] = true;
         save(); render();
         toast("Print added");
-      }
-      return;
-    }
-
-    var move = t.closest("[data-move]");
-    if (move) {
-      var parts = move.getAttribute("data-move").split(":");
-      var mp = findProduct(parts[0]);
-      var idx = parseInt(parts[1], 10);
-      var dir = parseInt(parts[2], 10);
-      if (mp) {
-        var to = idx + dir;
-        if (to >= 0 && to < mp.parts.length) {
-          var tmp = mp.parts[idx];
-          mp.parts[idx] = mp.parts[to];
-          mp.parts[to] = tmp;
-          save(); render();
-        }
       }
       return;
     }
@@ -3342,22 +3386,29 @@
       var dprod = findProduct(dp[0]);
       if (dprod) {
         var dpart = findPart(dprod, dp[1]);
-        var partName = dpart ? dpart.name : "this print";
+        var partName = dpart ? dpart.name : "this line";
         var partProdName = dprod.name;
         openConfirm({
           trigger: delPart,
-          title: "Delete print?",
-          body: "Delete <strong>" + esc(partName) + "</strong> from <strong>" + esc(partProdName) + "</strong>? The material list stays as it is.",
-          confirmLabel: "Delete print",
+          title: "Delete line?",
+          body: "Delete <strong>" + esc(partName) + "</strong> from <strong>" + esc(partProdName) + "</strong>?",
+          confirmLabel: "Delete line",
           onConfirm: function () {
             var target = findProduct(dp[0]);
             if (!target) return;
-            target.parts = target.parts.filter(function (x) { return x.id !== dp[1]; });
+            var index = lineIndex(target.parts, dp[1]);
+            if (!removePairedLine(target, index)) return;
             save(); render();
-            toast("Print deleted");
+            toast("Line deleted");
           }
         });
       }
+      return;
+    }
+
+    var dupProd = t.closest("[data-dup-product]");
+    if (dupProd) {
+      duplicateProduct(dupProd.getAttribute("data-dup-product"));
       return;
     }
 
@@ -3409,7 +3460,7 @@
       if (!prod) return;
       if (bits[2] === "name") {
         prod.name = el.value;
-      } else if (bits[2] === "handsOnMin" || bits[2] === "design" || bits[2] === "hardware"
+      } else if (bits[2] === "laborCost" || bits[2] === "design" || bits[2] === "hardware"
                  || bits[2] === "finishing" || bits[2] === "other") {
         prod[bits[2]] = nonNeg(el.value);
       } else if (bits[2] === "batchQuantity" || bits[2] === "successfulQuantity") {
@@ -3433,14 +3484,14 @@
       if (!mprod) return;
       var req = findMaterial(mprod, bits[2]);
       if (!req) return;
-      if (bits[3] === "label") req.label = el.value;
+      if (bits[3] === "label") mirrorPairedName(mprod, lineIndex(mprod.materialRequirements, req.id), el.value, el.closest("[data-product]"));
       if (bits[3] === "grams") req.grams = Math.max(0, num(el.value, 0));
     } else if (bits[0] === "part" && bits.length === 4) {
       var prod2 = findProduct(bits[1]);
       if (!prod2) return;
       var part = findPart(prod2, bits[2]);
       if (!part) return;
-      if (bits[3] === "name") part.name = el.value;
+      if (bits[3] === "name") mirrorPairedName(prod2, lineIndex(prod2.parts, part.id), el.value, el.closest("[data-product]"));
       if (bits[3] === "minutes") part.minutes = Math.max(0, num(el.value, 0));
     }
     save();
@@ -3451,11 +3502,13 @@
     var el = ev.target;
     if (!el || !el.dataset || !el.dataset.field) return;
     var bits = el.dataset.field.split(":");
-    if (bits[0] === "product" && bits[2] === "status") {
-      var prod = findProduct(bits[1]);
-      if (!prod) return;
-      if (STATUSES.indexOf(el.value) >= 0) prod.status = el.value;
-      save(); render();
+    if (bits[0] === "product" && bits[2] === "laborBasis") {
+      if (el.value !== "per_unit" && el.value !== "per_batch") return;
+      var lprod = findProduct(bits[1]);
+      if (!lprod) return;
+      lprod.laborBasis = el.value;
+      save();
+      refreshProductNumbers(compute(state.inputs));
       return;
     }
     if (bits[0] === "material" && bits[3] === "material") {
@@ -3492,10 +3545,6 @@
     ui.search = ev.target.value;
     renderProducts(compute(state.inputs));
   });
-  $("#statusFilter").addEventListener("change", function (ev) {
-    ui.status = ev.target.value;
-    renderProducts(compute(state.inputs));
-  });
   $("#productSort").addEventListener("click", function () {
     ui.productSort = ui.productSort === "za" ? "az" : "za";
     syncProductSortButton();
@@ -3512,13 +3561,117 @@
     renderProducts(compute(state.inputs));
   });
 
+  /* Names match after trim, ignoring case. A duplicated product always gets a
+     fresh id and a name that is not already in the list. */
+  function productNameKey(name) {
+    return String(name || "").trim().toLowerCase();
+  }
+
+  function duplicateProductIds() {
+    var counts = {};
+    state.products.forEach(function (p) {
+      var key = productNameKey(p.name);
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    var ids = {};
+    state.products.forEach(function (p) {
+      if (counts[productNameKey(p.name)] > 1) ids[p.id] = true;
+    });
+    return ids;
+  }
+
+  function copyProductName(sourceName) {
+    var stem = String(sourceName || "").trim() || "Untitled product";
+    var taken = {};
+    state.products.forEach(function (p) {
+      taken[productNameKey(p.name)] = true;
+    });
+    var name = stem + "_copy";
+    while (taken[productNameKey(name)]) name += "_copy";
+    return name;
+  }
+
+  function syncProductNameFlags() {
+    var dupes = duplicateProductIds();
+    state.products.forEach(function (p) {
+      var root = document.querySelector("[data-product=\"" + p.id + "\"]");
+      if (!root) return;
+      var dup = !!dupes[p.id];
+      var nameEl = root.querySelector(".prod-name");
+      if (nameEl) {
+        nameEl.classList.toggle("is-duplicate", dup);
+        if (dup) nameEl.setAttribute("title", "Another product already uses this name");
+        else nameEl.removeAttribute("title");
+      }
+      var input = document.getElementById("pn-" + p.id);
+      if (!input) return;
+      var field = input.closest(".field");
+      if (field) field.classList.toggle("needs-attention", dup);
+      if (dup) input.setAttribute("aria-invalid", "true");
+      else input.removeAttribute("aria-invalid");
+    });
+  }
+
+  function duplicateProduct(id) {
+    var source = findProduct(id);
+    if (!source) return;
+    var reqs = Array.isArray(source.materialRequirements)
+      ? source.materialRequirements
+      : materialRequirementsFor(source);
+    var copy = {
+      id: uid("p"),
+      name: copyProductName(source.name),
+      laborCost: source.laborCost,
+      laborBasis: source.laborBasis,
+      batchQuantity: source.batchQuantity,
+      successfulQuantity: source.successfulQuantity,
+      design: source.design,
+      hardware: source.hardware,
+      finishing: source.finishing,
+      other: source.other,
+      parts: (source.parts || []).map(function (part) {
+        return {
+          id: uid("t"),
+          name: part.name,
+          grams: part.grams,
+          minutes: part.minutes,
+          materialId: part.materialId,
+          durationBasis: measurementBasis(part)
+        };
+      }),
+      materialRequirements: reqs.map(function (req) {
+        return {
+          id: uid("m"),
+          label: req.label,
+          grams: req.grams,
+          materialId: req.materialId,
+          measurementBasis: measurementBasis(req)
+        };
+      })
+    };
+    var at = state.products.indexOf(source);
+    state.products.splice(at + 1, 0, copy);
+    ui.open[copy.id] = true;
+    save();
+    render();
+    var nameInput = document.querySelector("[data-field=\"product:" + copy.id + ":name\"]");
+    if (nameInput) {
+      var card = nameInput.closest(".prod");
+      if (card && card.scrollIntoView) card.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      nameInput.focus();
+      nameInput.select();
+    }
+    toast("Duplicated as " + copy.name);
+  }
+
   $("#btnAddProduct").addEventListener("click", function () {
     var p = {
-      id: uid("p"), name: "New product", status: "Not Started",
-      handsOnMin: 0, design: 0, hardware: 0, finishing: 0, other: 0,
+      id: uid("p"), name: "New product",
+      laborCost: 0, laborBasis: "per_unit",
+      design: 0, hardware: 0, finishing: 0, other: 0,
       batchQuantity: 12, successfulQuantity: 12,
-      parts: [blankPart("Print 1", 0, 30)],
-      materialRequirements: [blankMaterial("Material", 5)]
+      parts: [blankPart("Part 1", 0, 30)],
+      materialRequirements: [blankMaterial("Part 1", 5)]
     };
     state.products.unshift(p);
     ui.open[p.id] = true;
@@ -3657,8 +3810,8 @@
       html += "<div class=\"qcharge\"><span class=\"lab\">" + esc(line.label) + "</span><span class=\"val\">" + money(line.amount) + "</span></div>";
     });
     var pay = q.payStatus || "";
-    var downSettled = pay === "DP paid" ? " settled" : "";
     var billSettled = (pay === "Fully Paid" || pay === "Paid") ? " settled" : "";
+    var downSettled = (pay === "DP paid" || billSettled) ? " settled" : "";
     html += "<div class=\"qsum" + billSettled + "\"><span class=\"lab\">Total</span><span class=\"val\">" + money(total) + "</span></div>";
     var split = quotePaymentSplit(total);
     html += "<div class=\"qpay" + downSettled + "\"><span class=\"lab\">Down payment (50%)</span><span class=\"val\">" + money(split.down) + "</span></div>";
@@ -4215,8 +4368,8 @@
     ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
     y += totalLead;
     var pay = q.payStatus || "";
-    var strikeDown = pay === "DP paid";
     var strikeBill = pay === "Fully Paid" || pay === "Paid";
+    var strikeDown = pay === "DP paid" || strikeBill;
     ctx.fillStyle = "#64748b";
     qCanvasFont(ctx, "700", 15);
     ctx.fillText("TOTAL", pad, y);
@@ -4314,8 +4467,7 @@
     var field = document.getElementById("qBuyerField");
     if (!field) return;
     field.classList.remove("attn-pulse");
-    void field.offsetWidth;
-    field.classList.add("needs-attention", "attn-pulse");
+    field.classList.add("needs-attention");
     qEls.qBuyer.setAttribute("aria-invalid", "true");
     field.scrollIntoView({ block: "center", behavior: "smooth" });
     qEls.qBuyer.focus();

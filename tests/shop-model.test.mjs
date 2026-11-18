@@ -248,6 +248,50 @@ test("a batch of per-piece figures scales the run and leaves the piece cost unch
   assert.equal(batch.batchCost, one.cost * 4);
 });
 
+test("a labor cost per piece scales with the batch and a batch cost does not", () => {
+  const rates = deriveRates(Object.assign({}, ratesInput, { failurePct: 0 }));
+  const perPiece = pieceCost({
+    batchQuantity: 4,
+    parts: [{ grams: 0, minutes: 0 }],
+    laborCost: 10,
+    laborBasis: "per_unit",
+  }, rates);
+  assert.equal(perPiece.labor, 10);
+  assert.equal(perPiece.batchLabor, 40);
+  const perBatch = pieceCost({
+    batchQuantity: 4,
+    parts: [{ grams: 0, minutes: 0 }],
+    laborCost: 40,
+    laborBasis: "per_batch",
+  }, rates);
+  assert.equal(perBatch.labor, 10);
+  assert.equal(perBatch.batchLabor, 40);
+});
+
+test("a short batch shares per-piece labor across the pieces that succeeded", () => {
+  const rates = deriveRates(Object.assign({}, ratesInput, { failurePct: 0 }));
+  const piece = pieceCost({
+    batchQuantity: 4,
+    successfulQuantity: 2,
+    parts: [{ grams: 0, minutes: 0 }],
+    laborCost: 10,
+    laborBasis: "per_unit",
+  }, rates);
+  assert.equal(piece.batchLabor, 40);
+  assert.equal(piece.labor, 20);
+});
+
+test("a stored labor cost replaces hands-on minutes", () => {
+  const rates = deriveRates(ratesInput);
+  const piece = pieceCost({
+    parts: [{ grams: 0, minutes: 0 }],
+    handsOnMin: 30,
+    laborCost: 5,
+    laborBasis: "per_unit",
+  }, rates);
+  assert.equal(piece.labor, 5);
+});
+
 test("slicer time for the whole batch is not multiplied by the quantity", () => {
   const rates = deriveRates(Object.assign({}, ratesInput, {
     failurePct: 0,
