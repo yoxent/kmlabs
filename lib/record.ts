@@ -42,8 +42,10 @@ export function numberValue(v: unknown): number {
 export function isCompleted(q: QuoteRecord | null | undefined): boolean {
   if (!q) return false;
   return (
-    q.orderStatus === "Sent to buyer" &&
-    q.payStatus === "Paid" &&
+    /* "Sent to buyer" is the previous name of "Quote Sent" */
+    (q.orderStatus === "Quote Sent" || q.orderStatus === "Sent to buyer") &&
+    /* "Paid" is the previous name of "Fully Paid" */
+    (q.payStatus === "Fully Paid" || q.payStatus === "Paid") &&
     q.deliveryStatus === "Delivered"
   );
 }

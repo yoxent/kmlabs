@@ -482,6 +482,8 @@
   .qpaper .qsum{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin-top:14px;padding-top:14px;border-top:2px solid var(--ink)}
   .qpaper .qsum .lab{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:700}
   .qpaper .qsum .val{font-size:19px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+  .qpaper .qsum.settled .lab,.qpaper .qsum.settled .val,
+  .qpaper .qpay.settled .lab,.qpaper .qpay.settled .val{text-decoration:line-through;text-decoration-thickness:1.5px}
   .qpaper .qpay{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin-top:8px}
   .qpaper .qpay .lab{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:600}
   .qpaper .qpay .val{font-size:15px;font-weight:650;color:var(--ink);font-variant-numeric:tabular-nums}
@@ -567,8 +569,10 @@
     margin:13px 0 0;padding:9px 12px;border-radius:var(--radius-md);background:var(--danger-soft);
     border:1px solid color-mix(in oklch, var(--destructive) 35%, var(--card));color:var(--destructive);font-size:12.5px;font-weight:600;
   }
-  .modal-actions{display:flex;gap:9px;justify-content:flex-end;margin-top:18px}
+  .modal-actions{display:flex;gap:9px;justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
   .modal-actions .btn{padding:9px 16px}
+  /* .btn sets display:inline-flex, which beats the [hidden] attribute. */
+  #confirmAlt[hidden]{display:none !important}
   .modal-actions .btn.danger{background:var(--danger);border-color:var(--danger);color:var(--primary-foreground)}
   .modal-actions .btn.danger:hover{background:var(--danger-strong);border-color:var(--danger-strong)}
   /* info mode: single neutral acknowledgement, no destructive action offered */
@@ -968,7 +972,7 @@
                   <div class="ctl">
                     <select id="qOrderStatus">
                       <option value="Pending">Pending</option>
-                      <option value="Sent to buyer">Sent to buyer</option>
+                      <option value="Quote Sent">Quote Sent</option>
                     </select>
                   </div>
                 </div>
@@ -977,7 +981,8 @@
                   <div class="ctl">
                     <select id="qPayStatus">
                       <option value="Pending">Pending</option>
-                      <option value="Paid">Paid</option>
+                      <option value="DP paid">DP paid</option>
+                      <option value="Fully Paid">Fully Paid</option>
                     </select>
                   </div>
                 </div>
@@ -985,6 +990,7 @@
                   <label for="qDeliveryStatus">Delivery status</label>
                   <div class="ctl">
                     <select id="qDeliveryStatus">
+                      <option value="Pending">Pending</option>
                       <option value="Booking">Booking</option>
                       <option value="In transit">In transit</option>
                       <option value="Delivered">Delivered</option>
@@ -1152,6 +1158,7 @@
     <p class="modal-body" id="confirmBody"></p>
     <p class="modal-warn" id="confirmWarn">This cannot be undone.</p>
     <div class="modal-actions">
+      <button class="btn blue" type="button" id="confirmAlt" hidden>New quote</button>
       <button class="btn" type="button" id="confirmCancel">Cancel</button>
       <button class="btn danger" type="button" id="confirmOk">Delete</button>
     </div>
@@ -1478,9 +1485,9 @@
 
   /* ---------------- quotation model ---------------- */
 
-  var ORDER_STATUSES = ["Pending", "Sent to buyer"];
-  var PAY_STATUSES = ["Pending", "Paid"];
-  var DELIVERY_STATUSES = ["Booking", "In transit", "Delivered"];
+  var ORDER_STATUSES = ["Pending", "Quote Sent"];
+  var PAY_STATUSES = ["Pending", "DP paid", "Fully Paid"];
+  var DELIVERY_STATUSES = ["Pending", "Booking", "In transit", "Delivered"];
 
   /* Each line keeps its own price copy, so repricing a product never rewrites an
      old quote. Saved quotes are snapshots: editing the live quote is separate. */
@@ -1538,9 +1545,17 @@
       notes: typeof q.notes === "string" ? q.notes : "",
       showNumber: q.showNumber === false ? false : true,
       showProduction: q.showProduction === false ? false : true,
-      /* order/payment/delivery tracking, stored with the record */
-      orderStatus: ORDER_STATUSES.indexOf(q.orderStatus) >= 0 ? q.orderStatus : ORDER_STATUSES[0],
-      payStatus: PAY_STATUSES.indexOf(q.payStatus) >= 0 ? q.payStatus : PAY_STATUSES[0],
+      /* order/payment/delivery tracking, stored with the record.
+         "Sent to buyer" is the previous name of "Quote Sent". */
+      orderStatus: (function (order) {
+        if (order === "Sent to buyer") order = "Quote Sent";
+        return ORDER_STATUSES.indexOf(order) >= 0 ? order : ORDER_STATUSES[0];
+      })(q.orderStatus),
+      /* "Paid" is the previous name of "Fully Paid" */
+      payStatus: (function (pay) {
+        if (pay === "Paid") pay = "Fully Paid";
+        return PAY_STATUSES.indexOf(pay) >= 0 ? pay : PAY_STATUSES[0];
+      })(q.payStatus),
       deliveryStatus: DELIVERY_STATUSES.indexOf(q.deliveryStatus) >= 0 ? q.deliveryStatus : DELIVERY_STATUSES[0],
       /* marks a draft that has not been recorded yet, so its number is derived
          at display time rather than fixed at creation */
@@ -1617,7 +1632,7 @@
      records are locked: they cannot be deleted, replaced, or un-completed. */
   function isCompleted(q) {
     if (!q) return false;
-    return q.orderStatus === "Sent to buyer" && q.payStatus === "Paid" && q.deliveryStatus === "Delivered";
+    return (q.orderStatus === "Quote Sent" || q.orderStatus === "Sent to buyer") && (q.payStatus === "Fully Paid" || q.payStatus === "Paid") && q.deliveryStatus === "Delivered";
   }
   function completedRecords() {
     return state.quotes.filter(isCompleted);
@@ -2797,8 +2812,8 @@
   /* Tones for the order/payment/delivery badges, so state reads at a glance. */
   function statusTone(value, kind) {
     var v = String(value || "");
-    if (v === "Paid" || v === "Delivered" || v === "Sent to buyer") return "on";
-    if (v === "In transit") return "mid";
+    if (v === "Fully Paid" || v === "Paid" || v === "Delivered" || v === "Quote Sent" || v === "Sent to buyer") return "on";
+    if (v === "DP paid" || v === "In transit") return "mid";
     return "off";
   }
 
@@ -3593,10 +3608,13 @@
     quoteChargeLines(q).forEach(function (line) {
       html += "<div class=\"qcharge\"><span class=\"lab\">" + esc(line.label) + "</span><span class=\"val\">" + money(line.amount) + "</span></div>";
     });
-    html += "<div class=\"qsum\"><span class=\"lab\">Total</span><span class=\"val\">" + money(total) + "</span></div>";
+    var pay = q.payStatus || "";
+    var downSettled = pay === "DP paid" ? " settled" : "";
+    var billSettled = (pay === "Fully Paid" || pay === "Paid") ? " settled" : "";
+    html += "<div class=\"qsum" + billSettled + "\"><span class=\"lab\">Total</span><span class=\"val\">" + money(total) + "</span></div>";
     var split = quotePaymentSplit(total);
-    html += "<div class=\"qpay\"><span class=\"lab\">Down payment (50%)</span><span class=\"val\">" + money(split.down) + "</span></div>";
-    html += "<div class=\"qpay balance\"><span class=\"lab\">Remaining balance</span><span class=\"val\">" + money(split.balance) + "</span></div>";
+    html += "<div class=\"qpay" + downSettled + "\"><span class=\"lab\">Down payment (50%)</span><span class=\"val\">" + money(split.down) + "</span></div>";
+    html += "<div class=\"qpay balance" + billSettled + "\"><span class=\"lab\">Remaining balance</span><span class=\"val\">" + money(split.balance) + "</span></div>";
     if (q.notes && q.notes.trim()) html += "<div class=\"qnotes\">" + esc(q.notes.trim()) + "</div>";
     qEls.qPreview.innerHTML = html;
   }
@@ -3866,6 +3884,24 @@
     };
   }
 
+  /* A line through the glyphs. Canvas text has no decoration, so this strokes
+     across the visual middle after the words are painted. */
+  function strikeCanvasText(ctx, text, x, y) {
+    var m = ctx.measureText(text);
+    var w = m.width;
+    var ascent = m.actualBoundingBoxAscent || 10;
+    var left = ctx.textAlign === "right" ? x - w : (ctx.textAlign === "center" ? x - w / 2 : x);
+    var mid = y - ascent * 0.35;
+    ctx.save();
+    ctx.strokeStyle = ctx.fillStyle;
+    ctx.lineWidth = Math.max(1.25, ascent * 0.08);
+    ctx.beginPath();
+    ctx.moveTo(left, mid);
+    ctx.lineTo(left + w, mid);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawQuoteCanvas(q, opts) {
     opts = opts || {};
     var scale = opts.scale || Q_IMG.scale;
@@ -4130,23 +4166,30 @@
     ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
     y += totalLead;
+    var pay = q.payStatus || "";
+    var strikeDown = pay === "DP paid";
+    var strikeBill = pay === "Fully Paid" || pay === "Paid";
     ctx.fillStyle = "#64748b";
     qCanvasFont(ctx, "700", 15);
     ctx.fillText("TOTAL", pad, y);
+    if (strikeBill) strikeCanvasText(ctx, "TOTAL", pad, y);
     ctx.textAlign = "right";
     ctx.fillStyle = "#0f172a";
     qCanvasFont(ctx, "700", 34);
     ctx.fillText(money(total), W - pad, y + totalDrop);
+    if (strikeBill) strikeCanvasText(ctx, money(total), W - pad, y + totalDrop);
     ctx.textAlign = "left";
     y += 48;
     var split = quotePaymentSplit(total);
     ctx.fillStyle = "#64748b";
     qCanvasFont(ctx, "600", 15);
     ctx.fillText("DOWN PAYMENT (50%)", pad, y);
+    if (strikeDown) strikeCanvasText(ctx, "DOWN PAYMENT (50%)", pad, y);
     ctx.textAlign = "right";
     ctx.fillStyle = "#0f172a";
     qCanvasFont(ctx, "600", 22);
     ctx.fillText(money(split.down), W - pad, y);
+    if (strikeDown) strikeCanvasText(ctx, money(split.down), W - pad, y);
     ctx.textAlign = "left";
     /* The rule sits halfway between the two amounts, the same space the
        preview uses above and below its balance line. */
@@ -4160,10 +4203,12 @@
     ctx.fillStyle = "#64748b";
     qCanvasFont(ctx, "700", 15);
     ctx.fillText("REMAINING BALANCE", pad, y);
+    if (strikeBill) strikeCanvasText(ctx, "REMAINING BALANCE", pad, y);
     ctx.textAlign = "right";
     ctx.fillStyle = "#0f172a";
     qCanvasFont(ctx, "700", 22);
     ctx.fillText(money(split.balance), W - pad, y);
+    if (strikeBill) strikeCanvasText(ctx, money(split.balance), W - pad, y);
     ctx.textAlign = "left";
     var bottom = y + ((ctx.measureText(money(split.balance)).actualBoundingBoxDescent) || 6);
 
@@ -4361,6 +4406,7 @@
         qEls[pair[0]].addEventListener("change", function () {
           ensureCurrentQuote()[pair[1]] = qEls[pair[0]].value;
           save();
+          renderQuotePreview();
         });
       });
 
@@ -4468,7 +4514,21 @@
 
     document.getElementById("btnSaveQuote").addEventListener("click", function () {
       if (!requireBuyer()) return;
-      void saveQuote();
+      var swap = buyerSwapOnSavedQuote();
+      if (!swap) { void saveQuote(); return; }
+      var num = migrateQuoteNumber(swap.existing.number);
+      var meant = swap.prevBuyer || "no buyer";
+      openConfirm({
+        trigger: this,
+        title: "Overwrite this quote?",
+        body: "<strong>" + esc(num) + "</strong> is meant for <strong>" + esc(meant) + "</strong>. "
+          + "Create a new quote instead?",
+        warn: false,
+        altLabel: "New quote",
+        confirmLabel: "Overwrite",
+        onAlt: function () { void saveQuoteAsNew(); },
+        onConfirm: function () { void saveQuote(); }
+      });
     });
 
     qEls.qSavedAt.addEventListener("change", function () {
@@ -4509,6 +4569,29 @@
         toast("Quote deleted");
       });
     });
+  }
+
+  /* A saved quote keeps its buyer until Save. A different name on screen is a
+     different order, so Save asks before writing over the original. */
+  function buyerSwapOnSavedQuote() {
+    var q = ensureCurrentQuote();
+    var existing = findRecord(q.id);
+    if (!existing || isCompleted(existing)) return null;
+    var nextBuyer = String(qEls.qBuyer.value || "").trim();
+    var prevBuyer = String(existing.buyer || "").trim();
+    if (!nextBuyer || nextBuyer === prevBuyer) return null;
+    return { existing: existing, nextBuyer: nextBuyer, prevBuyer: prevBuyer };
+  }
+
+  /* The on-screen edits become their own record. The quote that was open stays
+     saved under the previous buyer and number. */
+  function saveQuoteAsNew() {
+    var q = ensureCurrentQuote();
+    q.id = uid("q");
+    q.isDraft = true;
+    q.savedAt = "";
+    q.number = "";
+    return saveQuote();
   }
 
   /* Saves the on-screen quote as a customer order. If the draft came from a
@@ -4740,13 +4823,14 @@
      Tab is trapped. Callers pass a label for the thing and a commit callback,
      which runs only on an explicit click of the red button. */
   var modalEls = {};
-  var modalState = { open: false, onConfirm: null, trigger: null };
+  var modalState = { open: false, onConfirm: null, onAlt: null, trigger: null };
 
   function modalInit() {
     ["confirmOverlay", "confirmCard", "confirmTitle", "confirmBody", "confirmWarn",
-     "confirmCancel", "confirmOk"].forEach(function (id) {
+     "confirmAlt", "confirmCancel", "confirmOk"].forEach(function (id) {
       modalEls[id] = document.getElementById(id);
     });
+    modalEls.confirmAlt.addEventListener("click", function () { closeConfirm("alt"); });
     modalEls.confirmCancel.addEventListener("click", function () { closeConfirm(false); });
     modalEls.confirmOk.addEventListener("click", function () { closeConfirm(true); });
     modalEls.confirmOverlay.addEventListener("mousedown", function (ev) {
@@ -4788,6 +4872,7 @@
     opts = opts || {};
     modalState.open = true;
     modalState.onConfirm = typeof opts.onConfirm === "function" ? opts.onConfirm : null;
+    modalState.onAlt = typeof opts.onAlt === "function" ? opts.onAlt : null;
     modalState.trigger = opts.trigger || (document.activeElement instanceof Element ? document.activeElement : null);
     modalEls.confirmTitle.textContent = opts.title || "Delete item?";
     modalEls.confirmBody.innerHTML = opts.body || "";
@@ -4797,13 +4882,17 @@
     var info = opts.info === true;
     modalEls.confirmOverlay.classList.toggle("is-info", info);
     modalEls.confirmOk.hidden = info;
+    modalEls.confirmAlt.hidden = info || !opts.altLabel;
+    modalEls.confirmAlt.textContent = opts.altLabel || "New quote";
     modalEls.confirmCancel.textContent = info ? (opts.okLabel || "Close") : "Cancel";
     modalEls.confirmWarn.hidden = opts.warn === false;
     modalEls.confirmWarn.textContent = opts.warnText || "This cannot be undone.";
     modalEls.confirmOverlay.hidden = false;
     document.body.style.overflow = "hidden";
-    /* focus the neutral button, so a stray Enter never destroys anything */
-    modalEls.confirmCancel.focus();
+    /* A third action, when offered, is the safe default. Otherwise focus stays
+       on Cancel, so a stray Enter never destroys anything. */
+    if (!modalEls.confirmAlt.hidden) modalEls.confirmAlt.focus();
+    else modalEls.confirmCancel.focus();
   }
 
   /* Explain why an action is refused, with a single acknowledgement button. */
@@ -4844,16 +4933,20 @@
   function closeConfirm(confirmed) {
     if (!modalState.open) return;
     var cb = modalState.onConfirm;
+    var alt = modalState.onAlt;
     var trigger = modalState.trigger;
     modalState.open = false;
     modalState.onConfirm = null;
+    modalState.onAlt = null;
     modalState.trigger = null;
     modalEls.confirmOverlay.hidden = true;
+    modalEls.confirmAlt.hidden = true;
     document.body.style.overflow = "";
     /* restore focus before committing, so the caller's re-render does not steal it */
     if (trigger && document.contains(trigger) && typeof trigger.focus === "function") {
       try { trigger.focus(); } catch (e) { /* trigger may be gone after re-render */ }
     }
+    if (confirmed === "alt") { if (alt) alt(); return; }
     if (confirmed && cb) cb();
   }
 
@@ -5321,8 +5414,8 @@
       completeRecord: function (id) {
         var r = findRecord(id);
         if (!r) return null;
-        r.orderStatus = 'Sent to buyer';
-        r.payStatus = 'Paid';
+        r.orderStatus = 'Quote Sent';
+        r.payStatus = 'Fully Paid';
         r.deliveryStatus = 'Delivered';
         save(); renderCustomers();
         return { id: r.id, completed: isCompleted(r) };
