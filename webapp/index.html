@@ -141,9 +141,18 @@
   /* Each stack is its own column, so folding a card only pulls up the cards beneath it. */
   .stack{display:flex;flex-direction:column;gap:18px;min-width:0}
   #panel-calculator .rate-strip{grid-column:1 / -1;margin:0}
-  /* The formula is a reference for later, so it stays a narrow card under the
-     rate panels instead of taking a slot beside them. */
-  #panel-calculator [data-calc-panel="rates"]{grid-column:1 / -1;justify-self:start;width:100%;max-width:400px}
+  #panel-calculator .sect-tip{position:relative;text-decoration:underline;text-underline-offset:3px;cursor:help}
+  #panel-calculator .sect-tip-box{
+    display:none;position:absolute;z-index:30;top:calc(100% + 8px);left:0;
+    width:max-content;max-width:360px;padding:8px 10px;
+    background:var(--popover);color:var(--popover-foreground);
+    border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:var(--shadow);
+    font-size:12.5px;font-weight:500;line-height:1.45;letter-spacing:0;text-transform:none;text-decoration:none;
+    text-align:left;white-space:normal;pointer-events:none;
+  }
+  #panel-calculator .sect-tip:hover .sect-tip-box{display:block}
+  #panel-calculator .sect-tip-box span{display:block}
+  #panel-calculator .sect-tip-box span+span{margin-top:6px}
   .card{background:var(--km-card);border:1px solid var(--line);border-radius:var(--radius-xl);box-shadow:var(--shadow)}
   .card-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line-2)}
   .card-h h2{margin:0;font-size:13px;font-weight:650;letter-spacing:.02em;text-transform:uppercase;color:var(--km-muted)}
@@ -463,6 +472,25 @@
   .qpaper .qempty{padding:22px 0;color:var(--km-muted);text-align:center;font-size:12px}
   .qpaper .qfoot{margin-top:18px;font-size:10px;color:var(--muted-2);text-align:center}
   .req{color:var(--destructive);font-weight:600}
+  .field.needs-attention label{color:var(--destructive);font-weight:650}
+  .field.needs-attention input{
+    border-color:var(--destructive);
+    background:var(--danger-soft);
+    box-shadow:0 0 0 3px color-mix(in oklch, var(--destructive) 32%, transparent);
+  }
+  .field.needs-attention .attn{display:block}
+  .field .attn{display:none;margin:2px 0 0;font-size:12px;font-weight:650;color:var(--destructive)}
+  .field.attn-pulse{animation:field-attn .45s ease}
+  @keyframes field-attn{
+    0%,100%{transform:translateX(0)}
+    20%{transform:translateX(-4px)}
+    40%{transform:translateX(4px)}
+    60%{transform:translateX(-3px)}
+    80%{transform:translateX(3px)}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .field.attn-pulse{animation:none}
+  }
   /* checkbox shares the label row with the field name, at text height */
   .label-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:16px}
   .check-inline{
@@ -580,7 +608,6 @@
     #panel-calculator [data-calc-panel="machine"]{order:2}
     #panel-calculator [data-calc-panel="labor"]{order:3}
     #panel-calculator [data-calc-panel="pricing"]{order:4}
-    #panel-calculator [data-calc-panel="rates"]{order:5}
     .prod-grid{grid-template-columns:1fr}
     .sticky-result{display:flex !important}
     body{padding-bottom:64px}
@@ -732,7 +759,7 @@
     <div class="calc-tools">
       <button class="btn ghost" id="btnReset" type="button">Reset to defaults</button>
     </div>
-    <p class="note" style="margin:0 0 14px">These rates assist the products. A product records the material, grams, and print time. The quotation shows that production and the price calculated from these rates.</p>
+    <p class="note" style="margin:0 0 14px">These rates assist the products. A product records each material and its grams, and the print time separately. The quotation shows that production and the price calculated from these rates.</p>
     <div class="layout">
       <div class="rate-strip" id="rateStrip"></div>
       <!-- ============ INPUTS ============ -->
@@ -741,7 +768,7 @@
           <div class="card-h">
             <h2>
               <button class="card-toggle" type="button" aria-expanded="true" aria-controls="calc-panel-materials">
-                <span>Materials</span>
+                <span class="sect-tip">Materials<span class="sect-tip-box" aria-hidden="true"><span>Material = each requirement's grams × (spool price ÷ net grams) × (1 + waste%).</span></span></span>
                 <span class="sub">Filament library</span>
                 <span class="chev" aria-hidden="true"></span>
               </button>
@@ -752,7 +779,7 @@
             <div class="filament-add">
               <button class="btn small" id="btnAddFilament" type="button">Add material</button>
             </div>
-            <p class="note">Each print uses the material selected on the product. Changing a spool price reprices those prints. Waste is applied on top.</p>
+            <p class="note">Each material requirement uses the spool selected on the product. Changing a spool price reprices products that use it. Waste is applied on top.</p>
           </div>
         </section>
 
@@ -760,7 +787,7 @@
           <div class="card-h">
             <h2>
               <button class="card-toggle" type="button" aria-expanded="true" aria-controls="calc-panel-labor">
-                <span>Labor</span>
+                <span class="sect-tip">Labor<span class="sect-tip-box" aria-hidden="true"><span>Labor = hands-on minutes ÷ 60 × the hourly rate.</span></span></span>
                 <span class="sub">Hourly rate for every product</span>
                 <span class="chev" aria-hidden="true"></span>
               </button>
@@ -777,7 +804,7 @@
           <div class="card-h">
             <h2>
               <button class="card-toggle" type="button" aria-expanded="true" aria-controls="calc-panel-machine">
-                <span>Machine</span>
+                <span class="sect-tip">Machine<span class="sect-tip-box" aria-hidden="true"><span>Machine time = print minutes ÷ 60 × (watts ÷ 1000 × ₱/kWh + printer price ÷ useful life + maintenance per hour).</span><span>Failure = (material + machine time + labor) × failure%, and it does not apply to design, hardware, finishing, or other.</span></span></span>
                 <span class="sub">Power, depreciation, and maintenance</span>
                 <span class="chev" aria-hidden="true"></span>
               </button>
@@ -792,7 +819,7 @@
           <div class="card-h">
             <h2>
               <button class="card-toggle" type="button" aria-expanded="true" aria-controls="calc-panel-pricing">
-                <span>Pricing</span>
+                <span class="sect-tip">Pricing<span class="sect-tip-box" aria-hidden="true"><span>One-piece cost adds design, hardware, finishing, and other on top of material, machine time, labor, and failure.</span><span>Suggested price starts from that cost, keeps the target margin after tax, the platform fee, and any promo, adds the fixed fee, then rounds up to the next ₱5.</span><span>Wholesale, when it is set, is that listed price minus the wholesale discount.</span></span></span>
                 <span class="sub">Target margin and tax</span>
                 <span class="chev" aria-hidden="true"></span>
               </button>
@@ -805,21 +832,6 @@
           </div>
         </section>
       </div>
-
-      <section class="card" data-calc-panel="rates">
-          <div class="card-h">
-            <h2>
-              <button class="card-toggle" type="button" aria-expanded="true" aria-controls="calc-panel-rates">
-                <span>Rates assisting each product</span>
-                <span class="sub">Per gram, per hour, per minute</span>
-                <span class="chev" aria-hidden="true"></span>
-              </button>
-            </h2>
-          </div>
-          <div class="card-b" id="calc-panel-rates">
-            <p class="note" id="rMathNote"></p>
-          </div>
-        </section>
     </div>
     </section>
 
@@ -828,7 +840,7 @@
       <div class="products-head">
         <div>
           <h2>Products</h2>
-          <p>Each product is a print you can sell. The Calculator supplies material prices and shop rates. The quotation repeats the production and the calculated price.</p>
+          <p>Each product is one sellable item and can use more than one material. The Calculator supplies spool prices and shop rates. The quotation repeats the production and the calculated price.</p>
         </div>
         <div class="toolbar">
           <input type="search" id="search" placeholder="Search products" aria-label="Search products" />
@@ -856,9 +868,10 @@
             </div>
             <div class="card-b">
               <div class="grid-2">
-                <div class="field">
+                <div class="field" id="qBuyerField">
                   <label for="qBuyer">Buyer name <span class="req">*</span></label>
-                  <div class="ctl"><input type="text" id="qBuyer" placeholder="Acme Trading" autocomplete="off" /></div>
+                  <div class="ctl"><input type="text" id="qBuyer" placeholder="Acme Trading" autocomplete="off" aria-describedby="qBuyerHint" /></div>
+                  <p class="attn" id="qBuyerHint">Add a buyer name first.</p>
                 </div>
                 <div class="field">
                   <div class="label-row">
@@ -1253,7 +1266,7 @@
   }
 
   function seedState() {
-    return {
+    var seeded = {
       version: 2,
       tab: DEFAULT_TAB,
       quotes: [],
@@ -1283,6 +1296,22 @@
         }
       ]
     };
+    seeded.products.forEach(attachMaterialRequirements);
+    return seeded;
+  }
+
+  /* The seed still describes each print with grams. Copy those grams onto
+     material requirements so the editor and the cost use the same list. */
+  function attachMaterialRequirements(product) {
+    product.materialRequirements = materialRequirementsFor(product).map(function (req) {
+      return {
+        id: req.id,
+        label: req.label,
+        grams: req.grams,
+        materialId: req.materialId
+      };
+    });
+    return product;
   }
 
   function normalizePart(p, filaments) {
@@ -1311,8 +1340,23 @@
       hardware: nonNeg(p.hardware),
       finishing: nonNeg(p.finishing),
       other: nonNeg(p.other),
-      parts: Array.isArray(p.parts) ? p.parts.map(function (part) { return normalizePart(part, filaments); }) : []
+      parts: Array.isArray(p.parts) ? p.parts.map(function (part) { return normalizePart(part, filaments); }) : [],
+      materialRequirements: materialRequirementsFrom(p, filaments)
     };
+  }
+
+  /* A saved product that already lists materials keeps that list. A product from
+     before this list existed gets one requirement from each print row's grams. */
+  function materialRequirementsFrom(p, filaments) {
+    var parts = Array.isArray(p.parts) ? p.parts.map(function (part) { return normalizePart(part, filaments); }) : [];
+    var source = Array.isArray(p.materialRequirements)
+      ? p.materialRequirements
+      : materialRequirementsFor({ parts: parts });
+    return source.map(function (req) {
+      var next = normalizeMaterialRequirement(req, filaments);
+      if (!next.id) next.id = uid("m");
+      return next;
+    });
   }
 
   /* ---------------- quotation model ---------------- */
@@ -1600,6 +1644,9 @@
     lastSyncAt: "",
     revision: null,       /* the server revision this client last saw */
     timer: null,          /* Customers-tab refresh timer */
+    editGen: 0,           /* bumps on every local save() */
+    ackedGen: 0,          /* editGen last reconciled with a finished sync */
+    remoteDirty: false,   /* a newer server revision arrived while we were editing */
   };
   var syncEls = {};
   var syncTimer = null;
@@ -1607,7 +1654,7 @@
   function syncInit() {
     try { SYNC.code = localStorage.getItem(SYNC.codeKey) || ""; } catch (e) { SYNC.code = ""; }
     renderSyncStatus();
-    if (SYNC.code) void syncPull();
+    if (SYNC.code) void syncPull({ force: true });
   }
 
   function applySyncCode(raw) {
@@ -1619,7 +1666,7 @@
     } catch (e) { /* private mode: keep it in memory only */ }
     if (syncEls.input) syncEls.input.value = code;
     renderSyncStatus();
-    if (code) void syncPull();
+    if (code) void syncPull({ force: true });
     else { SYNC.online = false; SYNC.lastError = ""; renderSyncStatus(); }
   }
 
@@ -1643,26 +1690,35 @@
     return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
   }
 
-  /* The server is the source of truth: its state replaces local state, and the
-     local copy is rewritten from it so an offline reload matches. */
+  /* The server is the source of truth for the shared dataset, but not for a
+     quote this device is in the middle of editing. */
   /* The server owns the shared dataset: inputs, products, quotes. `current` is
      the draft being edited on THIS device and is never taken from the server —
      otherwise two devices would share one draft, generate the same record id,
      and silently overwrite each other's save. The open tab is local too: the
      reply to a save still names the tab that was open when that request left,
      and applying it would jump back after the user has already moved on. */
+  function cloneQuote(q) {
+    if (!q) return null;
+    return normalizeQuote(JSON.parse(JSON.stringify(q)));
+  }
+
+  function quoteIn(list, id) {
+    if (!id || !list) return null;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id === id) return list[i];
+    }
+    return null;
+  }
+
   function adoptServerState(remote) {
     if (!remote) return false;
     var incoming = normalizeState(remote).state;
-    var localDraft = state ? state.current : null;
-    incoming.current = localDraft;
+    var localDraft = state && state.current ? cloneQuote(state.current) : null;
+    var localRec = localDraft ? cloneQuote(quoteIn(state.quotes, localDraft.id)) : null;
+    var remoteRec = localDraft ? cloneQuote(quoteIn(incoming.quotes, localDraft.id)) : null;
+    incoming.current = draftAfterAdopt(localDraft, localRec, remoteRec);
     incoming.tab = tabAfterSync(state && state.tab, incoming.tab, tabExists);
-    /* If our draft was already saved as a record, keep it pointing at that record
-       so a re-save updates rather than duplicating. */
-    if (localDraft && localDraft.id && incoming.quotes.some(function (q) { return q.id === localDraft.id; })) {
-      var rec = incoming.quotes.filter(function (q) { return q.id === localDraft.id; })[0];
-      incoming.current = normalizeQuote(JSON.parse(JSON.stringify(rec)));
-    }
     state = incoming;
     writeStored(JSON.stringify(state));
     syncInputs();
@@ -1674,8 +1730,28 @@
     return true;
   }
 
-  async function syncPull() {
+  /* True while a keystroke, an unsent save, or a focused field must not be
+     replaced by a background pull. */
+  function editorFocused() {
+    var el = document.activeElement;
+    if (!el || !el.tagName) return false;
+    var tag = el.tagName;
+    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+  }
+
+  function localWriteBusy() {
+    return !!(SYNC.pending || SYNC.pushing || editorFocused() || SYNC.editGen !== SYNC.ackedGen);
+  }
+
+  function maybeApplyRemote() {
+    if (!SYNC.remoteDirty || localWriteBusy() || !SYNC.code) return;
+    void syncPull();
+  }
+
+  async function syncPull(opts) {
     if (!SYNC.code) return false;
+    opts = opts || {};
+    var genAtStart = SYNC.editGen;
     try {
       var res = await fetch("/api/state", { headers: syncHeaders(), cache: "no-store" });
       SYNC.tried = true;
@@ -1689,8 +1765,18 @@
       SYNC.online = true;
       SYNC.lastError = "";
       SYNC.lastSyncAt = stamp();
+      /* A keystroke landed while this reply was in flight. Applying it would
+         put the field back to the value from before that keystroke. Leave the
+         revision alone so the next idle pull still notices the server moved. */
+      if (!opts.force && (SYNC.editGen !== genAtStart || SYNC.pending || SYNC.pushing)) {
+        SYNC.remoteDirty = true;
+        renderSyncStatus();
+        return false;
+      }
       if (data && typeof data.revision === "number") SYNC.revision = data.revision;
       if (data && data.state) adoptServerState(data.state);
+      SYNC.ackedGen = SYNC.editGen;
+      SYNC.remoteDirty = false;
       renderSyncStatus();
       return true;
     } catch (e) {
@@ -1726,6 +1812,7 @@
     } finally {
       SYNC.pushing = false;
       if (SYNC.pending) void flushPush();
+      else maybeApplyRemote();
     }
   }
 
@@ -1763,9 +1850,42 @@
     return sendState();
   }
 
+  /* Copy numbers the server assigned onto the local records without replacing
+     the fields the user has typed since this request left. */
+  function applyServerNumbers(data) {
+    var list = data && data.renumbered;
+    if (!Array.isArray(list) || !list.length) return;
+    var byId = {};
+    list.forEach(function (r) { if (r && r.id) byId[r.id] = r.number; });
+    (state.quotes || []).forEach(function (q) {
+      if (q && byId[q.id] != null) q.number = byId[q.id];
+    });
+    if (state.current && byId[state.current.id] != null) {
+      var cur = String(state.current.number == null ? "" : state.current.number).trim();
+      if (cur === "" || cur === "0" || cur === "00000") state.current.number = byId[state.current.id];
+    }
+    if (qEls.qNumberText) setQuoteNumberDisplay(quoteDisplayNumber(ensureCurrentQuote()));
+  }
+
+  function absorbRemoteFilaments(remote) {
+    var list = remote && remote.inputs && remote.inputs.filaments;
+    if (!Array.isArray(list) || !list.length || !state.inputs) return;
+    var local = Array.isArray(state.inputs.filaments) ? state.inputs.filaments.slice() : [];
+    var seen = {};
+    local.forEach(function (f) { if (f && f.id) seen[f.id] = true; });
+    var added = false;
+    list.forEach(function (f) {
+      if (f && f.id && !seen[f.id]) { local.push(f); seen[f.id] = true; added = true; }
+    });
+    if (!added) return;
+    state.inputs.filaments = local;
+    syncFilamentLibrary();
+  }
+
   /* One place that performs the write and handles the conflict retry, shared by
      the debounced push and the awaitable one. */
   async function sendState(retried) {
+    var sentGen = SYNC.editGen;
     var res = await fetch("/api/state/write", {
       method: "POST",
       headers: syncHeaders(),
@@ -1780,6 +1900,9 @@
     if (res.status === 409 && !retried) {
       var mine = (state.quotes || []).slice();
       var mineCurrent = state.current;
+      var mineProducts = state.products;
+      var mineInputs = state.inputs;
+      var dirty = SYNC.editGen !== sentGen || editorFocused();
       var fresh = await fetch("/api/state", { headers: syncHeaders(), cache: "no-store" })
         .then(function (r) { return r.ok ? r.json() : null; })
         .catch(function () { return null; });
@@ -1797,9 +1920,17 @@
         var ours = mine.filter(function (q) { return q.id === (mineCurrent && mineCurrent.id); })[0];
         if (ours) state.current = normalizeQuote(JSON.parse(JSON.stringify(ours)));
       }
+      /* The rejected write, plus anything typed since, is still the user's.
+         A conflict must not throw those keystrokes away. */
+      if (dirty) {
+        state.products = mineProducts;
+        state.inputs = mineInputs;
+        state.current = mineCurrent;
+      }
       writeStored(JSON.stringify(state));
       renderQuote();
       renderCustomers();
+      render();
       return sendState(true);
     }
 
@@ -1815,7 +1946,16 @@
     SYNC.lastError = "";
     SYNC.lastSyncAt = stamp();
     if (typeof data.revision === "number") SYNC.revision = data.revision;
-    if (data && data.state) adoptServerState(data.state);
+    /* The response is the snapshot from when this request left. Keystrokes
+       since then are newer and must stay on screen. */
+    if (SYNC.editGen !== sentGen) {
+      applyServerNumbers(data);
+      absorbRemoteFilaments(data && data.state);
+      writeStored(JSON.stringify(state));
+    } else {
+      if (data && data.state) adoptServerState(data.state);
+      SYNC.ackedGen = sentGen;
+    }
 
     /* name the number the server chose, when it differs from what was on screen */
     if (Array.isArray(data.renumbered) && data.renumbered.length) {
@@ -1834,6 +1974,7 @@
   }
 
   function save() {
+    SYNC.editGen++;
     writeStored(JSON.stringify(state));
     syncPush();
   }
@@ -1885,6 +2026,12 @@
       var data = await res.json();
       if (typeof data.revision !== "number") return false;
       if (SYNC.revision === null || data.revision !== SYNC.revision) {
+        /* A pull now would rebuild the field the user is typing in. Remember
+           that the server moved and apply it once the edit settles. */
+        if (localWriteBusy()) {
+          SYNC.remoteDirty = true;
+          return false;
+        }
         /* something changed: only now pull the full dataset */
         refreshPulls++;
         await syncPull();
@@ -1900,6 +2047,12 @@
     else refreshStop();
   }
   document.addEventListener("visibilitychange", refreshSync);
+  /* Moving out of a field is the moment a deferred pull can land without
+     stealing the caret. focusout fires before the next field is focused, so
+     wait a turn and then look again. */
+  document.addEventListener("focusout", function () {
+    setTimeout(maybeApplyRemote, 0);
+  });
 
   /* Manual refresh: the same stamp-then-pull path the timer uses, so the button
      cannot behave differently from the background check. A 4s cooldown after a
@@ -1966,14 +2119,16 @@
       /* Reuse the exact poll path: stamp first, pull only when it changed. */
       var changed = await refreshTick();
       /* A manual press should feel definitive, so pull unconditionally when the
-         stamp matched but the user asked anyway. */
-      if (!changed) {
+         stamp matched but the user asked anyway. Skip that pull while a field
+         is being edited — the deferred path runs it after the caret leaves. */
+      var did = changed;
+      if (!changed && !localWriteBusy()) {
         refreshPulls++;
-        await syncPull();
+        did = await syncPull();
         renderCustomers();
       }
-      setUpdatedLabel("done");
-      return true;
+      if (did) setUpdatedLabel("done");
+      return !!did;
     } finally {
       manualRefreshing = false;
       /* restart the automatic cadence from this manual check */
@@ -2157,10 +2312,67 @@
     });
   }
 
+  /* Writing a new value into the field the user is in moves the caret and
+     clears a selection. Leave that field alone, and skip a write that would
+     not change anything. */
+  function setIfIdle(el, value) {
+    if (!el || document.activeElement === el) return;
+    var next = value == null ? "" : String(value);
+    if (el.value !== next) el.value = next;
+  }
+
+  function fieldByAttr(root, attr, value) {
+    if (!root) return null;
+    var nodes = root.querySelectorAll("[" + attr + "]");
+    for (var i = 0; i < nodes.length; i++) {
+      if (nodes[i].getAttribute(attr) === value) return nodes[i];
+    }
+    return null;
+  }
+
+  function captureFieldFocus(root) {
+    var el = document.activeElement;
+    if (!el || !root || !root.contains(el) || !el.getAttribute) return null;
+    var mem = {
+      field: el.getAttribute("data-field") || "",
+      qline: el.getAttribute("data-qline") || "",
+      lf: el.getAttribute("data-lf") || "",
+      filament: "",
+      filField: el.getAttribute("data-filament-field") || ""
+    };
+    var row = el.closest ? el.closest("[data-filament]") : null;
+    if (row) mem.filament = row.getAttribute("data-filament") || "";
+    try { mem.start = el.selectionStart; mem.end = el.selectionEnd; } catch (e) { mem.start = null; }
+    return mem;
+  }
+
+  function restoreFieldFocus(root, mem) {
+    if (!mem || !root) return;
+    var el = null;
+    if (mem.field) el = fieldByAttr(root, "data-field", mem.field);
+    else if (mem.qline) {
+      var nodes = root.querySelectorAll("[data-qline]");
+      for (var i = 0; i < nodes.length; i++) {
+        if (nodes[i].getAttribute("data-qline") === mem.qline && nodes[i].getAttribute("data-lf") === mem.lf) {
+          el = nodes[i];
+          break;
+        }
+      }
+    } else if (mem.filament && mem.filField) {
+      var hostRow = fieldByAttr(root, "data-filament", mem.filament);
+      if (hostRow) el = fieldByAttr(hostRow, "data-filament-field", mem.filField);
+    }
+    if (!el || typeof el.focus !== "function") return;
+    el.focus();
+    if (typeof mem.start === "number" && typeof el.setSelectionRange === "function") {
+      try { el.setSelectionRange(mem.start, mem.end); } catch (e2) { /* number inputs have no caret */ }
+    }
+  }
+
   function syncInputs() {
     FIELDS.forEach(function (f) {
       var el = inputEls[f.key];
-      if (el && document.activeElement !== el) el.value = String(state.inputs[f.key]);
+      if (el) setIfIdle(el, state.inputs[f.key]);
     });
   }
 
@@ -2183,10 +2395,11 @@
     return list[0].id;
   }
 
-  function printsUsing(id) {
+  function materialsUsing(id) {
     var n = 0;
     state.products.forEach(function (p) {
-      (p.parts || []).forEach(function (part) { if (part.materialId === id) n++; });
+      var reqs = Array.isArray(p.materialRequirements) ? p.materialRequirements : materialRequirementsFor(p);
+      reqs.forEach(function (req) { if (req.materialId === id) n++; });
     });
     return n;
   }
@@ -2217,15 +2430,17 @@
     if (!host) return;
     var sig = list.map(function (f) { return f.id; }).join("|");
     if (host.getAttribute("data-ids") !== sig) {
+      var mem = captureFieldFocus(host);
       host.setAttribute("data-ids", sig);
       host.innerHTML = list.map(function (f) { return filamentRowHtml(f, list.length > 1); }).join("");
+      restoreFieldFocus(host, mem);
     }
     list.forEach(function (fil) {
-      var row = host.querySelector('[data-filament="' + fil.id + '"]');
+      var row = fieldByAttr(host, "data-filament", fil.id);
       if (!row) return;
       ["name", "spoolPrice", "netGrams"].forEach(function (field) {
-        var input = row.querySelector('[data-filament-field="' + field + '"]');
-        if (input && document.activeElement !== input) input.value = String(fil[field]);
+        var input = fieldByAttr(row, "data-filament-field", field);
+        if (input) setIfIdle(input, fil[field]);
       });
       var rate = row.querySelector("[data-filament-rate]");
       if (rate) rate.innerHTML = "<b>" + esc(fil.name || "Material") + "</b> costs " + money(spoolPerGram(fil)) + "/g before waste.";
@@ -2284,17 +2499,20 @@
       if (!fil) return;
       var fallback = null;
       for (var i = 0; i < list.length; i++) if (list[i].id !== id) { fallback = list[i]; break; }
-      var used = printsUsing(id);
+      var used = materialsUsing(id);
       openConfirm({
         trigger: btn,
         title: "Remove material?",
         body: used
-          ? "Remove <strong>" + esc(fil.name) + "</strong>? " + used + " print" + (used === 1 ? "" : "s")
-            + " use it and will switch to <strong>" + esc(fallback.name) + "</strong>."
+          ? "Remove <strong>" + esc(fil.name) + "</strong>? " + used + " material requirement" + (used === 1 ? " uses" : "s use")
+            + " it and will switch to <strong>" + esc(fallback.name) + "</strong>."
           : "Remove <strong>" + esc(fil.name) + "</strong> from the library?",
         confirmLabel: "Remove material",
         onConfirm: function () {
           state.products.forEach(function (p) {
+            (p.materialRequirements || []).forEach(function (req) {
+              if (req.materialId === id) req.materialId = fallback.id;
+            });
             (p.parts || []).forEach(function (part) {
               if (part.materialId === id) part.materialId = fallback.id;
             });
@@ -2334,8 +2552,6 @@
       : money(c.perGram) + "/g";
     $("#srMachine").textContent = money(c.perHour) + "/h";
     $("#srLabor").textContent = money(c.laborPerMinute) + "/min";
-    $("#rMathNote").innerHTML =
-      "<b>Material</b> = that print's spool price ÷ net grams × (1 + waste%). <b>Machine</b> = watts ÷ 1000 × ₱/kWh + printer ÷ life + maintenance per hour. <b>Labor</b> = hourly rate ÷ 60. Failure applies only to material, machine time, and labor. The suggested price uses that one-piece cost.";
 
     var warn = $("#priceWarning");
     if (c.priceImpossible || c.thinTake) warn.classList.add("show");
@@ -2460,12 +2676,59 @@
     });
   }
 
+  /* Ids and open/closed state. Typed values stay out of this, so a keystroke
+     does not rebuild the card and drop focus. */
+  function productViewSignature() {
+    var fils = filamentsFromInputs(state.inputs).map(function (f) { return f.id + "=" + f.name; }).join(",");
+    var items = visibleProducts();
+    var prods = items.map(function (p) {
+      var reqs = (p.materialRequirements || []).map(function (r) { return r.id; }).join(".");
+      var parts = (p.parts || []).map(function (part) { return part.id; }).join(".");
+      return p.id + (ui.open[p.id] ? "+" : "-") + ":" + reqs + ":" + parts;
+    }).join("|");
+    return ui.search + "\n" + ui.status + "\n" + fils + "\n" + prods;
+  }
+
+  function patchProductFields() {
+    state.products.forEach(function (p) {
+      var root = fieldByAttr(document, "data-product", p.id);
+      if (!root) return;
+      setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":name"), p.name);
+      setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":status"), p.status);
+      setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":handsOnMin"), p.handsOnMin);
+      ["design", "hardware", "finishing", "other"].forEach(function (key) {
+        setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":" + key), p[key]);
+      });
+      (p.materialRequirements || []).forEach(function (req) {
+        var mid = "material:" + p.id + ":" + req.id;
+        setIfIdle(fieldByAttr(root, "data-field", mid + ":label"), req.label);
+        setIfIdle(fieldByAttr(root, "data-field", mid + ":material"), req.materialId);
+        setIfIdle(fieldByAttr(root, "data-field", mid + ":grams"), req.grams);
+      });
+      (p.parts || []).forEach(function (part) {
+        var fid = "part:" + p.id + ":" + part.id;
+        setIfIdle(fieldByAttr(root, "data-field", fid + ":name"), part.name);
+        setIfIdle(fieldByAttr(root, "data-field", fid + ":minutes"), part.minutes);
+      });
+    });
+  }
+
   function renderProducts(c) {
     var list = $("#plist");
+    if (!list) return;
+    var sig = productViewSignature();
+    if (list.getAttribute("data-sig") === sig) {
+      refreshProductNumbers(c);
+      patchProductFields();
+      return;
+    }
+    var mem = captureFieldFocus(list);
     var items = visibleProducts();
 
     if (!items.length) {
       list.innerHTML = "<div class=\"empty\">No products match this view.</div>";
+      list.setAttribute("data-sig", sig);
+      restoreFieldFocus(list, mem);
       return;
     }
 
@@ -2515,30 +2778,50 @@
         });
       html += "</div>";
 
+      html += "<p class=\"mini-h\" style=\"margin-top:4px\">Materials</p>";
+      html += "<p class=\"note\" style=\"margin:0 0 8px\">Each line is filament for one finished piece. Print time is recorded on its own lines below.</p>";
       html += "<table class=\"parts\"><thead><tr>"
-        + "<th style=\"width:30%\">Print</th>"
-        + "<th style=\"width:22%\">Material</th>"
-        + "<th style=\"width:15%\">Grams</th>"
-        + "<th style=\"width:15%\">Minutes</th>"
+        + "<th style=\"width:34%\">Label</th>"
+        + "<th style=\"width:28%\">Material</th>"
+        + "<th style=\"width:16%\">Grams</th>"
+        + "<th></th></tr></thead><tbody>";
+      var reqs = Array.isArray(p.materialRequirements) ? p.materialRequirements : [];
+      reqs.forEach(function (req, i) {
+        var mid = "material:" + p.id + ":" + req.id;
+        html += "<tr>"
+          + "<td><input type=\"text\" data-field=\"" + esc(mid) + ":label\" value=\"" + esc(req.label) + "\" aria-label=\"Material label\" /></td>"
+          + "<td class=\"mat\"><select data-field=\"" + esc(mid) + ":material\" aria-label=\"Material\">"
+          + materialOptions(req.materialId)
+          + "</select></td>"
+          + "<td class=\"num\"><input type=\"number\" min=\"0\" step=\"0.1\" data-field=\"" + esc(mid) + ":grams\" value=\"" + req.grams + "\" aria-label=\"Grams\" /></td>"
+          + "<td class=\"num\"><span class=\"reorder\">"
+          + "<button class=\"btn icon\" type=\"button\" data-move-material=\"" + esc(p.id) + ":" + i + ":-1\" aria-label=\"Move material up\"" + (i === 0 ? " disabled" : "") + ">↑</button>"
+          + "<button class=\"btn icon\" type=\"button\" data-move-material=\"" + esc(p.id) + ":" + i + ":1\" aria-label=\"Move material down\"" + (i === reqs.length - 1 ? " disabled" : "") + ">↓</button>"
+          + "<button class=\"btn icon danger\" type=\"button\" data-del-material=\"" + esc(p.id) + ":" + esc(req.id) + "\" aria-label=\"Delete material\" style=\"padding:5px 8px\">×</button>"
+          + "</span></td></tr>";
+      });
+      html += "</tbody></table>";
+      html += "<div style=\"margin-top:10px\"><button class=\"btn small\" type=\"button\" data-add-material=\"" + esc(p.id) + "\">Add material</button></div>";
+
+      html += "<p class=\"mini-h\" style=\"margin-top:16px\">Print time</p>";
+      html += "<table class=\"parts\"><thead><tr>"
+        + "<th style=\"width:55%\">Print</th>"
+        + "<th style=\"width:18%\">Minutes</th>"
         + "<th></th></tr></thead><tbody>";
       p.parts.forEach(function (part, i) {
         var fid = "part:" + p.id + ":" + part.id;
         html += "<tr>"
-          + "<td><input type=\"text\" data-field=\"" + esc(fid) + ":name\" value=\"" + esc(part.name) + "\" aria-label=\"Part name\" /></td>"
-          + "<td class=\"mat\"><select data-field=\"" + esc(fid) + ":material\" aria-label=\"Material\">"
-          + materialOptions(part.materialId)
-          + "</select></td>"
-          + "<td class=\"num\"><input type=\"number\" min=\"0\" step=\"0.1\" data-field=\"" + esc(fid) + ":grams\" value=\"" + part.grams + "\" aria-label=\"Grams\" /></td>"
+          + "<td><input type=\"text\" data-field=\"" + esc(fid) + ":name\" value=\"" + esc(part.name) + "\" aria-label=\"Print name\" /></td>"
           + "<td class=\"num\"><input type=\"number\" min=\"0\" step=\"1\" data-field=\"" + esc(fid) + ":minutes\" value=\"" + part.minutes + "\" aria-label=\"Minutes\" /></td>"
           + "<td class=\"num\"><span class=\"reorder\">"
-          + "<button class=\"btn icon\" type=\"button\" data-move=\"" + esc(p.id) + ":" + i + ":-1\" aria-label=\"Move up\"" + (i === 0 ? " disabled" : "") + ">↑</button>"
-          + "<button class=\"btn icon\" type=\"button\" data-move=\"" + esc(p.id) + ":" + i + ":1\" aria-label=\"Move down\"" + (i === p.parts.length - 1 ? " disabled" : "") + ">↓</button>"
-          + "<button class=\"btn icon danger\" type=\"button\" data-del-part=\"" + esc(p.id) + ":" + esc(part.id) + "\" aria-label=\"Delete part\" style=\"padding:5px 8px\">×</button>"
+          + "<button class=\"btn icon\" type=\"button\" data-move=\"" + esc(p.id) + ":" + i + ":-1\" aria-label=\"Move print up\"" + (i === 0 ? " disabled" : "") + ">↑</button>"
+          + "<button class=\"btn icon\" type=\"button\" data-move=\"" + esc(p.id) + ":" + i + ":1\" aria-label=\"Move print down\"" + (i === p.parts.length - 1 ? " disabled" : "") + ">↓</button>"
+          + "<button class=\"btn icon danger\" type=\"button\" data-del-part=\"" + esc(p.id) + ":" + esc(part.id) + "\" aria-label=\"Delete print\" style=\"padding:5px 8px\">×</button>"
           + "</span></td></tr>";
       });
       html += "</tbody></table>";
 
-      html += "<div style=\"margin-top:10px\"><button class=\"btn small\" type=\"button\" data-add-part=\"" + esc(p.id) + "\">Add part</button></div>";
+      html += "<div style=\"margin-top:10px\"><button class=\"btn small\" type=\"button\" data-add-part=\"" + esc(p.id) + "\">Add print</button></div>";
 
       html += "<div class=\"prod-grid\">";
       html += "<div><p class=\"mini-h\">Totals</p>"
@@ -2556,6 +2839,8 @@
     });
 
     list.innerHTML = html;
+    list.setAttribute("data-sig", sig);
+    restoreFieldFocus(list, mem);
   }
 
   /* ---------------- product event handling ---------------- */
@@ -2580,24 +2865,38 @@
   /* What a quote shows for one product: the materials and time it takes to make,
      separate from the selling price the calculator produced. */
   function productionSummary(product) {
-    if (!product || !Array.isArray(product.parts) || !product.parts.length) return "";
+    if (!product) return "";
+    var reqs = Array.isArray(product.materialRequirements)
+      ? product.materialRequirements
+      : materialRequirementsFor(product);
     var gramsByName = {};
     var order = [];
-    var totalMinutes = 0;
-    product.parts.forEach(function (part) {
-      var name = materialName(part.materialId);
+    reqs.forEach(function (req) {
+      var name = materialName(req.materialId);
       if (!gramsByName[name]) { gramsByName[name] = 0; order.push(name); }
-      gramsByName[name] += nonNeg(part.grams);
-      totalMinutes += nonNeg(part.minutes);
+      gramsByName[name] += nonNeg(req.grams);
     });
-    var materials = order.map(function (name) { return name + " " + gramsLoose(gramsByName[name]); });
-    return materials.join(", ") + " · " + minutes(totalMinutes);
+    var totalMinutes = 0;
+    (product.parts || []).forEach(function (part) { totalMinutes += nonNeg(part.minutes); });
+    if (!order.length && totalMinutes === 0) return "";
+    if (!order.length) return minutes(totalMinutes);
+    return order.map(function (name) { return name + " " + gramsLoose(gramsByName[name]); }).join(", ")
+      + " · " + minutes(totalMinutes);
   }
 
   function lineProduction(line) {
     if (line && typeof line.production === "string" && line.production) return line.production;
     var product = line && line.productId ? findProduct(line.productId) : null;
     return productionSummary(product);
+  }
+
+  function blankMaterial(label, grams) {
+    return {
+      id: uid("m"),
+      label: label,
+      grams: grams,
+      materialId: defaultMaterialId()
+    };
   }
 
   function blankPart(name, grams, minutes) {
@@ -2615,6 +2914,12 @@
     return null;
   }
 
+  function findMaterial(product, id) {
+    var reqs = product && Array.isArray(product.materialRequirements) ? product.materialRequirements : [];
+    for (var i = 0; i < reqs.length; i++) if (reqs[i].id === id) return reqs[i];
+    return null;
+  }
+
   var plist = $("#plist");
 
   plist.addEventListener("click", function (ev) {
@@ -2629,14 +2934,69 @@
       return;
     }
 
+    var addMaterial = t.closest("[data-add-material]");
+    if (addMaterial) {
+      var mprod = findProduct(addMaterial.getAttribute("data-add-material"));
+      if (mprod) {
+        if (!Array.isArray(mprod.materialRequirements)) mprod.materialRequirements = [];
+        mprod.materialRequirements.push(blankMaterial("Material", 5));
+        ui.open[mprod.id] = true;
+        save(); render();
+        toast("Material added");
+      }
+      return;
+    }
+
+    var moveMaterial = t.closest("[data-move-material]");
+    if (moveMaterial) {
+      var mbits = moveMaterial.getAttribute("data-move-material").split(":");
+      var mm = findProduct(mbits[0]);
+      var midx = parseInt(mbits[1], 10);
+      var mdir = parseInt(mbits[2], 10);
+      if (mm && Array.isArray(mm.materialRequirements)) {
+        var mto = midx + mdir;
+        if (mto >= 0 && mto < mm.materialRequirements.length) {
+          var mtmp = mm.materialRequirements[midx];
+          mm.materialRequirements[midx] = mm.materialRequirements[mto];
+          mm.materialRequirements[mto] = mtmp;
+          save(); render();
+        }
+      }
+      return;
+    }
+
+    var delMaterial = t.closest("[data-del-material]");
+    if (delMaterial) {
+      var dm = delMaterial.getAttribute("data-del-material").split(":");
+      var dmProd = findProduct(dm[0]);
+      if (dmProd) {
+        var dmReq = findMaterial(dmProd, dm[1]);
+        var dmLabel = dmReq && dmReq.label ? dmReq.label : "this material";
+        openConfirm({
+          trigger: delMaterial,
+          title: "Delete material?",
+          body: "Delete <strong>" + esc(dmLabel) + "</strong> from <strong>" + esc(dmProd.name) + "</strong>?",
+          confirmLabel: "Delete material",
+          onConfirm: function () {
+            var target = findProduct(dm[0]);
+            if (!target || !Array.isArray(target.materialRequirements)) return;
+            target.materialRequirements = target.materialRequirements.filter(function (x) { return x.id !== dm[1]; });
+            save(); render();
+            toast("Material deleted");
+          }
+        });
+      }
+      return;
+    }
+
     var addPart = t.closest("[data-add-part]");
     if (addPart) {
       var prod = findProduct(addPart.getAttribute("data-add-part"));
       if (prod) {
-        prod.parts.push(blankPart("New part", 5, 30));
+        prod.parts.push(blankPart("New print", 0, 30));
         ui.open[prod.id] = true;
         save(); render();
-        toast("Part added");
+        toast("Print added");
       }
       return;
     }
@@ -2665,19 +3025,19 @@
       var dprod = findProduct(dp[0]);
       if (dprod) {
         var dpart = findPart(dprod, dp[1]);
-        var partName = dpart ? dpart.name : "this part";
+        var partName = dpart ? dpart.name : "this print";
         var partProdName = dprod.name;
         openConfirm({
           trigger: delPart,
-          title: "Delete part?",
-          body: "Delete <strong>" + esc(partName) + "</strong> from <strong>" + esc(partProdName) + "</strong>?",
-          confirmLabel: "Delete part",
+          title: "Delete print?",
+          body: "Delete <strong>" + esc(partName) + "</strong> from <strong>" + esc(partProdName) + "</strong>? The material list stays as it is.",
+          confirmLabel: "Delete print",
           onConfirm: function () {
             var target = findProduct(dp[0]);
             if (!target) return;
             target.parts = target.parts.filter(function (x) { return x.id !== dp[1]; });
             save(); render();
-            toast("Part deleted");
+            toast("Print deleted");
           }
         });
       }
@@ -2691,11 +3051,15 @@
       if (!prodRec) return;
       var pname = prodRec.name;
       var partCount = prodRec.parts.length;
+      var materialCount = Array.isArray(prodRec.materialRequirements) ? prodRec.materialRequirements.length : 0;
+      var counts = [];
+      if (materialCount) counts.push(materialCount + " material" + (materialCount === 1 ? "" : "s"));
+      if (partCount) counts.push(partCount + " print" + (partCount === 1 ? "" : "s"));
       openConfirm({
         trigger: delProd,
         title: "Delete product?",
         body: "Delete <strong>" + esc(pname) + "</strong>"
-          + (partCount ? " and its " + partCount + " part" + (partCount === 1 ? "" : "s") : "")
+          + (counts.length ? " and its " + counts.join(" and ") : "")
           + "?",
         confirmLabel: "Delete product",
         onConfirm: function () {
@@ -2720,7 +3084,7 @@
     if (!el || !el.dataset || !el.dataset.field) return;
     var path = el.dataset.field;
     var bits = path.split(":");
-    if (bits[0] === "part" && bits[3] === "material") return;
+    if ((bits[0] === "part" || bits[0] === "material") && bits[3] === "material") return;
     var selStart = el.selectionStart;
 
     if (bits[0] === "product" && bits.length === 3) {
@@ -2732,13 +3096,19 @@
                  || bits[2] === "finishing" || bits[2] === "other") {
         prod[bits[2]] = nonNeg(el.value);
       }
+    } else if (bits[0] === "material" && bits.length === 4) {
+      var mprod = findProduct(bits[1]);
+      if (!mprod) return;
+      var req = findMaterial(mprod, bits[2]);
+      if (!req) return;
+      if (bits[3] === "label") req.label = el.value;
+      if (bits[3] === "grams") req.grams = Math.max(0, num(el.value, 0));
     } else if (bits[0] === "part" && bits.length === 4) {
       var prod2 = findProduct(bits[1]);
       if (!prod2) return;
       var part = findPart(prod2, bits[2]);
       if (!part) return;
       if (bits[3] === "name") part.name = el.value;
-      if (bits[3] === "grams") part.grams = Math.max(0, num(el.value, 0));
       if (bits[3] === "minutes") part.minutes = Math.max(0, num(el.value, 0));
     }
     save();
@@ -2756,14 +3126,14 @@
       save(); render();
       return;
     }
-    if (bits[0] === "part" && bits[3] === "material") {
-      var prod2 = findProduct(bits[1]);
-      if (!prod2) return;
-      var part = findPart(prod2, bits[2]);
-      if (!part) return;
-      var known = filamentsFromInputs(state.inputs).some(function (f) { return f.id === el.value; });
-      if (!known) return;
-      part.materialId = el.value;
+    if (bits[0] === "material" && bits[3] === "material") {
+      var mprod = findProduct(bits[1]);
+      if (!mprod) return;
+      var req = findMaterial(mprod, bits[2]);
+      if (!req) return;
+      var knownMaterial = filamentsFromInputs(state.inputs).some(function (f) { return f.id === el.value; });
+      if (!knownMaterial) return;
+      req.materialId = el.value;
       save();
       refreshProductNumbers(compute(state.inputs));
     }
@@ -2782,7 +3152,8 @@
     var p = {
       id: uid("p"), name: "New product", status: "Not Started",
       handsOnMin: 0, design: 0, hardware: 0, finishing: 0, other: 0,
-      parts: [blankPart("Part 1", 5, 30)]
+      parts: [blankPart("Print 1", 0, 30)],
+      materialRequirements: [blankMaterial("Material", 5)]
     };
     state.products.unshift(p);
     ui.open[p.id] = true;
@@ -2802,8 +3173,16 @@
     lines.push("KMLabs — 3D print quote");
     lines.push(p.name);
     lines.push("");
-    p.parts.forEach(function (part) {
-      lines.push("- " + part.name + " (" + materialName(part.materialId) + "): " + gramsLoose(part.grams) + ", " + minutes(part.minutes));
+    lines.push("Materials");
+    (p.materialRequirements || []).forEach(function (req) {
+      var spool = materialName(req.materialId);
+      var label = typeof req.label === "string" ? req.label.trim() : "";
+      var title = label && label !== spool ? label + " (" + spool + ")" : spool;
+      lines.push("- " + title + ": " + gramsLoose(req.grams));
+    });
+    lines.push("Print time");
+    (p.parts || []).forEach(function (part) {
+      lines.push("- " + part.name + ": " + minutes(part.minutes));
     });
     lines.push("");
     lines.push("Filament: " + gramsLoose(t.grams) + " · Print time: " + minutes(t.minutes));
@@ -2923,16 +3302,18 @@
 
   function renderQuoteEditor() {
     var q = ensureCurrentQuote();
-    qEls.qBuyer.value = q.buyer || "";
+    setIfIdle(qEls.qBuyer, q.buyer || "");
     setQuoteNumberDisplay(quoteDisplayNumber(q));
-    qEls.qDate.value = q.date || "";
-    qEls.qNotes.value = q.notes || "";
-    if (document.activeElement !== qEls.qPacking) qEls.qPacking.value = String(q.packing || 0);
-    if (document.activeElement !== qEls.qShipping) qEls.qShipping.value = String(q.shipping || 0);
-    qEls.qShowNumber.checked = q.showNumber !== false;
-    qEls.qOrderStatus.value = q.orderStatus || ORDER_STATUSES[0];
-    qEls.qPayStatus.value = q.payStatus || PAY_STATUSES[0];
-    qEls.qDeliveryStatus.value = q.deliveryStatus || DELIVERY_STATUSES[0];
+    setIfIdle(qEls.qDate, q.date || "");
+    setIfIdle(qEls.qNotes, q.notes || "");
+    setIfIdle(qEls.qPacking, q.packing || 0);
+    setIfIdle(qEls.qShipping, q.shipping || 0);
+    if (qEls.qShowNumber && document.activeElement !== qEls.qShowNumber) {
+      qEls.qShowNumber.checked = q.showNumber !== false;
+    }
+    setIfIdle(qEls.qOrderStatus, q.orderStatus || ORDER_STATUSES[0]);
+    setIfIdle(qEls.qPayStatus, q.payStatus || PAY_STATUSES[0]);
+    setIfIdle(qEls.qDeliveryStatus, q.deliveryStatus || DELIVERY_STATUSES[0]);
     renderEditingBanner();
     renderQuoteLines();
     renderQuoteSavedList();
@@ -2963,8 +3344,40 @@
     }
   }
 
+  function quoteLineViewSignature(q) {
+    var prods = state.products.map(function (p) { return p.id + "=" + p.name; }).join(",");
+    var lines = (q.lines || []).map(function (l) {
+      return [l.id, l.productId || "", l.name || "", l.production || ""].join("\u001f");
+    }).join("\u001e");
+    return prods + "\u0000" + lines;
+  }
+
+  function patchQuoteLines(q) {
+    (q.lines || []).forEach(function (l) {
+      var row = fieldByAttr(qEls.qLines, "data-line", l.id);
+      if (!row) return;
+      var nodes = row.querySelectorAll("[data-lf]");
+      for (var i = 0; i < nodes.length; i++) {
+        var lf = nodes[i].getAttribute("data-lf");
+        if (lf === "productId") setIfIdle(nodes[i], l.productId || "");
+        else if (lf === "qty") setIfIdle(nodes[i], l.qty);
+        else if (lf === "unitPrice") setIfIdle(nodes[i], l.unitPrice);
+      }
+      var lt = row.querySelector(".lt");
+      if (lt) lt.textContent = money(lineTotal(l));
+    });
+    qEls.qLineCount.textContent = q.lines.length + (q.lines.length === 1 ? " line" : " lines");
+    qEls.qGrand.textContent = money(quoteTotal(q));
+  }
+
   function renderQuoteLines() {
     var q = ensureCurrentQuote();
+    var sig = quoteLineViewSignature(q);
+    if (qEls.qLines.getAttribute("data-line-sig") === sig) {
+      patchQuoteLines(q);
+      return;
+    }
+    var mem = captureFieldFocus(qEls.qLines);
     var opts = state.products.map(function (p) {
       return "<option value=\"" + esc(p.id) + "\">" + esc(p.name) + "</option>";
     }).join("");
@@ -2983,13 +3396,15 @@
       html += "</div>";
     });
     qEls.qLines.innerHTML = html;
+    qEls.qLines.setAttribute("data-line-sig", sig);
     // reflect the stored productId after the select exists
     q.lines.forEach(function (l) {
-      var sel = qEls.qLines.querySelector("select[data-qline=\"" + l.id + "\"]");
-      if (sel) sel.value = l.productId || "";
+      var sel = fieldByAttr(qEls.qLines, "data-qline", l.id);
+      if (sel && sel.tagName === "SELECT") sel.value = l.productId || "";
     });
     qEls.qLineCount.textContent = q.lines.length + (q.lines.length === 1 ? " line" : " lines");
     qEls.qGrand.textContent = money(quoteTotal(q));
+    restoreFieldFocus(qEls.qLines, mem);
   }
 
   function renderQuoteSavedList() {
@@ -2999,8 +3414,10 @@
       opts += "<option value=\"" + esc(s.id) + "\"" + (s.id === q.id ? " selected" : "") + ">"
         + esc(migrateQuoteNumber(s.number)) + " · " + esc(s.buyer || "no buyer") + " · " + money(quoteTotal(s)) + "</option>";
     });
-    qEls.qSavedAt.innerHTML = opts;
-    qEls.qSavedAt.value = state.quotes.some(function (s) { return s.id === q.id; }) ? q.id : "";
+    if (document.activeElement !== qEls.qSavedAt) {
+      qEls.qSavedAt.innerHTML = opts;
+      qEls.qSavedAt.value = state.quotes.some(function (s) { return s.id === q.id; }) ? q.id : "";
+    }
     if (qEls.qDeleteSaved) {
       var saved = state.quotes.some(function (s) { return s.id === q.id; });
       qEls.qDeleteSaved.hidden = !saved;
@@ -3372,13 +3789,32 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
   }
 
+  function markBuyerNeeded() {
+    var field = document.getElementById("qBuyerField");
+    if (!field) return;
+    field.classList.remove("attn-pulse");
+    void field.offsetWidth;
+    field.classList.add("needs-attention", "attn-pulse");
+    qEls.qBuyer.setAttribute("aria-invalid", "true");
+    field.scrollIntoView({ block: "center", behavior: "smooth" });
+    qEls.qBuyer.focus();
+  }
+
+  function clearBuyerNeeded() {
+    var field = document.getElementById("qBuyerField");
+    if (!field) return;
+    field.classList.remove("needs-attention", "attn-pulse");
+    qEls.qBuyer.removeAttribute("aria-invalid");
+  }
+
   function requireBuyer() {
     var q = ensureCurrentQuote();
     if (!currentQuoteBuyer(q)) {
-      qEls.qBuyer.focus();
+      markBuyerNeeded();
       toast("Add a buyer name first");
       return false;
     }
+    clearBuyerNeeded();
     return true;
   }
 
@@ -3425,6 +3861,7 @@
   function wireQuote() {
     qEls.qBuyer.addEventListener("input", function () {
       ensureCurrentQuote().buyer = qEls.qBuyer.value;
+      if (currentQuoteBuyer(ensureCurrentQuote())) clearBuyerNeeded();
       quoteTouch();
     });
     qEls.qDate.addEventListener("input", function () {
@@ -4147,9 +4584,11 @@
     if (!root) return;
     var saved = readCalcPanels();
     root.querySelectorAll("[data-calc-panel]").forEach(function (card) {
+      var btn = card.querySelector(".card-toggle");
+      if (!btn) return;
       var id = card.getAttribute("data-calc-panel");
       setCalcPanel(card, saved[id] !== false);
-      card.querySelector(".card-toggle").addEventListener("click", function () {
+      btn.addEventListener("click", function () {
         var open = card.classList.contains("is-collapsed");
         setCalcPanel(card, open);
         var state = readCalcPanels();

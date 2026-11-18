@@ -3,13 +3,16 @@ import assert from "node:assert/strict";
 import {
   deriveRates,
   filamentsFromInputs,
+  materialRequirementsFor,
   mergeSharedFilaments,
+  normalizeMaterialRequirement,
   pieceCost,
   quoteGrandTotal,
   quoteChargeLines,
   migrateShopState,
   spoolPerGram,
   tabAfterSync,
+  draftAfterAdopt,
 } from "../lib/shop-model.mjs";
 
 const ratesInput = {
@@ -121,6 +124,79 @@ test("each print is costed from its own material, and a missing material is PLA"
   }, rates);
   assert.equal(piece.material, 44);
   assert.equal(piece.grams, 24);
+});
+
+test("two material requirements use their own spools, and one print is timed once", () => {
+  const rates = deriveRates(Object.assign({}, ratesInput, {
+    filaments: [
+      { id: "green", name: "Green PLA", spoolPrice: 1000, netGrams: 1000 },
+      { id: "red", name: "Red PLA", spoolPrice: 1800, netGrams: 1000 },
+    ],
+  }));
+  const piece = pieceCost({
+    materialRequirements: [
+      { id: "g", label: "Petals", grams: 5, materialId: "green" },
+      { id: "r", label: "Center", grams: 11, materialId: "red" },
+    ],
+    parts: [{ name: "Flower", minutes: 60, grams: 999, materialId: "green" }],
+    handsOnMin: 0,
+  }, rates);
+  assert.equal(piece.grams, 16);
+  assert.equal(piece.material, 5 + 11 * 1.8);
+  assert.equal(piece.minutes, 60);
+});
+
+test("shop waste applies to each material requirement from its own spool", () => {
+  const rates = deriveRates(Object.assign({}, ratesInput, {
+    wastePct: 10,
+    filaments: [
+      { id: "pla", name: "PLA", spoolPrice: 1000, netGrams: 1000 },
+      { id: "petg", name: "PETG", spoolPrice: 2000, netGrams: 1000 },
+    ],
+  }));
+  const piece = pieceCost({
+    materialRequirements: [
+      { grams: 10, materialId: "pla" },
+      { grams: 10, materialId: "petg" },
+    ],
+    parts: [{ minutes: 0 }],
+    handsOnMin: 0,
+  }, rates);
+  assert.equal(Math.round(piece.material * 100) / 100, 33);
+});
+
+test("a print row without a material list still supplies one requirement per row", () => {
+  const reqs = materialRequirementsFor({
+    parts: [{ id: "t1", name: "Case", grams: 11, minutes: 34, materialId: "petg" }],
+  });
+  assert.equal(reqs.length, 1);
+  assert.equal(reqs[0].id, "t1");
+  assert.equal(reqs[0].label, "Case");
+  assert.equal(reqs[0].grams, 11);
+  assert.equal(reqs[0].materialId, "petg");
+  assert.equal(reqs[0].minutes, undefined);
+});
+
+test("an explicit empty material list does not revive grams stored on a print row", () => {
+  const piece = pieceCost({
+    materialRequirements: [],
+    parts: [{ grams: 10, minutes: 30, materialId: "pla" }],
+    handsOnMin: 0,
+  }, deriveRates(ratesInput));
+  assert.equal(piece.material, 0);
+  assert.equal(piece.grams, 0);
+  assert.equal(piece.minutes, 30);
+});
+
+test("an unknown material requirement uses the first spool", () => {
+  const filaments = [
+    { id: "pla", name: "PLA", spoolPrice: 1000, netGrams: 1000 },
+    { id: "petg", name: "PETG", spoolPrice: 1800, netGrams: 1000 },
+  ];
+  const req = normalizeMaterialRequirement({ grams: 4, materialId: "gone", label: "Stem" }, filaments);
+  assert.equal(req.materialId, "pla");
+  assert.equal(req.label, "Stem");
+  assert.equal(req.grams, 4);
 });
 
 test("a saved filament price becomes the PLA spool, and the spool replaces price per kg", () => {
@@ -250,6 +326,30 @@ test("a second load of version 2 does not divide again", () => {
   assert.equal(twice.products[0].parts[0].grams, 2);
   assert.equal(twice.products[0].design, 1);
   assert.equal(twice.products[0].handsOnMin, 5);
+});
+
+test("a sync reply keeps an unsaved edit on the open quote", () => {
+  const saved = { id: "q1", number: "00007", buyer: "Ana", lines: [] };
+  const typed = { id: "q1", number: "00007", buyer: "Ana Cruz", lines: [] };
+  const remote = { id: "q1", number: "00007", buyer: "Ana", lines: [] };
+  const kept = draftAfterAdopt(typed, saved, remote);
+  assert.equal(kept.buyer, "Ana Cruz");
+  assert.equal(kept.number, "00007");
+
+  const clean = draftAfterAdopt(saved, saved, { id: "q1", number: "00007", buyer: "Ana Reyes", lines: [] });
+  assert.equal(clean.buyer, "Ana Reyes");
+
+  const numbered = draftAfterAdopt(
+    { id: "q2", number: "", buyer: "Bea", lines: [] },
+    null,
+    { id: "q2", number: "00008", buyer: "Bea", lines: [] },
+  );
+  assert.equal(numbered.buyer, "Bea");
+  assert.equal(numbered.number, "00008");
+
+  const unsaved = draftAfterAdopt({ id: "q3", number: "", buyer: "Cia", lines: [] }, null, null);
+  assert.equal(unsaved.buyer, "Cia");
+  assert.equal(draftAfterAdopt(null, null, remote), null);
 });
 
 test("a sync reply keeps the tab already open on this device", () => {
