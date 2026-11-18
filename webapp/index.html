@@ -179,13 +179,6 @@
     transform:translateY(-2px) rotate(45deg);
   }
   #panel-calculator .card.is-collapsed .chev{transform:translateY(0) rotate(-45deg)}
-  .filament-row{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}
-  .filament-row + .filament-row{margin-top:14px;padding-top:14px;border-top:1px solid var(--line-2)}
-  .filament-top{grid-column:1 / -1;display:flex;align-items:flex-end;gap:8px}
-  .filament-top .field{flex:1;min-width:0}
-  .filament-top .btn{margin-bottom:1px}
-  .filament-row .filament-rate{grid-column:1 / -1;margin:0}
-  .filament-add{margin-top:12px}
 
   /* ---------- fields ---------- */
   .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}
@@ -388,6 +381,7 @@
   .tabpanel[hidden]{display:none}
   /* the compact bar reports the batch calculator, so it stays on that tab */
   body[data-tab="products"] .sticky-result{display:none !important}
+  body[data-tab="materials"] .sticky-result{display:none !important}
   body[data-tab="quotation"] .sticky-result{display:none !important}
   body[data-tab="customers"] .sticky-result{display:none !important}
 
@@ -622,6 +616,16 @@
   table.cust .buyer{font-weight:550;color:var(--ink-2);overflow-wrap:anywhere;min-width:110px}
   table.cust .acts{text-align:right;white-space:nowrap}
   table.cust .acts .btn+.btn{margin-left:6px}
+  /* Materials is a catalog table. The name keeps a readable width and the row
+     scrolls sideways on a phone rather than crushing the spool name. */
+  table.mats{width:max-content;min-width:100%}
+  table.mats th:first-child,table.mats td:first-child{min-width:15rem}
+  table.mats .num{width:7.75rem}
+  table.mats .grams{width:6.75rem}
+  table.mats td.rate{font-weight:650;color:var(--ink)}
+  table.mats input{font-size:13px;padding:6px 8px}
+  table.mats .ctl.money input{padding-left:20px;padding-right:8px}
+  table.mats .has-suf input{padding-right:26px}
   .cust-empty{padding:38px 18px;text-align:center}
   .cust-empty .big{font-size:14.5px;font-weight:600;color:var(--ink-2);margin-bottom:5px}
   .cust-empty .sub2{font-size:12.5px;color:var(--km-muted)}
@@ -641,10 +645,9 @@
   @media (max-width:1020px){
     .layout{grid-template-columns:1fr}
     #panel-calculator .stack{display:contents}
-    #panel-calculator [data-calc-panel="materials"]{order:1}
-    #panel-calculator [data-calc-panel="machine"]{order:2}
-    #panel-calculator [data-calc-panel="labor"]{order:3}
-    #panel-calculator [data-calc-panel="pricing"]{order:4}
+    #panel-calculator [data-calc-panel="machine"]{order:1}
+    #panel-calculator [data-calc-panel="labor"]{order:2}
+    #panel-calculator [data-calc-panel="pricing"]{order:3}
     .prod-grid{grid-template-columns:1fr}
     .sticky-result{display:flex !important}
     body{padding-bottom:64px}
@@ -658,7 +661,7 @@
     .hero-top .val{font-size:30px}
   }
   @media (max-width:520px){
-    .grid-2,.grid-3,.filament-row{grid-template-columns:1fr}
+    .grid-2,.grid-3{grid-template-columns:1fr}
     .prod-top{grid-template-columns:1fr 1fr}
     .prod-top > .field:first-child{grid-column:1 / -1}
     .top-actions{width:100%}
@@ -673,9 +676,8 @@
   @media (max-width:640px){
     /* Stack each line instead of hiding the price: the unit price stays editable. */
     .lines-head{display:none}
-    /* four tabs must fit a phone: equal shares, no horizontal scroll */
-    .tabbar{overflow-x:visible}
-    .tabbtn{flex:1 1 0;min-width:0;padding:9px 6px;font-size:12.5px}
+    /* Five labels fit a common phone; a narrower one scrolls the bar. */
+    .tabbtn{padding:8px 5px;font-size:11.5px}
     .litem{
       grid-template-columns:minmax(0,1fr) 72px 30px;
       grid-template-areas:"prod prod del" "qty price price" "spec spec spec" "ltotal ltotal ltotal";
@@ -796,30 +798,27 @@
     <div class="calc-tools">
       <button class="btn ghost" id="btnReset" type="button">Reset to defaults</button>
     </div>
-    <p class="note" style="margin:0 0 14px">These rates assist the products. A product records each material and its grams, and the print time separately. The quotation shows that production and the price calculated from these rates.</p>
+    <p class="note" style="margin:0 0 14px">Labor, machine, and pricing. Spool prices live on Materials. A product records each material and its grams, and the print time separately. The quotation shows that production and the price calculated from these rates.</p>
     <div class="layout">
       <div class="rate-strip" id="rateStrip"></div>
-      <!-- ============ INPUTS ============ -->
       <div class="stack">
-        <section class="card" data-calc-panel="materials">
+        <section class="card" data-calc-panel="machine">
           <div class="card-h">
             <h2>
-              <button class="card-toggle" type="button" aria-expanded="true" aria-controls="calc-panel-materials">
-                <span class="sect-tip">Materials<span class="sect-tip-box" aria-hidden="true"><span>Per-piece filament = grams × (spool price ÷ net grams) × (1 + waste%). Grams marked This batch are the slicer total and are not increased by the waste percentage.</span></span></span>
-                <span class="sub">Filament library</span>
+              <button class="card-toggle" type="button" aria-expanded="true" aria-controls="calc-panel-machine">
+                <span class="sect-tip">Machine<span class="sect-tip-box" aria-hidden="true"><span>Machine time = print minutes ÷ 60 × (watts ÷ 1000 × ₱/kWh + printer price ÷ useful life + maintenance per hour).</span><span>Waste is added only to per-piece grams. Grams marked This batch are the slicer total and are not increased.</span><span>Failure = (material + machine time + labor) × failure%, and it does not apply to design, hardware, finishing, or other.</span></span></span>
+                <span class="sub">Power, depreciation, waste, and maintenance</span>
                 <span class="chev" aria-hidden="true"></span>
               </button>
             </h2>
           </div>
-          <div class="card-b" id="calc-panel-materials">
-            <div id="filamentLibrary"></div>
-            <div class="filament-add">
-              <button class="btn small" id="btnAddFilament" type="button">Add material</button>
-            </div>
-            <p class="note">Each material requirement uses the spool selected on the product. Changing a spool price reprices products that use it. The waste percentage is added to per-piece grams. Grams marked This batch already include purge and support, so they are not increased again.</p>
+          <div class="card-b" id="calc-panel-machine">
+            <div class="grid-2" id="group-machine"></div>
           </div>
         </section>
+      </div>
 
+      <div class="stack">
         <section class="card" data-calc-panel="labor">
           <div class="card-h">
             <h2>
@@ -832,23 +831,6 @@
           </div>
           <div class="card-b" id="calc-panel-labor">
             <div class="grid-2" id="group-labor"></div>
-          </div>
-        </section>
-      </div>
-
-      <div class="stack">
-        <section class="card" data-calc-panel="machine">
-          <div class="card-h">
-            <h2>
-              <button class="card-toggle" type="button" aria-expanded="true" aria-controls="calc-panel-machine">
-                <span class="sect-tip">Machine<span class="sect-tip-box" aria-hidden="true"><span>Machine time = print minutes ÷ 60 × (watts ÷ 1000 × ₱/kWh + printer price ÷ useful life + maintenance per hour).</span><span>Failure = (material + machine time + labor) × failure%, and it does not apply to design, hardware, finishing, or other.</span></span></span>
-                <span class="sub">Power, depreciation, and maintenance</span>
-                <span class="chev" aria-hidden="true"></span>
-              </button>
-            </h2>
-          </div>
-          <div class="card-b" id="calc-panel-machine">
-            <div class="grid-2" id="group-machine"></div>
           </div>
         </section>
 
@@ -872,12 +854,46 @@
     </div>
     </section>
 
+    <!-- ============ MATERIALS ============ -->
+    <section class="tabpanel" id="panel-materials" role="tabpanel" aria-labelledby="tab-materials" tabindex="0" hidden>
+      <div class="products-head">
+        <div>
+          <h2>Materials</h2>
+          <p>Each row is one spool. Cost per gram is the spool price divided by net grams, before the waste percentage on the Calculator. Changing a price reprices every product that uses that spool.</p>
+        </div>
+        <div class="toolbar">
+          <input type="search" id="materialSearch" placeholder="Search materials" aria-label="Search materials" />
+          <button class="btn primary" id="btnAddFilament" type="button">Add material</button>
+        </div>
+      </div>
+      <div class="cust-wrap">
+        <div class="cust-scroll" id="materialScroll">
+          <table class="cust mats">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th class="num">Spool price</th>
+                <th class="num grams">Net grams</th>
+                <th class="num">Cost / g</th>
+                <th class="acts">Remove</th>
+              </tr>
+            </thead>
+            <tbody id="filamentLibrary"></tbody>
+          </table>
+        </div>
+        <div class="cust-empty" id="materialEmpty" hidden>
+          <div class="big">No materials match</div>
+          <div class="sub2">Try a different name, or clear the search.</div>
+        </div>
+      </div>
+    </section>
+
     <!-- ============ PRODUCTS ============ -->
     <section class="tabpanel" id="panel-products" role="tabpanel" aria-labelledby="tab-products" tabindex="0">
       <div class="products-head">
         <div>
           <h2>Products</h2>
-          <p>Each product is one sellable item and can use more than one material. The Calculator supplies spool prices and shop rates. The quotation repeats the production and the calculated price.</p>
+          <p>Each product is one sellable item and can use more than one material. Materials supplies the spool prices. The Calculator supplies the shop rates. The quotation repeats the production and the calculated price.</p>
         </div>
         <div class="toolbar">
           <button class="btn" id="productSort" type="button" aria-label="Sorted by product name, A to Z">A → Z</button>
@@ -1128,7 +1144,7 @@
 
 <div class="sticky-result" id="stickyResult">
   <div class="sr-item">
-    <span class="sr-lab">Filament</span>
+    <span class="sr-lab">Materials</span>
     <span class="sr-val" id="srFilament">—</span>
   </div>
   <div class="sr-item">
@@ -1225,6 +1241,7 @@
      entry here plus its <section class="tabpanel" id="panel-<id>"> markup. */
   var TABS = [
     { id: "products",   label: "Products",   panel: "panel-products" },
+    { id: "materials",  label: "Materials",  panel: "panel-materials" },
     { id: "calculator", label: "Calculator", panel: "panel-calculator" },
     { id: "quotation",  label: "Quotation",  panel: "panel-quotation" },
     { id: "customers",  label: "Customers",  panel: "panel-customers" }
@@ -2499,38 +2516,64 @@
     return n;
   }
 
+  function filamentQuery() {
+    return ui && ui.materialSearch ? String(ui.materialSearch).trim().toLowerCase() : "";
+  }
+
+  function editingFilamentId() {
+    var active = document.activeElement;
+    if (!active || !active.closest) return "";
+    var row = active.closest("[data-filament]");
+    return row ? (row.getAttribute("data-filament") || "") : "";
+  }
+
+  function visibleFilaments(list) {
+    var q = filamentQuery();
+    if (!q) return list;
+    var editing = editingFilamentId();
+    return list.filter(function (f) {
+      if (f.id === editing) return true;
+      return String(f.name || "").toLowerCase().indexOf(q) >= 0;
+    });
+  }
+
   function filamentRowHtml(fil, canRemove) {
     var id = esc(fil.id);
-    return "<div class=\"filament-row\" data-filament=\"" + id + "\">"
-      + "<div class=\"filament-top\">"
-      + "<div class=\"field\"><label for=\"fil-name-" + id + "\">Name</label>"
-      + "<div class=\"ctl\"><input type=\"text\" id=\"fil-name-" + id + "\" data-filament-field=\"name\" value=\"" + esc(fil.name) + "\" /></div></div>"
+    return "<tr data-filament=\"" + id + "\">"
+      + "<td><input type=\"text\" id=\"fil-name-" + id + "\" data-filament-field=\"name\" aria-label=\"Name\" value=\"" + esc(fil.name) + "\" /></td>"
+      + "<td class=\"num\"><div class=\"ctl money\"><span class=\"pre\">₱</span>"
+      + "<input type=\"number\" id=\"fil-price-" + id + "\" min=\"0\" step=\"1\" inputmode=\"decimal\" data-filament-field=\"spoolPrice\" aria-label=\"Spool price\" value=\"" + fil.spoolPrice + "\" /></div></td>"
+      + "<td class=\"num\"><div class=\"ctl has-suf\">"
+      + "<input type=\"number\" id=\"fil-grams-" + id + "\" min=\"1\" step=\"1\" inputmode=\"decimal\" data-filament-field=\"netGrams\" aria-label=\"Net grams\" value=\"" + fil.netGrams + "\" />"
+      + "<span class=\"suf\">g</span></div></td>"
+      + "<td class=\"num rate\" data-filament-rate=\"" + id + "\"></td>"
+      + "<td class=\"acts\">"
       + (canRemove
         ? "<button class=\"btn small danger\" type=\"button\" data-del-filament=\"" + id + "\">Remove</button>"
         : "")
-      + "</div>"
-      + "<div class=\"field\"><label for=\"fil-price-" + id + "\">Spool price <span class=\"tip\">(purchase)</span></label>"
-      + "<div class=\"ctl money\"><span class=\"pre\">₱</span>"
-      + "<input type=\"number\" id=\"fil-price-" + id + "\" min=\"0\" step=\"1\" inputmode=\"decimal\" data-filament-field=\"spoolPrice\" value=\"" + fil.spoolPrice + "\" /></div></div>"
-      + "<div class=\"field\"><label for=\"fil-grams-" + id + "\">Net weight <span class=\"tip\">(on the spool)</span></label>"
-      + "<div class=\"ctl\"><input type=\"number\" id=\"fil-grams-" + id + "\" min=\"1\" step=\"1\" inputmode=\"decimal\" data-filament-field=\"netGrams\" value=\"" + fil.netGrams + "\" />"
-      + "<span class=\"suf\">g</span></div></div>"
-      + "<p class=\"note filament-rate\" data-filament-rate=\"" + id + "\"></p>"
-      + "</div>";
+      + "</td></tr>";
   }
 
   function syncFilamentLibrary() {
     var list = ensureFilaments();
+    var shown = visibleFilaments(list);
     var host = $("#filamentLibrary");
     if (!host) return;
-    var sig = list.map(function (f) { return f.id; }).join("|");
-    if (host.getAttribute("data-ids") !== sig) {
+    var empty = $("#materialEmpty");
+    var scroll = $("#materialScroll");
+    if (scroll) scroll.hidden = shown.length === 0;
+    if (empty) empty.hidden = shown.length !== 0;
+    var sig = shown.map(function (f) { return f.id; }).join("|");
+    if (!shown.length) {
+      host.innerHTML = "";
+      host.setAttribute("data-ids", "");
+    } else if (host.getAttribute("data-ids") !== sig) {
       var mem = captureFieldFocus(host);
       host.setAttribute("data-ids", sig);
-      host.innerHTML = list.map(function (f) { return filamentRowHtml(f, list.length > 1); }).join("");
+      host.innerHTML = shown.map(function (f) { return filamentRowHtml(f, list.length > 1); }).join("");
       restoreFieldFocus(host, mem);
     }
-    list.forEach(function (fil) {
+    shown.forEach(function (fil) {
       var row = fieldByAttr(host, "data-filament", fil.id);
       if (!row) return;
       ["name", "spoolPrice", "netGrams"].forEach(function (field) {
@@ -2538,7 +2581,7 @@
         if (input) setIfIdle(input, fil[field]);
       });
       var rate = row.querySelector("[data-filament-rate]");
-      if (rate) rate.innerHTML = "<b>" + esc(fil.name || "Material") + "</b> costs " + money(spoolPerGram(fil)) + "/g before waste.";
+      if (rate) rate.textContent = money(spoolPerGram(fil));
     });
     state.inputs.pricePerKg = spoolPerGram(list[0]) * 1000;
   }
@@ -2619,8 +2662,17 @@
         }
       });
     });
+    var search = $("#materialSearch");
+    if (search) {
+      search.addEventListener("input", function () {
+        ui.materialSearch = search.value;
+        render();
+      });
+    }
     $("#btnAddFilament").addEventListener("click", function () {
       var fil = { id: uid("fil"), name: "New material", spoolPrice: 1000, netGrams: 1000 };
+      ui.materialSearch = "";
+      if (search) search.value = "";
       ensureFilaments().push(fil);
       save();
       render();
@@ -2637,14 +2689,10 @@
     syncFilamentLibrary();
     var materials = c.filaments || [];
 
-    $("#rateStrip").innerHTML = materials.map(function (fil) {
-      return "<span class=\"chip\">" + esc(fil.name) + " <b>" + money(fil.perGram) + "/g</b></span>";
-    }).join("")
+    $("#rateStrip").innerHTML = "<span class=\"chip\">Materials <b>" + materials.length + "</b></span>"
       + "<span class=\"chip\">Machine <b>" + money(c.perHour) + "/h</b></span>"
       + "<span class=\"chip\">Labor <b>" + money(c.laborPerMinute) + "/min</b></span>";
-    $("#srFilament").textContent = materials.length > 1
-      ? materials.length + " materials"
-      : money(c.perGram) + "/g";
+    $("#srFilament").textContent = String(materials.length);
     $("#srMachine").textContent = money(c.perHour) + "/h";
     $("#srLabor").textContent = money(c.laborPerMinute) + "/min";
 
@@ -2682,7 +2730,7 @@
     return s === "Done" ? "dn" : s === "In Progress" ? "ip" : "ns";
   }
 
-  var ui = { search: "", status: "all", open: {}, productSort: "az", custSearch: "", custSort: "date-desc" };
+  var ui = { search: "", status: "all", open: {}, productSort: "az", materialSearch: "", custSearch: "", custSort: "date-desc" };
 
   function visibleProducts() {
     var q = ui.search.trim().toLowerCase();
