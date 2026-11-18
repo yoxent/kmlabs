@@ -647,7 +647,8 @@
     #panel-calculator .stack{display:contents}
     #panel-calculator [data-calc-panel="machine"]{order:1}
     #panel-calculator [data-calc-panel="labor"]{order:2}
-    #panel-calculator [data-calc-panel="pricing"]{order:3}
+    #panel-calculator [data-calc-panel="loss"]{order:3}
+    #panel-calculator [data-calc-panel="pricing"]{order:4}
     .prod-grid{grid-template-columns:1fr}
     .sticky-result{display:flex !important}
     body{padding-bottom:64px}
@@ -798,7 +799,7 @@
     <div class="calc-tools">
       <button class="btn ghost" id="btnReset" type="button">Reset to defaults</button>
     </div>
-    <p class="note" style="margin:0 0 14px">Labor, machine, and pricing. Spool prices live on Materials. A product records each material and its grams, and the print time separately. The quotation shows that production and the price calculated from these rates.</p>
+    <p class="note" style="margin:0 0 14px">Labor, machine, production loss, and pricing. Spool prices live on Materials. A product records each material and its grams, and the print time separately. The quotation shows that production and the price calculated from these rates.</p>
     <div class="layout">
       <div class="rate-strip" id="rateStrip"></div>
       <div class="stack">
@@ -806,14 +807,29 @@
           <div class="card-h">
             <h2>
               <button class="card-toggle" type="button" aria-expanded="true" aria-controls="calc-panel-machine">
-                <span class="sect-tip">Machine<span class="sect-tip-box" aria-hidden="true"><span>Machine time = print minutes ÷ 60 × (watts ÷ 1000 × ₱/kWh + printer price ÷ useful life + maintenance per hour).</span><span>Waste is added only to per-piece grams. Grams marked This batch are the slicer total and are not increased.</span><span>Failure = (material + machine time + labor) × failure%, and it does not apply to design, hardware, finishing, or other.</span></span></span>
-                <span class="sub">Power, depreciation, waste, and maintenance</span>
+                <span class="sect-tip">Machine<span class="sect-tip-box" aria-hidden="true"><span>Machine time = print minutes ÷ 60 × (watts ÷ 1000 × ₱/kWh + printer price ÷ useful life + maintenance per hour).</span></span></span>
+                <span class="sub">Power, depreciation, and maintenance</span>
                 <span class="chev" aria-hidden="true"></span>
               </button>
             </h2>
           </div>
           <div class="card-b" id="calc-panel-machine">
             <div class="grid-2" id="group-machine"></div>
+          </div>
+        </section>
+
+        <section class="card" data-calc-panel="loss">
+          <div class="card-h">
+            <h2>
+              <button class="card-toggle" type="button" aria-expanded="true" aria-controls="calc-panel-loss">
+                <span class="sect-tip">Production Loss<span class="sect-tip-box" aria-hidden="true"><span>Waste is added only to per-piece grams. Grams marked This batch are the slicer total and are not increased.</span><span>Failure = (material + machine time + labor) × failure%, and only when every planned piece succeeded. It does not apply to design, hardware, finishing, or other.</span></span></span>
+                <span class="sub">Waste and reprint allowance</span>
+                <span class="chev" aria-hidden="true"></span>
+              </button>
+            </h2>
+          </div>
+          <div class="card-b" id="calc-panel-loss">
+            <div class="grid-2" id="group-loss"></div>
           </div>
         </section>
       </div>
@@ -1207,8 +1223,8 @@
   var STORE_KEY = "kmlabs.pricing.v1";
 
   var FIELDS = [
-    { key:"wastePct",       group:"machine", label:"Waste / purge",          tip:"%",       step:"0.1",  min:0,   money:false, suf:"%" },
-    { key:"failurePct",     group:"machine", label:"Failure / reprint",      tip:"%",       step:"0.1",  min:0,   money:false, suf:"%" },
+    { key:"wastePct",       group:"loss",    label:"Waste / purge",          tip:"%",       step:"0.1",  min:0,   money:false, suf:"%" },
+    { key:"failurePct",     group:"loss",    label:"Failure / reprint",      tip:"%",       step:"0.1",  min:0,   money:false, suf:"%" },
     { key:"watts",          group:"machine", label:"Printer power",          tip:"",        step:"1",    min:0,   money:false, suf:"W" },
     { key:"kwh",            group:"machine", label:"Electricity",            tip:"per kWh", step:"0.01", min:0,   money:true,  suf:"/kWh" },
     { key:"printerPrice",   group:"machine", label:"Printer price",          tip:"",        step:"100",  min:0,   money:true,  suf:"" },
@@ -2257,6 +2273,7 @@
   var $ = function (sel) { return document.querySelector(sel); };
   var groupEls = {
     machine: $("#group-machine"),
+    loss: $("#group-loss"),
     labor: $("#group-labor"),
     pricing: $("#group-pricing")
   };
