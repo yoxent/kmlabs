@@ -457,7 +457,7 @@
   .qpaper .qdoc .qnum-line.is-hidden{visibility:hidden}
   .qpaper .qdoc .qdate{display:block;line-height:1;margin-top:3px}
   .qpaper .qto{margin:14px 0 16px}
-  .qpaper .qto .lab{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--km-muted);font-weight:600;margin-bottom:2px}
+  .qpaper .qto .lab{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--km-muted);font-weight:600;margin-bottom:2px;line-height:1}
   .qpaper .qto .who{font-size:14px;font-weight:600;color:var(--ink)}
   .qpaper .who .ph{color:var(--muted-foreground);font-weight:500}
   .qpaper table.qtable{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums}
@@ -480,12 +480,12 @@
   }
   .qpaper table.qtable th.r,.qpaper table.qtable td.r{text-align:right}
   .qpaper table.qtable td{padding:9px 0;border-bottom:1px solid var(--line-2);vertical-align:top}
-  .qpaper table.qtable tbody tr:last-child td{border-bottom:none}
+  .qpaper table.qtable tbody tr:last-child td{border-bottom:none;padding-bottom:0}
   .qpaper table.qtable td.r{white-space:nowrap}
   .qpaper .qcharge{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin-top:8px}
   .qpaper .qcharge .lab{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:600}
   .qpaper .qcharge .val{font-size:15px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
-  .qpaper .qsum{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin-top:14px;padding-top:12px;border-top:2px solid var(--ink)}
+  .qpaper .qsum{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin-top:14px;padding-top:14px;border-top:2px solid var(--ink)}
   .qpaper .qsum .lab{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:700}
   .qpaper .qsum .val{font-size:19px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
   .qpaper .qpay{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin-top:8px}
@@ -3939,15 +3939,21 @@
     }
     ctx.fillStyle = "#64748b";
     qCanvasFont(ctx, "400", 18);
+    var dateDescent = ctx.measureText(formatQuoteDate(q.date)).actualBoundingBoxDescent || 4;
     ctx.fillText(formatQuoteDate(q.date), W - pad, rightStack.base2);
     ctx.textAlign = "left";
+    qCanvasFont(ctx, "400", 19);
+    var tagDescent = ctx.measureText("3D printing").actualBoundingBoxDescent || 4;
+    var brandInk = Math.max(logoY + logoSize, leftStack.base2 + tagDescent, rightStack.base2 + dateDescent);
     brandAdvance = Math.max(brandAdvance, Math.ceil(blockH + 24));
+    var brandGap = Math.max(12, (y + brandAdvance) - brandInk);
 
     y += brandAdvance;
     ctx.strokeStyle = "#0f172a";
     ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
-    y += 46;
+    qCanvasFont(ctx, "600", 15);
+    y += brandGap + (ctx.measureText("PREPARED").actualBoundingBoxAscent || 11);
 
     // prepared for
     ctx.fillStyle = "#64748b";
@@ -3981,10 +3987,12 @@
     ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
     y += 28;
 
+    var itemsBottom = y;
     if (!rows.length) {
       ctx.fillStyle = "#94a3b8";
       qCanvasFont(ctx, "400", 19);
       ctx.fillText("No line items yet.", pad, y);
+      itemsBottom = y + (ctx.measureText("No").actualBoundingBoxDescent || 4);
       y += 34;
     } else {
       rows.forEach(function (r, ri) {
@@ -3994,6 +4002,8 @@
         var textH = Math.max(18, nameLines.length * lineH + 2);
 
         ctx.fillStyle = "#1e293b";
+        var nameDescent = ctx.measureText(nameLines[nameLines.length - 1]).actualBoundingBoxDescent || 4;
+        var rowInk = y + (nameLines.length - 1) * lineH + nameDescent;
         nameLines.forEach(function (ln, i) {
           ctx.fillText(ln, x0 + colOf.name.left, y + i * lineH);
         });
@@ -4001,11 +4011,14 @@
         if (pre.detail && pre.detail.length) {
           qCanvasFont(ctx, "400", 14);
           ctx.fillStyle = "#64748b";
+          var detailDescent = ctx.measureText(pre.detail[pre.detail.length - 1]).actualBoundingBoxDescent || 3;
+          rowInk = Math.max(rowInk, y + textH + 2 + (pre.detail.length - 1) * 18 + detailDescent);
           pre.detail.forEach(function (ln, i) {
             ctx.fillText(ln, x0 + colOf.name.left, y + textH + 2 + i * 18);
           });
           detailH = pre.detail.length * 18;
         }
+        itemsBottom = rowInk;
 
         ctx.textAlign = "right";
         qCanvasFont(ctx, "400", 19);
@@ -4028,8 +4041,15 @@
       });
     }
 
-    // grand total
-    y += 18;
+    // grand total — the gap above the rule matches the gap down to the amount
+    var totalLead = 42;
+    var totalDrop = 8;
+    qCanvasFont(ctx, "700", 15);
+    var totalLabelAscent = ctx.measureText("TOTAL").actualBoundingBoxAscent || 11;
+    qCanvasFont(ctx, "700", 34);
+    var totalAmountAscent = ctx.measureText(money(total)).actualBoundingBoxAscent || 26;
+    var totalGap = Math.max(14, Math.round(Math.min(totalLead - totalLabelAscent, totalLead + totalDrop - totalAmountAscent)));
+    y = charges.length ? y + 18 : itemsBottom + totalGap;
     charges.forEach(function (line) {
       ctx.fillStyle = "#64748b";
       qCanvasFont(ctx, "600", 15);
@@ -4044,14 +4064,14 @@
     });
     ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
-    y += 42;
+    y += totalLead;
     ctx.fillStyle = "#64748b";
     qCanvasFont(ctx, "700", 15);
     ctx.fillText("TOTAL", pad, y);
     ctx.textAlign = "right";
     ctx.fillStyle = "#0f172a";
     qCanvasFont(ctx, "700", 34);
-    ctx.fillText(money(total), W - pad, y + 8);
+    ctx.fillText(money(total), W - pad, y + totalDrop);
     ctx.textAlign = "left";
     y += 48;
     var split = quotePaymentSplit(total);
