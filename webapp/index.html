@@ -190,6 +190,29 @@
 
   /* ---------- fields ---------- */
   .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}
+  .printer-library{margin-top:14px;display:flex;flex-direction:column;gap:12px}
+  .printer-block{
+    padding:10px;border-radius:var(--radius-lg);
+    background:color-mix(in oklch, var(--muted) 10%, transparent);
+    box-shadow:inset 0 0 0 1px color-mix(in oklch, var(--border) 40%, transparent);
+  }
+  .printer-top{display:flex;gap:8px;align-items:center}
+  .printer-top input{flex:1;min-width:0}
+  .printer-fold{
+    appearance:none;border:0;background:transparent;color:var(--muted-2);
+    width:28px;height:28px;flex:none;display:grid;place-items:center;padding:0;
+    cursor:pointer;border-radius:var(--radius-sm);
+  }
+  .printer-fold:hover{background:var(--hover);color:var(--ink)}
+  .printer-fold:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+  #panel-calculator .printer-fold .chev{transform:translateY(-1px) rotate(45deg)}
+  #panel-calculator .printer-block.is-collapsed .printer-fold .chev{transform:translateY(1px) rotate(-45deg)}
+  .printer-body{margin-top:10px}
+  .printer-block.is-collapsed .printer-body{display:none}
+  .printer-rate{margin:8px 0 0;font-size:12.5px;color:var(--muted-2)}
+  .printer-rate b{color:var(--ink);font-weight:650}
+  .printer-tools{margin-top:12px}
+  .printer-pick{max-width:280px;margin:0 0 12px}
   .grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 16px}
   .field{display:flex;flex-direction:column;gap:5px;min-width:0}
   .field label{font-size:12px;color:var(--km-muted);font-weight:500;display:flex;align-items:center;gap:4px}
@@ -677,8 +700,37 @@
   table.cust{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
   table.cust th{
     text-align:left;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);
-    font-weight:650;padding:11px 14px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--surface-2);
+    font-weight:650;height:38px;padding:0 14px;border-bottom:1px solid var(--line);white-space:nowrap;
+    background:var(--surface-2);vertical-align:middle;line-height:14px;
   }
+  table.cust .th-sort{
+    appearance:none;border:0;background:transparent;color:inherit;font:inherit;font-size:inherit;
+    font-weight:inherit;letter-spacing:0;text-transform:inherit;line-height:14px;display:inline-flex;
+    align-items:center;gap:6px;padding:0;margin:0;cursor:pointer;vertical-align:middle;
+  }
+  table.cust .th-sort > span:first-child,
+  table.cust th.acts > span{letter-spacing:.07em;margin-right:-.07em;line-height:14px;transform:translateY(1px)}
+  table.cust th.acts > span{display:inline-flex;align-items:center;height:14px;vertical-align:middle}
+  table.cust th.num .th-sort{width:100%;justify-content:flex-end}
+  table.cust .th-sort .th-arrow{
+    width:8px;height:14px;display:inline-flex;flex-direction:column;justify-content:center;
+    align-items:center;gap:1px;flex:none;opacity:.55;
+  }
+  table.cust .th-sort .th-arrow::before,
+  table.cust .th-sort .th-arrow::after{
+    content:"";width:0;height:0;border-left:3px solid transparent;border-right:3px solid transparent;
+  }
+  table.cust .th-sort .th-arrow[data-dir="both"]::before{border-bottom:3px solid currentColor}
+  table.cust .th-sort .th-arrow[data-dir="both"]::after{border-top:3px solid currentColor}
+  table.cust .th-sort .th-arrow[data-dir="asc"]::before{border-bottom:4px solid currentColor}
+  table.cust .th-sort .th-arrow[data-dir="asc"]::after{content:none}
+  table.cust .th-sort .th-arrow[data-dir="desc"]::after{border-top:4px solid currentColor}
+  table.cust .th-sort .th-arrow[data-dir="desc"]::before{content:none}
+  table.cust .th-sort:focus-visible{outline:2px solid var(--ring);outline-offset:3px;border-radius:4px}
+  table.cust .th-sort:hover{color:var(--ink)}
+  table.cust .th-sort:hover .th-arrow{opacity:.85}
+  table.cust .th-sort.is-on{color:var(--ink)}
+  table.cust .th-sort.is-on .th-arrow{opacity:1}
   table.cust td{padding:11px 14px;border-bottom:1px solid var(--line-2);font-size:13px;vertical-align:middle}
   table.cust tr:last-child td{border-bottom:0}
   table.cust tbody tr:hover{background:var(--surface-2)}
@@ -771,6 +823,10 @@
     .modal-actions .btn{width:100%;justify-content:center}
     /* customers: keep the table readable without pushing the page wide */
     table.cust th,table.cust td{padding:10px 10px;font-size:12.5px}
+    table.cust th{height:auto;line-height:16px}
+    table.cust .th-sort,
+    table.cust .th-sort > span:first-child,
+    table.cust th.acts > span{line-height:16px;height:auto}
     table.cust .col-date{display:none}
     table.cust .col-status{display:none}
     .cust-stat{flex:1 1 100%}
@@ -868,7 +924,7 @@
     <div class="calc-tools">
       <button class="btn ghost" id="btnReset" type="button">Reset to defaults</button>
     </div>
-    <p class="note" style="margin:0 0 14px">Machine, production loss, and pricing. Labor is a cost on each product, per piece or for the batch. Spool prices live on Materials. A product records each material and its grams, and the print time separately. The quotation shows that production and the price calculated from these rates.</p>
+    <p class="note" style="margin:0 0 14px">Machine, production loss, and pricing. The Machine card keeps one electricity rate for the shop and one block of rates for each printer. Labor is a cost on each product, per piece or for the batch. Spool prices live on Materials. A product records each material and its grams, the print time, and which printer those minutes use. The quotation shows that production and the price calculated from these rates.</p>
     <div class="layout">
       <div class="rate-strip" id="rateStrip"></div>
       <div class="stack">
@@ -876,14 +932,17 @@
           <div class="card-h">
             <h2>
               <button class="card-toggle" type="button" aria-expanded="true" aria-controls="calc-panel-machine">
-                <span class="sect-tip">Machine<span class="sect-tip-box" aria-hidden="true"><span>Machine time = print minutes ÷ 60 × (watts ÷ 1000 × ₱/kWh + printer price ÷ useful life + maintenance per hour).</span></span></span>
-                <span class="sub">Power, depreciation, and maintenance</span>
+                <span class="sect-tip">Machine<span class="sect-tip-box" aria-hidden="true"><span>Machine time = print hours × (watts ÷ 1000 × ₱/kWh + printer price ÷ useful life + maintenance per hour).</span><span>Electricity is the shop rate. Each printer stores its own power, purchase price, useful life, and maintenance. A product names the printer its minutes use.</span></span></span>
+                <span class="sub">Electricity and printer profiles</span>
                 <span class="chev" aria-hidden="true"></span>
               </button>
             </h2>
           </div>
           <div class="card-b" id="calc-panel-machine">
             <div class="grid-2" id="group-machine"></div>
+            <p class="note" style="margin:12px 0 0">Electricity above is the shop rate for every printer. Each block below is one printer: power, purchase price, useful life, and maintenance.</p>
+            <div class="printer-library" id="printerLibrary"></div>
+            <div class="printer-tools"><button class="btn small" id="btnAddPrinter" type="button">Add printer</button></div>
           </div>
         </section>
 
@@ -932,21 +991,20 @@
           <p>Each row is one spool. Cost per gram is the spool price divided by net grams, before the waste percentage on the Calculator. Changing a price reprices every product that uses that spool.</p>
         </div>
         <div class="toolbar">
-          <button class="btn" id="materialSort" type="button" aria-label="Sorted by material name, A to Z">A → Z</button>
           <input type="search" id="materialSearch" placeholder="Search materials" aria-label="Search materials" />
           <button class="btn primary" id="btnAddFilament" type="button">Add material</button>
         </div>
       </div>
       <div class="cust-wrap">
         <div class="cust-scroll" id="materialScroll">
-          <table class="cust mats">
+          <table class="cust mats" id="matTable">
             <thead>
               <tr>
-                <th>Name</th>
-                <th class="num">Spool price</th>
-                <th class="num grams">Net grams</th>
-                <th class="num">Cost / g</th>
-                <th class="acts">Remove</th>
+                <th aria-sort="ascending"><button class="th-sort is-on" type="button" data-mat-sort="name" aria-pressed="true" aria-label="Sort by material name"><span>Name</span><span class="th-arrow" data-dir="asc" aria-hidden="true"></span></button></th>
+                <th class="num" aria-sort="none"><button class="th-sort" type="button" data-mat-sort="price" aria-pressed="false" aria-label="Sort by spool price"><span>Spool price</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
+                <th class="num grams" aria-sort="none"><button class="th-sort" type="button" data-mat-sort="grams" aria-pressed="false" aria-label="Sort by net grams"><span>Net grams</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
+                <th class="num" aria-sort="none"><button class="th-sort" type="button" data-mat-sort="rate" aria-pressed="false" aria-label="Sort by cost per gram"><span>Cost / g</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
+                <th class="acts"><span>Remove</span></th>
               </tr>
             </thead>
             <tbody id="filamentLibrary"></tbody>
@@ -1153,10 +1211,22 @@
         <div class="toolbar">
           <input type="search" id="custSearch" placeholder="Search buyer or quote number" aria-label="Search customer orders" />
           <select id="custSort" aria-label="Sort orders">
+            <option value="number-asc">Quote no. low to high</option>
+            <option value="number-desc">Quote no. high to low</option>
+            <option value="buyer-asc">Buyer A to Z</option>
+            <option value="buyer-desc">Buyer Z to A</option>
             <option value="date-desc">Newest first</option>
             <option value="date-asc">Oldest first</option>
+            <option value="items-desc">Items high to low</option>
+            <option value="items-asc">Items low to high</option>
             <option value="total-desc">Total high to low</option>
             <option value="total-asc">Total low to high</option>
+            <option value="order-asc">Order status</option>
+            <option value="order-desc">Order status, reverse</option>
+            <option value="pay-asc">Payment status</option>
+            <option value="pay-desc">Payment status, reverse</option>
+            <option value="delivery-asc">Delivery status</option>
+            <option value="delivery-desc">Delivery status, reverse</option>
           </select>
           <button class="btn" id="custRefresh" type="button" aria-live="polite">Refresh</button>
         </div>
@@ -1167,15 +1237,15 @@
           <table class="cust" id="custTable">
             <thead>
               <tr>
-                <th>Quote no.</th>
-                <th>Buyer</th>
-                <th class="col-date">Date</th>
-                <th class="num">Items</th>
-                <th class="num">Grand total</th>
-                <th class="col-status">Order</th>
-                <th class="col-status">Payment</th>
-                <th class="col-status">Delivery</th>
-                <th class="acts">Actions</th>
+                <th><button class="th-sort" type="button" data-cust-sort="number" aria-label="Sort by quote number"><span>Quote no.</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
+                <th><button class="th-sort" type="button" data-cust-sort="buyer" aria-label="Sort by buyer"><span>Buyer</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
+                <th class="col-date"><button class="th-sort" type="button" data-cust-sort="date" aria-label="Sort by date"><span>Date</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
+                <th class="num"><button class="th-sort" type="button" data-cust-sort="items" aria-label="Sort by items"><span>Items</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
+                <th class="num"><button class="th-sort" type="button" data-cust-sort="total" aria-label="Sort by grand total"><span>Grand total</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
+                <th class="col-status"><button class="th-sort" type="button" data-cust-sort="order" aria-label="Sort by order status"><span>Order</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
+                <th class="col-status"><button class="th-sort" type="button" data-cust-sort="pay" aria-label="Sort by payment status"><span>Payment</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
+                <th class="col-status"><button class="th-sort" type="button" data-cust-sort="delivery" aria-label="Sort by delivery status"><span>Delivery</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
+                <th class="acts"><span>Actions</span></th>
               </tr>
             </thead>
             <tbody id="custBody"></tbody>
@@ -1274,11 +1344,7 @@
   var FIELDS = [
     { key:"wastePct",       group:"loss",    label:"Waste / purge",          tip:"%",       step:"0.1",  min:0,   money:false, suf:"%" },
     { key:"failurePct",     group:"loss",    label:"Failure / reprint",      tip:"%",       step:"0.1",  min:0,   money:false, suf:"%" },
-    { key:"watts",          group:"machine", label:"Printer power",          tip:"",        step:"1",    min:0,   money:false, suf:"W" },
     { key:"kwh",            group:"machine", label:"Electricity",            tip:"per kWh", step:"0.01", min:0,   money:true,  suf:"/kWh" },
-    { key:"printerPrice",   group:"machine", label:"Printer price",          tip:"",        step:"100",  min:0,   money:true,  suf:"" },
-    { key:"lifeHours",      group:"machine", label:"Useful life",            tip:"print hours", step:"100", min:1, money:false, suf:"h" },
-    { key:"maintPerHour",   group:"machine", label:"Maintenance",            tip:"per print-hour", step:"0.1", min:0, money:true, suf:"/h" },
 
     { key:"targetMarginPct", group:"pricing", label:"Target margin",         tip:"%",       step:"1",    min:0,   max:99, money:false, suf:"%" },
     { key:"taxPct",          group:"pricing", label:"Percentage tax",        tip:"% of selling price", step:"0.1", min:0, max:99, money:false, suf:"%" },
@@ -1426,7 +1492,10 @@
       tab: DEFAULT_TAB,
       quotes: [],
       current: null,
-      inputs: Object.assign({}, DEFAULTS, { filaments: filamentsFromInputs(DEFAULTS) }),
+      inputs: Object.assign({}, DEFAULTS, {
+        filaments: filamentsFromInputs(DEFAULTS),
+        printers: printersFromInputs(DEFAULTS)
+      }),
       products: [
         {
           id: uid("p"), name: "Katinko 3g Hinge Type Case", laborCost: 16.67, laborBasis: "per_unit",
@@ -1494,7 +1563,7 @@
     return { cost: Math.round(labor.cost * 100) / 100, basis: labor.basis };
   }
 
-  function normalizeProduct(p, filaments, laborRate) {
+  function normalizeProduct(p, filaments, laborRate, printers) {
     if (!p || typeof p !== "object") return null;
     var labor = storedLabor(p, laborRate);
     return {
@@ -1510,6 +1579,7 @@
       other: nonNeg(p.other),
       packaging: nonNeg(p.packaging),
       roundPrice: p.roundPrice === true,
+      printerId: resolvePrinterId(p.printerId, printers),
       parts: Array.isArray(p.parts) ? p.parts.map(function (part) { return normalizePart(part, filaments); }) : [],
       materialRequirements: materialRequirementsFrom(p, filaments)
     };
@@ -1537,9 +1607,9 @@
 
   /* Each line keeps its own price copy, so repricing a product never rewrites an
      old quote. Saved quotes are snapshots: editing the live quote is separate. */
-  /* A quote code is KM plus a 5-digit zero-padded string derived from the saved
-     records: next = highest saved number + 1. Using the max rather than the
-     count means deleting a record can never hand out a number already in use. */
+  /* A quote code is KM plus a 5-digit zero-padded string. The next code is the
+     lowest number not already on a saved quote, so a gap is filled before the
+     sequence grows. */
   function quoteNumberValue(s) {
     var m = /^(?:KM|Q-)?(\d+)$/i.exec(String(s == null ? "" : s).trim());
     return m ? parseInt(m[1], 10) : 0;
@@ -1552,17 +1622,10 @@
     var v = quoteNumberValue(s);
     return formatQuoteNumber(v > 0 ? v : 1);
   }
-  function highestRecordNumber() {
-    var max = 0;
-    state.quotes.forEach(function (q) {
-      var n = quoteNumberValue(q.number);
-      if (n > max) max = n;
-    });
-    return max;
-  }
-  /* No records -> KM00001; one record -> KM00002. */
+  /* No records -> KM00001. KM00001 and KM00007 -> KM00002. */
   function nextQuoteNumber() {
-    return formatQuoteNumber(highestRecordNumber() + 1);
+    var values = state.quotes.map(function (q) { return quoteNumberValue(q.number); });
+    return formatQuoteNumber(lowestFreeQuoteNumber(values));
   }
   function todayISO() {
     var d = new Date();
@@ -1736,7 +1799,28 @@
       }
       // Absent keys are normal after a version upgrade: fill from defaults silently.
     });
-    if (inputs.lifeHours < 1) { inputs.lifeHours = 1; replaced = true; }
+    var legacyMachine = {
+      watts: DEFAULTS.watts,
+      printerPrice: DEFAULTS.printerPrice,
+      lifeHours: DEFAULTS.lifeHours,
+      maintPerHour: DEFAULTS.maintPerHour
+    };
+    ["watts", "printerPrice", "lifeHours", "maintPerHour"].forEach(function (key) {
+      var machineValue = src[key];
+      if (typeof machineValue === "number" && isFinite(machineValue)) legacyMachine[key] = machineValue;
+      else if (typeof machineValue === "string" && machineValue.trim() !== "" && isFinite(parseFloat(machineValue))) {
+        legacyMachine[key] = parseFloat(machineValue);
+      }
+    });
+    if (src.printers !== undefined && !Array.isArray(src.printers)) replaced = true;
+    inputs.printers = printersFromInputs(Object.assign({}, legacyMachine, {
+      printers: Array.isArray(src.printers) ? src.printers : undefined
+    }));
+    var firstPrinter = inputs.printers[0];
+    inputs.watts = firstPrinter.watts;
+    inputs.printerPrice = firstPrinter.purchasePrice;
+    inputs.lifeHours = firstPrinter.lifeHours;
+    inputs.maintPerHour = firstPrinter.maintPerHour;
     var legacyPrice = DEFAULTS.pricePerKg;
     if (typeof src.pricePerKg === "number" && isFinite(src.pricePerKg)) legacyPrice = src.pricePerKg;
     else if (typeof src.pricePerKg === "string" && src.pricePerKg.trim() !== "" && isFinite(parseFloat(src.pricePerKg))) {
@@ -1754,7 +1838,7 @@
     if (Array.isArray(raw.products)) {
       var migrated = migrateShopState(raw);
       shopVersion = migrated.version;
-      products = migrated.products.map(function (p) { return normalizeProduct(p, inputs.filaments, inputs.laborRate); }).filter(Boolean);
+      products = migrated.products.map(function (p) { return normalizeProduct(p, inputs.filaments, inputs.laborRate, inputs.printers); }).filter(Boolean);
       if (products.length !== raw.products.length) replaced = true;
     } else {
       products = seed.products;
@@ -2078,6 +2162,21 @@
     syncFilamentLibrary();
   }
 
+  function absorbRemotePrinters(remote) {
+    var list = remote && remote.inputs && remote.inputs.printers;
+    if (!Array.isArray(list) || !list.length || !state.inputs) return;
+    var local = Array.isArray(state.inputs.printers) ? state.inputs.printers.slice() : [];
+    var seen = {};
+    local.forEach(function (printer) { if (printer && printer.id) seen[printer.id] = true; });
+    var added = false;
+    list.forEach(function (printer) {
+      if (printer && printer.id && !seen[printer.id]) { local.push(printer); seen[printer.id] = true; added = true; }
+    });
+    if (!added) return;
+    state.inputs.printers = local;
+    syncPrinterLibrary();
+  }
+
   /* One place that performs the write and handles the conflict retry, shared by
      the debounced push and the awaitable one. */
   async function sendState(retried) {
@@ -2147,6 +2246,7 @@
     if (SYNC.editGen !== sentGen) {
       applyServerNumbers(data);
       absorbRemoteFilaments(data && data.state);
+      absorbRemotePrinters(data && data.state);
       writeStored(JSON.stringify(state));
     } else {
       if (data && data.state) adoptServerState(data.state);
@@ -2534,10 +2634,14 @@
       qline: el.getAttribute("data-qline") || "",
       lf: el.getAttribute("data-lf") || "",
       filament: "",
-      filField: el.getAttribute("data-filament-field") || ""
+      filField: el.getAttribute("data-filament-field") || "",
+      printer: "",
+      prnField: el.getAttribute("data-printer-field") || ""
     };
     var row = el.closest ? el.closest("[data-filament]") : null;
     if (row) mem.filament = row.getAttribute("data-filament") || "";
+    var printerRow = el.closest ? el.closest("[data-printer]") : null;
+    if (printerRow) mem.printer = printerRow.getAttribute("data-printer") || "";
     try { mem.start = el.selectionStart; mem.end = el.selectionEnd; } catch (e) { mem.start = null; }
     return mem;
   }
@@ -2557,6 +2661,9 @@
     } else if (mem.filament && mem.filField) {
       var hostRow = fieldByAttr(root, "data-filament", mem.filament);
       if (hostRow) el = fieldByAttr(hostRow, "data-filament-field", mem.filField);
+    } else if (mem.printer && mem.prnField) {
+      var printerHost = fieldByAttr(root, "data-printer", mem.printer);
+      if (printerHost) el = fieldByAttr(printerHost, "data-printer-field", mem.prnField);
     }
     if (!el || typeof el.focus !== "function") return;
     el.focus();
@@ -2618,23 +2725,56 @@
       if (!q || f.id === editing) return true;
       return String(f.name || "").toLowerCase().indexOf(q) >= 0;
     });
-    var dir = ui && ui.materialSort === "za" ? -1 : 1;
-    shown.sort(function (a, b) {
-      var cmp = String(a.name || "").localeCompare(String(b.name || ""), undefined, { sensitivity: "base", numeric: true });
-      if (cmp) return cmp * dir;
-      return String(a.id).localeCompare(String(b.id)) * dir;
-    });
+    shown.sort(function (a, b) { return compareMaterials(a, b, materialSortMode()); });
     return shown;
   }
 
-  function syncMaterialSortButton() {
-    var btn = $("#materialSort");
-    if (!btn) return;
-    var az = !ui || ui.materialSort !== "za";
-    btn.textContent = az ? "A → Z" : "Z → A";
-    btn.setAttribute("aria-label", az
-      ? "Sorted by material name, A to Z"
-      : "Sorted by material name, Z to A");
+  function materialSortMode() {
+    var text = ui && ui.materialSort ? String(ui.materialSort) : "name-asc";
+    if (text === "za") return "name-desc";
+    if (text === "az") return "name-asc";
+    return text;
+  }
+
+  /* First click uses a natural direction. A second click on the same column flips it. */
+  function defaultMaterialSortDir(key) {
+    return key === "price" || key === "grams" || key === "rate" ? "desc" : "asc";
+  }
+
+  function compareMaterials(a, b, mode) {
+    var text = String(mode || "name-asc");
+    var cut = text.lastIndexOf("-");
+    var key = cut < 0 ? "name" : text.slice(0, cut);
+    var dir = cut < 0 ? "asc" : text.slice(cut + 1);
+    var sign = dir === "desc" ? -1 : 1;
+    var cmp = 0;
+    if (key === "price") cmp = Number(a.spoolPrice) - Number(b.spoolPrice);
+    else if (key === "grams") cmp = Number(a.netGrams) - Number(b.netGrams);
+    else if (key === "rate") cmp = spoolPerGram(a) - spoolPerGram(b);
+    else cmp = String(a.name || "").localeCompare(String(b.name || ""), undefined, { sensitivity: "base", numeric: true });
+    if (cmp) return cmp * sign;
+    if (key !== "name") {
+      cmp = String(a.name || "").localeCompare(String(b.name || ""), undefined, { sensitivity: "base", numeric: true });
+      if (cmp) return cmp;
+    }
+    return String(a.id).localeCompare(String(b.id)) * (key === "name" ? sign : 1);
+  }
+
+  function syncMaterialSortHeaders() {
+    var mode = materialSortMode();
+    var buttons = document.querySelectorAll("#matTable .th-sort");
+    for (var i = 0; i < buttons.length; i++) {
+      var btn = buttons[i];
+      var key = btn.getAttribute("data-mat-sort");
+      var on = mode === key + "-asc" || mode === key + "-desc";
+      var desc = mode === key + "-desc";
+      btn.classList.toggle("is-on", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      var arrow = btn.querySelector(".th-arrow");
+      if (arrow) arrow.setAttribute("data-dir", on ? (desc ? "desc" : "asc") : "both");
+      var th = btn.closest("th");
+      if (th) th.setAttribute("aria-sort", on ? (desc ? "descending" : "ascending") : "none");
+    }
   }
 
   function filamentRowHtml(fil, canRemove) {
@@ -2656,6 +2796,7 @@
 
   function syncFilamentLibrary() {
     var list = ensureFilaments();
+    syncMaterialSortHeaders();
     var shown = visibleFilaments(list);
     var host = $("#filamentLibrary");
     if (!host) return;
@@ -2769,15 +2910,24 @@
         render();
       });
     }
-    var materialSort = $("#materialSort");
-    if (materialSort) {
-      materialSort.addEventListener("click", function () {
-        ui.materialSort = ui.materialSort === "za" ? "az" : "za";
-        syncMaterialSortButton();
+    var matTable = $("#matTable");
+    if (matTable) {
+      matTable.addEventListener("click", function (ev) {
+        var t = ev.target;
+        if (!(t instanceof Element)) return;
+        var btn = t.closest(".th-sort");
+        if (!btn) return;
+        var key = btn.getAttribute("data-mat-sort");
+        var mode = materialSortMode();
+        var cut = mode.lastIndexOf("-");
+        var currentKey = cut < 0 ? "" : mode.slice(0, cut);
+        var currentDir = cut < 0 ? "" : mode.slice(cut + 1);
+        var dir = currentKey === key ? (currentDir === "asc" ? "desc" : "asc") : defaultMaterialSortDir(key);
+        ui.materialSort = key + "-" + dir;
         render();
       });
     }
-    syncMaterialSortButton();
+    syncMaterialSortHeaders();
     $("#btnAddFilament").addEventListener("click", function () {
       var fil = { id: uid("fil"), name: "New material", spoolPrice: 1000, netGrams: 1000 };
       ui.materialSearch = "";
@@ -2791,17 +2941,234 @@
     syncFilamentLibrary();
   }
 
+  function ensurePrinters() {
+    if (!state.inputs.printers || !state.inputs.printers.length) {
+      state.inputs.printers = printersFromInputs(state.inputs);
+    }
+    return state.inputs.printers;
+  }
+
+  function findPrinter(id) {
+    var list = ensurePrinters();
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  }
+
+  function mirrorPrinterScalars() {
+    var first = ensurePrinters()[0];
+    state.inputs.watts = first.watts;
+    state.inputs.printerPrice = first.purchasePrice;
+    state.inputs.lifeHours = first.lifeHours;
+    state.inputs.maintPerHour = first.maintPerHour;
+  }
+
+  function printerFieldHtml(id, field, label, value, step, min, suf, money) {
+    var ctl = "ctl" + (money ? " money" : "") + (suf ? " has-suf" : "");
+    return "<div class=\"field\"><label for=\"prn-" + field + "-" + id + "\">" + label + "</label>"
+      + "<div class=\"" + ctl + "\">"
+      + (money ? "<span class=\"pre\">₱</span>" : "")
+      + "<input type=\"number\" id=\"prn-" + field + "-" + id + "\" min=\"" + min + "\" step=\"" + step
+      + "\" inputmode=\"decimal\" data-printer-field=\"" + field + "\" aria-label=\"" + label + "\" value=\"" + value + "\" />"
+      + (suf ? "<span class=\"suf\">" + suf + "</span>" : "")
+      + "</div></div>";
+  }
+
+  var PRINTER_FOLDS_KEY = "kmlabs-printer-folds";
+
+  function readPrinterFolds() {
+    try {
+      var raw = localStorage.getItem(PRINTER_FOLDS_KEY);
+      var parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch (e) { return {}; }
+  }
+
+  function setPrinterOpen(block, open) {
+    if (!block) return;
+    var btn = block.querySelector("[data-fold-printer]");
+    var body = block.querySelector(".printer-body");
+    block.classList.toggle("is-collapsed", !open);
+    if (btn) {
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      btn.setAttribute("aria-label", open ? "Collapse printer" : "Expand printer");
+    }
+    if (body) {
+      if (open) body.removeAttribute("hidden");
+      else body.setAttribute("hidden", "");
+    }
+  }
+
+  function printerBlockHtml(printer, canRemove) {
+    var id = esc(printer.id);
+    return "<div class=\"printer-block\" data-printer=\"" + id + "\">"
+      + "<div class=\"printer-top\">"
+      + "<button class=\"printer-fold\" type=\"button\" data-fold-printer=\"" + id + "\" aria-expanded=\"true\" aria-controls=\"prn-body-" + id + "\" aria-label=\"Collapse printer\"><span class=\"chev\" aria-hidden=\"true\"></span></button>"
+      + "<input type=\"text\" id=\"prn-name-" + id + "\" data-printer-field=\"name\" aria-label=\"Printer name\" value=\"" + esc(printer.name) + "\" />"
+      + (canRemove ? "<button class=\"btn small danger\" type=\"button\" data-del-printer=\"" + id + "\">Remove</button>" : "")
+      + "</div><div class=\"printer-body\" id=\"prn-body-" + id + "\"><div class=\"grid-2\">"
+      + printerFieldHtml(id, "watts", "Power", printer.watts, "1", "0", "W", false)
+      + printerFieldHtml(id, "purchasePrice", "Price", printer.purchasePrice, "100", "0", "", true)
+      + printerFieldHtml(id, "lifeHours", "Useful life", printer.lifeHours, "100", "1", "h", false)
+      + printerFieldHtml(id, "maintPerHour", "Maintenance", printer.maintPerHour, "0.1", "0", "/h", true)
+      + "</div><p class=\"printer-rate\" data-printer-rate=\"" + id + "\"></p></div></div>";
+  }
+
+  function syncPrinterLibrary() {
+    var list = ensurePrinters();
+    var host = $("#printerLibrary");
+    if (!host) return;
+    var sig = list.map(function (printer) { return printer.id; }).join("|");
+    if (host.getAttribute("data-ids") !== sig) {
+      var mem = captureFieldFocus(host);
+      host.setAttribute("data-ids", sig);
+      host.innerHTML = list.map(function (printer) { return printerBlockHtml(printer, list.length > 1); }).join("");
+      restoreFieldFocus(host, mem);
+    }
+    list.forEach(function (printer) {
+      var row = fieldByAttr(host, "data-printer", printer.id);
+      if (!row) return;
+      ["name", "watts", "purchasePrice", "lifeHours", "maintPerHour"].forEach(function (field) {
+        var input = fieldByAttr(row, "data-printer-field", field);
+        if (input) setIfIdle(input, printer[field]);
+      });
+      var rate = row.querySelector("[data-printer-rate]");
+      if (rate) rate.innerHTML = "<b>" + money(printerPerHour(printer, state.inputs.kwh)) + "</b> per print-hour";
+      setPrinterOpen(row, readPrinterFolds()[printer.id] !== false);
+    });
+    mirrorPrinterScalars();
+  }
+
+  function readPrinterField(printer, field, raw) {
+    if (field === "name") {
+      printer.name = raw;
+      return;
+    }
+    var n = parseFloat(raw);
+    if (field === "watts") printer.watts = !isFinite(n) || n < 0 ? 0 : n;
+    if (field === "purchasePrice") printer.purchasePrice = !isFinite(n) || n < 0 ? 0 : n;
+    if (field === "lifeHours") printer.lifeHours = !isFinite(n) || n < 1 ? 1 : n;
+    if (field === "maintPerHour") printer.maintPerHour = !isFinite(n) || n < 0 ? 0 : n;
+  }
+
+  function printersUsing(id) {
+    var n = 0;
+    state.products.forEach(function (p) {
+      if (resolvePrinterId(p.printerId, ensurePrinters()) === id) n++;
+    });
+    return n;
+  }
+
+  function wirePrinter() {
+    var host = $("#printerLibrary");
+    if (!host) return;
+    host.addEventListener("input", function (ev) {
+      var el = ev.target;
+      if (!(el instanceof Element)) return;
+      var row = el.closest("[data-printer]");
+      if (!row) return;
+      var printer = findPrinter(row.getAttribute("data-printer"));
+      var field = el.getAttribute("data-printer-field");
+      if (!printer || !field) return;
+      readPrinterField(printer, field, el.value);
+      save();
+      render();
+    });
+    host.addEventListener("focusout", function (ev) {
+      var el = ev.target;
+      if (!(el instanceof Element)) return;
+      var row = el.closest("[data-printer]");
+      if (!row) return;
+      var printer = findPrinter(row.getAttribute("data-printer"));
+      var field = el.getAttribute("data-printer-field");
+      if (!printer || !field) return;
+      if (field === "name" && !String(printer.name || "").trim()) printer.name = "Printer";
+      if (field === "name") el.value = printer.name;
+      if (field === "watts") el.value = String(printer.watts);
+      if (field === "purchasePrice") el.value = String(printer.purchasePrice);
+      if (field === "lifeHours") el.value = String(printer.lifeHours);
+      if (field === "maintPerHour") el.value = String(printer.maintPerHour);
+      save();
+      render();
+    });
+    host.addEventListener("click", function (ev) {
+      var t = ev.target;
+      if (!(t instanceof Element)) return;
+      var fold = t.closest("[data-fold-printer]");
+      if (fold) {
+        var block = fold.closest("[data-printer]");
+        if (!block) return;
+        var foldId = block.getAttribute("data-printer");
+        var open = block.classList.contains("is-collapsed");
+        setPrinterOpen(block, open);
+        var folds = readPrinterFolds();
+        folds[foldId] = open;
+        try { localStorage.setItem(PRINTER_FOLDS_KEY, JSON.stringify(folds)); } catch (e) {}
+        return;
+      }
+      var btn = t.closest("[data-del-printer]");
+      if (!btn) return;
+      var id = btn.getAttribute("data-del-printer");
+      var list = ensurePrinters();
+      if (list.length < 2) return;
+      var printer = findPrinter(id);
+      if (!printer) return;
+      var fallback = null;
+      for (var i = 0; i < list.length; i++) if (list[i].id !== id) { fallback = list[i]; break; }
+      var used = printersUsing(id);
+      openConfirm({
+        trigger: btn,
+        title: "Remove printer?",
+        body: used
+          ? "Remove <strong>" + esc(printer.name) + "</strong>? " + used + " product" + (used === 1 ? " uses" : "s use")
+            + " it and will switch to <strong>" + esc(fallback.name) + "</strong>."
+          : "Remove <strong>" + esc(printer.name) + "</strong> from the Machine card?",
+        confirmLabel: "Remove printer",
+        onConfirm: function () {
+          state.products.forEach(function (p) {
+            if (resolvePrinterId(p.printerId, ensurePrinters()) === id) p.printerId = fallback.id;
+          });
+          state.inputs.printers = ensurePrinters().filter(function (item) { return item.id !== id; });
+          save();
+          render();
+          toast(printer.name + " removed");
+        }
+      });
+    });
+    var add = $("#btnAddPrinter");
+    if (add) {
+      add.addEventListener("click", function () {
+        var printer = {
+          id: uid("prn"),
+          name: "New printer",
+          watts: 150,
+          purchasePrice: 50000,
+          lifeHours: 5000,
+          maintPerHour: 2
+        };
+        ensurePrinters().push(printer);
+        save();
+        render();
+        var input = document.getElementById("prn-name-" + printer.id);
+        if (input) { input.focus(); input.select(); }
+      });
+    }
+    syncPrinterLibrary();
+  }
+
   /* ---------------- render calculator ---------------- */
 
   function render() {
     var c = compute(state.inputs);
     syncFilamentLibrary();
+    syncPrinterLibrary();
     var materials = c.filaments || [];
+    var printerList = c.printers || [];
+    var machineLabel = printerList.length > 1 ? printerList.length + " printers" : money(c.perHour) + "/h";
 
     $("#rateStrip").innerHTML = "<span class=\"chip\">Materials <b>" + materials.length + "</b></span>"
-      + "<span class=\"chip\">Machine <b>" + money(c.perHour) + "/h</b></span>";
+      + "<span class=\"chip\">Machine <b>" + machineLabel + "</b></span>";
     $("#srFilament").textContent = String(materials.length);
-    $("#srMachine").textContent = money(c.perHour) + "/h";
+    $("#srMachine").textContent = machineLabel;
 
     var warn = $("#priceWarning");
     if (c.priceImpossible || c.thinTake) warn.classList.add("show");
@@ -2843,7 +3210,7 @@
     return n;
   }
 
-  var ui = { search: "", open: {}, productSort: "az", materialSearch: "", materialSort: "az", custSearch: "", custSort: "date-desc" };
+  var ui = { search: "", open: {}, productSort: "az", materialSearch: "", materialSort: "name-asc", custSearch: "", custSort: "date-desc" };
 
   function visibleProducts() {
     var q = ui.search.trim().toLowerCase();
@@ -2974,13 +3341,14 @@
      does not rebuild the card and drop focus. */
   function productViewSignature() {
     var fils = filamentsFromInputs(state.inputs).map(function (f) { return f.id + "=" + f.name; }).join(",");
+    var printers = printersFromInputs(state.inputs).map(function (printer) { return printer.id + "=" + printer.name; }).join(",");
     var items = visibleProducts();
     var prods = items.map(function (p) {
       var reqs = (p.materialRequirements || []).map(function (r) { return r.id; }).join(".");
       var parts = (p.parts || []).map(function (part) { return part.id; }).join(".");
-      return p.id + (ui.open[p.id] ? "+" : "-") + ":" + p.name + ":" + reqs + ":" + parts;
+      return p.id + (ui.open[p.id] ? "+" : "-") + ":" + p.name + ":" + resolvePrinterId(p.printerId, printersFromInputs(state.inputs)) + ":" + reqs + ":" + parts;
     }).join("|");
-    return ui.search + "\n" + ui.productSort + "\n" + fils + "\n" + prods;
+    return ui.search + "\n" + ui.productSort + "\n" + fils + "\n" + printers + "\n" + prods;
   }
 
   function patchProductFields() {
@@ -2992,6 +3360,7 @@
       setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":laborBasis"), p.laborBasis);
       setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":batchQuantity"), p.batchQuantity);
       setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":successfulQuantity"), p.successfulQuantity);
+      setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":printerId"), resolvePrinterId(p.printerId, printersFromInputs(state.inputs)));
       ["design", "hardware", "finishing", "packaging", "other"].forEach(function (key) {
         setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":" + key), p[key]);
       });
@@ -3187,6 +3556,12 @@
         });
       html += "</div>";
 
+      html += "<div class=\"field printer-pick\"><label for=\"pp-" + esc(p.id) + "\">"
+        + fieldTip("Printer", "Print minutes on this product use this printer. Power, price, useful life, and maintenance are on that printer. Electricity is the shop rate on the Machine card.")
+        + "</label><div class=\"ctl\"><select id=\"pp-" + esc(p.id) + "\" data-field=\"product:" + esc(p.id) + ":printerId\" aria-label=\"Printer\">"
+        + printerOptions(resolvePrinterId(p.printerId, printersFromInputs(state.inputs)))
+        + "</select></div></div>";
+
       html += "<p class=\"note\" style=\"margin:4px 0 10px\">Each line is one part. Material, grams, and the first basis are the filament. Minutes and the second basis are the print time. Per piece is for one finished piece, and the waste percentage is added. This batch is the slicer total for the run, including purge and support, so waste is not added again.</p>";
       var reqs = Array.isArray(p.materialRequirements) ? p.materialRequirements : [];
       var parts = Array.isArray(p.parts) ? p.parts : [];
@@ -3277,6 +3652,13 @@
     var list = filamentsFromInputs(state.inputs);
     return list.map(function (f) {
       return "<option value=\"" + esc(f.id) + "\"" + (f.id === selectedId ? " selected" : "") + ">" + esc(f.name) + "</option>";
+    }).join("");
+  }
+
+  function printerOptions(selectedId) {
+    var list = printersFromInputs(state.inputs);
+    return list.map(function (printer) {
+      return "<option value=\"" + esc(printer.id) + "\"" + (printer.id === selectedId ? " selected" : "") + ">" + esc(printer.name) + "</option>";
     }).join("");
   }
 
@@ -3603,6 +3985,16 @@
       refreshProductNumbers(compute(state.inputs));
       return;
     }
+    if (bits[0] === "product" && bits[2] === "printerId") {
+      var printerProd = findProduct(bits[1]);
+      if (!printerProd) return;
+      var knownPrinter = printersFromInputs(state.inputs).some(function (printer) { return printer.id === el.value; });
+      if (!knownPrinter) return;
+      printerProd.printerId = el.value;
+      save();
+      refreshProductNumbers(compute(state.inputs));
+      return;
+    }
     if (bits[0] === "material" && bits[3] === "material") {
       var mprod = findProduct(bits[1]);
       if (!mprod) return;
@@ -3723,6 +4115,7 @@
       packaging: source.packaging,
       other: source.other,
       roundPrice: source.roundPrice === true,
+      printerId: resolvePrinterId(source.printerId, printersFromInputs(state.inputs)),
       parts: (source.parts || []).map(function (part) {
         return {
           id: uid("t"),
@@ -3762,6 +4155,7 @@
     var p = {
       id: uid("p"), name: "_New product",
       laborCost: 22, laborBasis: "per_unit", roundPrice: true,
+      printerId: resolvePrinterId("", printersFromInputs(state.inputs)),
       design: 0, hardware: 0, finishing: 0, packaging: 0, other: 0,
       batchQuantity: 12, successfulQuantity: 12,
       parts: [blankPart("Part 1", 0, 30)],
@@ -5050,16 +5444,56 @@
           || String(q.number || "").toLowerCase().indexOf(term) >= 0;
       });
     }
-    var mode = ui.custSort || "date-desc";
-    var t = function (q) { return quoteTotal(q); };
-    var d = function (q) { return String(q.savedAt || "") + "|" + String(q.date || ""); };
-    list.sort(function (a, b) {
-      if (mode === "total-desc") return t(b) - t(a) || d(b).localeCompare(d(a));
-      if (mode === "total-asc") return t(a) - t(b) || d(b).localeCompare(d(a));
-      if (mode === "date-asc") return d(a).localeCompare(d(b));
-      return d(b).localeCompare(d(a));
-    });
+    list.sort(function (a, b) { return compareCustomers(a, b, ui.custSort || "date-desc"); });
     return list;
+  }
+
+  /* First click uses a natural direction. A second click on the same column flips it. */
+  function defaultCustSortDir(key) {
+    return key === "date" || key === "items" || key === "total" ? "desc" : "asc";
+  }
+
+  function statusRank(list, value) {
+    var i = list.indexOf(value || list[0]);
+    return i < 0 ? list.length : i;
+  }
+
+  function compareCustomers(a, b, mode) {
+    var text = String(mode || "date-desc");
+    var cut = text.lastIndexOf("-");
+    var key = cut < 0 ? "date" : text.slice(0, cut);
+    var dir = cut < 0 ? "desc" : text.slice(cut + 1);
+    var sign = dir === "asc" ? 1 : -1;
+    var cmp = 0;
+    if (key === "number") cmp = quoteNumberValue(a.number) - quoteNumberValue(b.number);
+    else if (key === "buyer") cmp = String(a.buyer || "").localeCompare(String(b.buyer || ""), undefined, { sensitivity: "base" });
+    else if (key === "date") cmp = String(a.date || "").localeCompare(String(b.date || "")) || String(a.savedAt || "").localeCompare(String(b.savedAt || ""));
+    else if (key === "items") cmp = recordItemCount(a) - recordItemCount(b);
+    else if (key === "total") cmp = quoteTotal(a) - quoteTotal(b);
+    else if (key === "order") cmp = statusRank(ORDER_STATUSES, a.orderStatus) - statusRank(ORDER_STATUSES, b.orderStatus);
+    else if (key === "pay") cmp = statusRank(PAY_STATUSES, a.payStatus) - statusRank(PAY_STATUSES, b.payStatus);
+    else if (key === "delivery") cmp = statusRank(DELIVERY_STATUSES, a.deliveryStatus) - statusRank(DELIVERY_STATUSES, b.deliveryStatus);
+    else cmp = String(b.date || "").localeCompare(String(a.date || ""));
+    if (cmp) return cmp * sign;
+    return (quoteNumberValue(a.number) - quoteNumberValue(b.number)) * sign;
+  }
+
+  function syncCustSortHeaders() {
+    var mode = ui.custSort || "date-desc";
+    var buttons = document.querySelectorAll("#custTable .th-sort");
+    for (var i = 0; i < buttons.length; i++) {
+      var btn = buttons[i];
+      var key = btn.getAttribute("data-cust-sort");
+      var on = mode === key + "-asc" || mode === key + "-desc";
+      var desc = mode === key + "-desc";
+      btn.classList.toggle("is-on", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      var arrow = btn.querySelector(".th-arrow");
+      if (arrow) arrow.setAttribute("data-dir", on ? (desc ? "desc" : "asc") : "both");
+      var th = btn.closest("th");
+      if (th) th.setAttribute("aria-sort", on ? (desc ? "descending" : "ascending") : "none");
+    }
+    if (cEls.custSort && cEls.custSort.value !== mode) cEls.custSort.value = mode;
   }
 
   function renderCustomers() {
@@ -5068,6 +5502,7 @@
     cEls.custCount.textContent = String(stats.count);
     cEls.custTotal.textContent = money(stats.total);
 
+    syncCustSortHeaders();
     var rows = visibleRecords();
     var hasAny = state.quotes.length > 0;
     cEls.custEmpty.hidden = rows.length > 0;
@@ -5114,6 +5549,20 @@
     });
     cEls.custSort.addEventListener("change", function (ev) {
       ui.custSort = ev.target.value;
+      renderCustomers();
+    });
+    cEls.custTable.addEventListener("click", function (ev) {
+      var t = ev.target;
+      if (!(t instanceof Element)) return;
+      var btn = t.closest(".th-sort");
+      if (!btn) return;
+      var key = btn.getAttribute("data-cust-sort");
+      var mode = ui.custSort || "date-desc";
+      var cut = mode.lastIndexOf("-");
+      var currentKey = cut < 0 ? "" : mode.slice(0, cut);
+      var currentDir = cut < 0 ? "" : mode.slice(cut + 1);
+      var dir = currentKey === key ? (currentDir === "asc" ? "desc" : "asc") : defaultCustSortDir(key);
+      ui.custSort = key + "-" + dir;
       renderCustomers();
     });
     var refreshBtn = document.getElementById("custRefresh");
@@ -5306,7 +5755,14 @@
   $("#btnReset").addEventListener("click", function () {
     /* Calculator rates only. Products, the open quote, and saved orders stay. */
     var doReset = function () {
-      state.inputs = Object.assign({}, DEFAULTS, { filaments: filamentsFromInputs(DEFAULTS) });
+      state.inputs = Object.assign({}, DEFAULTS, {
+        filaments: filamentsFromInputs(DEFAULTS),
+        printers: printersFromInputs(DEFAULTS)
+      });
+      var resetPrinters = state.inputs.printers;
+      state.products.forEach(function (p) {
+        p.printerId = resolvePrinterId(p.printerId, resetPrinters);
+      });
       save();
       syncInputs();
       render();
@@ -5315,7 +5771,7 @@
     openConfirm({
       trigger: this,
       title: "Reset calculator rates?",
-      body: "Filament, machine, labor, and pricing rates return to the shop defaults. Products, quotes, and customer orders stay as they are.",
+      body: "Filament prices, printer profiles, and pricing rates return to the shop defaults. Products, quotes, and customer orders stay as they are.",
       confirmLabel: "Reset rates",
       warnText: "Every product reprices from these rates.",
       onConfirm: doReset
@@ -5504,6 +5960,7 @@
   buildInputs();
   syncInputs();
   wireFilament();
+  wirePrinter();
   wireCalcPanels();
   renderTabBar();
   wireTabs();

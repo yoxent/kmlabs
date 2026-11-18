@@ -6,7 +6,11 @@ import {
   materialRequirementsFor,
   measurementBasis,
   mergeSharedFilaments,
+  mergeSharedPrinters,
   normalizeMaterialRequirement,
+  printerPerHour,
+  printersFromInputs,
+  resolvePrinterId,
   pieceCost,
   quoteGrandTotal,
   quoteChargeLines,
@@ -14,6 +18,7 @@ import {
   spoolPerGram,
   tabAfterSync,
   draftAfterAdopt,
+  lowestFreeQuoteNumber,
 } from "../lib/shop-model.mjs";
 
 const ratesInput = {
@@ -305,6 +310,98 @@ test("a stored labor cost replaces hands-on minutes", () => {
   assert.equal(piece.labor, 5);
 });
 
+test("a saved machine with no printer list is one printer at the same hourly rate", () => {
+  const src = {
+    watts: 150,
+    kwh: 16,
+    printerPrice: 50000,
+    lifeHours: 5000,
+    maintPerHour: 2,
+    wastePct: 0,
+    pricePerKg: 1000,
+  };
+  const printers = printersFromInputs(src);
+  const hour = 150 / 1000 * 16 + 50000 / 5000 + 2;
+  assert.equal(printers.length, 1);
+  assert.equal(printers[0].id, "printer");
+  assert.equal(printers[0].name, "Printer");
+  assert.equal(printerPerHour(printers[0], 16), hour);
+  assert.equal(deriveRates(src).perHour, hour);
+  const piece = pieceCost({
+    batchQuantity: 1,
+    successfulQuantity: 1,
+    parts: [{ minutes: 60, durationBasis: "per_batch" }],
+    laborCost: 0,
+    materialRequirements: [],
+  }, deriveRates(src));
+  assert.equal(piece.machine, hour);
+});
+
+test("each product uses the printer it names", () => {
+  const src = {
+    watts: 0,
+    kwh: 10,
+    printerPrice: 0,
+    lifeHours: 5000,
+    maintPerHour: 0,
+    wastePct: 0,
+    failurePct: 0,
+    pricePerKg: 1000,
+    laborRate: 0,
+    printers: [
+      { id: "printer", name: "Shop", watts: 0, purchasePrice: 0, lifeHours: 5000, maintPerHour: 0 },
+      { id: "fast", name: "Fast", watts: 2000, purchasePrice: 6000, lifeHours: 3000, maintPerHour: 1 },
+    ],
+  };
+  const rates = deriveRates(src);
+  const product = {
+    batchQuantity: 1,
+    successfulQuantity: 1,
+    printerId: "fast",
+    parts: [{ minutes: 60, durationBasis: "per_batch" }],
+    laborCost: 0,
+    materialRequirements: [],
+  };
+  const named = pieceCost(product, rates);
+  assert.equal(named.batchMachine, 23);
+  assert.equal(named.machine, 23);
+  assert.equal(pieceCost({ ...product, printerId: undefined }, rates).machine, 0);
+  assert.equal(pieceCost({ ...product, printerId: "gone" }, rates).machine, 0);
+  assert.equal(rates.perHour, 0);
+});
+
+test("a product with no printer uses the original printer when it is still in the list", () => {
+  const list = [
+    { id: "fast", perHour: 9 },
+    { id: "printer", perHour: 4 },
+  ];
+  assert.equal(resolvePrinterId("", list), "printer");
+  assert.equal(resolvePrinterId("gone", list), "printer");
+  assert.equal(resolvePrinterId("fast", list), "fast");
+  assert.equal(resolvePrinterId("gone", [{ id: "fast", perHour: 9 }]), "fast");
+});
+
+test("a printer life below one hour is treated as one hour", () => {
+  const printers = printersFromInputs({
+    printers: [{ id: "printer", name: "Printer", watts: 0, purchasePrice: 100, lifeHours: 0, maintPerHour: 0 }],
+  });
+  assert.equal(printers[0].lifeHours, 1);
+  assert.equal(printerPerHour(printers[0], 0), 100);
+});
+
+test("an older save cannot wipe printers another machine stored", () => {
+  const stored = {
+    printers: [{ id: "fast", name: "Fast", watts: 200, purchasePrice: 1, lifeHours: 10, maintPerHour: 0 }],
+  };
+  const kept = mergeSharedPrinters({ watts: 150 }, stored);
+  assert.equal(kept.printers[0].id, "fast");
+  const replaced = mergeSharedPrinters({
+    printers: [{ id: "printer", name: "Printer", watts: 1, purchasePrice: 0, lifeHours: 1, maintPerHour: 0 }],
+  }, stored);
+  assert.equal(replaced.printers[0].id, "printer");
+  assert.equal(replaced.printers.length, 1);
+});
+
 test("slicer time for the whole batch is not multiplied by the quantity", () => {
   const rates = deriveRates(Object.assign({}, ratesInput, {
     failurePct: 0,
@@ -554,6 +651,13 @@ test("a sync reply keeps the tab already open on this device", () => {
   assert.equal(tabAfterSync("customers", "quotation", known), "customers");
   assert.equal(tabAfterSync("retired", "products", known), "products");
   assert.equal(tabAfterSync(undefined, "customers", known), "customers");
+});
+
+test("the next quote number fills the lowest gap", () => {
+  assert.equal(lowestFreeQuoteNumber([]), 1);
+  assert.equal(lowestFreeQuoteNumber([1, 7]), 2);
+  assert.equal(lowestFreeQuoteNumber([1, 2, 3]), 4);
+  assert.equal(lowestFreeQuoteNumber([0, 2]), 1);
 });
 
 test("a fractional unit count rounds, and a missing hands-on value is 10", () => {

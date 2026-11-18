@@ -1,5 +1,5 @@
 import { sql, transaction } from "./db";
-import { mergeSharedFilaments } from "./shop-model.mjs";
+import { lowestFreeQuoteNumber, mergeSharedFilaments, mergeSharedPrinters } from "./shop-model.mjs";
 import { formatQuoteCode, isCompleted, normalizeNumber, numberValue, PLACEHOLDER, type QuoteRecord } from "./record";
 
 export const ROW_ID = "shared";
@@ -91,7 +91,7 @@ export async function writeState(
 
     /* Assign numbers: existing records keep theirs (so editing and migration never
        renumber), a legacy number nobody else holds is preserved, and a genuinely
-       new record with no number (or a duplicate) gets one from the counter. */
+       new record with no number (or a duplicate) gets the lowest free code. */
     const claimedCount = new Map<string, number>();
     list.forEach((rec) => {
       const n = normalizeNumber(rec.number);
@@ -117,31 +117,32 @@ export async function writeState(
     });
 
     if (needs.length) {
-      /* Highest number already stored, so a pre-counter dataset cannot collide. */
-      let highest = 0;
+      /* The row lock makes concurrent allocations queue rather than interleave.
+         Re-read after the lock so a quote saved while this one waited is visible. */
+      await run("select next_value from quote_counter where id = $1 for update", [ROW_ID]);
+      const fresh = await run<{ payload: AppState }>(
+        "select payload from app_state where id = $1",
+        [ROW_ID],
+      );
+      const freshQuotes = fresh[0]?.payload?.quotes ?? existingQuotes;
+      const taken: number[] = [];
       for (const q of numbered) {
         const v = numberValue(q.number);
-        if (v > highest) highest = v;
+        if (v > 0) taken.push(v);
       }
-      for (const q of existingQuotes) {
+      for (const q of freshQuotes) {
         const v = numberValue(q.number);
-        if (v > highest) highest = v;
+        if (v > 0) taken.push(v);
       }
-      const floor = highest + 1;
-
-      /* The row lock makes concurrent allocations queue rather than interleave. */
-      await run("select next_value from quote_counter where id = $1 for update", [ROW_ID]);
-      const taken = await run<{ start: string }>(
-        `update quote_counter
-            set next_value = greatest(next_value, $2) + $1
-          where id = $3
-          returning next_value - $1 as start`,
-        [needs.length, floor, ROW_ID],
-      );
-      const start = Number(taken[0]!.start);
-      needs.forEach((idx, i) => {
-        numbered[idx] = { ...numbered[idx]!, number: formatQuoteCode(start + i) };
+      needs.forEach((idx) => {
+        const n = lowestFreeQuoteNumber(taken);
+        taken.push(n);
+        numbered[idx] = { ...numbered[idx]!, number: formatQuoteCode(n) };
       });
+      await run(
+        "update quote_counter set next_value = $1 where id = $2",
+        [lowestFreeQuoteNumber(taken), ROW_ID],
+      );
     }
 
     const renumbered: { id: string; number: string }[] = [];
@@ -153,9 +154,13 @@ export async function writeState(
     });
 
     const merged: AppState = { ...clean, quotes: numbered };
-    /* Materials live in this same shared record. A save from a page that has
-       not learned the library yet must not erase spools another machine added. */
-    merged.inputs = mergeSharedFilaments(merged.inputs, current?.state.inputs);
+    /* Materials and printers live in this same shared record. A save from a
+       page that has not learned a library yet must not erase rows another
+       machine added. */
+    merged.inputs = mergeSharedPrinters(
+      mergeSharedFilaments(merged.inputs, current?.state.inputs),
+      current?.state.inputs,
+    );
     /* `current` is each device's own draft, so it is not part of the shared
        dataset and must never be stored where another device could adopt it. */
     delete (merged as Record<string, unknown>).current;
