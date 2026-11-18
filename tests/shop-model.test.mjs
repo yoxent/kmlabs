@@ -52,8 +52,21 @@ test("one piece costs material, machine, labor, failure, and extras, with no pac
   assert.equal(piece.cost, 49);
   assert.equal(piece.unit, 49);
   assert.equal(piece.rounded, 50);
-  assert.equal(piece.packaging, undefined);
+  assert.equal(piece.packaging, 0);
   assert.equal(piece.shipping, undefined);
+});
+
+test("packaging wraps one piece and stays out of the failure allowance", () => {
+  const rates = deriveRates(ratesInput);
+  const piece = pieceCost({
+    parts: [{ grams: 10, minutes: 0 }],
+    handsOnMin: 0,
+    packaging: 7,
+  }, rates);
+  assert.equal(piece.material, 10);
+  assert.equal(piece.failure, 1);
+  assert.equal(piece.packaging, 7);
+  assert.equal(piece.cost, 18);
 });
 
 test("failure ignores extras", () => {

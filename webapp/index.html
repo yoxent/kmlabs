@@ -373,28 +373,30 @@
   .kv{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:4px 0;color:var(--km-muted);font-variant-numeric:tabular-nums}
   .kv b{color:var(--ink-2);font-weight:600}
   .empty{padding:26px 14px;text-align:center;color:var(--km-muted);font-size:13px;border:1px dashed var(--line);border-radius:var(--radius-xl);background:var(--surface)}
-  .prod-extras{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+  .prod-extras{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:14px}
   .prod-extras .field label{font-size:11px;line-height:1.5}
-  /* Batch quantities, then labor, its basis, and round price as one group. */
-  .batch-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(18rem,2.5fr);gap:10px;margin-bottom:14px;align-items:stretch}
-  .batch-row > .field{padding:8px 2px}
-  .batch-row > .field > label,.labor-section .field label{font-size:11px;line-height:1.5}
-  .labor-section{
-    display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) auto;gap:10px;align-items:end;
-    padding:8px 10px;border-radius:var(--radius-lg);background:var(--muted);
-    box-shadow:inset 0 0 0 1px var(--border);
+  /* A quiet wash so a group reads together without a hard card. */
+  .field-panel{
+    border-radius:var(--radius-lg);
+    background:color-mix(in oklch, var(--muted) 10%, transparent);
+    box-shadow:inset 0 0 0 1px color-mix(in oklch, var(--border) 40%, transparent);
   }
+  /* Batch quantities beside labor, its basis, and round price. */
+  .batch-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(16rem,1.8fr);gap:10px;margin-bottom:14px;align-items:stretch}
+  .batch-qty,.labor-section{display:grid;gap:10px;align-items:end;padding:8px 10px}
+  .batch-qty{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .batch-row .field > label{font-size:11px;line-height:1.5}
+  .labor-section{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) auto}
+  .prod-extras.field-panel,.pair-sheet.field-panel,.prod-grid > .field-panel{padding:8px 10px}
   .labor-round{justify-content:flex-end}
   .labor-round-space{display:block;height:calc(11px * 1.5)}
   .labor-round .check-inline{min-height:39px}
   @media (max-width:900px){
     .prod-extras{grid-template-columns:1fr 1fr}
-    .batch-row{grid-template-columns:1fr 1fr}
-    .labor-section{grid-column:1 / -1}
+    .batch-row{grid-template-columns:1fr}
   }
   @media (max-width:520px){
-    .prod-extras,.batch-row{grid-template-columns:1fr}
-    .labor-section{grid-template-columns:1fr 1fr}
+    .prod-extras,.batch-qty,.labor-section{grid-template-columns:1fr}
     .labor-round{grid-column:1 / -1}
   }
 
@@ -877,7 +879,7 @@
           <div class="card-h">
             <h2>
               <button class="card-toggle" type="button" aria-expanded="true" aria-controls="calc-panel-loss">
-                <span class="sect-tip">Production Loss<span class="sect-tip-box" aria-hidden="true"><span>Waste is added only to per-piece grams. Grams marked This batch are the slicer total and are not increased.</span><span>Failure = (material + machine time + labor) × failure%, and only when every planned piece succeeded. It does not apply to design, hardware, finishing, or other.</span></span></span>
+                <span class="sect-tip">Production Loss<span class="sect-tip-box" aria-hidden="true"><span>Waste is added only to per-piece grams. Grams marked This batch are the slicer total and are not increased.</span><span>Failure = (material + machine time + labor) × failure%, and only when every planned piece succeeded. It does not apply to design, hardware, finishing, packaging, or other.</span></span></span>
                 <span class="sub">Waste and reprint allowance</span>
                 <span class="chev" aria-hidden="true"></span>
               </button>
@@ -894,7 +896,7 @@
           <div class="card-h">
             <h2>
               <button class="card-toggle" type="button" aria-expanded="true" aria-controls="calc-panel-pricing">
-                <span class="sect-tip">Pricing<span class="sect-tip-box" aria-hidden="true"><span>One-piece cost adds design, hardware, finishing, and other on top of material, machine time, labor, and failure.</span><span>Suggested price starts from that cost, keeps the target margin after tax, the platform fee, and any promo, and adds the fixed fee. Round price on the product rounds the centavos to the nearest peso. It is off until checked.</span><span>Wholesale, when it is set, is the ₱5 price minus the wholesale discount. The product card does not show it.</span></span></span>
+                <span class="sect-tip">Pricing<span class="sect-tip-box" aria-hidden="true"><span>One-piece cost adds design, hardware, finishing, packaging, and other on top of material, machine time, labor, and failure. Packaging wraps one finished piece. Packing on a quotation is the charge for the whole order.</span><span>Suggested price starts from that cost, keeps the target margin after tax, the platform fee, and any promo, and adds the fixed fee. Round price on the product rounds to the nearest whole amount. It is off until checked.</span><span>Wholesale, when it is set, is the ₱5 price minus the wholesale discount. The product card does not show it.</span></span></span>
                 <span class="sub">Target margin and tax</span>
                 <span class="chev" aria-hidden="true"></span>
               </button>
@@ -1494,6 +1496,7 @@
       hardware: nonNeg(p.hardware),
       finishing: nonNeg(p.finishing),
       other: nonNeg(p.other),
+      packaging: nonNeg(p.packaging),
       roundPrice: p.roundPrice === true,
       parts: Array.isArray(p.parts) ? p.parts.map(function (part) { return normalizePart(part, filaments); }) : [],
       materialRequirements: materialRequirementsFrom(p, filaments)
@@ -2811,8 +2814,8 @@
     return pieceCost(product, c);
   }
 
-  /* Rounding is off until the product asks for it. Off shows the price to the
-     centavo. On rounds those centavos to the nearest peso. */
+  /* Rounding is off until the product asks for it. Off shows the price to two
+     decimal places. On rounds to the nearest whole amount. */
   function sellingPrice(product, totals) {
     if (!totals || totals.totalLoss) return NaN;
     var n = Number(totals.priceAtMargin);
@@ -2871,6 +2874,7 @@
       if (t.design) rows.push(["Design / setup", t.design]);
       if (t.hardware) rows.push(["Hardware / inserts", t.hardware]);
       if (t.finishing) rows.push(["Finishing / consumables", t.finishing]);
+      if (t.packaging) rows.push(["Packaging", t.packaging]);
       if (t.other) rows.push(["Other", t.other]);
     }
     rows.push(["Failure allowance", loss ? t.batchFailure : t.failure]);
@@ -2969,7 +2973,7 @@
       setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":laborBasis"), p.laborBasis);
       setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":batchQuantity"), p.batchQuantity);
       setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":successfulQuantity"), p.successfulQuantity);
-      ["design", "hardware", "finishing", "other"].forEach(function (key) {
+      ["design", "hardware", "finishing", "packaging", "other"].forEach(function (key) {
         setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":" + key), p[key]);
       });
       (p.materialRequirements || []).forEach(function (req) {
@@ -3115,13 +3119,15 @@
       html += "<p class=\"mini-h\" style=\"margin-top:12px\">Batch</p>";
       html += "<p class=\"note\" style=\"margin:0 0 8px\">Quantity per batch is how many pieces this run is planned to make. Per-piece grams, minutes, and labor are multiplied by that quantity. A line marked This batch is the total for the run and is not multiplied. Grams marked This batch are the slicer total, including purge and support, and the waste percentage is not added again. Cost per piece divides the batch by the successful pieces. None successful is a total loss, and the price is left blank.</p>";
       html += "<div class=\"batch-row\">";
+      html += "<div class=\"field-panel batch-qty\">";
       html += "<div class=\"field\"><label for=\"pb-" + esc(p.id) + "\">Quantity per batch</label><div class=\"ctl\">"
         + "<input type=\"number\" id=\"pb-" + esc(p.id) + "\" min=\"1\" step=\"1\" data-field=\"product:"
         + esc(p.id) + ":batchQuantity\" value=\"" + p.batchQuantity + "\" /></div></div>";
       html += "<div class=\"field\"><label for=\"psq-" + esc(p.id) + "\">Successful pieces</label><div class=\"ctl\">"
         + "<input type=\"number\" id=\"psq-" + esc(p.id) + "\" min=\"0\" step=\"1\" data-field=\"product:"
         + esc(p.id) + ":successfulQuantity\" value=\"" + p.successfulQuantity + "\" /></div></div>";
-      html += "<div class=\"labor-section\">";
+      html += "</div>";
+      html += "<div class=\"field-panel labor-section\">";
       html += "<div class=\"field\"><label for=\"pl-" + esc(p.id) + "\">Labor</label>"
         + "<div class=\"ctl money\"><span class=\"pre\">₱</span>"
         + "<input type=\"number\" id=\"pl-" + esc(p.id) + "\" min=\"0\" step=\"0.01\" data-field=\"product:"
@@ -3138,11 +3144,14 @@
       html += "</div></div>";
 
       html += "<p class=\"mini-h\" style=\"margin-top:12px\">Per piece</p>";
-      html += "<div class=\"prod-extras\">";
+      html += "<div class=\"field-panel prod-extras\">";
       [["design", "Design / setup"], ["hardware", "Hardware / inserts"],
-       ["finishing", "Finishing / consumables"], ["other", "Other"]]
+       ["finishing", "Finishing / consumables"],
+       ["packaging", "Packaging", "Wrap for one finished piece. Quotation packing covers the whole order."],
+       ["other", "Other"]]
         .forEach(function (f) {
-          html += "<div class=\"field\"><label for=\"pe-" + esc(f[0]) + "-" + esc(p.id) + "\">" + f[1] + "</label>"
+          html += "<div class=\"field\"><label for=\"pe-" + esc(f[0]) + "-" + esc(p.id) + "\""
+            + (f[2] ? " title=\"" + esc(f[2]) + "\"" : "") + ">" + f[1] + "</label>"
             + "<div class=\"ctl money\"><span class=\"pre\">₱</span>"
             + "<input type=\"number\" id=\"pe-" + esc(f[0]) + "-" + esc(p.id) + "\" min=\"0\" step=\"1\" data-field=\"product:"
             + esc(p.id) + ":" + f[0] + "\" value=\"" + p[f[0]] + "\" aria-label=\"" + f[1] + "\" /></div></div>";
@@ -3154,7 +3163,7 @@
       var parts = Array.isArray(p.parts) ? p.parts : [];
       var rowCount = Math.max(reqs.length, parts.length);
       var lastRow = rowCount - 1;
-      html += "<div class=\"pair-sheet\">";
+      html += "<div class=\"pair-sheet field-panel\">";
       html += "<div class=\"pair-groups\"><span class=\"pair-own pair-own-mat\">Materials</span><span class=\"pair-own pair-own-time\">Print time</span></div>";
       html += "<div class=\"pair-row pair-head\"><span>Label</span><span>Material</span><span>Grams</span><span>Basis</span><span>Minutes</span><span>Basis</span><span></span></div>";
       for (var ri = 0; ri < rowCount; ri++) {
@@ -3202,14 +3211,14 @@
       html += "</div>";
 
       html += "<div class=\"prod-grid\">";
-      html += "<div><p class=\"mini-h\">Totals</p>"
+      html += "<div class=\"field-panel\"><p class=\"mini-h\">Totals</p>"
         + "<div class=\"kv\"><span>Batch filament</span><b data-total-grams=\"" + esc(p.id) + "\">" + gramsLoose(t.grams) + "</b></div>"
         + "<div class=\"kv\"><span>Batch print time</span><b data-total-minutes=\"" + esc(p.id) + "\">" + minutes(t.minutes) + "</b></div>"
         + "<div class=\"kv\"><span>Batch cost</span><b data-batch-cost=\"" + esc(p.id) + "\">" + money(t.batchCost) + "</b></div>"
         + "<div class=\"kv\"><span>Cost per piece</span><b data-unit-cost=\"" + esc(p.id) + "\">" + unitCostText(t) + "</b></div>"
         + "<div class=\"kv\"><span>Suggested price</span><b data-price-for=\"" + esc(p.id) + "\">" + moneyOrDash(sellingPrice(p, t)) + "</b></div>"
         + "</div>";
-      html += "<div><p class=\"mini-h\">Cost breakdown</p>"
+      html += "<div class=\"field-panel\"><p class=\"mini-h\">Cost breakdown</p>"
         + "<table><tbody data-breakdown=\"" + esc(p.id) + "\">"
         + productBreakdownHtml(t)
         + "</tbody></table></div>";
@@ -3507,7 +3516,7 @@
       if (bits[2] === "name") {
         prod.name = el.value;
       } else if (bits[2] === "laborCost" || bits[2] === "design" || bits[2] === "hardware"
-                 || bits[2] === "finishing" || bits[2] === "other") {
+                 || bits[2] === "finishing" || bits[2] === "packaging" || bits[2] === "other") {
         prod[bits[2]] = nonNeg(el.value);
       } else if (bits[2] === "batchQuantity" || bits[2] === "successfulQuantity") {
         var plan = batchPlan(prod);
@@ -3682,6 +3691,7 @@
       design: source.design,
       hardware: source.hardware,
       finishing: source.finishing,
+      packaging: source.packaging,
       other: source.other,
       roundPrice: source.roundPrice === true,
       parts: (source.parts || []).map(function (part) {
@@ -3722,8 +3732,8 @@
   $("#btnAddProduct").addEventListener("click", function () {
     var p = {
       id: uid("p"), name: "New product",
-      laborCost: 0, laborBasis: "per_unit",
-      design: 0, hardware: 0, finishing: 0, other: 0,
+      laborCost: 22, laborBasis: "per_unit", roundPrice: true,
+      design: 0, hardware: 0, finishing: 0, packaging: 0, other: 0,
       batchQuantity: 12, successfulQuantity: 12,
       parts: [blankPart("Part 1", 0, 30)],
       materialRequirements: [blankMaterial("Part 1", 5)]
@@ -4119,7 +4129,7 @@
         weight: "600", size: 14
       });
     });
-    /* The widest realistic amount, as a formatted peso string. */
+    /* The widest realistic formatted amount. */
     var widest = money(12345.67);
     var wWidest = measure(widest, "600", 19);
     out.widest = { text: widest, width: wWidest, weight: "600", size: 19 };
