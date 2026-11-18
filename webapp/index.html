@@ -1623,6 +1623,7 @@
       buyer: "",
       notes: "",
       lines: [],
+      showProduction: false,
       isDraft: true
     });
   }
@@ -1643,12 +1644,18 @@
   function quoteTotal(q) {
     return quoteGrandTotal(q);
   }
-  /* Half the shown total is due up front. Both amounts are rounded to cents and
-     the balance is whatever is left, so the two lines add back to the total. */
-  function quotePaymentSplit(total) {
+  /* Half the shown total is the down payment, rounded to cents. Parentheses on
+     that amount mean it is already inside the total. Remaining balance follows
+     payment status: pending still owes the whole total, DP paid owes the total
+     minus the down payment, and fully paid owes nothing. */
+  function quotePaymentSplit(total, payStatus) {
     var centsTotal = Math.round((Number(total) || 0) * 100);
     var down = Math.round(centsTotal * 0.5);
-    return { down: down / 100, balance: (centsTotal - down) / 100 };
+    var pay = payStatus || "Pending";
+    var balanceCents = centsTotal;
+    if (pay === "Fully Paid" || pay === "Paid") balanceCents = 0;
+    else if (pay === "DP paid") balanceCents = centsTotal - down;
+    return { down: down / 100, balance: balanceCents / 100 };
   }
   function suggestedUnitPrice(productId) {
     var p = findProduct(productId);
@@ -3900,8 +3907,8 @@
     var billSettled = (pay === "Fully Paid" || pay === "Paid") ? " settled" : "";
     var downSettled = (pay === "DP paid" || billSettled) ? " settled" : "";
     html += "<div class=\"qsum" + billSettled + "\"><span class=\"lab\">Total</span><span class=\"val\">" + money(total) + "</span></div>";
-    var split = quotePaymentSplit(total);
-    html += "<div class=\"qpay" + downSettled + "\"><span class=\"lab\">Down payment (50%)</span><span class=\"val\">" + money(split.down) + "</span></div>";
+    var split = quotePaymentSplit(total, pay);
+    html += "<div class=\"qpay" + downSettled + "\"><span class=\"lab\">Down payment (50%)</span><span class=\"val\">(" + money(split.down) + ")</span></div>";
     html += "<div class=\"qpay balance" + billSettled + "\"><span class=\"lab\">Remaining balance</span><span class=\"val\">" + money(split.balance) + "</span></div>";
     if (q.notes && q.notes.trim()) html += "<div class=\"qnotes\">" + esc(q.notes.trim()) + "</div>";
     qEls.qPreview.innerHTML = html;
@@ -3925,6 +3932,7 @@
     setIfIdle(qEls.qPayStatus, q.payStatus || PAY_STATUSES[0]);
     setIfIdle(qEls.qDeliveryStatus, q.deliveryStatus || DELIVERY_STATUSES[0]);
     renderEditingBanner();
+    syncSaveQuoteButton();
     renderQuoteLines();
     renderQuoteSavedList();
     renderQuotePreview();
@@ -3943,7 +3951,12 @@
     if (!el) return;
     var q = ensureCurrentQuote();
     var rec = findRecord(q.id);
-    if (rec) {
+    if (rec && isCompleted(rec)) {
+      el.innerHTML = "<strong>" + esc(migrateQuoteNumber(rec.number)) + "</strong>"
+        + (rec.buyer ? " for " + esc(rec.buyer) : "")
+        + " is completed. Duplicate quote starts a new order for this buyer, with order, payment, and delivery set to Pending.";
+      el.classList.add("show");
+    } else if (rec) {
       el.innerHTML = "Editing <strong>" + esc(migrateQuoteNumber(rec.number)) + "</strong>"
         + (rec.buyer ? " for " + esc(rec.buyer) : "")
         + " — Save updates this record.";
@@ -4468,7 +4481,8 @@
     if (strikeBill) strikeCanvasText(ctx, money(total), W - pad, y + totalDrop);
     ctx.textAlign = "left";
     y += 48;
-    var split = quotePaymentSplit(total);
+    var split = quotePaymentSplit(total, pay);
+    var downText = "(" + money(split.down) + ")";
     ctx.fillStyle = "#64748b";
     qCanvasFont(ctx, "600", 15);
     ctx.fillText("DOWN PAYMENT (50%)", pad, y);
@@ -4476,13 +4490,13 @@
     ctx.textAlign = "right";
     ctx.fillStyle = "#0f172a";
     qCanvasFont(ctx, "600", 22);
-    ctx.fillText(money(split.down), W - pad, y);
-    if (strikeDown) strikeCanvasText(ctx, money(split.down), W - pad, y);
+    ctx.fillText(downText, W - pad, y);
+    if (strikeDown) strikeCanvasText(ctx, downText, W - pad, y);
     ctx.textAlign = "left";
     /* The rule sits halfway between the two amounts, the same space the
        preview uses above and below its balance line. */
     var payGap = 16;
-    y += (ctx.measureText(money(split.down)).actualBoundingBoxDescent || 5) + payGap;
+    y += (ctx.measureText(downText).actualBoundingBoxDescent || 5) + payGap;
     ctx.strokeStyle = "#cbd5e1";
     ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
@@ -4801,6 +4815,7 @@
 
     document.getElementById("btnSaveQuote").addEventListener("click", function () {
       if (!requireBuyer()) return;
+      if (loadedRecordIsCompleted()) { void duplicateCompletedQuote(); return; }
       var swap = buyerSwapOnSavedQuote();
       if (!swap) { void saveQuote(); return; }
       var num = migrateQuoteNumber(swap.existing.number);
@@ -4868,6 +4883,38 @@
     var prevBuyer = String(existing.buyer || "").trim();
     if (!nextBuyer || nextBuyer === prevBuyer) return null;
     return { existing: existing, nextBuyer: nextBuyer, prevBuyer: prevBuyer };
+  }
+
+  /* The loaded record is a finished order, so Save cannot change it. */
+  function loadedRecordIsCompleted() {
+    var existing = findRecord(ensureCurrentQuote().id);
+    return !!(existing && isCompleted(existing));
+  }
+
+  function syncSaveQuoteButton() {
+    var btn = document.getElementById("btnSaveQuote");
+    if (!btn) return;
+    btn.textContent = loadedRecordIsCompleted() ? "Duplicate quote" : "Save quote";
+  }
+
+  /* A reorder: the completed order stays as it is. The copy is a new quote for
+     the same buyer, dated today, with every status back to Pending. */
+  function duplicateCompletedQuote() {
+    var q = ensureCurrentQuote();
+    q.id = uid("q");
+    q.isDraft = true;
+    q.savedAt = "";
+    q.number = "";
+    q.date = todayISO();
+    q.orderStatus = ORDER_STATUSES[0];
+    q.payStatus = PAY_STATUSES[0];
+    q.deliveryStatus = DELIVERY_STATUSES[0];
+    (q.lines || []).forEach(function (l) { l.id = uid("l"); });
+    if (qEls.qDate) qEls.qDate.value = q.date;
+    if (qEls.qOrderStatus) qEls.qOrderStatus.value = ORDER_STATUSES[0];
+    if (qEls.qPayStatus) qEls.qPayStatus.value = PAY_STATUSES[0];
+    if (qEls.qDeliveryStatus) qEls.qDeliveryStatus.value = DELIVERY_STATUSES[0];
+    return saveQuote();
   }
 
   /* The on-screen edits become their own record. The quote that was open stays
