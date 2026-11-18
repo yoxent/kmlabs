@@ -2719,9 +2719,9 @@
     var prods = items.map(function (p) {
       var reqs = (p.materialRequirements || []).map(function (r) { return r.id; }).join(".");
       var parts = (p.parts || []).map(function (part) { return part.id; }).join(".");
-      return p.id + (ui.open[p.id] ? "+" : "-") + ":" + reqs + ":" + parts;
+      return p.id + (ui.open[p.id] ? "+" : "-") + ":" + p.name + ":" + reqs + ":" + parts;
     }).join("|");
-    return ui.search + "\n" + ui.status + "\n" + fils + "\n" + prods;
+    return ui.search + "\n" + ui.status + "\n" + ui.productSort + "\n" + fils + "\n" + prods;
   }
 
   function patchProductFields() {
@@ -3250,6 +3250,11 @@
   });
   $("#statusFilter").addEventListener("change", function (ev) {
     ui.status = ev.target.value;
+    renderProducts(compute(state.inputs));
+  });
+  $("#productSort").addEventListener("click", function () {
+    ui.productSort = ui.productSort === "za" ? "az" : "za";
+    syncProductSortButton();
     renderProducts(compute(state.inputs));
   });
 
