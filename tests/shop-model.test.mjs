@@ -13,6 +13,7 @@ import {
   resolvePrinterId,
   pieceCost,
   quoteGrandTotal,
+  quoteLineTotal,
   quoteChargeLines,
   migrateShopState,
   spoolPerGram,
@@ -73,6 +74,40 @@ test("packaging wraps one piece and stays out of the failure allowance", () => {
   assert.equal(piece.failure, 1);
   assert.equal(piece.packaging, 7);
   assert.equal(piece.cost, 18);
+});
+
+test("named other costs add per piece and stay out of the failure allowance", () => {
+  const rates = deriveRates(ratesInput);
+  const piece = pieceCost({
+    parts: [{ grams: 10, minutes: 0 }],
+    handsOnMin: 0,
+    other: 9,
+    otherCosts: [
+      { name: "Sticker", amount: 4 },
+      { name: "", amount: 1 },
+    ],
+  }, rates);
+  assert.equal(piece.material, 10);
+  assert.equal(piece.failure, 1);
+  assert.equal(piece.other, 5);
+  assert.equal(piece.cost, 16);
+  assert.deepEqual(piece.otherLines, [
+    { name: "Sticker", amount: 4 },
+    { name: "", amount: 1 },
+  ]);
+});
+
+test("a saved other amount still counts when the product has no named lines", () => {
+  const rates = deriveRates(ratesInput);
+  const piece = pieceCost({
+    parts: [{ grams: 0, minutes: 0 }],
+    handsOnMin: 0,
+    other: 9,
+  }, rates);
+  assert.equal(piece.other, 9);
+  assert.equal(piece.cost, 9);
+  assert.equal(piece.failure, 0);
+  assert.deepEqual(piece.otherLines, [{ name: "", amount: 9 }]);
 });
 
 test("failure ignores extras", () => {
@@ -533,6 +568,28 @@ test("quote total adds packing and shipping once, and zero amounts add nothing",
   ]);
   assert.equal(quoteGrandTotal({ lines: quote.lines, packing: 0, shipping: 0 }), 250);
   assert.deepEqual(quoteChargeLines({ lines: quote.lines }), []);
+});
+
+test("a line discount comes off that line total and leaves the unit price alone", () => {
+  const quote = {
+    lines: [
+      { qty: 2, unitPrice: 100, discountPct: 10 },
+      { qty: 1, unitPrice: 50 },
+    ],
+    packing: 20,
+    shipping: 15,
+  };
+  assert.equal(quote.lines[0].unitPrice, 100);
+  assert.equal(quoteLineTotal(quote.lines[0]), 180);
+  assert.equal(quoteLineTotal(quote.lines[1]), 50);
+  assert.equal(quoteGrandTotal(quote), 265);
+});
+
+test("a line discount stays between nothing off and the whole line", () => {
+  assert.equal(quoteLineTotal({ qty: 1, unitPrice: 80, discountPct: 100 }), 0);
+  assert.equal(quoteLineTotal({ qty: 1, unitPrice: 80, discountPct: 150 }), 0);
+  assert.equal(quoteLineTotal({ qty: 1, unitPrice: 80, discountPct: -5 }), 80);
+  assert.equal(quoteLineTotal({ qty: 4, unitPrice: 25, discountPct: 12.5 }), 87.5);
 });
 
 test("blank and negative packing and shipping count as zero", () => {

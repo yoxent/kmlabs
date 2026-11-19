@@ -86,10 +86,26 @@
 
   /* ---------- access gate ---------- */
   .gate{
-    position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;
+    position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;
     padding:20px;background:var(--bg);
   }
   .gate[hidden]{display:none}
+  .gate-top{width:min(400px,100%);display:flex;justify-content:flex-start;margin-bottom:10px}
+  .store{min-height:100vh;display:flex;flex-direction:column;background:var(--bg)}
+  .store[hidden]{display:none}
+  .store-bar{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:12px 18px;border-bottom:1px solid var(--line);background:var(--surface);
+  }
+  .store-brand{display:flex;align-items:center;gap:10px;min-width:0}
+  .store-brand h1{margin:0;font-size:16px;font-weight:680;letter-spacing:-.01em;color:var(--ink)}
+  .store-main{flex:1;display:flex;justify-content:center;padding:28px 16px 48px}
+  .store-card{width:min(440px,100%)}
+  .store-card h2{margin:0;font-size:18px;font-weight:680;letter-spacing:-.01em;color:var(--ink)}
+  .store-lead{margin:6px 0 18px;font-size:13px;color:var(--km-muted)}
+  .store-card .field+.field{margin-top:12px}
+  .store-done{margin:0 0 14px;font-size:14px;line-height:1.45;color:var(--ink)}
+  #orderDone[hidden],#orderForm[hidden]{display:none}
   .gate-card{
     width:min(400px,100%);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-2xl);
     box-shadow:var(--shadow-pop);padding:26px 24px 22px;
@@ -98,11 +114,12 @@
   .gate-brand h1{margin:0;font-size:16px;font-weight:680;letter-spacing:-.01em;color:var(--ink)}
   .gate-brand p{margin:3px 0 0;font-size:12.5px;color:var(--km-muted)}
   .gate-card label{display:block;font-size:12px;color:var(--km-muted);font-weight:550;margin-bottom:5px}
-  .gate-card input{
+  .gate-card input,.gate-card textarea{
     width:100%;font:inherit;font-size:15px;padding:10px 12px;color:var(--ink);
     border:1px solid var(--field-line);border-radius:var(--radius-lg);background:var(--field);
   }
-  .gate-card input:focus{outline:none;border-color:var(--km-accent);box-shadow:var(--focus)}
+  .gate-card textarea{min-height:84px;resize:vertical;line-height:1.4}
+  .gate-card input:focus,.gate-card textarea:focus{outline:none;border-color:var(--km-accent);box-shadow:var(--focus)}
   .gate-error{margin:8px 0 0;font-size:12.5px;font-weight:600;color:var(--danger);min-height:17px}
   .gate-btn{width:100%;justify-content:center;margin-top:12px;padding:10px 16px;font-size:14px}
   .gate-btn[disabled]{opacity:.6;cursor:default}
@@ -252,9 +269,11 @@
     background-color:var(--primary);
     color:var(--primary-foreground);
   }
-  input[type="number"]{padding-right:38px}
+  /* Spinners are hidden, so the old spinner gutter only ate digits. A suffix
+     still needs a gap so the symbol does not cover the last figure. */
+  input[type="number"]{padding-right:10px}
   .ctl.money input{padding-left:22px;padding-right:10px}
-  .ctl.money.has-suf input{padding-right:38px}
+  .ctl:has(> .suf) input{padding-right:28px}
   input:hover,select:hover{border-color:var(--line-hover)}
   input:focus,select:focus{outline:none;border-color:var(--km-accent);box-shadow:var(--focus)}
   input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
@@ -409,8 +428,38 @@
   .kv{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:4px 0;color:var(--km-muted);font-variant-numeric:tabular-nums}
   .kv b{color:var(--ink-2);font-weight:600}
   .empty{padding:26px 14px;text-align:center;color:var(--km-muted);font-size:13px;border:1px dashed var(--line);border-radius:var(--radius-xl);background:var(--surface)}
-  .prod-extras{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:14px}
+  .prod-extras{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
   .prod-extras .field label{font-size:11px;line-height:1.5}
+  /* Other sits on its own row under the four per-piece amounts. Each line is a name and a price. */
+  .other-sheet{grid-column:1 / -1;display:flex;flex-direction:column;gap:8px;margin-top:2px}
+  .other-head{display:flex;align-items:center;gap:8px}
+  .other-head .sect-tip{font-size:11px;line-height:1.5;font-weight:500;color:var(--km-muted)}
+  .other-add{
+    width:22px;height:22px;padding:0;justify-content:center;
+    font-size:16px;line-height:1;font-weight:550;border-radius:var(--radius-sm);
+  }
+  .other-cols,.other-line{
+    display:grid;grid-template-columns:minmax(0,22rem) minmax(7.5rem,11rem) 28px;
+    gap:8px;align-items:center;
+  }
+  .other-cols{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted-2);font-weight:600}
+  .other-line input[type="text"],.other-line .ctl.money input{padding:6px 8px;font-size:13px;border-radius:var(--radius-sm)}
+  .other-line .ctl.money input{padding-left:22px}
+  /* The × is two bars placed on the exact centre of a square box. A text glyph
+     carries its own uneven ink box, which reads as off-centre even when the line
+     is centred, so the mark is drawn instead. The text stays for screen readers
+     through the button's aria-label. */
+  .other-line .btn.icon{
+    position:relative;width:28px;height:28px;padding:0;
+    font-size:0;line-height:0;
+  }
+  .other-line .btn.icon::before,
+  .other-line .btn.icon::after{
+    content:"";position:absolute;top:50%;left:50%;
+    width:11px;height:1.5px;border-radius:1px;background:currentColor;
+  }
+  .other-line .btn.icon::before{transform:translate(-50%,-50%) rotate(45deg)}
+  .other-line .btn.icon::after{transform:translate(-50%,-50%) rotate(-45deg)}
   /* A quiet wash so a group reads together without a hard card. */
   .field-panel{
     border-radius:var(--radius-lg);
@@ -459,6 +508,7 @@
   body[data-tab="materials"] .sticky-result{display:none !important}
   body[data-tab="quotation"] .sticky-result{display:none !important}
   body[data-tab="customers"] .sticky-result{display:none !important}
+  body[data-tab="calendar"] .sticky-result{display:none !important}
 
   /* ---------- quotation ---------- */
   textarea{
@@ -474,14 +524,23 @@
   .quote-toolbar{grid-column:1 / -1;display:grid;grid-template-columns:subgrid;align-items:start}
   .quote-actions,.preview-actions{display:flex;gap:8px;flex-wrap:nowrap;align-items:center;min-width:0}
   .lineitems{display:flex;flex-direction:column;gap:10px}
-  .litem{display:grid;grid-template-columns:minmax(0,1fr) 74px 108px minmax(0,96px) 32px;gap:8px;align-items:center}
+  .litem{
+    display:flex;flex-direction:column;gap:8px;
+    padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface);
+  }
+  .litem-top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+  .litem-nums{
+    display:grid;
+    grid-template-columns:minmax(4.25rem,0.7fr) minmax(6.5rem,1.15fr) minmax(5.75rem,0.95fr) minmax(6.25rem,1fr);
+    gap:8px;align-items:end;
+  }
   .litem [data-qdel]{justify-self:end}
   .litem .field label{font-size:11px}
-  .litem .lt{font-size:13px;font-weight:600;padding:9px 0;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-  .litem .lprod{grid-column:1 / -1;font-size:12px;color:var(--km-muted);line-height:1.4}
-  .lines-head{display:grid;grid-template-columns:minmax(0,1fr) 74px 108px minmax(0,96px) 32px;gap:8px;padding:0 0 2px}
-  .lines-head span{font-size:11px;color:var(--km-muted);font-weight:500}
-  .lines-head span:nth-child(4){text-align:right}
+  .litem .lt{
+    display:flex;align-items:center;justify-content:flex-end;min-height:37px;padding:0;
+    font-size:14px;font-weight:600;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;
+  }
+  .litem .lprod{font-size:12px;color:var(--km-muted);line-height:1.4}
   .gt{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
   .gt .lab{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--km-muted);font-weight:600}
   .gt .val{font-size:24px;font-weight:680;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
@@ -535,8 +594,7 @@
   .qpaper .qto .who{font-size:14px;font-weight:600;color:var(--ink)}
   .qpaper .who .ph{color:var(--muted-foreground);font-weight:500}
   .qpaper table.qtable{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums}
-  /* name column: capped width, wraps to two lines, never pushes the amounts */
-  .qpaper table.qtable col:nth-child(1){width:40%}
+  /* name column wraps to two lines and never pushes the amounts */
   .qpaper table.qtable td.qname{
     overflow-wrap:anywhere;word-break:break-word;
     padding-right:12px;
@@ -733,12 +791,6 @@
   #confirmAlt[hidden]{display:none !important}
   .modal-actions .btn.danger{background:var(--danger);border-color:var(--danger);color:var(--primary-foreground)}
   .modal-actions .btn.danger:hover{background:var(--danger-strong);border-color:var(--danger-strong)}
-  /* info mode: single neutral acknowledgement, no destructive action offered */
-  .modal-overlay.is-info .modal-actions{justify-content:flex-end}
-  .modal-overlay.is-info #confirmCancel{border-color:var(--line);font-weight:600}
-  /* .btn sets display:inline-flex, which beats the [hidden] attribute, so the
-     red confirm must be hidden explicitly in info mode. */
-  .modal-overlay.is-info #confirmOk{display:none !important}
 
   /* The copied quotation, shown full size. Any click dismisses it. */
   .img-preview{
@@ -828,6 +880,53 @@
   .stat.mid{background:var(--amber-soft);border-color:color-mix(in oklch, var(--amber) 35%, var(--card));color:var(--amber)}
   .stat.off{background:var(--grey-soft);border-color:var(--line);color:var(--grey)}
 
+  /* ---------- delivery calendar ---------- */
+  .cal-nav{display:flex;align-items:center;gap:8px}
+  .cal-month{
+    margin:0;min-width:9.5rem;text-align:center;
+    font-size:15px;font-weight:680;letter-spacing:-.01em;color:var(--ink);
+  }
+  .cal-scroll{
+    overflow-x:auto;-webkit-overflow-scrolling:touch;
+    border:1px solid var(--line);border-radius:var(--radius-xl);
+    background:var(--surface);box-shadow:var(--shadow);
+  }
+  .cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));min-width:760px}
+  .cal-dow{
+    padding:10px 6px;text-align:center;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;
+    color:var(--km-muted);font-weight:650;background:var(--surface-2);border-bottom:1px solid var(--line);
+  }
+  .cal-dow + .cal-dow,.cal-day{border-left:1px solid var(--line-2)}
+  .cal-dow:nth-child(7n+1),.cal-day:nth-child(7n+1){border-left:0}
+  .cal-day{
+    min-height:118px;padding:6px 6px 8px;border-top:1px solid var(--line-2);
+    display:flex;flex-direction:column;gap:4px;min-width:0;background:var(--surface);
+  }
+  .cal-day.is-out{background:color-mix(in oklch, var(--muted) 45%, var(--surface))}
+  .cal-day.is-out .cal-num{color:var(--km-muted);font-weight:550}
+  .cal-num{
+    width:24px;height:24px;display:flex;align-items:center;justify-content:center;
+    font-size:12px;font-weight:650;color:var(--ink-2);border-radius:999px;
+  }
+  .cal-day.is-today .cal-num{background:var(--primary);color:var(--primary-foreground)}
+  .cal-event{
+    appearance:none;border:0;width:100%;text-align:left;cursor:pointer;font:inherit;
+    font-size:11.5px;font-weight:650;line-height:1.3;color:var(--ink);
+    padding:3px 6px;border-radius:var(--radius-md);
+    background:color-mix(in oklch, var(--primary) 14%, var(--surface));
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .cal-event:hover{background:color-mix(in oklch, var(--primary) 26%, var(--surface))}
+  .cal-event:focus-visible{outline:2px solid var(--km-accent);outline-offset:1px}
+  .cal-card{width:min(480px,100%)}
+  .cal-summary{display:grid;grid-template-columns:7.5rem minmax(0,1fr);gap:8px 12px;margin:4px 0 0}
+  .cal-summary dt{
+    margin:0;padding-top:2px;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;
+    color:var(--km-muted);font-weight:650;
+  }
+  .cal-summary dd{margin:0;font-size:13.5px;color:var(--ink-2);overflow-wrap:anywhere}
+  .cal-modal-actions{justify-content:flex-start}
+
   @media (max-width:1020px){
     .layout{grid-template-columns:1fr}
     #panel-calculator .stack{display:contents}
@@ -861,21 +960,10 @@
     .previewwrap{position:static}
   }
   @media (max-width:640px){
-    /* Stack each line instead of hiding the price: the unit price stays editable. */
-    .lines-head{display:none}
-    /* Five labels fit a common phone; a narrower one scrolls the bar. */
-    .tabbtn{padding:8px 5px;font-size:11.5px}
-    .litem{
-      grid-template-columns:minmax(0,1fr) 72px 30px;
-      grid-template-areas:"prod prod del" "qty price price" "spec spec spec" "ltotal ltotal ltotal";
-      gap:8px;padding:10px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface-2);
-    }
-    .litem .field:nth-child(1){grid-area:prod}
-    .litem .field:nth-child(2){grid-area:qty}
-    .litem .field:nth-child(3){grid-area:price}
-    .litem .lprod{grid-area:spec}
-    .litem .lt{grid-area:ltotal;justify-self:stretch;text-align:right;padding:8px 0 0;border-top:1px solid var(--line)}
-    .litem [data-qdel]{grid-area:del;align-self:start}
+    /* Six labels fit a common phone; a narrower one scrolls the bar. */
+    .tabbar{gap:2px}
+    .tabbtn{padding:8px 2px;font-size:11px}
+    .litem-nums{grid-template-columns:1fr 1fr}
     .qpaper{padding:20px 16px}
   }
 
@@ -918,7 +1006,7 @@
     }
     @page{margin:14mm}
     body{background:var(--surface)}
-    header.topbar,.tabbar,#toast,.sticky-result,.back-to-top,.quote-toolbar,.previewbar,.preview-settings,.qeditor,.qlib,
+    header.topbar,.tabbar,#toast,.sticky-result,.back-to-top,.quote-toolbar,.previewbar,.preview-settings,.qeditor,.qlib,#store,#gate,#panel-calendar,
     body > .wrap > .banner,#storageBanner,.qfoot-note,.modal-overlay,.img-preview{display:none !important}
     main{padding:0 !important}
     .wrap{padding:0 !important;max-width:none !important}
@@ -937,10 +1025,52 @@
 </head>
 <body>
 
-<!-- Shown until an accepted access code unlocks this device. Everything else in
-     the app stays hidden and uninitialised while this is up, so no cached data
-     is visible on a first visit. -->
-<div class="gate" id="gate">
+<!-- The public order form is the first screen. Log in opens the access gate.
+     The shop stays hidden until a code is accepted, so a visitor never sees it. -->
+<div class="store" id="store">
+  <header class="store-bar">
+    <div class="store-brand">
+      <img class="mark" src="/logo.png" alt="" width="52" height="52" />
+      <h1>KMLabs</h1>
+    </div>
+    <button class="btn" type="button" id="storeLogin">Log in</button>
+  </header>
+  <div class="store-main">
+    <div class="gate-card store-card">
+      <h2>Place an order</h2>
+      <p class="store-lead">Tell us who you are and the date you need the item.</p>
+      <form id="orderForm" autocomplete="on">
+        <div class="field">
+          <label for="orderName">Name <span class="req">*</span></label>
+          <input type="text" id="orderName" name="name" autocomplete="name" required maxlength="80" />
+        </div>
+        <div class="field">
+          <label for="orderContact">Contact number <span class="req">*</span></label>
+          <input type="tel" id="orderContact" name="contact" autocomplete="tel" inputmode="tel" required maxlength="40" placeholder="09xx xxx xxxx" />
+        </div>
+        <div class="field">
+          <label for="orderAddress">Address <span class="req">*</span></label>
+          <textarea id="orderAddress" name="address" autocomplete="street-address" required maxlength="400" rows="3" placeholder="Street, barangay, city"></textarea>
+        </div>
+        <div class="field">
+          <label for="orderNeeded">Date needed <span class="req">*</span></label>
+          <input type="date" id="orderNeeded" name="neededBy" required />
+        </div>
+        <p class="gate-error" id="orderError" role="alert"></p>
+        <button class="btn blue gate-btn" id="orderSubmit" type="submit">Send order</button>
+      </form>
+      <div id="orderDone" hidden>
+        <p class="store-done" id="orderDoneText"></p>
+        <button class="btn" type="button" id="orderAnother">Place another order</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="gate" id="gate" hidden>
+  <div class="gate-top">
+    <button class="btn ghost" type="button" id="gateBack">Back</button>
+  </div>
   <div class="gate-card">
     <div class="gate-brand"><img class="mark" src="/logo.png" alt="" width="52" height="52" /><div>
       <h1>KMLabs</h1>
@@ -969,6 +1099,7 @@
       </div>
     </div>
     <div class="top-actions">
+      <button class="btn" type="button" id="storeBack" aria-label="Back to the order form">Order form</button>
       <div class="theme-switch" id="themeSwitch" role="radiogroup" aria-label="Color theme">
         <button class="theme-opt" type="button" data-theme-value="light" aria-pressed="false">Light</button>
         <button class="theme-opt" type="button" data-theme-value="dark" aria-pressed="false">Dark</button>
@@ -1233,9 +1364,6 @@
               <span class="sub" id="qLineCount">0 lines</span>
             </div>
             <div class="card-b">
-              <div class="lines-head" aria-hidden="true">
-                <span>Product</span><span>Qty</span><span>Unit price</span><span>Line total</span><span></span>
-              </div>
               <div class="lineitems" id="qLines"></div>
               <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
                 <button class="btn" id="btnAddLine" type="button">Add line</button>
@@ -1286,6 +1414,10 @@
             <label class="check-inline" for="qShowProduction">
               <input type="checkbox" id="qShowProduction" />
               <span>Show materials and print time</span>
+            </label>
+            <label class="check-inline" for="qShowDiscount">
+              <input type="checkbox" id="qShowDiscount" />
+              <span>Show discount column</span>
             </label>
           </div>
           <p class="note" id="qFootNote">The preview is exactly what the image contains. Copy image pastes the PNG straight into Messenger or a chat.</p>
@@ -1347,6 +1479,25 @@
         </div>
       </div>
     </section>
+
+    <!-- ============ CALENDAR ============ -->
+    <section class="tabpanel" id="panel-calendar" role="tabpanel" aria-labelledby="tab-calendar" tabindex="0" hidden>
+      <div class="products-head">
+        <div>
+          <h2>Calendar</h2>
+          <p>Each saved quotation appears on its delivery date. Select a customer to see their details, then open that quotation.</p>
+        </div>
+        <div class="toolbar cal-nav">
+          <button class="btn" id="calPrev" type="button">Previous</button>
+          <h3 class="cal-month" id="calTitle" aria-live="polite"></h3>
+          <button class="btn" id="calNext" type="button">Next</button>
+          <button class="btn" id="calToday" type="button">Today</button>
+        </div>
+      </div>
+      <div class="cal-scroll">
+        <div class="cal-grid" id="calGrid"></div>
+      </div>
+    </section>
   </div>
 </main>
 
@@ -1372,6 +1523,18 @@
       <button class="btn blue" type="button" id="confirmAlt" hidden>New quote</button>
       <button class="btn" type="button" id="confirmCancel">Cancel</button>
       <button class="btn danger" type="button" id="confirmOk">Delete</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="calOverlay" hidden>
+  <div class="modal-card cal-card" id="calCard" role="dialog" aria-modal="true"
+       aria-labelledby="calModalTitle" tabindex="-1">
+    <h2 class="modal-title" id="calModalTitle"></h2>
+    <div class="modal-body" id="calModalBody"></div>
+    <div class="modal-actions cal-modal-actions">
+      <button class="btn blue" type="button" id="calModalOpen">See quotation</button>
+      <button class="btn" type="button" id="calModalClose">Close</button>
     </div>
   </div>
 </div>
@@ -1465,7 +1628,8 @@
     { id: "materials",  label: "Materials",  panel: "panel-materials" },
     { id: "calculator", label: "Calculator", panel: "panel-calculator" },
     { id: "quotation",  label: "Quotation",  panel: "panel-quotation" },
-    { id: "customers",  label: "Customers",  panel: "panel-customers" }
+    { id: "customers",  label: "Customers",  panel: "panel-customers" },
+    { id: "calendar",   label: "Calendar",   panel: "panel-calendar" }
   ];
   var DEFAULT_TAB = "products";
   function tabExists(id) {
@@ -1658,9 +1822,46 @@
     return { cost: Math.round(labor.cost * 100) / 100, basis: labor.basis };
   }
 
+  /* A saved number with no lines becomes the first line, so the amount stays
+     and can be named. A product that already lists lines keeps that list. */
+  function normalizeOtherCosts(p) {
+    if (p && Array.isArray(p.otherCosts)) {
+      return p.otherCosts.map(function (line) {
+        return {
+          id: line && typeof line.id === "string" && line.id ? line.id : uid("o"),
+          name: line && typeof line.name === "string" ? line.name : "",
+          amount: nonNeg(line && line.amount)
+        };
+      });
+    }
+    var legacyId = p && typeof p.id === "string" && p.id ? p.id + "-other" : uid("o");
+    return [{ id: legacyId, name: "", amount: nonNeg(p && p.other) }];
+  }
+
+  function otherCostSum(lines) {
+    var sum = 0;
+    (lines || []).forEach(function (line) { sum += nonNeg(line.amount); });
+    return sum;
+  }
+
+  function syncOtherTotal(product) {
+    product.other = otherCostSum(product.otherCosts);
+  }
+
+  function findOtherCost(product, id) {
+    var lines = product && Array.isArray(product.otherCosts) ? product.otherCosts : [];
+    for (var i = 0; i < lines.length; i++) if (lines[i].id === id) return lines[i];
+    return null;
+  }
+
+  function blankOtherCost() {
+    return { id: uid("o"), name: "", amount: 0 };
+  }
+
   function normalizeProduct(p, filaments, laborRate, printers) {
     if (!p || typeof p !== "object") return null;
     var labor = storedLabor(p, laborRate);
+    var otherCosts = normalizeOtherCosts(p);
     return {
       id: typeof p.id === "string" && p.id ? p.id : uid("p"),
       name: typeof p.name === "string" && p.name.trim() ? p.name : "Untitled product",
@@ -1671,7 +1872,8 @@
       design: nonNeg(p.design),
       hardware: nonNeg(p.hardware),
       finishing: nonNeg(p.finishing),
-      other: nonNeg(p.other),
+      otherCosts: otherCosts,
+      other: otherCostSum(otherCosts),
       packaging: nonNeg(p.packaging),
       roundPrice: p.roundPrice === true,
       printerId: resolvePrinterId(p.printerId, printers),
@@ -1736,6 +1938,7 @@
       name: typeof l.name === "string" && l.name.trim() ? l.name : "Item",
       qty: Math.max(1, Math.round(num(l.qty, 1))),
       unitPrice: Math.max(0, num(l.unitPrice, 0)),
+      discountPct: clampLineDiscount(l.discountPct),
       production: typeof l.production === "string" ? l.production : ""
     };
   }
@@ -1755,6 +1958,7 @@
       notes: typeof q.notes === "string" ? q.notes : "",
       showNumber: q.showNumber === false ? false : true,
       showProduction: q.showProduction === true,
+      showDiscount: q.showDiscount === true,
       /* order/payment/delivery tracking, stored with the record.
          "Sent to buyer" is the previous name of "Quote Sent". */
       orderStatus: (function (order) {
@@ -1802,8 +2006,19 @@
     if (!state.current) state.current = newQuote();
     return state.current;
   }
+  /* Percent off this line only, after quantity times the listed unit price.
+     It does not change the unit price or the shop pricing rates. */
+  function clampLineDiscount(v) {
+    var n = Math.min(100, Math.max(0, num(v, 0)));
+    return Math.round(n * 10) / 10;
+  }
+  function lineDiscountText(pct) {
+    var n = clampLineDiscount(pct);
+    if (!n) return "—";
+    return nf(n, Math.round(n * 10) % 10 === 0 ? 0 : 1) + "%";
+  }
   function lineTotal(l) {
-    return Math.max(0, num(l.qty, 0)) * Math.max(0, num(l.unitPrice, 0));
+    return quoteLineTotal(l);
   }
   function quoteTotal(q) {
     return quoteGrandTotal(q);
@@ -1870,8 +2085,8 @@
   function recordIsSaved(q) { return !!(q && findRecord(q.id)); }
 
   /* A record is completed only when all three statuses say so. Completed
-     records stay locked against edits and against deletion from the Quotation
-     tab. The Customers tab can delete one after the user types DELETE. */
+     records stay locked against edits. Either tab can delete one, but both ask
+     the user to type DELETE first. */
   function isCompleted(q) {
     if (!q) return false;
     return (q.orderStatus === "Quote Sent" || q.orderStatus === "Sent to buyer") && (q.payStatus === "Fully Paid" || q.payStatus === "Paid") && q.deliveryStatus === "Delivered";
@@ -1886,7 +2101,7 @@
       socialHandle: q.socialHandle || "", socials: quoteSocialList(q),
       notes: q.notes || "", date: q.date || "", deliveryDate: q.deliveryDate || "",
       orderStatus: q.orderStatus, payStatus: q.payStatus, deliveryStatus: q.deliveryStatus,
-      lines: (q.lines || []).map(function (l) { return [l.name, l.qty, l.unitPrice]; }),
+      lines: (q.lines || []).map(function (l) { return [l.name, l.qty, l.unitPrice, l.discountPct]; }),
       total: Math.round(quoteTotal(q) * 100) / 100
     });
   }
@@ -3433,7 +3648,16 @@
       if (t.hardware) rows.push(["Hardware / inserts", t.hardware]);
       if (t.finishing) rows.push(["Finishing / consumables", t.finishing]);
       if (t.packaging) rows.push(["Packaging", t.packaging]);
-      if (t.other) rows.push(["Other", t.other]);
+      var namedOther = t.otherLines && t.otherLines.length;
+      if (namedOther) {
+        t.otherLines.forEach(function (line) {
+          if (!line.amount) return;
+          var label = String(line.name || "").trim() || "Other";
+          rows.push([label, line.amount]);
+        });
+      } else if (t.other) {
+        rows.push(["Other", t.other]);
+      }
     }
     rows.push(["Failure allowance", loss ? t.batchFailure : t.failure]);
     return rows;
@@ -3460,7 +3684,7 @@
     var rows = breakdownRowsFor(t);
     var d = productDisplayTotals(t);
     var out = rows.map(function (r, i) {
-      return "<tr><td>" + r[0] + "</td><td>" + money(d.lines[i]) + "</td></tr>";
+      return "<tr><td>" + esc(r[0]) + "</td><td>" + money(d.lines[i]) + "</td></tr>";
     }).join("");
     out += "<tr class=\"sum\"><td>" + (t.totalLoss ? "Batch cost" : "Manufacturing cost") + "</td><td>"
       + (t.totalLoss ? money(t.batchCost) : money(d.total)) + "</td></tr>";
@@ -3518,7 +3742,8 @@
     var prods = items.map(function (p) {
       var reqs = (p.materialRequirements || []).map(function (r) { return r.id; }).join(".");
       var parts = (p.parts || []).map(function (part) { return part.id; }).join(".");
-      return p.id + (ui.open[p.id] ? "+" : "-") + ":" + p.name + ":" + resolvePrinterId(p.printerId, printersFromInputs(state.inputs)) + ":" + reqs + ":" + parts;
+      var others = (p.otherCosts || []).map(function (line) { return line.id; }).join(".");
+      return p.id + (ui.open[p.id] ? "+" : "-") + ":" + p.name + ":" + resolvePrinterId(p.printerId, printersFromInputs(state.inputs)) + ":" + reqs + ":" + parts + ":" + others;
     }).join("|");
     return ui.search + "\n" + ui.productSort + "\n" + fils + "\n" + printers + "\n" + prods;
   }
@@ -3533,8 +3758,13 @@
       setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":batchQuantity"), p.batchQuantity);
       setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":successfulQuantity"), p.successfulQuantity);
       setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":printerId"), resolvePrinterId(p.printerId, printersFromInputs(state.inputs)));
-      ["design", "hardware", "finishing", "packaging", "other"].forEach(function (key) {
+      ["design", "hardware", "finishing", "packaging"].forEach(function (key) {
         setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":" + key), p[key]);
+      });
+      (p.otherCosts || []).forEach(function (line) {
+        var oid = "other:" + p.id + ":" + line.id;
+        setIfIdle(fieldByAttr(root, "data-field", oid + ":name"), line.name);
+        setIfIdle(fieldByAttr(root, "data-field", oid + ":amount"), line.amount);
       });
       (p.materialRequirements || []).forEach(function (req) {
         var mid = "material:" + p.id + ":" + req.id;
@@ -3717,8 +3947,7 @@
       [["design", "Design / setup", "Artwork, a print file, or a jig for this piece."],
        ["hardware", "Hardware / inserts", "A bought part in one piece, such as a magnet, screw, or heat-set insert."],
        ["finishing", "Finishing / consumables", "Paint, glue, sandpaper, or similar work on one finished piece."],
-       ["packaging", "Packaging", "Wrap for one finished piece. Packing on a quotation is the charge for the whole order.", true],
-       ["other", "Other", "Any other cost that belongs to one finished piece.", true]]
+       ["packaging", "Packaging", "Wrap for one finished piece. Packing on a quotation is the charge for the whole order.", true]]
         .forEach(function (f) {
           html += "<div class=\"field\"><label for=\"pe-" + esc(f[0]) + "-" + esc(p.id) + "\">"
             + fieldTip(f[1], f[2], f[3]) + "</label>"
@@ -3726,7 +3955,27 @@
             + "<input type=\"number\" id=\"pe-" + esc(f[0]) + "-" + esc(p.id) + "\" min=\"0\" step=\"1\" data-field=\"product:"
             + esc(p.id) + ":" + f[0] + "\" value=\"" + p[f[0]] + "\" aria-label=\"" + f[1] + "\" /></div></div>";
         });
-      html += "</div>";
+      var otherLines = Array.isArray(p.otherCosts) ? p.otherCosts : [];
+      html += "<div class=\"other-sheet\">";
+      html += "<div class=\"other-head\">"
+        + fieldTip("Other", "Any other cost that belongs to one finished piece. Name each line so the breakdown shows what it is.")
+        + "<button class=\"btn icon other-add\" type=\"button\" data-add-other=\"" + esc(p.id) + "\" aria-label=\"Add other cost\">+</button>"
+        + "</div>";
+      if (otherLines.length) {
+        html += "<div class=\"other-cols\"><span>Name</span><span>Amount</span><span></span></div>";
+        otherLines.forEach(function (line) {
+          var canRemove = otherLines.length > 1;
+          html += "<div class=\"other-line\">";
+          html += "<input type=\"text\" data-field=\"other:" + esc(p.id) + ":" + esc(line.id) + ":name\" value=\"" + esc(line.name) + "\" placeholder=\"Name\" aria-label=\"Other cost name\" />";
+          html += "<div class=\"ctl money\"><span class=\"pre\">₱</span>"
+            + "<input type=\"number\" min=\"0\" step=\"1\" data-field=\"other:" + esc(p.id) + ":" + esc(line.id) + ":amount\" value=\"" + line.amount + "\" aria-label=\"Other cost\" /></div>";
+          html += canRemove
+            ? "<button class=\"btn icon danger\" type=\"button\" data-del-other=\"" + esc(p.id) + ":" + esc(line.id) + "\" aria-label=\"Remove other cost\">×</button>"
+            : "<span></span>";
+          html += "</div>";
+        });
+      }
+      html += "</div></div>";
 
       html += "<div class=\"field printer-pick\"><label for=\"pp-" + esc(p.id) + "\">"
         + fieldTip("Printer", "Print minutes on this product use this printer. Power, price, useful life, and maintenance are on that printer. Electricity is the shop rate on the Machine card.")
@@ -3958,6 +4207,48 @@
       return;
     }
 
+    var addOther = t.closest("[data-add-other]");
+    if (addOther) {
+      var oprod = findProduct(addOther.getAttribute("data-add-other"));
+      if (oprod) {
+        if (!Array.isArray(oprod.otherCosts)) oprod.otherCosts = [];
+        var added = blankOtherCost();
+        oprod.otherCosts.push(added);
+        syncOtherTotal(oprod);
+        ui.open[oprod.id] = true;
+        save();
+        render();
+        var nameInput = document.querySelector("[data-field=\"other:" + oprod.id + ":" + added.id + ":name\"]");
+        if (nameInput) nameInput.focus();
+      }
+      return;
+    }
+
+    var delOther = t.closest("[data-del-other]");
+    if (delOther) {
+      var od = delOther.getAttribute("data-del-other").split(":");
+      var odProd = findProduct(od[0]);
+      var odLine = odProd ? findOtherCost(odProd, od[1]) : null;
+      if (odProd && odLine && odProd.otherCosts.length > 1) {
+        var odLabel = odLine.name.trim() ? odLine.name.trim() : "this other cost";
+        openConfirm({
+          trigger: delOther,
+          title: "Remove other cost?",
+          body: "Remove <strong>" + esc(odLabel) + "</strong> from <strong>" + esc(odProd.name) + "</strong>?",
+          confirmLabel: "Remove line",
+          onConfirm: function () {
+            var target = findProduct(od[0]);
+            if (!target || !Array.isArray(target.otherCosts) || target.otherCosts.length < 2) return;
+            target.otherCosts = target.otherCosts.filter(function (line) { return line.id !== od[1]; });
+            syncOtherTotal(target);
+            save();
+            render();
+          }
+        });
+      }
+      return;
+    }
+
     var addMaterial = t.closest("[data-add-material]");
     if (addMaterial) {
       var mprod = findProduct(addMaterial.getAttribute("data-add-material"));
@@ -4099,7 +4390,7 @@
       if (bits[2] === "name") {
         prod.name = el.value;
       } else if (bits[2] === "laborCost" || bits[2] === "design" || bits[2] === "hardware"
-                 || bits[2] === "finishing" || bits[2] === "packaging" || bits[2] === "other") {
+                 || bits[2] === "finishing" || bits[2] === "packaging") {
         prod[bits[2]] = nonNeg(el.value);
       } else if (bits[2] === "batchQuantity" || bits[2] === "successfulQuantity") {
         var plan = batchPlan(prod);
@@ -4131,6 +4422,16 @@
       if (!part) return;
       if (bits[3] === "name") mirrorPairedName(prod2, lineIndex(prod2.parts, part.id), el.value, el.closest("[data-product]"));
       if (bits[3] === "minutes") part.minutes = Math.max(0, num(el.value, 0));
+    } else if (bits[0] === "other" && bits.length === 4) {
+      var oprod2 = findProduct(bits[1]);
+      if (!oprod2) return;
+      var oline = findOtherCost(oprod2, bits[2]);
+      if (!oline) return;
+      if (bits[3] === "name") oline.name = el.value;
+      if (bits[3] === "amount") {
+        oline.amount = nonNeg(el.value);
+        syncOtherTotal(oprod2);
+      }
     }
     save();
     refreshProductNumbers(compute(state.inputs));
@@ -4286,6 +4587,9 @@
       finishing: source.finishing,
       packaging: source.packaging,
       other: source.other,
+      otherCosts: (source.otherCosts || []).map(function (line) {
+        return { id: uid("o"), name: line.name, amount: line.amount };
+      }),
       roundPrice: source.roundPrice === true,
       printerId: resolvePrinterId(source.printerId, printersFromInputs(state.inputs)),
       parts: (source.parts || []).map(function (part) {
@@ -4329,6 +4633,7 @@
       laborCost: 22, laborBasis: "per_unit", roundPrice: true,
       printerId: resolvePrinterId("", printersFromInputs(state.inputs)),
       design: 0, hardware: 0, finishing: 0, packaging: 0, other: 0,
+      otherCosts: [blankOtherCost()],
       batchQuantity: 12, successfulQuantity: 12,
       parts: [blankPart("Part 1", 0, 30)],
       materialRequirements: [blankMaterial("Part 1", 5)]
@@ -4404,13 +4709,13 @@
 
   var qEls = {};
   function qInit() {
-    ["qBuyer","qNumberText","qDate","qDeliveryDate","qNotes","qPacking","qShipping","qLines","qGrand","qPreview","qLineCount","qSavedAt","qShowNumber","qShowProduction","qDeleteSaved","qOrderStatus","qPayStatus","qDeliveryStatus","qClientFold","qClientToggle","qClientBody","qContact","qAddress","qSocials","qAddSocial"]
+    ["qBuyer","qNumberText","qDate","qDeliveryDate","qNotes","qPacking","qShipping","qLines","qGrand","qPreview","qLineCount","qSavedAt","qShowNumber","qShowProduction","qShowDiscount","qDeleteSaved","qOrderStatus","qPayStatus","qDeliveryStatus","qClientFold","qClientToggle","qClientBody","qContact","qAddress","qSocials","qAddSocial"]
       .forEach(function (id) { qEls[id] = document.getElementById(id); });
   }
 
   function quoteRows(q) {
     return (q.lines || []).map(function (l) {
-      return { name: l.name, qty: l.qty, unit: l.unitPrice, total: lineTotal(l), production: tightUnits(lineProduction(l)) };
+      return { name: l.name, qty: l.qty, unit: l.unitPrice, discount: l.discountPct, total: lineTotal(l), production: tightUnits(lineProduction(l)) };
     });
   }
 
@@ -4448,21 +4753,19 @@
     if (!rows.length) {
       html += "<div class=\"qempty\">No line items yet.</div>";
     } else {
-      /* colgroup mirrors Q_COLS so the on-screen preview and the canvas agree. */
+      /* The same columns the canvas draws, so the preview and the image agree. */
+      var cols = quoteColumns(q.showDiscount === true);
       html += "<table class=\"qtable\"><colgroup>"
-        + Q_COLS.map(function (c) { return "<col style=\"width:" + Math.round(c.frac * 100) + "%\" />"; }).join("")
+        + cols.map(function (c) { return "<col style=\"width:" + Math.round(c.frac * 100) + "%\" />"; }).join("")
         + "</colgroup><thead><tr>"
-        + Q_COLS.map(function (c) {
+        + cols.map(function (c) {
             return "<th" + (c.align === "right" ? " class=\"r\"" : "") + ">" + esc(c.label) + "</th>";
           }).join("")
         + "</tr></thead><tbody>";
       rows.forEach(function (r) {
-        html += "<tr><td class=\"qname\"><span class=\"qname-title\">" + esc(r.name) + "</span>"
-          + (q.showProduction === true && r.production ? "<span class=\"qprod\">" + esc(r.production) + "</span>" : "")
-          + "</td>"
-          + "<td class=\"r\">" + nf(r.qty, 0) + "</td>"
-          + "<td class=\"r\">" + money(r.unit) + "</td>"
-          + "<td class=\"r\">" + money(r.total) + "</td></tr>";
+        html += "<tr>";
+        cols.forEach(function (c) { html += quotePreviewCell(c, r, q); });
+        html += "</tr>";
       });
       html += "</tbody></table>";
     }
@@ -4497,6 +4800,9 @@
     }
     if (qEls.qShowProduction && document.activeElement !== qEls.qShowProduction) {
       qEls.qShowProduction.checked = q.showProduction === true;
+    }
+    if (qEls.qShowDiscount && document.activeElement !== qEls.qShowDiscount) {
+      qEls.qShowDiscount.checked = q.showDiscount === true;
     }
     setIfIdle(qEls.qOrderStatus, q.orderStatus || ORDER_STATUSES[0]);
     setIfIdle(qEls.qPayStatus, q.payStatus || PAY_STATUSES[0]);
@@ -4650,6 +4956,7 @@
         if (lf === "productId") setIfIdle(nodes[i], l.productId || "");
         else if (lf === "qty") setIfIdle(nodes[i], l.qty);
         else if (lf === "unitPrice") setIfIdle(nodes[i], l.unitPrice);
+        else if (lf === "discountPct") setIfIdle(nodes[i], l.discountPct);
       }
       var lt = row.querySelector(".lt");
       if (lt) lt.textContent = money(lineTotal(l));
@@ -4672,13 +4979,19 @@
     var html = "";
     q.lines.forEach(function (l, i) {
       html += "<div class=\"litem\" data-line=\"" + esc(l.id) + "\">";
-      html += "<div class=\"field\"><select data-qline=\"" + esc(l.id) + "\" data-lf=\"productId\" aria-label=\"Product for line " + (i + 1) + "\">"
+      html += "<div class=\"litem-top\">";
+      html += "<div class=\"field\"><label>Item</label><select data-qline=\"" + esc(l.id) + "\" data-lf=\"productId\" aria-label=\"Product for line " + (i + 1) + "\">"
         + "<option value=\"\">Custom item</option>" + opts + "</select></div>";
-      html += "<div class=\"field\"><input type=\"number\" min=\"1\" step=\"1\" data-qline=\"" + esc(l.id) + "\" data-lf=\"qty\" value=\"" + l.qty + "\" aria-label=\"Quantity\" /></div>";
-      html += "<div class=\"field\"><div class=\"ctl money\"><span class=\"pre\">₱</span>"
+      html += "<button class=\"btn icon danger\" type=\"button\" data-qdel=\"" + esc(l.id) + "\" aria-label=\"Remove line\">×</button>";
+      html += "</div>";
+      html += "<div class=\"litem-nums\">";
+      html += "<div class=\"field\"><label>Qty</label><input type=\"number\" min=\"1\" step=\"1\" data-qline=\"" + esc(l.id) + "\" data-lf=\"qty\" value=\"" + l.qty + "\" aria-label=\"Quantity\" /></div>";
+      html += "<div class=\"field\"><label>Unit price</label><div class=\"ctl money\"><span class=\"pre\">₱</span>"
         + "<input type=\"number\" min=\"0\" step=\"1\" data-qline=\"" + esc(l.id) + "\" data-lf=\"unitPrice\" value=\"" + l.unitPrice + "\" aria-label=\"Unit price\" /></div></div>";
-      html += "<div class=\"lt\">" + money(lineTotal(l)) + "</div>";
-      html += "<button class=\"btn icon danger\" type=\"button\" data-qdel=\"" + esc(l.id) + "\" aria-label=\"Remove line\" style=\"padding:5px 8px\">×</button>";
+      html += "<div class=\"field\"><label>Discount</label><div class=\"ctl\"><input type=\"number\" min=\"0\" max=\"100\" step=\"0.1\" data-qline=\"" + esc(l.id) + "\" data-lf=\"discountPct\" value=\"" + l.discountPct + "\" aria-label=\"Discount percent off this line total\" />"
+        + "<span class=\"suf\">%</span></div></div>";
+      html += "<div class=\"field\"><label>Line total</label><div class=\"lt\">" + money(lineTotal(l)) + "</div></div>";
+      html += "</div>";
       var made = lineProduction(l);
       if (made) html += "<div class=\"lprod\">" + esc(made) + "</div>";
       html += "</div>";
@@ -4728,20 +5041,46 @@
      preview agree. Amount columns are wide enough for the widest realistic
      value and are separated by a real gutter, so text can never collide. */
   var Q_COLS = [
-    { key: "name",  label: "Item",        frac: 0.40, align: "left"  },
-    { key: "qty",   label: "Qty",         frac: 0.09, align: "right" },
-    { key: "unit",  label: "Unit price",  frac: 0.21, align: "right" },
-    { key: "total", label: "Line total",  frac: 0.21, align: "right" }
+    { key: "name",     label: "Item",       frac: 0.28, align: "left"  },
+    { key: "qty",      label: "Qty",        frac: 0.08, align: "right" },
+    { key: "unit",     label: "Unit price", frac: 0.18, align: "right" },
+    { key: "discount", label: "Discount",   frac: 0.16, align: "right" },
+    { key: "total",    label: "Line total", frac: 0.18, align: "right" }
   ];
   var Q_GUTTER = 0.03;
 
+  /* Discount is off until the preview asks for it. The freed width, including
+     the gutter that column no longer needs, goes to the item name. */
+  function quoteColumns(showDiscount) {
+    if (showDiscount) return Q_COLS;
+    var extra = Q_GUTTER;
+    Q_COLS.forEach(function (c) { if (c.key === "discount") extra += c.frac; });
+    return Q_COLS.filter(function (c) { return c.key !== "discount"; }).map(function (c) {
+      if (c.key !== "name") return c;
+      return { key: c.key, label: c.label, align: c.align, frac: c.frac + extra };
+    });
+  }
+  function quotePreviewCell(col, row, q) {
+    if (col.key === "name") {
+      return "<td class=\"qname\"><span class=\"qname-title\">" + esc(row.name) + "</span>"
+        + (q.showProduction === true && row.production ? "<span class=\"qprod\">" + esc(row.production) + "</span>" : "")
+        + "</td>";
+    }
+    var text = "";
+    if (col.key === "qty") text = nf(row.qty, 0);
+    else if (col.key === "unit") text = money(row.unit);
+    else if (col.key === "discount") text = lineDiscountText(row.discount);
+    else if (col.key === "total") text = money(row.total);
+    return "<td class=\"r\">" + esc(text) + "</td>";
+  }
   /* Resolves the fractions into concrete pixel boxes for a given content width. */
-  function quoteColumnBoxes(contentW) {
+  function quoteColumnBoxes(contentW, showDiscount) {
+    var cols = quoteColumns(!!showDiscount);
     var gut = Math.round(contentW * Q_GUTTER);
     var used = 0;
     var boxes = [];
-    Q_COLS.forEach(function (c, i) {
-      var w = i === Q_COLS.length - 1
+    cols.forEach(function (c, i) {
+      var w = i === cols.length - 1
         ? contentW - used                        /* last column absorbs rounding */
         : Math.round(contentW * c.frac);
       boxes.push({ key: c.key, label: c.label, align: c.align, width: w });
@@ -4811,10 +5150,10 @@
   }
 
   /* Geometry + measured text widths, used by the canvas and by verification. */
-  function quoteLayout(contentW) {
+  function quoteLayout(contentW, showDiscount) {
     var probe = document.createElement("canvas");
     var ctx = probe.getContext("2d");
-    var cols = quoteColumnBoxes(contentW);
+    var cols = quoteColumnBoxes(contentW, showDiscount);
     var measure = function (text, weight, size) {
       qCanvasFont(ctx, weight, size);
       return ctx.measureText(String(text)).width;
@@ -4838,16 +5177,21 @@
 
   /* Renders the amount columns with their text boxes so callers can prove the
      columns never intersect. */
-  function quoteAmountBoxes(boxes, unitText, totalText, measure) {
+  function quoteAmountBoxes(boxes, unitText, totalText, measure, discountText) {
     var byKey = {};
     boxes.forEach(function (b) { byKey[b.key] = b; });
-    var unit = byKey.unit, total = byKey.total;
+    var unit = byKey.unit, total = byKey.total, disc = byKey.discount;
     var wu = measure(unitText, "400", 19);
     var wt = measure(totalText, "600", 19);
-    return {
+    var out = {
       unit: { left: unit.right - wu, right: unit.right, width: wu, columnLeft: unit.left, columnRight: unit.right },
       total: { left: total.right - wt, right: total.right, width: wt, columnLeft: total.left, columnRight: total.right }
     };
+    if (disc) {
+      var wd = measure(discountText || "—", "400", 19);
+      out.discount = { left: disc.right - wd, right: disc.right, width: wd, columnLeft: disc.left, columnRight: disc.right };
+    }
+    return out;
   }
 
   /* A line through the glyphs. Canvas text has no decoration, so this strokes
@@ -4907,7 +5251,8 @@
     var toH = 96;
     var lineH = 24;
     /* Height must allow for names wrapping to two lines, so measure first. */
-    var nameColW = quoteColumnBoxes(contentW).boxes[0].width;
+    var showDiscount = q.showDiscount === true;
+    var nameColW = quoteColumnBoxes(contentW, showDiscount).boxes[0].width;
     qCanvasFont(pctx, "500", 19);
     var rowHeights = rows.map(function (r) {
       var n = wrapQuoteName(pctx, r.name, nameColW, 2).length;
@@ -5033,7 +5378,7 @@
     y += 34;
 
     // table — columns come from the shared model, all right-aligned with gutters
-    var cols = quoteColumnBoxes(contentW);
+    var cols = quoteColumnBoxes(contentW, showDiscount);
     var colOf = {};
     cols.boxes.forEach(function (b) { colOf[b.key] = b; });
     var x0 = pad;
@@ -5042,12 +5387,10 @@
 
     ctx.fillStyle = "#64748b";
     qCanvasFont(ctx, "600", 14);
-    ctx.textAlign = "left";
-    ctx.fillText("Item", x0 + colOf.name.left, y);
-    ctx.textAlign = "right";
-    ctx.fillText("Qty", x0 + colOf.qty.right, y);
-    ctx.fillText("Unit price", x0 + colOf.unit.right, y);
-    ctx.fillText("Line total", x0 + colOf.total.right, y);
+    cols.boxes.forEach(function (b) {
+      ctx.textAlign = b.align === "right" ? "right" : "left";
+      ctx.fillText(b.label, x0 + (b.align === "right" ? b.right : b.left), y);
+    });
     ctx.textAlign = "left";
     y += 14;
     ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 1;
@@ -5092,6 +5435,7 @@
         ctx.fillStyle = "#334155";
         ctx.fillText(nf(r.qty, 0), x0 + colOf.qty.right, y);
         ctx.fillText(money(r.unit), x0 + colOf.unit.right, y);
+        if (colOf.discount) ctx.fillText(lineDiscountText(r.discount), x0 + colOf.discount.right, y);
         qCanvasFont(ctx, "600", 19);
         ctx.fillStyle = "#0f172a";
         ctx.fillText(money(r.total), x0 + colOf.total.right, y);
@@ -5429,6 +5773,11 @@
       q.showProduction = qEls.qShowProduction.checked;
       save(); renderQuotePreview();
     });
+    qEls.qShowDiscount.addEventListener("change", function () {
+      var q = ensureCurrentQuote();
+      q.showDiscount = qEls.qShowDiscount.checked;
+      save(); renderQuotePreview();
+    });
 
     /* statuses are edited on the quote, then persisted when the record is saved */
     [["qOrderStatus", "orderStatus"], ["qPayStatus", "payStatus"], ["qDeliveryStatus", "deliveryStatus"]]
@@ -5450,6 +5799,7 @@
       var f = el.dataset.lf;
       if (f === "qty") line.qty = Math.max(1, Math.round(num(el.value, 1)));
       else if (f === "unitPrice") line.unitPrice = Math.max(0, num(el.value, 0));
+      else if (f === "discountPct") line.discountPct = clampLineDiscount(el.value);
       var row = el.closest(".litem");
       if (row) { var lt = row.querySelector(".lt"); if (lt) lt.textContent = money(lineTotal(line)); }
       qEls.qGrand.textContent = money(quoteTotal(q));
@@ -5458,7 +5808,21 @@
 
     qEls.qLines.addEventListener("change", function (ev) {
       var el = ev.target;
-      if (!el || el.tagName !== "SELECT" || !el.dataset.qline) return;
+      if (!el || !el.dataset || !el.dataset.qline) return;
+      if (el.dataset.lf === "discountPct") {
+        var quoted = ensureCurrentQuote();
+        var discounted = null;
+        quoted.lines.forEach(function (l) { if (l.id === el.dataset.qline) discounted = l; });
+        if (!discounted) return;
+        discounted.discountPct = clampLineDiscount(el.value);
+        el.value = String(discounted.discountPct);
+        var discountRow = el.closest(".litem");
+        if (discountRow) { var discountTotal = discountRow.querySelector(".lt"); if (discountTotal) discountTotal.textContent = money(lineTotal(discounted)); }
+        qEls.qGrand.textContent = money(quoteTotal(quoted));
+        save(); renderQuotePreview(); renderQuoteSavedList();
+        return;
+      }
+      if (el.tagName !== "SELECT") return;
       var q = ensureCurrentQuote();
       var line = null;
       q.lines.forEach(function (l) { if (l.id === el.dataset.qline) line = l; });
@@ -5582,17 +5946,7 @@
     });
 
     qEls.qDeleteSaved.addEventListener("click", function (ev) {
-      var q = ensureCurrentQuote();
-      var found = null;
-      state.quotes.forEach(function (s) { if (s.id === q.id) found = s; });
-      if (!found) return;
-      requestRecordDelete(found, ev.currentTarget, function () {
-        /* re-check at commit time: the record may have changed since opening */
-        if (isCompleted(found)) return;
-        state.quotes = state.quotes.filter(function (s) { return s.id !== found.id; });
-        save(); renderQuote();
-        toast("Quote deleted");
-      });
+      deleteRecordWithConfirm(findRecord(ensureCurrentQuote().id), ev.currentTarget, "Quote deleted");
     });
   }
 
@@ -5685,6 +6039,7 @@
     q.notes = qEls.qNotes.value;
     q.showNumber = qEls.qShowNumber.checked;
     q.showProduction = qEls.qShowProduction.checked;
+    q.showDiscount = !!(qEls.qShowDiscount && qEls.qShowDiscount.checked);
     q.orderStatus = qEls.qOrderStatus.value || ORDER_STATUSES[0];
     q.payStatus = qEls.qPayStatus.value || PAY_STATUSES[0];
     q.deliveryStatus = qEls.qDeliveryStatus.value || DELIVERY_STATUSES[0];
@@ -5824,7 +6179,216 @@
     }
   }
 
+  /* ---------------- delivery calendar ---------------- */
+
+  var CAL_MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  var CAL_DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+  var calNow = new Date();
+  var calView = { year: calNow.getFullYear(), month: calNow.getMonth() };
+  var calModal = { open: false, quoteId: "", trigger: null };
+  var calGridKey = "";
+  var calEls = {};
+
+  function calendarBuyerLabel(q) {
+    var name = String(q && q.buyer || "").trim();
+    return name || "Unnamed customer";
+  }
+  function calendarIso(year, month, day) {
+    return year + "-" + String(month + 1).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+  }
+  function calendarDayQuotes(iso) {
+    return state.quotes.filter(function (q) { return q.deliveryDate === iso; }).sort(function (a, b) {
+      var byName = calendarBuyerLabel(a).localeCompare(calendarBuyerLabel(b), undefined, { sensitivity: "base" });
+      if (byName) return byName;
+      return String(migrateQuoteNumber(a.number)).localeCompare(String(migrateQuoteNumber(b.number)));
+    });
+  }
+  function calendarEventLabel(q, dayQuotes) {
+    var name = calendarBuyerLabel(q);
+    var same = 0;
+    dayQuotes.forEach(function (other) {
+      if (calendarBuyerLabel(other) === name) same += 1;
+    });
+    return same > 1 ? name + " · " + migrateQuoteNumber(q.number) : name;
+  }
+  function shiftCalendarMonth(delta) {
+    var month = calView.month + delta;
+    var year = calView.year;
+    while (month < 0) { month += 12; year -= 1; }
+    while (month > 11) { month -= 12; year += 1; }
+    calView.month = month;
+    calView.year = year;
+    calGridKey = "";
+    renderCalendar();
+  }
+  function calendarSocialText(q) {
+    return quoteSocialList(q).map(function (s) { return String(s).trim(); }).filter(Boolean).join(", ");
+  }
+  function calendarItemHtml(q) {
+    var lines = (q.lines || []).map(function (l) {
+      return esc(l.name) + " × " + Math.max(1, Math.round(num(l.qty, 1)));
+    });
+    return lines.length ? lines.join("<br>") : "—";
+  }
+  function calendarStatusHtml(value, kind) {
+    return "<span class=\"stat " + statusTone(value, kind) + "\">" + esc(value || "—") + "</span>";
+  }
+  function calendarSummaryHtml(q) {
+    var notes = String(q.notes || "").trim();
+    var rows = [
+      ["Quote no.", esc(migrateQuoteNumber(q.number))],
+      ["Delivery date", esc(formatQuoteDate(q.deliveryDate) || "—")],
+      ["Quote date", esc(formatQuoteDate(q.date) || "—")],
+      ["Contact", esc(String(q.contact || "").trim() || "—")],
+      ["Address", esc(String(q.address || "").trim() || "—")],
+      ["Social", esc(calendarSocialText(q) || "—")],
+      ["Items", calendarItemHtml(q)],
+      ["Grand total", esc(money(quoteTotal(q)))],
+      ["Order", calendarStatusHtml(q.orderStatus, "order")],
+      ["Payment", calendarStatusHtml(q.payStatus, "pay")],
+      ["Delivery", calendarStatusHtml(q.deliveryStatus, "delivery")],
+      ["Notes", notes ? esc(notes).replace(/\n/g, "<br>") : "—"]
+    ];
+    return "<dl class=\"cal-summary\">" + rows.map(function (row) {
+      return "<dt>" + row[0] + "</dt><dd>" + row[1] + "</dd>";
+    }).join("") + "</dl>";
+  }
+  function refreshCalendarModal() {
+    var q = findRecord(calModal.quoteId);
+    if (!q) { closeCalendarModal(); return; }
+    calEls.modalTitle.textContent = calendarBuyerLabel(q);
+    calEls.modalBody.innerHTML = calendarSummaryHtml(q);
+  }
+  function openCalendarModal(id, trigger) {
+    var q = findRecord(id);
+    if (!q) return;
+    calModal.open = true;
+    calModal.quoteId = id;
+    calModal.trigger = trigger || null;
+    refreshCalendarModal();
+    calEls.overlay.hidden = false;
+    document.body.style.overflow = "hidden";
+    calEls.openQuote.focus();
+  }
+  function closeCalendarModal() {
+    if (!calModal.open) return;
+    calModal.open = false;
+    calModal.quoteId = "";
+    calEls.overlay.hidden = true;
+    document.body.style.overflow = "";
+    var trigger = calModal.trigger;
+    calModal.trigger = null;
+    if (trigger && typeof trigger.focus === "function") trigger.focus();
+  }
+  function openCalendarQuotation() {
+    var id = calModal.quoteId;
+    calModal.trigger = null;
+    closeCalendarModal();
+    if (!findRecord(id)) {
+      toast("That quotation is no longer saved");
+      return;
+    }
+    loadRecord(id);
+    var panel = document.getElementById("panel-quotation");
+    if (panel) panel.focus();
+  }
+  function renderCalendar() {
+    if (!calEls.grid || !calEls.title) return;
+    var label = CAL_MONTHS[calView.month] + " " + calView.year;
+    calEls.title.textContent = label;
+    calEls.grid.setAttribute("aria-label", label + " deliveries");
+    var keyParts = [calView.year, calView.month];
+    state.quotes.forEach(function (q) {
+      keyParts.push(q.id, q.deliveryDate || "", q.buyer || "", migrateQuoteNumber(q.number));
+    });
+    var key = keyParts.join("\u0001");
+    if (key !== calGridKey) {
+      calGridKey = key;
+      var firstDow = new Date(calView.year, calView.month, 1).getDay();
+      var days = new Date(calView.year, calView.month + 1, 0).getDate();
+      var today = todayISO();
+      var html = CAL_DOW.map(function (name) {
+        return "<div class=\"cal-dow\">" + name + "</div>";
+      }).join("");
+      var cells = Math.ceil((firstDow + days) / 7) * 7;
+      var gridStart = new Date(calView.year, calView.month, 1 - firstDow);
+      for (var i = 0; i < cells; i++) {
+        var cell = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
+        var inMonth = cell.getMonth() === calView.month;
+        var iso = calendarIso(cell.getFullYear(), cell.getMonth(), cell.getDate());
+        var quotes = calendarDayQuotes(iso);
+        html += "<div class=\"cal-day" + (inMonth ? "" : " is-out") + (iso === today ? " is-today" : "") + "\">";
+        html += "<div class=\"cal-num\">" + cell.getDate() + "</div>";
+        quotes.forEach(function (q) {
+          var text = calendarEventLabel(q, quotes);
+          html += "<button class=\"cal-event\" type=\"button\" data-cal-quote=\"" + esc(q.id) + "\""
+            + " title=\"" + esc(text + " · " + formatQuoteDate(iso)) + "\">"
+            + esc(text) + "</button>";
+        });
+        html += "</div>";
+      }
+      calEls.grid.innerHTML = html;
+    }
+    if (calModal.open) refreshCalendarModal();
+  }
+  function calendarFocusable() {
+    return Array.prototype.filter.call(
+      calEls.card.querySelectorAll("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])"),
+      function (el) { return !el.disabled && el.offsetParent !== null; }
+    );
+  }
+  function wireCalendar() {
+    calEls.grid = document.getElementById("calGrid");
+    calEls.title = document.getElementById("calTitle");
+    calEls.overlay = document.getElementById("calOverlay");
+    calEls.card = document.getElementById("calCard");
+    calEls.modalTitle = document.getElementById("calModalTitle");
+    calEls.modalBody = document.getElementById("calModalBody");
+    calEls.close = document.getElementById("calModalClose");
+    calEls.openQuote = document.getElementById("calModalOpen");
+    var prev = document.getElementById("calPrev");
+    var next = document.getElementById("calNext");
+    var todayBtn = document.getElementById("calToday");
+    if (!calEls.grid || !prev || !next || !todayBtn || !calEls.overlay) return;
+    prev.addEventListener("click", function () { shiftCalendarMonth(-1); });
+    next.addEventListener("click", function () { shiftCalendarMonth(1); });
+    todayBtn.addEventListener("click", function () {
+      var now = new Date();
+      calView.year = now.getFullYear();
+      calView.month = now.getMonth();
+      calGridKey = "";
+      renderCalendar();
+    });
+    calEls.grid.addEventListener("click", function (ev) {
+      var t = ev.target;
+      if (!(t instanceof Element)) return;
+      var btn = t.closest("[data-cal-quote]");
+      if (!btn) return;
+      openCalendarModal(btn.getAttribute("data-cal-quote"), btn);
+    });
+    calEls.close.addEventListener("click", closeCalendarModal);
+    calEls.openQuote.addEventListener("click", openCalendarQuotation);
+    calEls.overlay.addEventListener("mousedown", function (ev) {
+      if (ev.target === calEls.overlay) closeCalendarModal();
+    });
+    document.addEventListener("keydown", function (ev) {
+      if (!calModal.open) return;
+      if (ev.key === "Escape") { ev.preventDefault(); closeCalendarModal(); return; }
+      if (ev.key !== "Tab") return;
+      var items = calendarFocusable();
+      if (!items.length) { ev.preventDefault(); calEls.card.focus(); return; }
+      var first = items[0], last = items[items.length - 1];
+      var active = document.activeElement;
+      if (ev.shiftKey) {
+        if (active === first || !calEls.card.contains(active)) { ev.preventDefault(); last.focus(); }
+      } else if (active === last || !calEls.card.contains(active)) {
+        ev.preventDefault(); first.focus();
+      }
+    });
+  }
+
   function renderCustomers() {
+    renderCalendar();
     if (!cEls.custBody) return;
     var stats = recordStats();
     cEls.custCount.textContent = String(stats.count);
@@ -5904,21 +6468,7 @@
 
       var delBtn = t.closest("[data-del-record]");
       if (delBtn) {
-        var rec = findRecord(delBtn.getAttribute("data-del-record"));
-        if (!rec) return;
-        requestCustomerDelete(rec, delBtn, function () {
-          if (isCompleted(rec)) rememberDeletedQuote(rec.id);
-          state.quotes = state.quotes.filter(function (x) { return x.id !== rec.id; });
-          /* If the draft was that record, detach it into a fresh draft. */
-          if (state.current && state.current.id === rec.id) {
-            var draft = normalizeQuote(JSON.parse(JSON.stringify(state.current)));
-            draft.id = uid("q");
-            draft.number = nextRecordNumber();
-            state.current = draft;
-          }
-          save(); renderQuote(); renderCustomers();
-          toast("Order deleted");
-        });
+        deleteRecordWithConfirm(findRecord(delBtn.getAttribute("data-del-record")), delBtn, "Order deleted");
         return;
       }
     });
@@ -5994,14 +6544,10 @@
     modalEls.confirmTitle.textContent = opts.title || "Delete item?";
     modalEls.confirmBody.innerHTML = opts.body || "";
     modalEls.confirmOk.textContent = opts.confirmLabel || "Delete";
-    /* Info mode: no destructive action is offered at all, so the red button is
-       removed rather than disabled, and OK simply closes. */
-    var info = opts.info === true;
-    modalEls.confirmOverlay.classList.toggle("is-info", info);
-    modalEls.confirmOk.hidden = info;
-    modalEls.confirmAlt.hidden = info || !opts.altLabel;
+    modalEls.confirmOk.hidden = false;
+    modalEls.confirmAlt.hidden = !opts.altLabel;
     modalEls.confirmAlt.textContent = opts.altLabel || "New quote";
-    modalEls.confirmCancel.textContent = info ? (opts.okLabel || "Close") : "Cancel";
+    modalEls.confirmCancel.textContent = "Cancel";
     modalEls.confirmWarn.hidden = opts.warn === false;
     modalEls.confirmWarn.textContent = opts.warnText || "This cannot be undone.";
     modalState.confirmText = typeof opts.confirmText === "string" ? opts.confirmText : "";
@@ -6022,44 +6568,9 @@
     else modalEls.confirmCancel.focus();
   }
 
-  /* Explain why an action is refused, with a single acknowledgement button. */
-  function openBlocked(opts) {
-    openConfirm({
-      trigger: opts.trigger,
-      title: opts.title,
-      body: opts.body,
-      info: true,
-      okLabel: opts.okLabel || "Close",
-      warn: false
-    });
-  }
-
-  /* The single gate every record deletion goes through: a completed record is
-     refused here, so the Quotation tab cannot remove one. */
-  function requestRecordDelete(rec, trigger, doDelete) {
-    var label = migrateQuoteNumber(rec.number) + (rec.buyer ? " for " + rec.buyer : "");
-    if (isCompleted(rec)) {
-      openBlocked({
-        trigger: trigger,
-        title: "Completed order",
-        body: "<strong>" + esc(label) + "</strong> is a completed transaction "
-          + "(sent, paid and delivered), so it cannot be deleted."
-      });
-      return false;
-    }
-    openConfirm({
-      trigger: trigger,
-      title: "Delete customer order?",
-      body: "Delete customer order <strong>" + esc(label) + "</strong>?",
-      confirmLabel: "Delete order",
-      onConfirm: doDelete
-    });
-    return true;
-  }
-
-  /* Customers tab only. Every order, including a completed one, waits until the
-     user types DELETE. The quotation tab keeps requestRecordDelete. */
-  function requestCustomerDelete(rec, trigger, doDelete) {
+  /* The single gate every record deletion goes through, from either tab. Every
+     order, including a completed one, waits until the user types DELETE. */
+  function requestOrderDelete(rec, trigger, doDelete) {
     var label = migrateQuoteNumber(rec.number) + (rec.buyer ? " for " + rec.buyer : "");
     var body = "Delete customer order <strong>" + esc(label) + "</strong>?";
     if (isCompleted(rec)) {
@@ -6074,6 +6585,31 @@
       onConfirm: doDelete
     });
     return true;
+  }
+
+  /* Deleting a saved order is one action whichever tab asked for it: the typed
+     confirmation, then the record leaves the saved list, the Customers table,
+     and the server. A completed order is named in the pending deletes so the
+     merge cannot put it back. If the deleted order is the one on screen, the
+     draft detaches into a fresh quote rather than pointing at a dead record. */
+  function deleteRecordWithConfirm(rec, trigger, doneLabel) {
+    if (!rec) return false;
+    return requestOrderDelete(rec, trigger, function () {
+      /* Re-read at commit time: the record may have changed while the dialog
+         was open. */
+      var current = findRecord(rec.id);
+      if (!current) return;
+      if (isCompleted(current)) rememberDeletedQuote(current.id);
+      state.quotes = state.quotes.filter(function (x) { return x.id !== current.id; });
+      if (state.current && state.current.id === current.id) {
+        var draft = normalizeQuote(JSON.parse(JSON.stringify(state.current)));
+        draft.id = uid("q");
+        draft.number = nextRecordNumber();
+        state.current = draft;
+      }
+      save(); renderQuote(); renderCustomers();
+      toast(doneLabel || "Order deleted");
+    });
   }
 
   function syncConfirmPhrase() {
@@ -6157,9 +6693,23 @@
      hand-edited localStorage value cannot open the app without the real code. */
   var GATE_ELS = {};
 
-  function gateShow() {
+  function storeShow() {
+    var store = document.getElementById("store");
     var gate = document.getElementById("gate");
     var root = document.getElementById("appRoot");
+    if (store) store.hidden = false;
+    if (gate) gate.hidden = true;
+    if (root) root.hidden = true;
+    /* The shop can be scrolled far past the form, so start the order screen at
+       the top instead of leaving the visitor at the shop's old offset. */
+    if (window.scrollY > 0) window.scrollTo(0, 0);
+  }
+
+  function gateShow() {
+    var store = document.getElementById("store");
+    var gate = document.getElementById("gate");
+    var root = document.getElementById("appRoot");
+    if (store) store.hidden = true;
     if (root) root.hidden = true;
     if (gate) gate.hidden = false;
     var input = document.getElementById("gateCode");
@@ -6179,8 +6729,10 @@
   }
 
   function gateOpen() {
+    var store = document.getElementById("store");
     var gate = document.getElementById("gate");
     var root = document.getElementById("appRoot");
+    if (store) store.hidden = true;
     if (gate) gate.hidden = true;
     if (root) root.hidden = false;
     gateError("");
@@ -6202,6 +6754,75 @@
     } catch (e) {
       return { ok: false, reason: "offline" };
     }
+  }
+
+  function orderError(msg) {
+    var el = document.getElementById("orderError");
+    if (el) el.textContent = msg || "";
+  }
+
+  function orderBusy(busy) {
+    var btn = document.getElementById("orderSubmit");
+    if (btn) { btn.disabled = !!busy; btn.textContent = busy ? "Sending…" : "Send order"; }
+  }
+
+  /* The public form creates one pending quote. The date needed is the delivery date. */
+  function orderWire() {
+    var login = document.getElementById("storeLogin");
+    var back = document.getElementById("gateBack");
+    var storeBack = document.getElementById("storeBack");
+    var form = document.getElementById("orderForm");
+    var done = document.getElementById("orderDone");
+    var another = document.getElementById("orderAnother");
+    if (login) login.addEventListener("click", function () { gateError(""); gateShow(); });
+    if (back) back.addEventListener("click", function () { gateError(""); storeShow(); });
+    /* Leaves the shop for the public order form. The shop keeps everything it
+       already rendered, so a returning visitor finds the same tab and inputs. */
+    if (storeBack) storeBack.addEventListener("click", function () {
+      gateError("");
+      storeShow();
+    });
+    if (form) form.addEventListener("submit", async function (ev) {
+      ev.preventDefault();
+      var name = String((document.getElementById("orderName") || {}).value || "").trim();
+      var contact = String((document.getElementById("orderContact") || {}).value || "").trim();
+      var address = String((document.getElementById("orderAddress") || {}).value || "").trim();
+      var neededBy = String((document.getElementById("orderNeeded") || {}).value || "").trim();
+      if (!name || !contact || !address || !neededBy) {
+        orderError("Name, contact number, address, and the date you need the item are required.");
+        return;
+      }
+      orderBusy(true);
+      orderError("");
+      try {
+        var res = await fetch("/api/orders", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ name: name, contact: contact, address: address, neededBy: neededBy })
+        });
+        var data = {};
+        try { data = await res.json(); } catch (e) { data = {}; }
+        orderBusy(false);
+        if (!res.ok) {
+          orderError(data.message || "Couldn't send the order. Try again.");
+          return;
+        }
+        form.hidden = true;
+        var text = document.getElementById("orderDoneText");
+        if (text) text.textContent = "Order received. Your quote number is " + (data.number || "saved") + ".";
+        if (done) done.hidden = false;
+      } catch (e) {
+        orderBusy(false);
+        orderError("Can't reach the server. Check your connection and try again.");
+      }
+    });
+    if (another) another.addEventListener("click", function () {
+      if (form) { form.reset(); form.hidden = false; }
+      if (done) done.hidden = true;
+      orderError("");
+      var name = document.getElementById("orderName");
+      if (name) name.focus();
+    });
   }
 
   function gateWire() {
@@ -6236,10 +6857,11 @@
   /* A code already stored on this device is re-checked with the server before the
      app opens, so later visits go straight in but a revoked code locks it again. */
   async function gateStart() {
+    orderWire();
     gateWire();
     var stored = "";
     try { stored = localStorage.getItem(SYNC.codeKey) || ""; } catch (e) { stored = ""; }
-    if (!stored) { gateShow(); return; }
+    if (!stored) { storeShow(); return; }
     gateBusy(true);
     var result = await gateCheck(stored);
     gateBusy(false);
@@ -6348,6 +6970,7 @@
   }
   wireQuote();
   wireCustomers();
+  wireCalendar();
   rememberMissingProduction();
   renderQuote();
   renderCustomers();
@@ -6422,17 +7045,17 @@
       /* geometry for verification: column boxes measured with the real fonts */
       layout: function () {
         var contentW = Q_IMG.w - Q_IMG.pad * 2;
-        var lay = quoteLayout(contentW);
+        var q = ensureCurrentQuote();
+        var lay = quoteLayout(contentW, q.showDiscount === true);
         var probe = document.createElement("canvas");
         var ctx = probe.getContext("2d");
         var measure = function (text, weight, size) {
           ctx.font = qImgFont(weight, size);
           return ctx.measureText(String(text)).width;
         };
-        var q = ensureCurrentQuote();
         var rows = q.lines.map(function (l) {
-          var boxes = quoteAmountBoxes(lay.columns, money(l.unitPrice), money(lineTotal(l)), measure);
-          return { name: l.name, unitPrice: money(l.unitPrice), lineTotal: money(lineTotal(l)), boxes: boxes };
+          var boxes = quoteAmountBoxes(lay.columns, money(l.unitPrice), money(lineTotal(l)), measure, lineDiscountText(l.discountPct));
+          return { name: l.name, unitPrice: money(l.unitPrice), discount: lineDiscountText(l.discountPct), lineTotal: money(lineTotal(l)), boxes: boxes };
         });
         return {
           contentWidth: contentW, gutter: lay.gutter,
@@ -6442,7 +7065,8 @@
       /* draws with a synthetic wide amount to prove the widest value still fits */
       layoutWidest: function () {
         var contentW = Q_IMG.w - Q_IMG.pad * 2;
-        var lay = quoteLayout(contentW);
+        var q = ensureCurrentQuote();
+        var lay = quoteLayout(contentW, q.showDiscount === true);
         var probe = document.createElement("canvas");
         var ctx = probe.getContext("2d");
         var measure = function (text, weight, size) {
@@ -6450,7 +7074,7 @@
           return ctx.measureText(String(text)).width;
         };
         var widest = money(12345.67);
-        var boxes = quoteAmountBoxes(lay.columns, widest, widest, measure);
+        var boxes = quoteAmountBoxes(lay.columns, widest, widest, measure, "100%");
         return { widest: widest, boxes: boxes, columns: lay.columns,
                  headerUnit: measure("Unit price", "600", 14), headerTotal: measure("Line total", "600", 14) };
       },
@@ -6472,7 +7096,7 @@
         var probe = document.createElement("canvas");
         var ctx = probe.getContext("2d");
         qCanvasFont(ctx, "500", 19);
-        var w = maxW === undefined ? quoteColumnBoxes(Q_IMG.w - Q_IMG.pad * 2).boxes[0].width : maxW;
+        var w = maxW === undefined ? quoteColumnBoxes(Q_IMG.w - Q_IMG.pad * 2, ensureCurrentQuote().showDiscount === true).boxes[0].width : maxW;
         var lines = wrapQuoteName(ctx, name, w, maxLines === undefined ? 2 : maxLines);
         return { maxWidth: w, lines: lines,
                  widths: lines.map(function (l) { return ctx.measureText(l).width; }) };
@@ -6552,12 +7176,14 @@
       modalInfo: function () {
         var ok = modalEls.confirmOk;
         return { open: modalState.open,
-                 isInfo: modalEls.confirmOverlay.classList.contains('is-info'),
                  title: modalEls.confirmTitle.textContent,
                  body: modalEls.confirmBody.textContent,
                  okHidden: ok.hidden,
                  okVisible: ok.offsetParent !== null,
                  okText: ok.textContent,
+                 needsTyping: !!modalState.confirmText,
+                 typed: modalEls.confirmType.value,
+                 okDisabled: ok.disabled,
                  cancelText: modalEls.confirmCancel.textContent };
       },
       clickOk: function () { document.getElementById('confirmOk').click(); },
