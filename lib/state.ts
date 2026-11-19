@@ -1,5 +1,5 @@
 import { sql, transaction } from "./db";
-import { lowestFreeQuoteNumber, mergeSharedFilaments, mergeSharedPrinters } from "./shop-model.mjs";
+import { lowestFreeQuoteNumber, mergeQuoteRecords, mergeSharedFilaments, mergeSharedPrinters } from "./shop-model.mjs";
 import { formatQuoteCode, isCompleted, normalizeNumber, numberValue, PLACEHOLDER, type QuoteRecord } from "./record";
 
 export const ROW_ID = "shared";
@@ -47,9 +47,12 @@ export async function writeState(
   incoming: AppState,
   expectedRevision: number,
 ): Promise<WriteResult> {
-  /* `baseRevision` is transport metadata, not part of the dataset. */
+  /* `baseRevision` and `deletedQuoteIds` are transport metadata, not part of
+     the dataset. An id in deletedQuoteIds is an explicit Customers-tab delete. */
   const clean: AppState = { ...incoming };
+  const deletedQuoteIds = deletedIdsFrom(clean);
   delete (clean as Record<string, unknown>).baseRevision;
+  delete (clean as Record<string, unknown>).deletedQuoteIds;
 
   return transaction(async (run) => {
     const cur = await run<{ payload: AppState; revision: string | number }>(
@@ -73,19 +76,8 @@ export async function writeState(
       if (q && typeof q.id === "string") existingById.set(q.id, q);
     }
 
-    const incomingById = new Map<string, QuoteRecord>();
-    for (const q of clean.quotes ?? []) {
-      if (q && typeof q.id === "string") incomingById.set(q.id, q);
-    }
-
-    /* Completed orders are re-imposed from the stored copy. */
-    for (const prior of existingQuotes.filter(isCompleted)) {
-      const id = prior.id ?? "";
-      const rec = incomingById.get(id);
-      if (!rec || !isCompleted(rec)) incomingById.set(id, prior);
-    }
-
-    const list = Array.from(incomingById.values());
+    /* Completed orders are re-imposed unless this write explicitly deletes them. */
+    const list = mergeQuoteRecords(existingQuotes, clean.quotes ?? [], deletedQuoteIds) as QuoteRecord[];
     const before = new Map<string, string>();
     list.forEach((r) => before.set(String(r.id ?? ""), String(r.number ?? "")));
 
@@ -185,6 +177,12 @@ export async function writeState(
   });
 }
 
+function deletedIdsFrom(clean: AppState): string[] {
+  const raw = (clean as { deletedQuoteIds?: unknown }).deletedQuoteIds;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 80);
+}
+
 /* Coarse shape check before anything reaches the database. */
 export function validateState(body: unknown): { ok: true; state: AppState } | { ok: false; message: string } {
   if (!body || typeof body !== "object") return { ok: false, message: "Body must be an object." };
@@ -193,6 +191,17 @@ export function validateState(body: unknown): { ok: true; state: AppState } | { 
   if (s.products !== undefined && !Array.isArray(s.products)) return { ok: false, message: "products must be an array." };
   if (s.inputs !== undefined && (typeof s.inputs !== "object" || s.inputs === null)) {
     return { ok: false, message: "inputs must be an object." };
+  }
+  const deleted = (s as { deletedQuoteIds?: unknown }).deletedQuoteIds;
+  if (deleted !== undefined) {
+    if (!Array.isArray(deleted) || deleted.length > 500) {
+      return { ok: false, message: "deletedQuoteIds must be a list of ids." };
+    }
+    for (const id of deleted) {
+      if (typeof id !== "string" || id.length === 0 || id.length > 80) {
+        return { ok: false, message: "deletedQuoteIds must be a list of ids." };
+      }
+    }
   }
   const quotes = s.quotes ?? [];
   if (quotes.length > 5000) return { ok: false, message: "Too many quotes." };

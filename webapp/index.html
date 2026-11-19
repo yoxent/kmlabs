@@ -190,6 +190,7 @@
 
   /* ---------- fields ---------- */
   .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}
+  .grid-2 > .span-2,.grid-3 > .span-3{grid-column:1 / -1}
   .printer-library{margin-top:14px;display:flex;flex-direction:column;gap:12px}
   .printer-block{
     padding:10px;border-radius:var(--radius-lg);
@@ -466,7 +467,12 @@
     padding:9px 10px;min-width:0;resize:vertical;min-height:74px;
   }
   textarea:focus{outline:none;border-color:var(--km-accent);box-shadow:var(--focus)}
-  .quote-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:22px;align-items:start}
+  .quote-layout{
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(500px,520px);
+    column-gap:22px;row-gap:12px;align-items:start;
+  }
+  .quote-toolbar{grid-column:1 / -1;display:grid;grid-template-columns:subgrid;align-items:start}
+  .quote-actions,.preview-actions{display:flex;gap:8px;flex-wrap:nowrap;align-items:center;min-width:0}
   .lineitems{display:flex;flex-direction:column;gap:10px}
   .litem{display:grid;grid-template-columns:minmax(0,1fr) 74px 108px minmax(0,96px) 32px;gap:8px;align-items:center}
   .litem [data-qdel]{justify-self:end}
@@ -625,6 +631,60 @@
     padding:8px 10px;min-width:0;font-variant-numeric:tabular-nums;font-weight:650;
     letter-spacing:.02em;
   }
+  /* Client information sits under buyer details and never reaches the preview. */
+  .client-fold{margin-top:14px;border-top:1px solid var(--line-2)}
+  .client-toggle{
+    appearance:none;border:0;background:transparent;color:inherit;font:inherit;
+    width:100%;display:flex;align-items:center;gap:10px;padding:12px 0;cursor:pointer;text-align:left;
+  }
+  .client-toggle:hover .client-toggle-label{color:var(--ink)}
+  .client-toggle:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+  .client-toggle-label{
+    font-size:12px;font-weight:650;letter-spacing:.02em;text-transform:uppercase;color:var(--km-muted);
+  }
+  .client-toggle .sub{margin-left:auto;font-size:12px;color:var(--muted-2);font-weight:400}
+  .client-toggle .chev{
+    width:7px;height:7px;flex:none;color:var(--muted-2);
+    border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;
+    transform:translateY(-1px) rotate(45deg);
+  }
+  .client-fold.is-collapsed .client-toggle .chev{transform:translateY(1px) rotate(-45deg)}
+  .client-body{display:flex;flex-direction:column;gap:12px;padding:0 0 2px}
+  .client-body[hidden],.client-fold.is-collapsed .client-body{display:none}
+  .with-copy{display:flex;align-items:center;gap:8px}
+  .with-copy > input,.with-copy > textarea{flex:1;width:auto;min-width:0}
+  .with-copy > .btn{flex:none}
+  .with-copy.align-start{align-items:flex-start}
+  .with-copy.align-start > .btn{margin-top:1px}
+  textarea.client-address{min-height:64px}
+  .social-head{display:flex;align-items:center;gap:8px}
+  .social-head label{margin:0}
+  .social-add{
+    width:22px;height:22px;padding:0;justify-content:center;
+    font-size:16px;line-height:1;font-weight:550;border-radius:var(--radius-sm);
+  }
+  .social-rows{display:flex;flex-direction:column;gap:8px}
+  .social-pair{
+    display:grid;grid-template-columns:minmax(0,1fr) auto;
+    gap:8px;align-items:center;
+  }
+  .social-pair.has-remove{grid-template-columns:minmax(0,1fr) auto 28px}
+  .social-link{
+    display:flex;align-items:center;min-width:0;
+    font-size:13px;line-height:20px;color:var(--ink-2);
+    background:var(--surface);border:1px solid var(--field-line);border-radius:var(--radius-md);
+    padding:0 10px;
+  }
+  .social-link .social-prefix{flex:none;color:var(--muted-2);white-space:nowrap}
+  .social-link input[type="text"]{
+    flex:1;width:auto;min-width:0;border:0;background:transparent;
+    padding:8px 0;border-radius:0;box-shadow:none;font-size:13px;
+  }
+  .social-link input[type="text"]:focus{outline:none;border-color:transparent;box-shadow:none}
+  .social-link:focus-within{border-color:var(--km-accent);box-shadow:var(--focus)}
+  .social-open:disabled{opacity:.45;cursor:default}
+  .social-open:disabled:hover{background:var(--surface);border-color:var(--line)}
+  .social-open:disabled:active{transform:none}
   .switch{display:flex;align-items:center;gap:9px;margin-top:14px;cursor:pointer;user-select:none;width:fit-content}
   .switch input{position:absolute;opacity:0;width:0;height:0}
   .switch-track{
@@ -661,6 +721,14 @@
   }
   .modal-actions{display:flex;gap:9px;justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
   .modal-actions .btn{padding:9px 16px}
+  .modal-type{display:flex;flex-direction:column;gap:6px;margin-top:14px}
+  #confirmTypeWrap[hidden]{display:none !important}
+  .modal-type span{font-size:12.5px;font-weight:650;color:var(--ink-2)}
+  .modal-actions .btn.danger:disabled,
+  .modal-actions .btn.danger:disabled:hover{
+    background:var(--danger);border-color:var(--danger);color:var(--primary-foreground);
+    opacity:.4;cursor:default;
+  }
   /* .btn sets display:inline-flex, which beats the [hidden] attribute. */
   #confirmAlt[hidden]{display:none !important}
   .modal-actions .btn.danger{background:var(--danger);border-color:var(--danger);color:var(--primary-foreground)}
@@ -752,11 +820,6 @@
   .cust-empty{padding:38px 18px;text-align:center}
   .cust-empty .big{font-size:14.5px;font-weight:600;color:var(--ink-2);margin-bottom:5px}
   .cust-empty .sub2{font-size:12.5px;color:var(--km-muted)}
-  .cust-editing{
-    display:none;margin-bottom:14px;padding:10px 13px;border-radius:var(--radius-lg);font-size:12.5px;
-    background:var(--accent-soft);border:1px solid color-mix(in oklch, var(--primary) 35%, var(--card));color:var(--primary);font-weight:600;
-  }
-  .cust-editing.show{display:block}
   .stat{
     display:inline-block;font-size:11px;font-weight:650;padding:3px 8px;border-radius:999px;
     border:1px solid var(--line);background:var(--grey-soft);color:var(--grey);white-space:nowrap;
@@ -793,6 +856,8 @@
   }
   @media (max-width:1120px){
     .quote-layout{grid-template-columns:1fr}
+    .quote-toolbar{grid-template-columns:1fr;row-gap:8px}
+    .quote-actions,.preview-actions{flex-wrap:wrap}
     .previewwrap{position:static}
   }
   @media (max-width:640px){
@@ -827,7 +892,7 @@
     table.cust .th-sort,
     table.cust .th-sort > span:first-child,
     table.cust th.acts > span{line-height:16px;height:auto}
-    table.cust .col-date{display:none}
+    table.cust .col-date,table.cust .col-delivery{display:none}
     table.cust .col-status{display:none}
     .cust-stat{flex:1 1 100%}
   }
@@ -853,7 +918,7 @@
     }
     @page{margin:14mm}
     body{background:var(--surface)}
-    header.topbar,.tabbar,#toast,.sticky-result,.back-to-top,.previewbar,.preview-settings,.qeditor,.qlib,
+    header.topbar,.tabbar,#toast,.sticky-result,.back-to-top,.quote-toolbar,.previewbar,.preview-settings,.qeditor,.qlib,
     body > .wrap > .banner,#storageBanner,.qfoot-note,.modal-overlay,.img-preview{display:none !important}
     main{padding:0 !important}
     .wrap{padding:0 !important;max-width:none !important}
@@ -1037,20 +1102,26 @@
     <!-- ============ QUOTATION ============ -->
     <section class="tabpanel" id="panel-quotation" role="tabpanel" aria-labelledby="tab-quotation" tabindex="0" hidden>
       <div class="quote-layout">
+        <div class="quote-toolbar">
+          <div class="quote-actions">
+            <button class="btn ghost" id="btnNewQuote" type="button">New quote</button>
+            <button class="btn blue" id="btnSaveQuote" type="button">Save quote</button>
+          </div>
+          <div class="preview-actions">
+            <button class="btn" id="btnPreviewImage" type="button">Preview image</button>
+            <button class="btn primary" id="btnCopyImage" type="button">Copy image</button>
+            <button class="btn" id="btnDownloadPng" type="button">Download PNG</button>
+            <button class="btn" id="btnPrintPdf" type="button">Save as PDF</button>
+          </div>
+        </div>
         <div class="qeditor stack">
-          <div class="cust-editing" id="qEditingBanner" role="status"></div>
           <section class="card">
             <div class="card-h">
-              <h2>Buyer &amp; quote details</h2>
+              <h2>Quote</h2>
               <span class="sub">Saved in this browser</span>
             </div>
             <div class="card-b">
-              <div class="grid-2">
-                <div class="field" id="qBuyerField">
-                  <label for="qBuyer">Buyer name <span class="req">*</span></label>
-                  <div class="ctl"><input type="text" id="qBuyer" placeholder="Acme Trading" autocomplete="off" aria-describedby="qBuyerHint" /></div>
-                  <p class="attn" id="qBuyerHint">Add a buyer name first.</p>
-                </div>
+              <div class="grid-3">
                 <div class="field">
                   <label for="qNumberText">Quote no.</label>
                   <div class="ctl"><output class="ro-field" id="qNumberText" aria-live="polite">KM00001</output></div>
@@ -1060,6 +1131,10 @@
                   <div class="ctl"><input type="date" id="qDate" /></div>
                 </div>
                 <div class="field">
+                  <label for="qDeliveryDate">Delivery date</label>
+                  <div class="ctl"><input type="date" id="qDeliveryDate" title="Expected date the buyer should have received the order" /></div>
+                </div>
+                <div class="field span-3">
                   <label for="qSavedAt">Saved quotes</label>
                   <div class="ctl" style="gap:6px">
                     <select id="qSavedAt" aria-label="Open a saved quote">
@@ -1102,8 +1177,53 @@
                   </div>
                 </div>
               </div>
+            </div>
+          </section>
 
-              <p class="note" id="qHint">Add a product to a line. The quote shows that product's materials, weight, and print time, and the selling price calculated from the shop rates.</p>
+          <section class="card">
+            <div class="card-h">
+              <h2>Buyer</h2>
+            </div>
+            <div class="card-b">
+              <div class="field" id="qBuyerField">
+                <label for="qBuyer">Buyer name <span class="req">*</span></label>
+                <div class="with-copy">
+                  <input type="text" id="qBuyer" placeholder="Acme Trading" autocomplete="off" aria-describedby="qBuyerHint" />
+                  <button class="btn small" type="button" id="qCopyBuyer" aria-label="Copy buyer name">Copy</button>
+                </div>
+                <p class="attn" id="qBuyerHint">Add a buyer name first.</p>
+              </div>
+
+              <div class="client-fold is-collapsed" id="qClientFold">
+                <button class="client-toggle" type="button" id="qClientToggle" aria-expanded="false" aria-controls="qClientBody">
+                  <span class="client-toggle-label">Client information</span>
+                  <span class="sub">Not on the preview</span>
+                  <span class="chev" aria-hidden="true"></span>
+                </button>
+                <div class="client-body" id="qClientBody" hidden>
+                  <div class="field">
+                    <label for="qContact">Contact number</label>
+                    <div class="with-copy">
+                      <input type="text" id="qContact" inputmode="tel" autocomplete="tel" placeholder="09xx xxx xxxx" />
+                      <button class="btn small" type="button" id="qCopyContact" aria-label="Copy contact number">Copy</button>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label for="qAddress">Address</label>
+                    <div class="with-copy align-start">
+                      <textarea id="qAddress" class="client-address" rows="2" placeholder="Street, barangay, city" autocomplete="street-address"></textarea>
+                      <button class="btn small" type="button" id="qCopyAddress" aria-label="Copy address">Copy</button>
+                    </div>
+                  </div>
+                  <div class="field" id="qSocialField">
+                    <div class="social-head">
+                      <label for="qSocial">Social</label>
+                      <button class="btn icon social-add" type="button" id="qAddSocial" aria-label="Add social">+</button>
+                    </div>
+                    <div class="social-rows" id="qSocials"></div>
+                  </div>
+                </div>
+              </div>
             </div>
           </section>
 
@@ -1156,19 +1276,6 @@
         </div>
 
         <div class="previewwrap">
-          <div class="previewbar">
-            <div class="previewbar-row">
-              <button class="btn ghost" id="btnNewQuote" type="button">New quote</button>
-              <button class="btn blue" id="btnSaveQuote" type="button">Save quote</button>
-            </div>
-            <div class="previewbar-row">
-              <button class="btn" id="btnPreviewImage" type="button">Preview image</button>
-              <button class="btn primary" id="btnCopyImage" type="button">Copy image</button>
-              <button class="btn" id="btnDownloadPng" type="button">Download PNG</button>
-              <button class="btn" id="btnPrintPdf" type="button">Save as PDF</button>
-            </div>
-          </div>
-          <p class="note" id="qSaveNote" role="status" aria-live="polite"></p>
           <div class="qpaper" id="qPreview" aria-live="polite"></div>
           <div class="preview-settings">
             <span class="lab">Preview</span>
@@ -1209,25 +1316,7 @@
           <p>Every saved quotation, newest first. Load one to reopen it in the Quotation tab.</p>
         </div>
         <div class="toolbar">
-          <input type="search" id="custSearch" placeholder="Search buyer or quote number" aria-label="Search customer orders" />
-          <select id="custSort" aria-label="Sort orders">
-            <option value="number-asc">Quote no. low to high</option>
-            <option value="number-desc">Quote no. high to low</option>
-            <option value="buyer-asc">Buyer A to Z</option>
-            <option value="buyer-desc">Buyer Z to A</option>
-            <option value="date-desc">Newest first</option>
-            <option value="date-asc">Oldest first</option>
-            <option value="items-desc">Items high to low</option>
-            <option value="items-asc">Items low to high</option>
-            <option value="total-desc">Total high to low</option>
-            <option value="total-asc">Total low to high</option>
-            <option value="order-asc">Order status</option>
-            <option value="order-desc">Order status, reverse</option>
-            <option value="pay-asc">Payment status</option>
-            <option value="pay-desc">Payment status, reverse</option>
-            <option value="delivery-asc">Delivery status</option>
-            <option value="delivery-desc">Delivery status, reverse</option>
-          </select>
+          <input type="search" id="custSearch" placeholder="Search buyer, number, or contact" aria-label="Search customer orders" />
           <button class="btn" id="custRefresh" type="button" aria-live="polite">Refresh</button>
         </div>
       </div>
@@ -1239,7 +1328,8 @@
               <tr>
                 <th><button class="th-sort" type="button" data-cust-sort="number" aria-label="Sort by quote number"><span>Quote no.</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
                 <th><button class="th-sort" type="button" data-cust-sort="buyer" aria-label="Sort by buyer"><span>Buyer</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
-                <th class="col-date"><button class="th-sort" type="button" data-cust-sort="date" aria-label="Sort by date"><span>Date</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
+                <th class="col-date"><button class="th-sort" type="button" data-cust-sort="date" aria-label="Sort by quote date"><span>Quote date</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
+                <th class="col-delivery"><button class="th-sort" type="button" data-cust-sort="deliveryDate" aria-label="Sort by delivery date"><span>Delivery date</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
                 <th class="num"><button class="th-sort" type="button" data-cust-sort="items" aria-label="Sort by items"><span>Items</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
                 <th class="num"><button class="th-sort" type="button" data-cust-sort="total" aria-label="Sort by grand total"><span>Grand total</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
                 <th class="col-status"><button class="th-sort" type="button" data-cust-sort="order" aria-label="Sort by order status"><span>Order</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
@@ -1273,6 +1363,11 @@
     <h2 class="modal-title" id="confirmTitle">Delete item?</h2>
     <p class="modal-body" id="confirmBody"></p>
     <p class="modal-warn" id="confirmWarn">This cannot be undone.</p>
+    <label class="modal-type" id="confirmTypeWrap" hidden>
+      <span id="confirmTypeLabel">Type DELETE to confirm</span>
+      <input type="text" id="confirmType" autocomplete="off" autocorrect="off" spellcheck="false"
+             autocapitalize="characters" placeholder="DELETE" aria-label="Type DELETE to confirm" />
+    </label>
     <div class="modal-actions">
       <button class="btn blue" type="button" id="confirmAlt" hidden>New quote</button>
       <button class="btn" type="button" id="confirmCancel">Cancel</button>
@@ -1646,11 +1741,17 @@
   }
   function normalizeQuote(q) {
     if (!q || typeof q !== "object") return null;
+    var socials = quoteSocialList(q);
     return {
       id: typeof q.id === "string" && q.id ? q.id : uid("q"),
       number: migrateQuoteNumber(q.number),
       date: /^\d{4}-\d{2}-\d{2}$/.test(String(q.date || "")) ? q.date : todayISO(),
+      deliveryDate: /^\d{4}-\d{2}-\d{2}$/.test(String(q.deliveryDate || "")) ? q.deliveryDate : "",
       buyer: typeof q.buyer === "string" ? q.buyer : "",
+      contact: typeof q.contact === "string" ? q.contact : "",
+      address: typeof q.address === "string" ? q.address : "",
+      socials: socials,
+      socialHandle: socials[0] || "",
       notes: typeof q.notes === "string" ? q.notes : "",
       showNumber: q.showNumber === false ? false : true,
       showProduction: q.showProduction === true,
@@ -1733,6 +1834,30 @@
     return "quotation-" + num + "-" + who + "." + ext;
   }
   function currentQuoteBuyer(q) { return (q && q.buyer || "").trim(); }
+  function quoteHasClientInfo(q) {
+    if (!q) return false;
+    return !!(String(q.contact || "").trim() || String(q.address || "").trim() || quoteSocialFilled(q));
+  }
+  /* One row per social. An older quote stored a single socialHandle, which becomes the first row. */
+  function quoteSocialList(q) {
+    var list = [];
+    if (q && Array.isArray(q.socials)) {
+      q.socials.forEach(function (s) { if (typeof s === "string") list.push(s); });
+    } else if (q && typeof q.socialHandle === "string" && q.socialHandle) {
+      list.push(q.socialHandle);
+    }
+    if (!list.length) list.push("");
+    return list;
+  }
+  function quoteSocialFilled(q) {
+    var list = quoteSocialList(q);
+    for (var i = 0; i < list.length; i++) if (String(list[i]).trim()) return true;
+    return false;
+  }
+  /* The link is derived from the handle. Spaces and a leading @ are not part of the path. */
+  function clientSocialHandle(raw) {
+    return String(raw || "").trim().replace(/^@+/, "").replace(/\s+/g, "");
+  }
 
   /* ---------------- customer orders ---------------- */
 
@@ -1745,7 +1870,8 @@
   function recordIsSaved(q) { return !!(q && findRecord(q.id)); }
 
   /* A record is completed only when all three statuses say so. Completed
-     records are locked: they cannot be deleted, replaced, or un-completed. */
+     records stay locked against edits and against deletion from the Quotation
+     tab. The Customers tab can delete one after the user types DELETE. */
   function isCompleted(q) {
     if (!q) return false;
     return (q.orderStatus === "Quote Sent" || q.orderStatus === "Sent to buyer") && (q.payStatus === "Fully Paid" || q.payStatus === "Paid") && q.deliveryStatus === "Delivered";
@@ -1756,7 +1882,9 @@
   /* A stable description of the parts of a record that must not change. */
   function recordFingerprint(q) {
     return JSON.stringify({
-      buyer: q.buyer || "", notes: q.notes || "", date: q.date || "",
+      buyer: q.buyer || "", contact: q.contact || "", address: q.address || "",
+      socialHandle: q.socialHandle || "", socials: quoteSocialList(q),
+      notes: q.notes || "", date: q.date || "", deliveryDate: q.deliveryDate || "",
       orderStatus: q.orderStatus, payStatus: q.payStatus, deliveryStatus: q.deliveryStatus,
       lines: (q.lines || []).map(function (l) { return [l.name, l.qty, l.unitPrice]; }),
       total: Math.round(quoteTotal(q) * 100) / 100
@@ -1990,9 +2118,51 @@
     return null;
   }
 
+  var DELETED_IDS_KEY = "kmlabs.deletedQuoteIds";
+  var pendingDeletedIds = [];
+  (function loadPendingDeletes() {
+    try {
+      var raw = localStorage.getItem(DELETED_IDS_KEY);
+      var list = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(list)) return;
+      pendingDeletedIds = list.filter(function (id) { return typeof id === "string" && id; });
+    } catch (e) { pendingDeletedIds = []; }
+  })();
+
+  function persistPendingDeletes() {
+    try {
+      if (!pendingDeletedIds.length) localStorage.removeItem(DELETED_IDS_KEY);
+      else localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(pendingDeletedIds));
+    } catch (e) { /* private mode: the in-memory list still covers this page */ }
+  }
+
+  function rememberDeletedQuote(id) {
+    if (!id || pendingDeletedIds.indexOf(id) >= 0) return;
+    pendingDeletedIds.push(id);
+    persistPendingDeletes();
+  }
+
+  function stripPendingDeletes(quotes) {
+    if (!pendingDeletedIds.length || !Array.isArray(quotes)) return quotes;
+    return quotes.filter(function (q) { return !q || pendingDeletedIds.indexOf(q.id) < 0; });
+  }
+
+  /* Drop ids the server no longer has. Ids it still has stay queued. */
+  function ackDeletedQuotes(remote) {
+    var quotes = remote && Array.isArray(remote.quotes) ? remote.quotes : null;
+    if (!quotes) return;
+    var present = {};
+    quotes.forEach(function (q) { if (q && q.id) present[q.id] = true; });
+    var next = pendingDeletedIds.filter(function (id) { return present[id]; });
+    if (next.length === pendingDeletedIds.length) return;
+    pendingDeletedIds = next;
+    persistPendingDeletes();
+  }
+
   function adoptServerState(remote) {
     if (!remote) return false;
     var incoming = normalizeState(remote).state;
+    incoming.quotes = stripPendingDeletes(incoming.quotes);
     var localDraft = state && state.current ? cloneQuote(state.current) : null;
     var localRec = localDraft ? cloneQuote(quoteIn(state.quotes, localDraft.id)) : null;
     var remoteRec = localDraft ? cloneQuote(quoteIn(incoming.quotes, localDraft.id)) : null;
@@ -2058,6 +2228,7 @@
       SYNC.ackedGen = SYNC.editGen;
       SYNC.remoteDirty = false;
       renderSyncStatus();
+      if (pendingDeletedIds.length) syncPush();
       return true;
     } catch (e) {
       SYNC.tried = true;
@@ -2107,7 +2278,8 @@
       fetch("/api/state/write", {
         method: "POST",
         headers: syncHeaders(),
-        body: JSON.stringify(state),
+        body: JSON.stringify(Object.assign({}, state, pendingDeletedIds.length
+          ? { deletedQuoteIds: pendingDeletedIds.slice() } : {})),
         keepalive: true
       }).catch(function () { /* nothing useful to do during unload */ });
     } catch (e) { /* best effort */ }
@@ -2184,7 +2356,9 @@
     var res = await fetch("/api/state/write", {
       method: "POST",
       headers: syncHeaders(),
-      body: JSON.stringify({ ...state, baseRevision: SYNC.revision === null ? 0 : SYNC.revision }),
+      body: JSON.stringify(Object.assign({}, state, {
+        baseRevision: SYNC.revision === null ? 0 : SYNC.revision
+      }, pendingDeletedIds.length ? { deletedQuoteIds: pendingDeletedIds.slice() } : {})),
       cache: "no-store"
     });
     SYNC.tried = true;
@@ -2209,7 +2383,10 @@
       }
       var have = {};
       (state.quotes || []).forEach(function (q) { have[q.id] = true; });
-      mine.forEach(function (q) { if (!have[q.id]) { state.quotes.push(q); have[q.id] = true; } });
+      mine.forEach(function (q) {
+        if (!q || pendingDeletedIds.indexOf(q.id) >= 0) return;
+        if (!have[q.id]) { state.quotes.push(q); have[q.id] = true; }
+      });
       /* keep the draft pointing at our own record, so its number is reported */
       if (mineCurrent && !findRecord(state.current && state.current.id)) {
         var ours = mine.filter(function (q) { return q.id === (mineCurrent && mineCurrent.id); })[0];
@@ -2237,6 +2414,7 @@
     }
 
     var data = await res.json();
+    ackDeletedQuotes(data && data.state);
     SYNC.online = true;
     SYNC.lastError = "";
     SYNC.lastSyncAt = stamp();
@@ -2257,13 +2435,7 @@
     if (Array.isArray(data.renumbered) && data.renumbered.length) {
       var cur = state.current;
       var mine2 = cur && data.renumbered.filter(function (r) { return r.id === cur.id; })[0];
-      if (mine2) {
-        if (qEls.qSaveNote) {
-          qEls.qSaveNote.textContent = "Saved as " + mine2.number;
-          qEls.qSaveNote.classList.add("show");
-        }
-        toast("Saved as " + mine2.number);
-      }
+      if (mine2) toast("Saved as " + mine2.number);
     }
     renderSyncStatus();
     return data;
@@ -4232,7 +4404,7 @@
 
   var qEls = {};
   function qInit() {
-    ["qBuyer","qNumberText","qDate","qNotes","qPacking","qShipping","qLines","qGrand","qPreview","qLineCount","qSavedAt","qHint","qShowNumber","qShowProduction","qDeleteSaved","qEditingBanner","qSaveNote","qOrderStatus","qPayStatus","qDeliveryStatus"]
+    ["qBuyer","qNumberText","qDate","qDeliveryDate","qNotes","qPacking","qShipping","qLines","qGrand","qPreview","qLineCount","qSavedAt","qShowNumber","qShowProduction","qDeleteSaved","qOrderStatus","qPayStatus","qDeliveryStatus","qClientFold","qClientToggle","qClientBody","qContact","qAddress","qSocials","qAddSocial"]
       .forEach(function (id) { qEls[id] = document.getElementById(id); });
   }
 
@@ -4311,8 +4483,12 @@
   function renderQuoteEditor() {
     var q = ensureCurrentQuote();
     setIfIdle(qEls.qBuyer, q.buyer || "");
+    setIfIdle(qEls.qContact, q.contact || "");
+    setIfIdle(qEls.qAddress, q.address || "");
+    syncClientPanel(q);
     setQuoteNumberDisplay(quoteDisplayNumber(q));
     setIfIdle(qEls.qDate, q.date || "");
+    setIfIdle(qEls.qDeliveryDate, q.deliveryDate || "");
     setIfIdle(qEls.qNotes, q.notes || "");
     setIfIdle(qEls.qPacking, q.packing || 0);
     setIfIdle(qEls.qShipping, q.shipping || 0);
@@ -4325,7 +4501,6 @@
     setIfIdle(qEls.qOrderStatus, q.orderStatus || ORDER_STATUSES[0]);
     setIfIdle(qEls.qPayStatus, q.payStatus || PAY_STATUSES[0]);
     setIfIdle(qEls.qDeliveryStatus, q.deliveryStatus || DELIVERY_STATUSES[0]);
-    renderEditingBanner();
     syncSaveQuoteButton();
     renderQuoteLines();
     renderQuoteSavedList();
@@ -4339,25 +4514,121 @@
     qEls.qNumberText.textContent = String(val || "");
   }
 
-  /* Says plainly whether Save will create a record or update the loaded one. */
-  function renderEditingBanner() {
-    var el = qEls.qEditingBanner;
-    if (!el) return;
-    var q = ensureCurrentQuote();
-    var rec = findRecord(q.id);
-    if (rec && isCompleted(rec)) {
-      el.innerHTML = "<strong>" + esc(migrateQuoteNumber(rec.number)) + "</strong>"
-        + (rec.buyer ? " for " + esc(rec.buyer) : "")
-        + " is completed. Duplicate quote starts a new order for this buyer, with order, payment, and delivery set to Pending.";
-      el.classList.add("show");
-    } else if (rec) {
-      el.innerHTML = "Editing <strong>" + esc(migrateQuoteNumber(rec.number)) + "</strong>"
-        + (rec.buyer ? " for " + esc(rec.buyer) : "")
-        + " — Save updates this record.";
-      el.classList.add("show");
+  function socialUrl(raw) {
+    var handle = clientSocialHandle(raw);
+    return handle ? "https://facebook.com/user/" + encodeURIComponent(handle) : "";
+  }
+
+  function paintSocialLink(input) {
+    if (!input) return;
+    var row = input.closest(".social-pair");
+    if (!row) return;
+    var openBtn = row.querySelector("[data-social-open]");
+    if (openBtn) openBtn.disabled = !socialUrl(input.value);
+  }
+
+  function socialRowHtml(value, index, count) {
+    var href = socialUrl(value);
+    return "<div class=\"social-pair" + (count > 1 ? " has-remove" : "") + "\">"
+      + "<div class=\"social-link\">"
+      + "<span class=\"social-prefix\">facebook.com/user/</span>"
+      + "<input type=\"text\"" + (index === 0 ? " id=\"qSocial\"" : "")
+      + " data-social=\"" + index + "\" placeholder=\"…\" autocomplete=\"off\" aria-label=\"Social handle\" value=\"" + esc(value) + "\" />"
+      + "</div>"
+      + "<button class=\"btn social-open\" type=\"button\" data-social-open=\"" + index + "\""
+      + (href ? "" : " disabled") + ">Open</button>"
+      + (count > 1 ? "<button class=\"btn icon\" type=\"button\" data-social-del=\"" + index + "\" aria-label=\"Remove social\">×</button>" : "")
+      + "</div>";
+  }
+
+  function readSocialInputs() {
+    var root = qEls.qSocials;
+    var inputs = root ? root.querySelectorAll("[data-social]") : [];
+    if (!inputs.length) return quoteSocialList(ensureCurrentQuote());
+    var list = [];
+    for (var i = 0; i < inputs.length; i++) list.push(inputs[i].value);
+    return list;
+  }
+
+  function writeSocials(q, list) {
+    q.socials = list.length ? list : [""];
+    q.socialHandle = q.socials[0] || "";
+  }
+
+  /* Rebuilds when the row count changes. Typing only updates that row's link,
+     so the caret stays put. */
+  function renderSocials(q, opts) {
+    opts = opts || {};
+    var root = qEls.qSocials;
+    if (!root) return;
+    var list = quoteSocialList(q);
+    var inputs = root.querySelectorAll("[data-social]");
+    if (!opts.rebuild && inputs.length === list.length) {
+      for (var i = 0; i < inputs.length; i++) {
+        setIfIdle(inputs[i], list[i]);
+        paintSocialLink(inputs[i]);
+      }
+      return;
+    }
+    var active = document.activeElement;
+    var activeIndex = active && active.getAttribute ? active.getAttribute("data-social") : null;
+    var sel = active && typeof active.selectionStart === "number" ? active.selectionStart : null;
+    root.innerHTML = list.map(function (v, i) { return socialRowHtml(v, i, list.length); }).join("");
+    var focusAt = opts.focus != null ? String(opts.focus) : activeIndex;
+    if (focusAt != null) {
+      var next = root.querySelector("[data-social=\"" + focusAt + "\"]");
+      if (next) {
+        next.focus();
+        if (opts.focus == null && sel != null) {
+          try { next.setSelectionRange(sel, sel); } catch (e) {}
+        }
+      }
+    }
+  }
+
+  function setClientOpen(open) {
+    var fold = qEls.qClientFold;
+    var body = qEls.qClientBody;
+    var btn = qEls.qClientToggle;
+    if (!fold || !body || !btn) return;
+    fold.classList.toggle("is-collapsed", !open);
+    body.hidden = !open;
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
+  /* Opening another quote shows the panel when that order already has client
+     details, and leaves the toggle alone while the same quote is being edited. */
+  function syncClientPanel(q) {
+    renderSocials(q);
+    var fold = qEls.qClientFold;
+    if (!fold || !q) return;
+    if (fold.getAttribute("data-for-quote") === q.id) return;
+    fold.setAttribute("data-for-quote", q.id);
+    setClientOpen(quoteHasClientInfo(q));
+  }
+
+  function copyPlain(text, okMsg, emptyMsg) {
+    var value = String(text || "");
+    if (!value.trim()) { toast(emptyMsg); return; }
+    function done() { toast(okMsg); }
+    function fallback() {
+      var ta = document.createElement("textarea");
+      ta.value = value;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      document.body.removeChild(ta);
+      if (ok) done();
+      else toast("Copy failed — select the text manually");
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(value).then(done, fallback);
     } else {
-      el.textContent = "";
-      el.classList.remove("show");
+      fallback();
     }
   }
 
@@ -5063,9 +5334,73 @@
       if (currentQuoteBuyer(ensureCurrentQuote())) clearBuyerNeeded();
       quoteTouch();
     });
+    qEls.qContact.addEventListener("input", function () {
+      ensureCurrentQuote().contact = qEls.qContact.value;
+      save();
+    });
+    qEls.qAddress.addEventListener("input", function () {
+      ensureCurrentQuote().address = qEls.qAddress.value;
+      save();
+    });
+    qEls.qSocials.addEventListener("input", function (ev) {
+      var el = ev.target;
+      if (!el || !el.hasAttribute("data-social")) return;
+      var q = ensureCurrentQuote();
+      writeSocials(q, readSocialInputs());
+      paintSocialLink(el);
+      save();
+    });
+    qEls.qAddSocial.addEventListener("click", function () {
+      var q = ensureCurrentQuote();
+      var list = readSocialInputs();
+      list.push("");
+      writeSocials(q, list);
+      save();
+      renderSocials(q, { rebuild: true, focus: list.length - 1 });
+    });
+    qEls.qSocials.addEventListener("click", function (ev) {
+      var t = ev.target;
+      if (!(t instanceof Element)) return;
+      var openBtn = t.closest("[data-social-open]");
+      if (openBtn && !openBtn.disabled) {
+        var field = qEls.qSocials.querySelector("[data-social=\"" + openBtn.getAttribute("data-social-open") + "\"]");
+        var href = socialUrl(field && field.value);
+        if (!href) return;
+        var opened = window.open(href, "_blank", "noopener,noreferrer");
+        if (opened) opened.opener = null;
+        return;
+      }
+      var del = t.closest("[data-social-del]");
+      if (!del) return;
+      var q = ensureCurrentQuote();
+      var list = readSocialInputs();
+      var at = Number(del.getAttribute("data-social-del"));
+      list.splice(at, 1);
+      if (!list.length) list.push("");
+      writeSocials(q, list);
+      save();
+      renderSocials(q, { rebuild: true, focus: Math.min(at, list.length - 1) });
+    });
+    qEls.qClientToggle.addEventListener("click", function () {
+      setClientOpen(!!qEls.qClientBody.hidden);
+    });
+    document.getElementById("qCopyBuyer").addEventListener("click", function () {
+      copyPlain(qEls.qBuyer.value, "Buyer name copied", "Add a buyer name first");
+    });
+    document.getElementById("qCopyContact").addEventListener("click", function () {
+      copyPlain(qEls.qContact.value, "Contact number copied", "Add a contact number first");
+    });
+    document.getElementById("qCopyAddress").addEventListener("click", function () {
+      copyPlain(qEls.qAddress.value, "Address copied", "Add an address first");
+    });
     qEls.qDate.addEventListener("input", function () {
       var v = qEls.qDate.value;
       if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { ensureCurrentQuote().date = v; quoteTouch(); }
+    });
+    qEls.qDeliveryDate.addEventListener("input", function () {
+      var v = qEls.qDeliveryDate.value;
+      ensureCurrentQuote().deliveryDate = /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "";
+      quoteTouch();
     });
     qEls.qNotes.addEventListener("input", function () {
       ensureCurrentQuote().notes = qEls.qNotes.value;
@@ -5170,27 +5505,21 @@
       /* If nothing is on screen yet, pressing again must not create a new draft
          (and so can never burn a number). */
       return !currentQuoteBuyer(q) && !(q.lines || []).length
-        && !(q.notes || "").trim() && (q.isDraft || !findRecord(q.id));
+        && !(q.notes || "").trim() && !quoteHasClientInfo(q)
+        && !q.deliveryDate
+        && (q.isDraft || !findRecord(q.id));
     }
 
     function beginNewQuote() {
       var cur = ensureCurrentQuote();
       if (quoteIsBlank(cur)) {
         var same = quoteDisplayNumber(cur);
-        if (qEls.qSaveNote) {
-          qEls.qSaveNote.textContent = "New quote " + same;
-          qEls.qSaveNote.classList.add("show");
-        }
         toast("New quote " + same);
         return;
       }
       state.current = newQuote();
       save(); renderQuote();
       var shown = quoteDisplayNumber(state.current);
-      if (qEls.qSaveNote) {
-        qEls.qSaveNote.textContent = "New quote " + shown;
-        qEls.qSaveNote.classList.add("show");
-      }
       toast("New quote " + shown);
     }
 
@@ -5288,7 +5617,9 @@
   function syncSaveQuoteButton() {
     var btn = document.getElementById("btnSaveQuote");
     if (!btn) return;
-    btn.textContent = loadedRecordIsCompleted() ? "Duplicate quote" : "Save quote";
+    if (loadedRecordIsCompleted()) btn.textContent = "Duplicate quote";
+    else if (findRecord(ensureCurrentQuote().id)) btn.textContent = "Update quote";
+    else btn.textContent = "Save quote";
   }
 
   /* A reorder: the completed order stays as it is. The copy is a new quote for
@@ -5300,11 +5631,13 @@
     q.savedAt = "";
     q.number = "";
     q.date = todayISO();
+    q.deliveryDate = "";
     q.orderStatus = ORDER_STATUSES[0];
     q.payStatus = PAY_STATUSES[0];
     q.deliveryStatus = DELIVERY_STATUSES[0];
     (q.lines || []).forEach(function (l) { l.id = uid("l"); });
     if (qEls.qDate) qEls.qDate.value = q.date;
+    if (qEls.qDeliveryDate) qEls.qDeliveryDate.value = "";
     if (qEls.qOrderStatus) qEls.qOrderStatus.value = ORDER_STATUSES[0];
     if (qEls.qPayStatus) qEls.qPayStatus.value = PAY_STATUSES[0];
     if (qEls.qDeliveryStatus) qEls.qDeliveryStatus.value = DELIVERY_STATUSES[0];
@@ -5338,16 +5671,17 @@
       var blockedMsg = "Completed order " + migrateQuoteNumber(existing.number) + " cannot be changed";
       state.current = normalizeQuote(JSON.parse(JSON.stringify(existing)));
       renderQuote();
-      if (qEls.qSaveNote) {
-        qEls.qSaveNote.textContent = blockedMsg;
-        qEls.qSaveNote.classList.add("show");
-      }
       toast(blockedMsg);
       return { record: existing, created: false, blocked: true, message: blockedMsg };
     }
 
     q.buyer = qEls.qBuyer.value;
+    q.contact = qEls.qContact ? qEls.qContact.value : (q.contact || "");
+    q.address = qEls.qAddress ? qEls.qAddress.value : (q.address || "");
+    writeSocials(q, readSocialInputs());
     q.date = qEls.qDate.value || q.date;
+    q.deliveryDate = qEls.qDeliveryDate && /^\d{4}-\d{2}-\d{2}$/.test(qEls.qDeliveryDate.value)
+      ? qEls.qDeliveryDate.value : "";
     q.notes = qEls.qNotes.value;
     q.showNumber = qEls.qShowNumber.checked;
     q.showProduction = qEls.qShowProduction.checked;
@@ -5399,13 +5733,7 @@
 
     var shown = final.number ? migrateQuoteNumber(final.number) : "pending";
     var msg = (isUpdate ? "Updated " : "Saved as ") + shown;
-    if (!opts.silent) {
-      if (qEls.qSaveNote) {
-        qEls.qSaveNote.textContent = msg;
-        qEls.qSaveNote.classList.add("show");
-      }
-      toast(msg);
-    }
+    if (!opts.silent) toast(msg);
     return { record: JSON.parse(JSON.stringify(final)), created: !isUpdate, message: msg };
   }
 
@@ -5418,10 +5746,6 @@
     save();
     renderQuote();
     setTab("quotation", { persist: true, focus: false });
-    if (qEls.qSaveNote) {
-      qEls.qSaveNote.textContent = "Editing " + migrateQuoteNumber(found.number);
-      qEls.qSaveNote.classList.add("show");
-    }
     toast("Editing " + migrateQuoteNumber(found.number));
     return JSON.parse(JSON.stringify(state.current));
   }
@@ -5430,7 +5754,7 @@
 
   var cEls = {};
   function custInit() {
-    ["custBody", "custEmpty", "custCount", "custTotal", "custSearch", "custSort", "custTable"]
+    ["custBody", "custEmpty", "custCount", "custTotal", "custSearch", "custTable"]
       .forEach(function (id) { cEls[id] = document.getElementById(id); });
   }
 
@@ -5440,6 +5764,10 @@
     if (term) {
       list = list.filter(function (q) {
         return String(q.buyer || "").toLowerCase().indexOf(term) >= 0
+          || String(q.contact || "").toLowerCase().indexOf(term) >= 0
+          || String(q.address || "").toLowerCase().indexOf(term) >= 0
+          || quoteSocialList(q).join("\n").toLowerCase().indexOf(term) >= 0
+          || String(q.socialHandle || "").toLowerCase().indexOf(term) >= 0
           || String(migrateQuoteNumber(q.number)).toLowerCase().indexOf(term) >= 0
           || String(q.number || "").toLowerCase().indexOf(term) >= 0;
       });
@@ -5450,7 +5778,7 @@
 
   /* First click uses a natural direction. A second click on the same column flips it. */
   function defaultCustSortDir(key) {
-    return key === "date" || key === "items" || key === "total" ? "desc" : "asc";
+    return key === "date" || key === "deliveryDate" || key === "items" || key === "total" ? "desc" : "asc";
   }
 
   function statusRank(list, value) {
@@ -5468,6 +5796,7 @@
     if (key === "number") cmp = quoteNumberValue(a.number) - quoteNumberValue(b.number);
     else if (key === "buyer") cmp = String(a.buyer || "").localeCompare(String(b.buyer || ""), undefined, { sensitivity: "base" });
     else if (key === "date") cmp = String(a.date || "").localeCompare(String(b.date || "")) || String(a.savedAt || "").localeCompare(String(b.savedAt || ""));
+    else if (key === "deliveryDate") cmp = String(a.deliveryDate || "").localeCompare(String(b.deliveryDate || ""));
     else if (key === "items") cmp = recordItemCount(a) - recordItemCount(b);
     else if (key === "total") cmp = quoteTotal(a) - quoteTotal(b);
     else if (key === "order") cmp = statusRank(ORDER_STATUSES, a.orderStatus) - statusRank(ORDER_STATUSES, b.orderStatus);
@@ -5493,7 +5822,6 @@
       var th = btn.closest("th");
       if (th) th.setAttribute("aria-sort", on ? (desc ? "descending" : "ascending") : "none");
     }
-    if (cEls.custSort && cEls.custSort.value !== mode) cEls.custSort.value = mode;
   }
 
   function renderCustomers() {
@@ -5528,6 +5856,7 @@
       html += "<td class=\"qnum\">" + esc(migrateQuoteNumber(q.number)) + (isEditing ? " <span class=\"badge\" style=\"font-size:10px\">editing</span>" : "") + "</td>";
       html += "<td class=\"buyer\">" + esc(q.buyer || "—") + "</td>";
       html += "<td class=\"col-date\">" + esc(formatQuoteDate(q.date)) + "</td>";
+      html += "<td class=\"col-delivery\">" + esc(formatQuoteDate(q.deliveryDate) || "—") + "</td>";
       html += "<td class=\"num\">" + recordItemCount(q) + "</td>";
       html += "<td class=\"num\">" + money(quoteTotal(q)) + "</td>";
       html += "<td class=\"col-status\"><span class=\"stat st-order " + statusTone(q.orderStatus, "order") + "\">" + esc(q.orderStatus || ORDER_STATUSES[0]) + "</span></td>";
@@ -5545,10 +5874,6 @@
   function wireCustomers() {
     cEls.custSearch.addEventListener("input", function (ev) {
       ui.custSearch = ev.target.value;
-      renderCustomers();
-    });
-    cEls.custSort.addEventListener("change", function (ev) {
-      ui.custSort = ev.target.value;
       renderCustomers();
     });
     cEls.custTable.addEventListener("click", function (ev) {
@@ -5581,8 +5906,8 @@
       if (delBtn) {
         var rec = findRecord(delBtn.getAttribute("data-del-record"));
         if (!rec) return;
-        requestRecordDelete(rec, delBtn, function () {
-          if (isCompleted(rec)) return;
+        requestCustomerDelete(rec, delBtn, function () {
+          if (isCompleted(rec)) rememberDeletedQuote(rec.id);
           state.quotes = state.quotes.filter(function (x) { return x.id !== rec.id; });
           /* If the draft was that record, detach it into a fresh draft. */
           if (state.current && state.current.id === rec.id) {
@@ -5606,16 +5931,25 @@
      Tab is trapped. Callers pass a label for the thing and a commit callback,
      which runs only on an explicit click of the red button. */
   var modalEls = {};
-  var modalState = { open: false, onConfirm: null, onAlt: null, trigger: null };
+  var modalState = { open: false, onConfirm: null, onAlt: null, trigger: null, confirmText: "" };
 
   function modalInit() {
     ["confirmOverlay", "confirmCard", "confirmTitle", "confirmBody", "confirmWarn",
-     "confirmAlt", "confirmCancel", "confirmOk"].forEach(function (id) {
+     "confirmAlt", "confirmCancel", "confirmOk", "confirmTypeWrap", "confirmTypeLabel", "confirmType"].forEach(function (id) {
       modalEls[id] = document.getElementById(id);
     });
     modalEls.confirmAlt.addEventListener("click", function () { closeConfirm("alt"); });
     modalEls.confirmCancel.addEventListener("click", function () { closeConfirm(false); });
-    modalEls.confirmOk.addEventListener("click", function () { closeConfirm(true); });
+    modalEls.confirmOk.addEventListener("click", function () {
+      if (modalState.confirmText && modalEls.confirmType.value.trim() !== modalState.confirmText) return;
+      closeConfirm(true);
+    });
+    modalEls.confirmType.addEventListener("input", syncConfirmPhrase);
+    modalEls.confirmType.addEventListener("keydown", function (ev) {
+      if (ev.key !== "Enter") return;
+      ev.preventDefault();
+      if (modalEls.confirmType.value.trim() === modalState.confirmText) closeConfirm(true);
+    });
     modalEls.confirmOverlay.addEventListener("mousedown", function (ev) {
       /* A click that starts on the backdrop cancels; one that starts inside the
          card and merely ends outside (a drag) must not. */
@@ -5670,11 +6004,21 @@
     modalEls.confirmCancel.textContent = info ? (opts.okLabel || "Close") : "Cancel";
     modalEls.confirmWarn.hidden = opts.warn === false;
     modalEls.confirmWarn.textContent = opts.warnText || "This cannot be undone.";
+    modalState.confirmText = typeof opts.confirmText === "string" ? opts.confirmText : "";
+    modalEls.confirmType.value = "";
+    modalEls.confirmTypeWrap.hidden = !modalState.confirmText;
+    modalEls.confirmTypeLabel.textContent = modalState.confirmText
+      ? "Type " + modalState.confirmText + " to confirm" : "Type DELETE to confirm";
+    modalEls.confirmType.placeholder = modalState.confirmText || "DELETE";
+    modalEls.confirmType.setAttribute("aria-label", modalEls.confirmTypeLabel.textContent);
+    syncConfirmPhrase();
     modalEls.confirmOverlay.hidden = false;
     document.body.style.overflow = "hidden";
-    /* A third action, when offered, is the safe default. Otherwise focus stays
-       on Cancel, so a stray Enter never destroys anything. */
-    if (!modalEls.confirmAlt.hidden) modalEls.confirmAlt.focus();
+    /* A typed confirmation takes the caret. Otherwise a third action, when
+       offered, is the safe default, and focus stays on Cancel so a stray Enter
+       never destroys anything. */
+    if (modalState.confirmText) modalEls.confirmType.focus();
+    else if (!modalEls.confirmAlt.hidden) modalEls.confirmAlt.focus();
     else modalEls.confirmCancel.focus();
   }
 
@@ -5691,7 +6035,7 @@
   }
 
   /* The single gate every record deletion goes through: a completed record is
-     refused here, so no button or keyboard path can remove one. */
+     refused here, so the Quotation tab cannot remove one. */
   function requestRecordDelete(rec, trigger, doDelete) {
     var label = migrateQuoteNumber(rec.number) + (rec.buyer ? " for " + rec.buyer : "");
     if (isCompleted(rec)) {
@@ -5713,6 +6057,30 @@
     return true;
   }
 
+  /* Customers tab only. Every order, including a completed one, waits until the
+     user types DELETE. The quotation tab keeps requestRecordDelete. */
+  function requestCustomerDelete(rec, trigger, doDelete) {
+    var label = migrateQuoteNumber(rec.number) + (rec.buyer ? " for " + rec.buyer : "");
+    var body = "Delete customer order <strong>" + esc(label) + "</strong>?";
+    if (isCompleted(rec)) {
+      body += " This order is completed (sent, paid, and delivered).";
+    }
+    openConfirm({
+      trigger: trigger,
+      title: "Delete customer order?",
+      body: body,
+      confirmLabel: "Delete order",
+      confirmText: "DELETE",
+      onConfirm: doDelete
+    });
+    return true;
+  }
+
+  function syncConfirmPhrase() {
+    var needed = modalState.confirmText;
+    modalEls.confirmOk.disabled = !!needed && modalEls.confirmType.value.trim() !== needed;
+  }
+
   function closeConfirm(confirmed) {
     if (!modalState.open) return;
     var cb = modalState.onConfirm;
@@ -5724,6 +6092,10 @@
     modalState.trigger = null;
     modalEls.confirmOverlay.hidden = true;
     modalEls.confirmAlt.hidden = true;
+    modalState.confirmText = "";
+    if (modalEls.confirmType) modalEls.confirmType.value = "";
+    if (modalEls.confirmTypeWrap) modalEls.confirmTypeWrap.hidden = true;
+    if (modalEls.confirmOk) modalEls.confirmOk.disabled = false;
     document.body.style.overflow = "";
     /* restore focus before committing, so the caller's re-render does not steal it */
     if (trigger && document.contains(trigger) && typeof trigger.focus === "function") {
@@ -6128,19 +6500,13 @@
         return visibleRecords().map(function (q) { return migrateQuoteNumber(q.number); });
       },
       sort: function (mode) {
-        var el = document.getElementById('custSort');
-        el.value = mode;
-        el.dispatchEvent(new Event('change', { bubbles: true }));
+        ui.custSort = mode || "date-desc";
+        renderCustomers();
         return visibleRecords().map(function (q) { return migrateQuoteNumber(q.number); });
       },
       rowCount: function () { return document.querySelectorAll('#custBody tr').length; },
       emptyVisible: function () { return !document.getElementById('custEmpty').hidden; },
       emptyText: function () { return document.getElementById('custEmpty').textContent.replace(/\s+/g, ' ').trim(); },
-      editingBanner: function () {
-        var el = document.getElementById('qEditingBanner');
-        return el && el.classList.contains('show') ? el.textContent.replace(/\s+/g, ' ').trim() : '';
-      },
-      saveNote: function () { return document.getElementById('qSaveNote').textContent.trim(); },
       statuses: function () {
         var q = ensureCurrentQuote();
         return { order: q.orderStatus, pay: q.payStatus, delivery: q.deliveryStatus };

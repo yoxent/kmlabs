@@ -19,6 +19,7 @@ import {
   tabAfterSync,
   draftAfterAdopt,
   lowestFreeQuoteNumber,
+  mergeQuoteRecords,
 } from "../lib/shop-model.mjs";
 
 const ratesInput = {
@@ -658,6 +659,21 @@ test("the next quote number fills the lowest gap", () => {
   assert.equal(lowestFreeQuoteNumber([1, 7]), 2);
   assert.equal(lowestFreeQuoteNumber([1, 2, 3]), 4);
   assert.equal(lowestFreeQuoteNumber([0, 2]), 1);
+});
+
+test("a completed order stays unless the write names it and leaves it out", () => {
+  const done = { id: "c1", buyer: "Ada", orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered" };
+  const open = { id: "o1", buyer: "Bea", orderStatus: "Pending", payStatus: "Pending", deliveryStatus: "Pending" };
+  const ids = (rows) => rows.map((q) => q.id).sort();
+
+  assert.deepEqual(ids(mergeQuoteRecords([done, open], [open], [])), ["c1", "o1"]);
+  assert.deepEqual(ids(mergeQuoteRecords([done, open], [open], ["c1"])), ["o1"]);
+  assert.deepEqual(ids(mergeQuoteRecords([open], [], [])), []);
+
+  const unlocked = { ...done, payStatus: "Pending" };
+  assert.equal(mergeQuoteRecords([done], [unlocked], []).find((q) => q.id === "c1").payStatus, "Fully Paid");
+  assert.equal(mergeQuoteRecords([done], [unlocked], ["c1"]).find((q) => q.id === "c1").payStatus, "Fully Paid");
+  assert.equal(mergeQuoteRecords([done], [], ["c1"]).length, 0);
 });
 
 test("a fractional unit count rounds, and a missing hands-on value is 10", () => {

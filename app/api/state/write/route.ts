@@ -5,7 +5,8 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /* Push the shared dataset. Requires the shared access code.
-   - Completed orders are preserved server-side even if the payload omits them.
+   - Completed orders are preserved server-side even if the payload omits them,
+     unless deletedQuoteIds names that order and the payload leaves it out.
    - Quote numbers are assigned here, never by the browser, so concurrent saves
      from two devices always get different numbers.
    - An optional `baseRevision` guards against a stale full-state write
