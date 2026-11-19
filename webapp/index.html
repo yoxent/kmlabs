@@ -505,6 +505,23 @@
   .tabbtn[aria-selected="true"]{background:var(--primary);color:var(--primary-foreground)}
   .tabbtn[aria-selected="true"]:hover{background:var(--primary);color:var(--primary-foreground)}
   .tabbtn:focus-visible{outline:2px solid var(--km-accent);outline-offset:2px}
+  /* Same amber count as a flagged customer row, so the tab reads as "something
+     in that list still needs finishing" before the list is opened. */
+  .tab-notice{
+    display:inline-flex;align-items:center;justify-content:center;
+    min-width:18px;height:18px;padding:0 4px;border-radius:999px;
+    font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1;
+    color:var(--amber);
+    background:var(--amber-soft);
+    border:1px solid color-mix(in oklch, var(--amber) 55%, var(--line));
+  }
+  /* A selected tab is a solid primary fill. A light amber face keeps the count
+     readable on that fill. */
+  .tabbtn[aria-selected="true"] .tab-notice{
+    color:oklch(0.42 0.12 65);
+    background:oklch(0.93 0.05 85);
+    border-color:transparent;
+  }
   .tabpanel[hidden]{display:none}
   /* the compact bar reports the batch calculator, so it stays on that tab */
   body[data-tab="products"] .sticky-result{display:none !important}
@@ -620,6 +637,13 @@
   }
   .qpaper table.qtable td.qname .qprod{
     display:block;margin-top:3px;font-size:11px;line-height:1.35;color:var(--km-muted);font-weight:500;
+  }
+  /* A line can carry a colour per part, and a buyer reads this page without a
+     control to open: an unbounded list would push the item name off the paper.
+     Two lines is what the exported PNG draws, so clamping here keeps the two
+     halves of the same document in agreement. */
+  .qpaper table.qtable td.qname .qcolors{
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
   }
   .qpaper table.qtable th.r,.qpaper table.qtable td.r{padding-left:12px}
   .qpaper table.qtable th{
@@ -834,8 +858,27 @@
   }
   .cust-stat .lab{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:650}
   .cust-stat .val{font-size:20px;font-weight:680;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.01em;margin-top:2px}
+  /* The Production tab's load figure is still a status reading, not a value. */
   .cust-stat .refresh-val{font-size:16px;color:var(--km-muted);font-weight:650}
   .cust-stat .refresh-val.on{color:var(--green)}
+  /* Profit is the one figure that can be negative, so it carries its own tone
+     rather than leaving a minus sign to do all the work. */
+  .cust-stat .val.profit-val{color:var(--green)}
+  .cust-stat .val.profit-val.is-loss{color:var(--danger)}
+  /* When a card's label is a tooltip, the tip still has to read as the label:
+     it is the same small uppercase text, just holding a box. The card is not
+     clipped, so the box can hang below it. */
+  .cust-stat .lab.sect-tip{display:block;cursor:help}
+  .cust-stat .lab.sect-tip:focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:3px}
+  .cust-stat .lab .sect-tip-box{text-transform:none;letter-spacing:0;font-weight:500}
+  /* When the last pull happened is housekeeping, not a headline: it sits with
+     the Refresh button that causes it, at the size of a footnote. */
+  .sync-note{
+    font-size:11px;color:var(--km-muted);font-variant-numeric:tabular-nums;
+    white-space:nowrap;opacity:.85;
+  }
+  .sync-note.is-fresh{color:var(--green)}
+  .sync-note:empty{display:none}
   .cust-wrap{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-xl);box-shadow:var(--shadow);overflow:hidden}
   .cust-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
   table.cust{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
@@ -873,6 +916,24 @@
   table.cust .th-sort.is-on{color:var(--ink)}
   table.cust .th-sort.is-on .th-arrow{opacity:1}
   table.cust td{padding:11px 14px;border-bottom:1px solid var(--line-2);font-size:13px;vertical-align:middle}
+  /* The marker column is a narrow gutter at the start of the row, so a row that
+     needs attention is visible while scanning down the left edge. */
+  table.cust .flag{width:1%;padding-right:0;padding-left:12px}
+  .issue-mark{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:18px;height:18px;border-radius:50%;cursor:pointer;
+    font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;
+    color:var(--amber);
+    background:var(--amber-soft);
+    border:1px solid color-mix(in oklch, var(--amber) 55%, var(--line));
+  }
+  .issue-mark:hover{border-color:var(--amber)}
+  .issue-mark:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+  .issue-tip-head{display:block;font-weight:650;margin-bottom:4px}
+  /* The row itself is tinted very slightly, so an unfinished order is findable
+     without reading twenty numbers. Kept faint enough not to fight the status
+     pills beside it. */
+  table.cust tr.has-issues td{background:color-mix(in oklch, var(--amber) 4%, transparent)}
   table.cust tr:last-child td{border-bottom:0}
   table.cust tbody tr:hover{background:var(--surface-2)}
   table.cust .num{text-align:right;white-space:nowrap}
@@ -923,11 +984,32 @@
   /* The palette row spans the whole table, so it can hold as many swatches as
      the shop adds without widening the columns above it. */
   table.mats tr.color-row > td{padding:0;border-bottom:1px solid var(--line-2)}
+  /* The palette reads as a titled block: a header naming the section with the one
+     control that adds to it, then the swatches indented under it. */
   .color-panel{
-    display:flex;flex-wrap:wrap;align-items:center;gap:10px;
+    display:flex;flex-direction:column;gap:8px;
     padding:12px 14px 14px;background:color-mix(in oklch, var(--muted) 8%, transparent);
   }
-  .color-panel .color-empty{font-size:12.5px;color:var(--km-muted);margin-right:auto}
+  .color-panel-head{display:flex;align-items:center;gap:8px;min-width:0}
+  .color-panel-lab{
+    font-size:11px;letter-spacing:.06em;text-transform:uppercase;
+    font-weight:650;color:var(--km-muted);
+  }
+  /* A bare + rather than a worded button: the header already says what it adds,
+     so the label would repeat itself. The square keeps the target a real size. */
+  .color-panel-add{
+    appearance:none;flex:none;width:22px;height:22px;padding:0;
+    display:inline-flex;align-items:center;justify-content:center;
+    font:inherit;font-size:16px;line-height:1;font-weight:550;cursor:pointer;
+    color:var(--ink-2);background:var(--surface);
+    border:1px solid var(--line);border-radius:var(--radius-sm);
+  }
+  .color-panel-add:hover{background:var(--hover);border-color:var(--line-hover);color:var(--ink)}
+  .color-panel-add:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+  /* The swatches sit under the header and are indented inside it, so the block
+     reads as belonging to that title rather than to the row above. */
+  .color-panel-swatches{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding-left:14px}
+  .color-panel .color-empty{font-size:12.5px;color:var(--km-muted)}
   .swatch{
     appearance:none;border:0;background:transparent;padding:0;cursor:pointer;
     display:inline-flex;align-items:center;justify-content:center;
@@ -939,12 +1021,16 @@
     border:1px solid color-mix(in oklch, var(--foreground) 18%, transparent);
     box-shadow:var(--shadow-knob);
   }
-  .swatch.is-out .swatch-dot{
+  .swatch.is-out .swatch-dot,
+  .line-color-opt.is-out .swatch-dot,
+  .line-color-pick.is-out .swatch-dot{
     /* Out of stock reads as unavailable without hiding the colour: the dot keeps
        its fill and gains a diagonal slash. */
     position:relative;opacity:.55;
   }
-  .swatch.is-out .swatch-dot::after{
+  .swatch.is-out .swatch-dot::after,
+  .line-color-opt.is-out .swatch-dot::after,
+  .line-color-pick.is-out .swatch-dot::after{
     content:"";position:absolute;left:50%;top:50%;width:130%;height:1.5px;
     background:currentColor;transform:translate(-50%,-50%) rotate(-45deg);
   }
@@ -964,15 +1050,26 @@
   }
   .swatch-del::before{transform:translate(-50%,-50%) rotate(45deg)}
   .swatch-del::after{transform:translate(-50%,-50%) rotate(-45deg)}
-  .color-add{font-size:12px;padding:5px 10px;border-radius:var(--radius-sm)}
   /* A summary reads the palette at a glance: small circles plus the names. */
-  .color-summary{display:inline-flex;flex-wrap:wrap;align-items:center;gap:5px 9px}
+  .color-summary{display:inline-flex;flex-wrap:wrap;align-items:center;gap:5px 9px;min-width:0}
   .color-chip{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--ink-2)}
   .color-chip i{
     width:11px;height:11px;border-radius:50%;flex:none;
     border:1px solid color-mix(in oklch, var(--foreground) 25%, transparent);
   }
   .color-chip.is-out{opacity:.55;text-decoration:line-through}
+  /* Nothing chosen yet: said in the head rather than leaving a blank gap where
+     the colours would be, so a collapsed line is never ambiguous. */
+  .color-none{font-size:11.5px;color:var(--km-muted);font-style:italic}
+  /* The count that stands in for the chips a many-part palette would otherwise
+     push under the line's own fields. It keeps the weight of a chip so the head
+     still scans as one row of facts. */
+  .color-more{
+    display:inline-flex;align-items:center;height:17px;padding:0 6px;
+    font-size:11px;font-weight:650;color:var(--km-muted);
+    font-variant-numeric:tabular-nums;cursor:default;
+    background:var(--surface-2);border:1px solid var(--line);border-radius:999px;
+  }
   /* ---------- colors on a quotation line ---------- */
   /* The panel lives under the line's own fields, closed by default, and the
      chosen colours are always readable above it. */
@@ -987,20 +1084,167 @@
   .line-colors-toggle .caret{margin:0}
   .line-colors.is-open .line-colors-toggle .caret{transform:rotate(90deg)}
   .line-colors-body{padding:8px 0 2px;display:flex;flex-direction:column;gap:7px}
-  .line-color-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
-  .line-color-part{font-size:12px;font-weight:600;color:var(--ink-2);min-width:5.5rem}
-  .line-color-name{font-size:11.5px;color:var(--km-muted);min-width:4.5rem}
-  .line-color-swatches{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
-  .line-color-swatches .swatch-dot{width:20px;height:20px}
-  .swatch.is-on .swatch-dot{
-    box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--km-accent);
+  /* A settings row: the part and its material read on the left, the one control
+     that changes them sits at the right edge. Pinning it there is what keeps the
+     buttons in a straight column: when each row is its own flex box, a button
+     that hugs the text drifts sideways with the length of the material name.
+     The material name is the part that gives way on a narrow card, so the row
+     stays one line and only ever ends in an ellipsis. */
+  .line-color-row{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
+  .line-color-part{font-size:12px;font-weight:600;color:var(--ink-2);flex:none}
+  .line-color-name{
+    font-size:11.5px;color:var(--km-muted);flex:1 1 auto;min-width:0;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   }
-  .line-color-picked{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--ink-2)}
-  .line-color-picked i{
-    width:11px;height:11px;border-radius:50%;
+  /* A palette is no longer dumped into the line row. One button shows the colour
+     this part is set to and opens the picker, so a spool with thirty colours
+     still costs one control and the row height stays readable. */
+  .line-color-pick{
+    appearance:none;display:inline-flex;align-items:center;gap:7px;cursor:pointer;
+    max-width:16rem;margin-left:auto;flex:0 1 auto;min-width:0;
+    padding:4px 10px 4px 5px;font:inherit;font-size:11.5px;color:var(--ink-2);
+    background:var(--surface);border:1px solid var(--line);border-radius:999px;
+  }
+  .line-color-pick:hover{background:var(--hover);border-color:var(--line-hover);color:var(--ink)}
+  .line-color-pick:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+  .line-color-pick .swatch-dot{width:18px;height:18px;flex:none}
+  .line-color-pick .swatch-dot.is-empty{
+    border-style:dashed;border-color:color-mix(in oklch, var(--foreground) 30%, transparent);
+    background:transparent;
+  }
+  .line-color-pick-txt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .line-color-pick.is-empty .line-color-pick-txt{color:var(--km-muted)}
+  .line-color-pick .caret{margin:0;transform:rotate(90deg)}
+  .color-empty-sm{font-size:11.5px;color:var(--km-muted);font-style:italic}
+  /* ---------- colorways ---------- */
+  /* A line split into several colour combinations keeps one block per way. The
+     ways are stacked because each one is a full set of parts plus a quantity,
+     and a row of them would be unreadable on the same card the line lives in. */
+  .colorways{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+  .colorways-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .colorways-lab{
+    font-size:11px;letter-spacing:.06em;text-transform:uppercase;
+    font-weight:650;color:var(--km-muted);
+  }
+  .colorway-add{padding:3px 9px;font-size:11px}
+  .line-colors-foot{margin-top:8px}
+  .colorways-foot{margin-top:2px;display:flex}
+  .colorway{
+    display:flex;flex-direction:column;gap:6px;
+    padding:8px 10px;border:1px solid var(--line);border-radius:var(--radius-md);
+    background:color-mix(in oklch, var(--muted) 6%, transparent);
+  }
+  /* A way that still needs a quantity or a colour says so, in the same amber the
+     rest of the shop uses for something that needs attention. */
+  .colorway.is-incomplete{border-color:color-mix(in oklch, var(--amber) 45%, var(--line))}
+  .colorway-top{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
+  .colorway-index{
+    flex:none;width:18px;height:18px;margin-bottom:4px;
+    display:inline-flex;align-items:center;justify-content:center;
+    font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;
+    color:var(--km-muted);background:var(--surface-2);border-radius:50%;
+  }
+  .colorway-part{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 10rem}
+  .colorway-part-lab{
+    font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;
+    font-weight:650;color:var(--km-muted);
+  }
+  /* Inside a way the picker takes the column's width instead of hugging its
+     text, so the parts line up as a grid rather than a ragged row. */
+  .colorway-part .line-color-pick{max-width:100%;width:100%;justify-content:flex-start}
+  .colorway-qty{display:flex;flex-direction:column;gap:3px;flex:none;width:5rem}
+  .colorway-qty span{
+    font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;
+    font-weight:650;color:var(--km-muted);
+  }
+  .colorway-qty input{
+    width:100%;font:inherit;font-size:12.5px;padding:5px 7px;
+    color:var(--ink);background:var(--field);
+    border:1px solid var(--field-line);border-radius:var(--radius-sm);
+  }
+  .colorway-qty input:focus{outline:none;border-color:var(--km-accent);box-shadow:var(--focus)}
+  /* A single set shows the line's own quantity as a reading, not a field: the
+     Qty box above owns that number, and matching the field's box keeps the row
+     the same height so one set and several line up. */
+  .colorway-qty-fixed b{
+    display:block;width:100%;font:inherit;font-size:12.5px;font-weight:600;
+    font-variant-numeric:tabular-nums;
+    padding:5px 7px;border-radius:var(--radius-sm);
+    color:var(--ink-2);background:color-mix(in oklch, var(--muted) 45%, transparent);
+    border:1px solid transparent;
+  }
+  .colorway .btn.icon.btn-x{width:26px;height:26px;margin-bottom:1px}
+  .colorway-warn{margin:0;font-size:11px;color:var(--amber);font-weight:550}
+  /* The running total under the ways. It is the one line that says whether the
+     order is fully described, so it is given weight rather than tucked away:
+     quiet when exact, amber when pieces are unassigned, red when the ways claim
+     more than the buyer ordered. */
+  .colorway-alloc{
+    margin:0;padding:7px 10px;border-radius:var(--radius-sm);
+    font-size:11.5px;font-weight:600;line-height:1.4;
+  }
+  .colorway-alloc.is-ok{color:var(--km-muted);font-weight:500;background:transparent;padding-left:2px}
+  .colorway-alloc.is-short{
+    color:var(--amber);
+    background:var(--amber-soft);
+    border:1px solid color-mix(in oklch, var(--amber) 35%, var(--line));
+  }
+  .colorway-alloc.is-over{
+    color:var(--danger);
+    background:var(--danger-soft);
+    border:1px solid color-mix(in oklch, var(--destructive) 40%, var(--line));
+  }
+  /* On a narrow card the parts stay side by side — comparing Case with Curve is
+     the whole reason they are grouped — and only the quantity drops below them,
+     with the remove button beside it. */
+  @media (max-width:640px){
+    .colorway-top{align-items:flex-end}
+    .colorway-part{flex:1 1 7rem}
+    .colorway-qty{width:auto;flex:1 1 4rem}
+    .colorway .btn.icon.btn-x{margin-bottom:1px}
+  }
+  /* The collapsed read: one chip per way, dot plus quantity. */
+  .colorway-chips{flex-wrap:wrap}
+  .colorway-chip{
+    display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--ink-2);
+  }
+  .colorway-dots{display:inline-flex;align-items:center;gap:2px}
+  .colorway-dots i{
+    width:11px;height:11px;border-radius:50%;flex:none;
     border:1px solid color-mix(in oklch, var(--foreground) 25%, transparent);
   }
-  .color-empty-sm{font-size:11.5px;color:var(--km-muted);font-style:italic}
+  .colorway-dots i.is-empty{
+    border-style:dashed;border-color:color-mix(in oklch, var(--foreground) 30%, transparent);
+  }
+  .colorway-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:14rem}
+  .colorway-x{font-variant-numeric:tabular-nums;color:var(--km-muted);font-weight:600}
+  /* ---------- line colour picker ---------- */
+  /* The modal exists so a material's whole palette can be a grid of named
+     choices instead of a wall of unlabelled dots. */
+  .line-color-modal{width:min(560px,100%)}
+  .line-color-sub{margin:5px 0 0;font-size:12px;color:var(--km-muted)}
+  .line-color-opts{
+    display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:6px;
+    margin-top:14px;max-height:min(50vh,380px);overflow:auto;padding:2px 2px 3px;
+  }
+  .line-color-opt{
+    appearance:none;display:flex;align-items:center;gap:8px;cursor:pointer;min-width:0;
+    padding:7px 9px;font:inherit;text-align:left;color:var(--ink-2);
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md);
+  }
+  .line-color-opt:hover{background:var(--hover);border-color:var(--line-hover);color:var(--ink)}
+  .line-color-opt:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+  /* An out-of-stock colour is shown but not offered: no hover lift, no pointer
+     cursor, and muted enough that it reads as unavailable at a glance rather
+     than as a choice that happens to look odd. */
+  .line-color-opt:disabled{cursor:not-allowed;opacity:.65}
+  .line-color-opt:disabled:hover{background:var(--surface);border-color:var(--line);color:var(--ink-2)}
+  .line-color-opt .swatch-dot{width:20px;height:20px;flex:none}
+  .line-color-opt-name{min-width:0;font-size:12px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .line-color-opt[aria-pressed="true"]{
+    border-color:var(--km-accent);box-shadow:inset 0 0 0 1px var(--km-accent);color:var(--ink);font-weight:600;
+  }
+  .line-color-opt-out{margin-left:auto;flex:none;font-size:10px;color:var(--km-muted);font-weight:600}
   /* ---------- color modal ---------- */
   .color-modal{width:min(520px,100%)}
   .color-preview{display:flex;align-items:center;gap:12px;margin:2px 0 14px}
@@ -1041,13 +1285,41 @@
   /* The order is the unit that gets scheduled, so the customer and the products
      share one cell and the dates get a column of their own. */
   table.prod td{vertical-align:top}
-  table.prod .pwho{font-weight:650;color:var(--ink)}
-  table.prod .pnum{font-size:11.5px;color:var(--km-muted);font-variant-numeric:tabular-nums}
-  table.prod .pitems{margin-top:5px;display:flex;flex-direction:column;gap:2px}
-  table.prod .pitem{font-size:12px;color:var(--ink-2);display:flex;gap:6px;justify-content:space-between;align-items:baseline}
-  table.prod .pitem .ptime{color:var(--km-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
-  table.prod .pmeta{margin-top:6px;display:flex;gap:4px;flex-wrap:wrap}
-  table.prod .pnone{font-size:12px;color:var(--km-muted);font-style:italic}
+  .prod-board .pwho, table.prod .pwho{font-weight:650;color:var(--ink)}
+  .prod-board .pnum, table.prod .pnum{font-size:11.5px;color:var(--km-muted);font-variant-numeric:tabular-nums}
+  .prod-board .pitems, table.prod .pitems{margin-top:5px;display:flex;flex-direction:column;gap:2px}
+  .prod-board .pitem, table.prod .pitem{font-size:12px;color:var(--ink-2);display:flex;flex-direction:column;align-items:stretch;gap:2px}
+  .pitem-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0}
+  .pitem-head > span:first-child{min-width:0}
+  .prod-board .pitem .ptime, table.prod .pitem .ptime{color:var(--km-muted);font-variant-numeric:tabular-nums;white-space:nowrap;flex:none}
+  /* The colour names sit on their own line, closed until asked for, so they
+     never share the product row with the time. */
+  .prod-colors{min-width:0}
+  .prod-colors > summary{
+    list-style:none;cursor:pointer;
+    display:flex;align-items:center;gap:6px;width:fit-content;max-width:100%;
+    padding:1px 0;font:inherit;
+    font-size:11px;letter-spacing:.06em;text-transform:uppercase;font-weight:650;color:var(--km-muted);
+  }
+  .prod-colors > summary::-webkit-details-marker{display:none}
+  .prod-colors > summary::marker{content:""}
+  .prod-colors > summary:hover{color:var(--ink)}
+  .prod-colors > summary:focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:4px}
+  .prod-colors > summary .caret{margin:0}
+  .prod-colors[open] > summary .caret{transform:rotate(90deg)}
+  .prod-colors[open] > summary .prod-colors-marks{display:none}
+  .prod-colors-marks{display:inline-flex;align-items:center;gap:7px;min-width:0}
+  .prod-colors-mark{display:inline-flex}
+  .prod-colors-list{display:flex;flex-direction:column;gap:2px;margin:3px 0 1px 14px}
+  .prod-colors-row{
+    display:flex;align-items:center;gap:6px;min-width:0;width:fit-content;max-width:100%;
+    font-size:12px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--ink-2);
+  }
+  .prod-colors-row .colorway-dots{flex:none}
+  .prod-colors-row .colorway-text{flex:0 1 auto;min-width:0;max-width:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .prod-colors-row .colorway-x{flex:none}
+  .prod-board .pmeta, table.prod .pmeta{margin-top:6px;display:flex;gap:4px;flex-wrap:wrap}
+  .prod-board .pnone, table.prod .pnone{font-size:12px;color:var(--km-muted);font-style:italic}
   .prod-dates{display:flex;flex-direction:column;gap:6px;min-width:13rem}
   .prod-date-row{display:flex;align-items:center;gap:6px}
   .prod-date-row input[type="date"]{padding:5px 7px;font-size:12.5px;border-radius:var(--radius-sm);min-width:8.5rem}
@@ -1067,7 +1339,73 @@
   /* Finished work stays readable in All but recedes, so the open queue is what
      the eye lands on. */
   table.prod tr.is-finished td{opacity:.62}
-  .prod-status{display:flex;align-items:center;gap:6px;margin-top:6px}
+  /* Two shapes of the same queue. By customer is a card per order, paid work
+     first. By material is a spool, then the products that share it, so a run
+     can be counted before the printer is changed. */
+  #prodSearch{flex:1 0 220px}
+  .prod-card{
+    display:grid;grid-template-columns:minmax(0,1.3fr) minmax(16rem,.8fr);gap:8px 22px;
+    padding:14px 16px;background:var(--surface);border:1px solid var(--line);
+    border-left-width:3px;border-radius:var(--radius-xl);box-shadow:var(--shadow);
+  }
+  .prod-card.k-paid{border-left-color:var(--green)}
+  .prod-card.k-dp{border-left-color:var(--amber)}
+  .prod-card.k-due{border-left-color:color-mix(in oklch, var(--grey) 70%, var(--line))}
+  .prod-card.is-finished{opacity:.62}
+  .prod-card.is-target{outline:2px solid var(--ring);outline-offset:2px}
+  .prod-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+  .prod-card-meta{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px;font-size:12.5px;color:var(--ink-2)}
+  .prod-card-dates{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+  .prod-card-dates .prod-status{margin-top:0}
+  .prod-k{display:block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--km-muted);font-weight:650}
+  .prod-mat{
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-xl);
+    box-shadow:var(--shadow);overflow:hidden;
+  }
+  /* The left side is two lines (name, then the product and time summary) while the
+     right side is one. Centre rather than baseline-align them: a baseline would
+     line the piece count up with the name only, leaving it stranded high in the
+     header beside empty space. */
+  .prod-mat-h{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+    padding:12px 16px;background:var(--surface-2);border-bottom:1px solid var(--line);
+    position:sticky;top:0;z-index:2;
+  }
+  .prod-mat-h h3{margin:0;font-size:15px;font-weight:680;letter-spacing:-.01em}
+  .prod-mat-h p{margin:2px 0 0;font-size:12px;color:var(--km-muted)}
+  .prod-mat-total{font-size:13px;font-weight:680;font-variant-numeric:tabular-nums;color:var(--ink)}
+  .prod-product{padding:12px 16px 8px;border-top:1px solid var(--line-2)}
+  .prod-product:first-of-type{border-top:0}
+  .prod-product-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .prod-product-h b{font-size:13.5px;font-weight:680}
+  .prod-product-h span{font-size:12px;color:var(--km-muted);font-variant-numeric:tabular-nums}
+  /* One order inside a material group. The fill and the payment edge match the
+     customer card, so a fully paid order is the same colour in both views. */
+  .prod-owner{
+    display:grid;grid-template-columns:minmax(14rem,1.1fr) minmax(0,1.4fr) auto minmax(16rem,.8fr);
+    align-items:start;gap:8px 28px;
+    margin-top:8px;padding:9px 11px;border-radius:var(--radius-md);
+    background:var(--surface);border:1px solid var(--line);border-left-width:3px;
+    border-left-color:color-mix(in oklch, var(--grey) 70%, var(--line));
+  }
+  .prod-owner.k-paid{border-left-color:var(--green)}
+  .prod-owner.k-dp{border-left-color:var(--amber)}
+  .prod-owner-id{min-width:0;display:flex;flex-direction:column;gap:4px}
+  .prod-owner-qty{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;justify-self:end}
+  /* The same figures the customer card carries, in the same label-over-value
+     shape, wrapping freely so a narrow group still reads. */
+  .prod-owner-meta{
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 16px;width:100%;
+    font-size:12.5px;color:var(--ink-2);
+  }
+  .prod-owner-meta > span{display:flex;flex-direction:column;gap:1px}
+  .prod-owner .prod-status{margin-top:0;justify-self:end}
+  .prod-owner-dates{min-width:0}
+  @media (max-width:800px){
+    .prod-card,.prod-owner{grid-template-columns:1fr}
+    .prod-owner .prod-status{justify-self:start}
+  }
+  .prod-status{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px}
   .prod-status-lab{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--km-muted);font-weight:650}
   .prod-status-sel{padding:3px 22px 3px 7px;font-size:11.5px;border-radius:var(--radius-sm);width:auto}
   .seg{display:inline-flex;gap:2px;padding:2px;background:var(--muted);border:1px solid var(--border);border-radius:var(--radius-md)}
@@ -1087,10 +1425,42 @@
   .cal-legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
   .cal-legend .k-del{background:color-mix(in oklch, var(--primary) 45%, var(--surface))}
   .cal-legend .k-prod{background:color-mix(in oklch, var(--amber) 55%, var(--surface))}
+  .cal-legend .k-due{background:color-mix(in oklch, var(--grey) 55%, var(--surface))}
+  .cal-legend .k-dp{background:var(--amber)}
+  .cal-legend .k-paid{background:var(--green)}
+  .cal-legend-split{width:1px;align-self:stretch;background:var(--line);margin:0 2px}
+  .cal-legend-note{margin-left:auto}
   /* A production day carries the hand work and the print run, and its footer
      says how much of the day that used. */
   .cal-event.k-prod{background:color-mix(in oklch, var(--amber) 22%, var(--surface))}
   .cal-event.k-prod:hover{background:color-mix(in oklch, var(--amber) 34%, var(--surface))}
+  /* Payment is a stripe and a mark, kept apart from the chip colour so a
+     production day stays amber and a delivery stays blue. Paid work is the one
+     the shop makes first, so its mark is the strongest. */
+  .cal-event.k-due{box-shadow:inset 3px 0 0 color-mix(in oklch, var(--grey) 55%, transparent)}
+  .cal-event.k-dp{box-shadow:inset 3px 0 0 var(--amber)}
+  .cal-event.k-paid{box-shadow:inset 3px 0 0 var(--green)}
+  .cal-pay{
+    flex:none;display:inline-flex;align-items:center;justify-content:center;
+    width:14px;height:14px;border-radius:999px;
+    font-size:9px;font-weight:750;line-height:1;color:#fff;
+  }
+  .cal-event.k-due .cal-pay{background:transparent;color:transparent;box-shadow:inset 0 0 0 1.5px color-mix(in oklch, var(--grey) 70%, var(--ink))}
+  .cal-event.k-dp .cal-pay{background:var(--amber)}
+  .cal-event.k-paid .cal-pay{background:var(--green)}
+  .cal-kind{flex:none;font-size:11px;line-height:1}
+  .cal-name{min-width:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* The eye is the only way to open the day. It sits at the right edge and
+     stays out of the drag, so a press on it never lifts the chip. */
+  .cal-peek{
+    appearance:none;border:0;background:transparent;color:var(--km-muted);
+    flex:none;display:inline-flex;align-items:center;justify-content:center;
+    width:18px;height:18px;margin-left:auto;padding:0;border-radius:4px;
+    cursor:pointer;touch-action:manipulation;
+  }
+  .cal-peek svg{display:block;width:14px;height:14px}
+  .cal-peek:hover{color:var(--ink);background:color-mix(in oklch, var(--foreground) 12%, transparent)}
+  .cal-peek:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
   .cal-load{
     margin-top:auto;padding-top:4px;font-size:10px;font-weight:650;color:var(--km-muted);
     font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:4px;
@@ -1121,8 +1491,8 @@
     min-height:118px;padding:6px 6px 8px;border-top:1px solid var(--line-2);
     display:flex;flex-direction:column;gap:4px;min-width:0;background:var(--surface);
   }
-  .cal-day.is-out{background:color-mix(in oklch, var(--muted) 45%, var(--surface))}
-  .cal-day.is-out .cal-num{color:var(--km-muted);font-weight:550}
+  .cal-day.is-out{background:color-mix(in oklch, var(--muted) 70%, var(--surface))}
+  .cal-day.is-out .cal-num{color:var(--muted-foreground);font-weight:550}
   .cal-num{
     width:24px;height:24px;display:flex;align-items:center;justify-content:center;
     font-size:12px;font-weight:650;color:var(--ink-2);border-radius:999px;
@@ -1131,22 +1501,101 @@
   .cal-day.is-over{background:color-mix(in oklch, var(--amber) 10%, var(--surface))}
   .cal-day.is-over .cal-num{color:var(--amber)}
   .cal-event{
-    appearance:none;border:0;width:100%;text-align:left;cursor:pointer;font:inherit;
-    font-size:11.5px;font-weight:650;line-height:1.3;color:var(--ink);
-    padding:3px 6px;border-radius:var(--radius-md);
+    width:100%;text-align:left;font:inherit;
+    font-size:11.5px;font-weight:650;line-height:1;color:var(--ink);
+    display:flex;align-items:center;gap:5px;
+    height:22px;padding:0 2px 0 8px;border-radius:var(--radius-md);
     background:color-mix(in oklch, var(--primary) 14%, var(--surface));
-    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    overflow:hidden;
   }
   .cal-event:hover{background:color-mix(in oklch, var(--primary) 26%, var(--surface))}
-  .cal-event:focus-visible{outline:2px solid var(--km-accent);outline-offset:1px}
-  .cal-card{width:min(480px,100%)}
-  .cal-summary{display:grid;grid-template-columns:7.5rem minmax(0,1fr);gap:8px 12px;margin:4px 0 0}
-  .cal-summary dt{
-    margin:0;padding-top:2px;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;
+  /* The chip is grabbable; the grip only shows on hover so the grid stays quiet. */
+  .cal-event{cursor:grab;touch-action:none;user-select:none}
+  .cal-event:hover{cursor:grab}
+  .cal-event:active{cursor:grabbing}
+  /* ---------- dragging a chip onto another day ---------- */
+  /* The grabbed chip is lifted out of the grid and follows the pointer, so the
+     day under the pointer is what the user is aiming at rather than the chip
+     they started on. */
+  .cal-event.is-dragging{
+    cursor:grabbing;
+    opacity:.9;
+    position:fixed;
+    z-index:120;
+    width:auto;
+    max-width:220px;
+    pointer-events:none;
+    box-shadow:var(--shadow-toast);
+    transform:translate(-50%,-50%) rotate(-1.5deg);
+  }
+  .cal-event.is-dragging.k-prod{background:color-mix(in oklch, var(--amber) 38%, var(--surface))}
+  /* Days dim while a chip is in hand; a day that will refuse the drop dims
+     further and says why under the pointer, so the answer arrives before the
+     drop instead of as a toast afterwards. */
+  .cal-grid.is-dragging .cal-day{opacity:.4;transition:opacity .12s ease}
+  .cal-grid.is-dragging .cal-day.is-drop-ok{opacity:1}
+  .cal-grid.is-dragging .cal-day.is-drop-hot.is-drop-ok{
+    outline:2px solid var(--km-accent);outline-offset:-2px;
+    background:color-mix(in oklch, var(--primary) 13%, var(--surface));
+  }
+  .cal-grid.is-dragging .cal-day.is-drop-no{cursor:not-allowed;opacity:.22}
+  .cal-grid.is-dragging .cal-day.is-drop-hot.is-drop-no{
+    opacity:.6;outline:2px dashed color-mix(in oklch, var(--danger) 60%, transparent);outline-offset:-2px;
+  }
+  /* The heads-up window is a warning, not a wall: a day inside it still takes
+     the drop, and the amber tint says the work will be inside the flag window. */
+  .cal-grid.is-dragging .cal-day.is-drop-soon.is-drop-ok{
+    background:color-mix(in oklch, var(--amber) 14%, var(--surface));
+  }
+  .cal-drop-note{
+    position:fixed;z-index:121;pointer-events:none;
+    padding:4px 8px;border-radius:var(--radius-sm);font-size:11.5px;font-weight:600;
+    background:var(--foreground);color:var(--background);box-shadow:var(--shadow-toast);
+    max-width:260px;
+  }
+  .cal-card{
+    width:min(920px,100%);
+    display:flex;flex-direction:column;overflow:hidden;
+    max-height:min(760px,calc(100vh - 40px));
+  }
+  .cal-card .modal-title{flex:none;font-size:20px}
+  .cal-card .modal-body{flex:1 1 auto;min-height:0;overflow:auto;margin-top:12px;color:var(--ink-2)}
+  .cal-detail{display:flex;flex-direction:column;gap:14px}
+  .cal-detail-top{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap}
+  .cal-detail-no{font-size:13px;font-weight:680;letter-spacing:.02em;color:var(--ink);font-variant-numeric:tabular-nums}
+  .cal-detail-stats{display:flex;flex-wrap:wrap;gap:6px}
+  .cal-detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:stretch}
+  .cal-sec{
+    padding:12px 14px;border:1px solid var(--border);border-radius:var(--radius-lg);
+    background:var(--muted);color:var(--foreground);
+  }
+  .cal-sec h3{
+    margin:0 0 10px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;
     color:var(--km-muted);font-weight:650;
   }
-  .cal-summary dd{margin:0;font-size:13.5px;color:var(--ink-2);overflow-wrap:anywhere}
-  .cal-modal-actions{justify-content:flex-start}
+  .cal-sec dl{display:grid;grid-template-columns:6.6rem minmax(0,1fr);gap:8px 12px;margin:0}
+  .cal-sec dt{margin:0;font-size:12.5px;color:var(--km-muted);font-weight:600}
+  .cal-sec dd{margin:0;font-size:13.5px;line-height:1.4;color:var(--ink);overflow-wrap:anywhere}
+  .cal-items{display:flex;flex-direction:column;gap:8px}
+  .cal-item{
+    padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius-md);
+    background:var(--card);
+  }
+  .cal-item-name{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-weight:650;color:var(--ink)}
+  .cal-item-qty{flex:none;font-variant-numeric:tabular-nums;color:var(--km-muted);font-weight:650}
+  .cal-colors{margin-top:6px;display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+  .cal-colors .prod-colors-row{font-size:12.5px}
+  .cal-total{
+    display:flex;align-items:baseline;justify-content:space-between;gap:12px;
+    margin-top:12px;padding-top:10px;border-top:1px solid var(--line);
+    font-size:12.5px;font-weight:650;color:var(--km-muted);
+  }
+  .cal-total b{font-size:16px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+  .cal-notes{margin:0;font-size:13.5px;line-height:1.5;color:var(--ink);white-space:pre-wrap}
+  .cal-modal-actions{flex:none;justify-content:flex-end;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+  @media (max-width:720px){
+    .cal-detail-grid{grid-template-columns:1fr}
+  }
 
   @media (max-width:1020px){
     .layout{grid-template-columns:1fr}
@@ -1186,6 +1635,17 @@
     .tabbtn{padding:8px 2px;font-size:11px}
     .litem-nums{grid-template-columns:1fr 1fr}
     .qpaper{padding:20px 16px}
+    /* The colour row has no room for three facts on one line down here. The
+       material drops under the part name, and the button takes the width it
+       needs rather than ellipsizing a colour name the user is trying to read. */
+    .line-color-row{display:grid;grid-template-columns:1fr auto;gap:4px 8px}
+    .line-color-part{grid-column:1}
+    .line-color-name{grid-column:1;grid-row:2}
+    .line-color-pick{grid-column:2;grid-row:1 / span 2;align-self:center;max-width:100%}
+    /* A material with no palette has no button, so its note needs a row of its
+       own: the name already holds row 2, and sharing that cell would stack the
+       two texts on top of each other. */
+    .line-color-row .color-empty-sm{grid-column:1 / -1;grid-row:3}
   }
 
   /* modal on a phone: card fits 390px, actions stack full width */
@@ -1682,8 +2142,18 @@
           <div class="val" id="custTotal">₱0.00</div>
         </div>
         <div class="cust-stat">
-          <div class="lab">Last refresh</div>
-          <div class="val refresh-val" id="custUpdated">—</div>
+          <div class="lab sect-tip tip-end" tabindex="0">Total manufacturing cost<span class="sect-tip-box" role="tooltip">
+            Cost of the products on these orders at today's material and rate settings.
+            A line has no cost of its own, so changing a spool price changes this figure.
+          </span></div>
+          <div class="val" id="custCost">₱0.00</div>
+        </div>
+        <div class="cust-stat">
+          <div class="lab sect-tip tip-end" tabindex="0">Total profit<span class="sect-tip-box" role="tooltip">
+            Total value minus total manufacturing cost. Items with no product behind them
+            have no cost to subtract, so their full price counts as profit.
+          </span></div>
+          <div class="val profit-val" id="custProfit">₱0.00</div>
         </div>
       </div>
 
@@ -1693,6 +2163,7 @@
           <p>Every saved quotation, newest first. Load one to reopen it in the Quotation tab.</p>
         </div>
         <div class="toolbar">
+          <span class="sync-note" id="custUpdated" aria-live="polite"></span>
           <input type="search" id="custSearch" placeholder="Search buyer, number, or contact" aria-label="Search customer orders" />
           <button class="btn" id="custRefresh" type="button" aria-live="polite">Refresh</button>
         </div>
@@ -1703,6 +2174,7 @@
           <table class="cust" id="custTable">
             <thead>
               <tr>
+                <th class="flag" aria-label="Needs attention"></th>
                 <th><button class="th-sort" type="button" data-cust-sort="number" aria-label="Sort by quote number"><span>Quote no.</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
                 <th><button class="th-sort" type="button" data-cust-sort="buyer" aria-label="Sort by buyer"><span>Buyer</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
                 <th class="col-date"><button class="th-sort" type="button" data-cust-sort="date" aria-label="Sort by quote date"><span>Quote date</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
@@ -1746,10 +2218,14 @@
       <div class="products-head">
         <div>
           <h2>Production line</h2>
-          <p>Orders that still have to be made, with the time each one needs. An order larger than one day can be split across several dates. A production date must be before the delivery date, so the calendar always shows whether a delivery is still reachable.</p>
+          <p>By customer, paid work is listed first so an unpaid order does not jump the queue. By material, the same product is gathered under the spool it prints with, with a piece count, so a run can be printed together instead of swapping back. The customer is named in both views.</p>
         </div>
         <div class="toolbar">
-          <div class="seg" role="group" aria-label="Which orders to show">
+          <div class="seg" id="prodGroup" role="group" aria-label="Group the production line">
+            <button class="btn small seg-btn is-on" type="button" data-prod-group="owner" aria-pressed="true">By customer</button>
+            <button class="btn small seg-btn" type="button" data-prod-group="material" aria-pressed="false">By material</button>
+          </div>
+          <div class="seg" id="prodFilter" role="group" aria-label="Which orders to show">
             <button class="btn small seg-btn is-on" type="button" data-prod-view="waiting" aria-pressed="true">Waiting</button>
             <button class="btn small seg-btn" type="button" data-prod-view="scheduled" aria-pressed="false">Scheduled</button>
             <button class="btn small seg-btn" type="button" data-prod-view="all" aria-pressed="false">All</button>
@@ -1760,24 +2236,13 @@
             <span class="prod-soon-unit">days</span>
             <span id="prodSoonHelp" hidden>Latest start is the last day a job can begin and still reach the buyer on time. Dates inside this window are flagged in amber. Today is always flagged. Zero turns the heads-up off.</span>
           </label>
-          <input type="search" id="prodSearch" placeholder="Search buyer or number" aria-label="Search production orders" />
+          <input type="search" id="prodSearch" placeholder="Search customer, product, or material" aria-label="Search production orders" />
         </div>
       </div>
 
       <div class="cust-wrap">
         <div class="cust-scroll">
-          <table class="cust prod" id="prodTable">
-            <thead>
-              <tr>
-                <th><button class="th-sort" type="button" data-prod-sort="buyer" aria-label="Sort by buyer"><span>Customer</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
-                <th><button class="th-sort" type="button" data-prod-sort="deliveryDate" aria-label="Sort by delivery date"><span>Delivery</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
-                <th class="num"><button class="th-sort" type="button" data-prod-sort="need" aria-label="Sort by production time"><span>Needs</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
-                <th><button class="th-sort" type="button" data-prod-sort="latest" aria-label="Sort by latest start"><span>Latest start</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
-                <th><span>Production dates</span></th>
-              </tr>
-            </thead>
-            <tbody id="prodBody"></tbody>
-          </table>
+          <div class="prod-board" id="prodBoard"></div>
         </div>
         <div class="cust-empty" id="prodEmpty" hidden>
           <div class="big">Nothing waiting</div>
@@ -1791,7 +2256,7 @@
       <div class="products-head">
         <div>
           <h2>Calendar</h2>
-          <p>Each saved quotation appears on its delivery date. Select a customer to see their details, then open that quotation.</p>
+          <p>Each saved quotation appears on its delivery date, and its production on the days booked for it. Use the eye to see a customer's details. Drag a chip to another day to reschedule. Production cannot move before the quote date or past the heads-up window, and a delivery cannot move before its production.</p>
         </div>
         <div class="toolbar cal-nav">
           <button class="btn" id="calPrev" type="button">Previous</button>
@@ -1800,9 +2265,14 @@
           <button class="btn" id="calToday" type="button">Today</button>
         </div>
       </div>
-      <div class="cal-legend" aria-hidden="true">
+      <div class="cal-legend" aria-label="Calendar key">
         <span><i class="k-del"></i>Delivery</span>
         <span><i class="k-prod"></i>Production</span>
+        <span class="cal-legend-split" aria-hidden="true"></span>
+        <span><i class="k-due"></i>Pending</span>
+        <span><i class="k-dp"></i>DP paid</span>
+        <span><i class="k-paid"></i>Fully paid</span>
+        <span class="cal-legend-note">Paid orders are listed first.</span>
       </div>
       <div class="cal-scroll">
         <div class="cal-grid" id="calGrid"></div>
@@ -1843,7 +2313,8 @@
     <h2 class="modal-title" id="calModalTitle"></h2>
     <div class="modal-body" id="calModalBody"></div>
     <div class="modal-actions cal-modal-actions">
-      <button class="btn blue" type="button" id="calModalOpen">See quotation</button>
+      <button class="btn" type="button" id="calModalProduction">See Production</button>
+      <button class="btn blue" type="button" id="calModalOpen">See Quotation</button>
       <button class="btn" type="button" id="calModalClose">Close</button>
     </div>
   </div>
@@ -1907,6 +2378,22 @@
     <div class="modal-actions">
       <button class="btn" type="button" id="colorCancel">Cancel</button>
       <button class="btn blue" type="button" id="colorSave">Add color</button>
+    </div>
+  </div>
+</div>
+
+<!-- The colours one part of a quotation line may be printed in. A single material
+     can hold dozens of spools' worth of colours, so the row keeps one button and
+     the palette opens here, named, instead of stretching the line editor. -->
+<div class="modal-overlay" id="lineColorOverlay" hidden>
+  <div class="modal-card line-color-modal" id="lineColorCard" role="dialog" aria-modal="true"
+       aria-labelledby="lineColorTitle" tabindex="-1">
+    <h2 class="modal-title" id="lineColorTitle">Choose color</h2>
+    <p class="line-color-sub" id="lineColorSub"></p>
+    <div class="line-color-opts" id="lineColorOpts" role="group" aria-labelledby="lineColorTitle"></div>
+    <div class="modal-actions">
+      <button class="btn" type="button" id="lineColorClear">No color</button>
+      <button class="btn blue" type="button" id="lineColorDone">Close</button>
     </div>
   </div>
 </div>
@@ -2327,6 +2814,11 @@
     return {
       id: typeof l.id === "string" && l.id ? l.id : uid("l"),
       productId: typeof l.productId === "string" ? l.productId : "",
+      /* The spools this line was quoted against. The name can change; the id is
+         how a later screen knows two lines are the same material. */
+      materialIds: Array.isArray(l.materialIds)
+        ? l.materialIds.filter(function (id) { return typeof id === "string" && id; })
+        : [],
       name: typeof l.name === "string" && l.name.trim() ? l.name : "Item",
       qty: Math.max(1, Math.round(num(l.qty, 1))),
       unitPrice: Math.max(0, num(l.unitPrice, 0)),
@@ -2336,7 +2828,35 @@
          name and hex are copied into the quote rather than joined back to the
          palette, so renaming or deleting a colour later cannot change what an
          order already recorded. */
-      colors: normalizeLineColors(l.colors)
+      colors: normalizeLineColors(l.colors),
+      /* A line split into several colour combinations keeps them here, each
+         with its own quantity. The same copy-in rule applies, so the order
+         records the colours as they were when it was quoted. */
+      colorways: normalizeColorways(l.colorways),
+      /* Set when every colour set was removed on purpose. A multi-part line shows
+         one empty set by default, so without this the removal would be undone by
+         the next render. Only stored when true, so ordinary lines stay lean. */
+      colorsCleared: l.colorsCleared === true,
+      /* A quantity the shop asked for and the line could not give, kept so the
+         allocation line can explain the refusal after the re-render that follows
+         it. Cleared as soon as a value that fits is entered. */
+      qtyOverflow: normalizeQtyOverflow(l.qtyOverflow)
+    };
+  }
+  /* Only the four numbers matter, and only when they describe a real refusal.
+     Anything malformed is dropped rather than trusted, so a corrupt record cannot
+     make the panel claim a number was refused when it was not. */
+  function normalizeQtyOverflow(raw) {
+    if (!raw || typeof raw !== "object") return undefined;
+    var wanted = Math.round(num(raw.wanted, 0));
+    var allowed = Math.round(num(raw.allowed, 0));
+    var total = Math.round(num(raw.total, 0));
+    if (!(wanted > allowed) || !(total > 0)) return undefined;
+    return {
+      wayId: typeof raw.wayId === "string" ? raw.wayId : "",
+      wanted: wanted,
+      allowed: Math.max(0, allowed),
+      total: total
     };
   }
   function normalizeLineColors(raw) {
@@ -2551,6 +3071,14 @@
     var total = 0;
     state.quotes.forEach(function (q) { total += quoteTotal(q); });
     return { count: count, total: total };
+  }
+
+  /* The money side of the Customers tab: value, what those orders cost to make
+     at the current recipes and rates, and the difference. Cost is recomputed
+     rather than stored, because a quote line records its selling price but not
+     what it cost. The summary labels it as today's cost for that reason. */
+  function recordProfitStats() {
+    return quoteProfitSummary(state.quotes, findProduct, compute(state.inputs));
   }
   function nextRecordNumber() {
     return nextQuoteNumber();
@@ -3419,12 +3947,14 @@
   function setUpdatedLabel(kind) {
     var el = document.getElementById("custUpdated");
     if (!el) return;
+    /* This is a footnote beside the Refresh button, not a headline: it says when
+       the table last pulled and nothing more. */
     if (kind === "done") {
       el.textContent = "Updated " + stamp();
-      el.classList.add("on");
+      el.classList.add("is-fresh");
     } else if (kind === "idle") {
-      el.textContent = SYNC.lastSyncAt ? "Last " + SYNC.lastSyncAt : "—";
-      el.classList.remove("on");
+      el.textContent = SYNC.lastSyncAt ? "Last " + SYNC.lastSyncAt : "";
+      el.classList.remove("is-fresh");
     }
   }
 
@@ -3503,6 +4033,44 @@
         + " aria-selected=\"" + (state.tab === t.id ? "true" : "false") + "\""
         + " tabindex=\"" + (state.tab === t.id ? "0" : "-1") + "\">" + esc(t.label) + "</button>";
     }).join("");
+    syncCustomerTabNotice();
+  }
+
+  /* How many saved orders still have something unfinished. The search box can
+     hide rows, but a flag that is only filtered out of view is still a flag, so
+     this counts the whole book. */
+  function flaggedCustomerCount() {
+    var n = 0;
+    var quotes = (state && state.quotes) || [];
+    for (var i = 0; i < quotes.length; i++) {
+      if (quoteIssues(quotes[i], function (line) { return lineColorParts(line); }).length) n++;
+    }
+    return n;
+  }
+
+  /* The Customers tab carries the same signal as the row marks. Rebuilding the
+     bar wipes the chip, and so does a list render, so both call this. */
+  function syncCustomerTabNotice() {
+    var btn = document.getElementById("tab-customers");
+    if (!btn) return;
+    var n = flaggedCustomerCount();
+    var mark = btn.querySelector(".tab-notice");
+    if (!n) {
+      if (mark) mark.remove();
+      btn.removeAttribute("aria-label");
+      btn.removeAttribute("title");
+      return;
+    }
+    var label = n === 1 ? "1 order needs attention" : n + " orders need attention";
+    if (!mark) {
+      mark = document.createElement("span");
+      mark.className = "tab-notice";
+      mark.setAttribute("aria-hidden", "true");
+      btn.appendChild(mark);
+    }
+    mark.textContent = String(n);
+    btn.setAttribute("aria-label", "Customers, " + label);
+    btn.setAttribute("title", label);
   }
 
   function applyTab() {
@@ -3839,12 +4407,22 @@
       + "</td></tr>";
   }
 
-  /* The palette under one material: a circle per colour, then the add button.
-     Each circle reports its name and hex on hover, and carries a × to remove it. */
+  /* The palette under one material. The header names the section and carries the
+     only control that adds to it, so the swatches below need no trailing button
+     of their own. Each circle reports its name and hex on hover, and carries a ×
+     to remove it. */
   function colorPanelHtml(fil) {
     var id = esc(fil.id);
     var colors = Array.isArray(fil.colors) ? fil.colors : [];
     var html = "<div class=\"color-panel\" data-color-panel=\"" + id + "\">";
+    html += "<div class=\"color-panel-head\">"
+      + "<span class=\"color-panel-lab\">Colors</span>"
+      + "<button class=\"color-panel-add\" type=\"button\" data-color-add=\"" + id + "\""
+      + " aria-label=\"Add a color to " + esc(fil.name) + "\" title=\"Add color\">+</button>"
+      + "</div>";
+    /* The swatches hang under the header rather than beside it, so a long palette
+       wraps inside its own block instead of competing with the name above. */
+    html += "<div class=\"color-panel-swatches\">";
     if (!colors.length) {
       html += "<span class=\"color-empty\">No colors yet.</span>";
     } else {
@@ -3867,7 +4445,7 @@
           + "</span>";
       });
     }
-    html += "<button class=\"btn color-add\" type=\"button\" data-color-add=\"" + id + "\">+ Add color</button>";
+    html += "</div>";
     html += "</div>";
     return html;
   }
@@ -4611,7 +5189,7 @@
     return n;
   }
 
-  var ui = { search: "", open: {}, productSort: "az", materialSearch: "", materialSort: "name-asc", custSearch: "", custSort: "date-desc", prodView: "waiting", prodSearch: "", prodSort: "delivery-asc" };
+  var ui = { search: "", open: {}, productSort: "az", materialSearch: "", materialSort: "name-asc", custSearch: "", custSort: "date-desc", prodView: "waiting", prodGroup: "owner", prodSearch: "", prodSort: "delivery-asc" };
 
   function visibleProducts() {
     var q = ui.search.trim().toLowerCase();
@@ -5772,11 +6350,36 @@
   }
 
   /* The colours of one line as the buyer sees them: the names, joined, so the
-     line survives being flattened into a PNG or pasted into a chat. */
+     line survives being flattened into a PNG or pasted into a chat.
+
+     The count is written on every set, one or several, so the buyer's copy reads
+     the same way as the editor and a single-combination order still says how many
+     pieces are in that combination. */
   function quoteColorText(l) {
+    var parts = lineColorParts(l);
+    var sets = colorwaySetsFor(l, parts).sets;
+    if (sets.length) {
+      var lineQty = Math.max(0, Math.round(num(l && l.qty, 0)));
+      return sets.map(function (w, index) {
+        /* One set is the whole line, so its count is the line's own; with
+           several, each set carries its share. */
+        var qty = sets.length === 1 ? lineQty : Math.max(0, Math.round(num(w.qty, 0)));
+        /* A set with nothing in it is not part of the order, so it is left off
+           the buyer's copy rather than printed as "×0". */
+        if (!qty) return "";
+        var text = colorwayColorText(w, parts);
+        if (!text) return "";
+        return text + " ×" + qty;
+      }).filter(Boolean).join(" · ");
+    }
     var list = Array.isArray(l && l.colors) ? l.colors : [];
     if (!list.length) return "";
-    return list.map(function (c) { return String(c.name || c.hex || "").trim(); })
+    /* A part the product no longer has is not something the buyer is ordering. */
+    var valid = {};
+    parts.forEach(function (p) { valid[p.key] = true; });
+    return list
+      .filter(function (c) { return !c.part || valid[c.part]; })
+      .map(function (c) { return String(c.name || c.hex || "").trim(); })
       .filter(Boolean).join(", ");
   }
 
@@ -6021,10 +6624,33 @@
       ? state.inputs.filaments.map(function (f) { return f.id + "=" + colorSig(f.colors); }).join(",")
       : "";
     var lines = (q.lines || []).map(function (l) {
+      /* The signature carries what the panel actually draws, which for a
+         multi-part line includes a set that may exist only on screen. Using the
+         stored list alone would leave the panel stale until a colour was saved. */
+      var sets = colorwaySetsFor(l, lineColorParts(l)).sets;
+      /* The refused number belongs in the signature: it is the one thing on the
+         row that can change while every set's quantity stays the same, so
+         without it the error message would not appear until something else
+         happened to repaint the line. */
+      var over = l.qtyOverflow ? [l.qtyOverflow.wanted, l.qtyOverflow.allowed, l.qtyOverflow.total].join(",") : "";
       return [l.id, l.productId || "", l.name || "", l.production || "",
-        colorSig(l.colors), isQuoteLineColorsOpen(l.id) ? "1" : "0"].join("\u001f");
+        l.qty, colorSig(l.colors), isQuoteLineColorsOpen(l.id) ? "1" : "0",
+        over, colorwaySig(sets)].join("\u001f");
     }).join("\u001e");
     return prods + "\u0000" + pals + "\u0000" + lines;
+  }
+
+  /* What a line's ways show, as one comparable string: an unset colour has to
+     change the row just as a chosen one does, or the panel would go stale while
+     a way is being filled in. */
+  function colorwaySig(ways) {
+    if (!Array.isArray(ways) || !ways.length) return "-";
+    return ways.map(function (w) {
+      var colors = (Array.isArray(w.colors) ? w.colors : []).map(function (c) {
+        return (c.part || "") + "=" + (c.hex || "") + (c.name || "");
+      }).join(",");
+      return (w.id || "") + ":" + Math.max(0, Math.round(num(w.qty, 0))) + ":" + colors;
+    }).join(",");
   }
 
   function patchQuoteLines(q) {
@@ -6078,15 +6704,352 @@
   }
 
   /* The collapsed summary: the colours this line has chosen, so an admin never
-     has to open the panel just to see them. */
+     has to open the panel just to see them. A product with many parts would
+     otherwise push a wall of chips into the panel's own header, so only the
+     first few are named and the rest are counted. The exact choice is not lost:
+     the panel below names every part, and the count is the invitation to open it.
+
+     Only colours whose part belongs to the product now on the line are counted.
+     A quote saved before its product changed can still hold the old one's
+     colours, and naming a part that no longer exists would describe an item
+     nobody is making. */
+  var LINE_COLOR_SUMMARY_MAX = 3;
   function lineColorSummaryHtml(l) {
-    var list = Array.isArray(l.colors) ? l.colors : [];
-    if (!list.length) return "";
+    var valid = {};
+    lineColorParts(l).forEach(function (p) { valid[p.key] = true; });
+    var list = (Array.isArray(l.colors) ? l.colors : []).filter(function (c) {
+      return c && valid[c.part];
+    });
+    /* A line whose colours are all unset says so in the head, so the collapsed
+       row never looks as if it has a colour that is merely not drawn. */
+    if (!list.length) return "<span class=\"color-none\">No colors</span>";
+    var shown = list.length > LINE_COLOR_SUMMARY_MAX ? list.slice(0, LINE_COLOR_SUMMARY_MAX) : list;
+    var hidden = list.length - shown.length;
     var html = "<span class=\"color-summary\">";
-    list.forEach(function (c) {
+    shown.forEach(function (c) {
       html += "<span class=\"color-chip" + (c.inStock === false ? " is-out" : "") + "\">"
         + "<i style=\"background:" + esc(c.hex) + "\"></i>" + esc(c.name) + "</span>";
     });
+    if (hidden > 0) {
+      html += "<span class=\"color-more\""
+        + " title=\"" + esc(list.slice(LINE_COLOR_SUMMARY_MAX).map(function (c) { return String(c.name || ""); }).join(", ")) + "\">"
+        + "+" + hidden + "</span>";
+    }
+    html += "</span>";
+    return html;
+  }
+
+  /* One part's colour control, shared by a plain line and a colour way. The
+     `wayId` is what tells the writer which of the two it is changing. */
+  function colorPickButtonHtml(lineId, partKey, materialId, chosen, wayId) {
+    var fil = findFilament(materialId);
+    var palette = fil && Array.isArray(fil.colors) ? fil.colors : [];
+    if (!palette.length) return "<span class=\"color-empty-sm\">No colors on this material</span>";
+    /* The stored colour is a copy, so the palette is the only place that knows
+       whether it has since gone out of stock. */
+    var chosenOut = false;
+    if (chosen && chosen.colorId) {
+      palette.forEach(function (c) {
+        if (c.id === chosen.colorId && c.inStock === false) chosenOut = true;
+      });
+    }
+    var label = chosen && chosen.hex ? chosen.name : "Choose color";
+    return "<button class=\"line-color-pick" + (chosen && chosen.hex ? "" : " is-empty") + (chosenOut ? " is-out" : "") + "\" type=\"button\""
+      + " data-line-color-open=\"" + esc(lineId) + "\""
+      + " data-line-color-part=\"" + esc(partKey) + "\""
+      + (wayId ? " data-line-color-way=\"" + esc(wayId) + "\"" : "")
+      + " aria-haspopup=\"dialog\""
+      + " aria-label=\"" + esc(label) + "\">"
+      + "<span class=\"swatch-dot" + (chosen && chosen.hex ? "" : " is-empty") + "\""
+      + " style=\"" + (chosen && chosen.hex ? "background:" + esc(chosen.hex) : "") + "\" aria-hidden=\"true\"></span>"
+      + "<span class=\"line-color-pick-txt\">" + esc(label) + "</span>"
+      + "<span class=\"caret\" aria-hidden=\"true\"></span>"
+      + "</button>";
+  }
+
+  /* The colours of one colour way, for the collapsed summary: a dot and a name
+     when every part shares one colour, the part names when they differ, then
+     the quantity this way is made in. Returns an empty string for a set that
+     makes no pieces, because such a set is not part of the order and the
+     summary has no business listing it. */
+  function colorwaySummaryHtml(way, parts) {
+    var qty = Math.max(0, Math.round(num(way && way.qty, 0)));
+    if (!qty) return "";
+    var dots = "";
+    var names = [];
+    parts.forEach(function (part) {
+      var c = findColorwayColor(way, part.key);
+      var hex = c && c.hex ? c.hex : "";
+      dots += "<i" + (hex ? " style=\"background:" + esc(hex) + "\"" : " class=\"is-empty\"") + "></i>";
+      if (hex) names.push(parts.length > 1 ? part.label + " " + c.name : c.name);
+    });
+    var text = names.length ? names.join(" · ") : "No colors yet";
+    return "<span class=\"colorway-dots\">" + dots + "</span>"
+      + "<span class=\"colorway-text\">" + esc(text) + "</span>"
+      + "<span class=\"colorway-x\">×" + esc(String(qty)) + "</span>";
+  }
+
+  /* The sets to draw for a line. A multi-part line is always grouped, so a line
+     that has never been filled in still shows one set built from whatever single
+     colours it already carries. That set is not stored until something in it is
+     changed, so merely opening a quote never rewrites it.
+
+     The un-stored set still needs a usable id: the colour dialog and the write
+     paths address a set by id, so a blank one would be indistinguishable from
+     "no set at all". The id is fixed per line so the same set keeps the same
+     identity between renders. */
+  var COLORWAY_DRAFT_ID = "cw-draft";
+  function colorwaySetsFor(l, parts) {
+    var stored = lineColorways(l);
+    if (stored.length) return { sets: stored, synthetic: false };
+    /* Removing every set is a real state: the line has parts but no colours
+       chosen yet. Without this the draft set would be rebuilt on the next
+       render and the remove button would appear to do nothing. */
+    if (l && l.colorsCleared === true) return { sets: [], synthetic: false };
+    if (parts.length < 2) return { sets: [], synthetic: false };
+    var colors = parts.map(function (part) {
+      var single = lineColorFor(l, part.key);
+      return {
+        part: part.key,
+        materialId: part.materialId,
+        colorId: single ? single.colorId : "",
+        name: single ? single.name : "",
+        hex: single ? single.hex : ""
+      };
+    });
+    return {
+      sets: [{ id: COLORWAY_DRAFT_ID, qty: Math.max(1, Math.round(num(l.qty, 1))), colors: colors }],
+      synthetic: true
+    };
+  }
+
+  /* The line's stored sets, created from the displayed one the moment anything
+     writes to it.
+
+     `shown` is the set list the caller resolved, so it is the very objects the
+     caller may be holding a reference to. They are adopted as-is and only given
+     a real id, because copying them here would leave a caller writing into a
+     detached object while the line pointed at a different one. */
+  function materializeColorways(l, shown) {
+    if (Array.isArray(l.colorways) && l.colorways.length) return l.colorways;
+    var sets = shown && shown.sets ? shown.sets : colorwaySetsFor(l, lineColorParts(l)).sets;
+    sets.forEach(function (w) {
+      if (w.id === COLORWAY_DRAFT_ID) w.id = uid("cw");
+    });
+    l.colorways = sets;
+    return l.colorways;
+  }
+
+  /* Resolves a set by id, including the un-stored draft set, which the dialog
+     can be opened on before anything has been written. The whole displayed list
+     travels with the result so a caller can hand it straight to
+     materializeColorways and keep the same objects.
+
+     A synthetic set is rebuilt on every call, so its identity does not survive a
+     render. Callers must materialize before writing, which is why `shown` is
+     carried here: the caller hands back the very list it resolved. */
+  function resolveColorway(lineId, wayId) {
+    var line = null;
+    (ensureCurrentQuote().lines || []).forEach(function (l) { if (l.id === lineId) line = l; });
+    if (!line) return null;
+    var parts = lineColorParts(line);
+    var stored = lineColorways(line);
+    var shown = stored.length ? { sets: stored, synthetic: false } : colorwaySetsFor(line, parts);
+    for (var i = 0; i < shown.sets.length; i++) {
+      if (shown.sets[i].id === wayId) {
+        return { line: line, way: shown.sets[i], parts: parts, shown: shown, synthetic: shown.synthetic };
+      }
+    }
+    return null;
+  }
+
+  /* Which parts of a set still have no colour, by their labels. Named rather
+     than counted, because "Choose a color for Curve" says what to do and
+     "incomplete" does not. */
+  function missingColorwayParts(way, parts) {
+    var out = [];
+    (Array.isArray(parts) ? parts : []).forEach(function (part) {
+      var c = findColorwayColor(way, part.key);
+      if (!c || !c.hex) out.push(part.label || "this part");
+    });
+    return out;
+  }
+
+  function colorwayPanelHtml(l, parts) {
+    var shown = colorwaySetsFor(l, parts);
+    var ways = shown.sets;
+    /* No sets at all is a legitimate state: the colours were removed and not put
+       back yet. The panel still draws, so the shop can choose colours again
+       rather than being stuck with a line that cannot be coloured. */
+    if (!ways.length) {
+      return "<div class=\"colorways\" data-colorways=\"" + esc(l.id) + "\">"
+        + "<div class=\"colorways-head\">"
+        + "<span class=\"colorways-lab\">Colors</span>"
+        + "<button class=\"btn small colorway-add\" type=\"button\" data-colorway-add=\"" + esc(l.id) + "\""
+        + " aria-label=\"Choose colors for this line\">+ Add colors</button>"
+        + "</div>"
+        + "<p class=\"colorway-alloc is-short\">No colors chosen for this line yet.</p>"
+        + "</div>";
+    }
+    var html = "<div class=\"colorways\" data-colorways=\"" + esc(l.id) + "\">";
+    /* One set is just the line's colours; a second is what turns them into a
+       choice about how the order divides. The add control is always here,
+       because a multi-part line can always need another combination, and the
+       label changes to say which it will produce. */
+    html += "<div class=\"colorways-head\">"
+      + "<span class=\"colorways-lab\">" + (ways.length > 1 ? "Colors" : "Color set") + "</span>"
+      + "<button class=\"btn small colorway-add\" type=\"button\" data-colorway-add=\"" + esc(l.id) + "\""
+      + " aria-label=\"" + (ways.length > 1 ? "Add another set of colors" : "Add a second set of colors") + "\">"
+      + "+ Add colors</button>"
+      + "</div>";
+    ways.forEach(function (way, i) {
+      /* A set is ready when every part has a colour. Its quantity matters only
+         when several sets divide the line, and that is reported by the
+         allocation line rather than by each row. */
+      var missing = missingColorwayParts(way, parts);
+      /* An empty array is truthy in JavaScript, so the length is the test: with
+         no missing parts the set is complete and must not be flagged. */
+      html += "<div class=\"colorway" + (missing.length ? " is-incomplete" : "") + "\" data-colorway=\"" + esc(way.id) + "\" data-colorway-line=\"" + esc(l.id) + "\">";
+      html += "<div class=\"colorway-top\">";
+      /* The number matters only when there are several sets to tell apart. */
+      if (ways.length > 1) html += "<span class=\"colorway-index\">" + (i + 1) + "</span>";
+      parts.forEach(function (part) {
+        var c = findColorwayColor(way, part.key);
+        html += "<span class=\"colorway-part\">"
+          + "<span class=\"colorway-part-lab\">" + esc(part.label) + "</span>"
+          + colorPickButtonHtml(l.id, part.key, part.materialId, c, way.id)
+          + "</span>";
+      });
+      /* The quantity is shown on every set, so the row reads the same however
+         many there are. With one set it is a readout of the line's own Qty and
+         cannot be typed over — the line's Qty field owns that number, and two
+         editable boxes for one value would be two sources of truth. With several,
+         it is the editable share of the split. */
+      var ceiling = colorwayQtyCeiling(l.qty, ways, way.id);
+      if (ways.length > 1) {
+        html += "<label class=\"colorway-qty\">"
+          + "<span>Qty</span>"
+          + "<input type=\"number\" min=\"0\" step=\"1\" inputmode=\"numeric\""
+          + " value=\"" + Math.max(0, Math.round(num(way.qty, 0))) + "\""
+          + " max=\"" + ceiling + "\""
+          + " data-colorway-qty=\"" + esc(way.id) + "\" data-colorway-line=\"" + esc(l.id) + "\""
+          + " aria-label=\"Quantity for this color set, up to " + ceiling + "\" />"
+          + "</label>";
+      } else {
+        html += "<span class=\"colorway-qty colorway-qty-fixed\">"
+          + "<span>Qty</span>"
+          + "<b>" + Math.max(0, Math.round(num(l.qty, 0))) + "</b>"
+          + "</span>";
+      }
+      /* Every set can be removed, including the first. Removing the last one
+         takes the whole line out, because a multi-part line is always grouped:
+         a line with no colours left would be a part set that describes nothing. */
+      html += "<button class=\"btn icon btn-x danger\" type=\"button\""
+        + " data-colorway-del=\"" + esc(way.id) + "\" data-colorway-line=\"" + esc(l.id) + "\""
+        + " aria-label=\"Remove color set " + (i + 1) + "\">×</button>";
+      html += "</div>";
+      if (missing.length) {
+        html += "<p class=\"colorway-warn\">Choose a color for " + esc(missing.join(", ")) + ".</p>";
+      }
+      html += "</div>";
+    });
+    /* Only several sets need reconciling. One set is the whole line by
+       definition, so there is nothing to account for. */
+    if (ways.length > 1) {
+      html += colorwayAllocationHtml(l, colorwayAllocation(l.qty, ways));
+    }
+    html += "</div>";
+    return html;
+  }
+
+  /* The allocation line under the ways. It carries three different things, in
+     order of how much they need saying:
+
+     1. A number that was just refused, because the shop asked for more pieces
+        than the order has. This outranks the running total: after the cap the
+        total is correct, so saying "all accounted for" while a 50 was quietly
+        turned into 6 would be misleading.
+     2. An over-committed stored quote, which the clamp cannot produce but a
+        lowered line quantity or a sync can.
+     3. The plain running total. */
+  function colorwayAllocationHtml(l, alloc) {
+    var id = "qty-alloc-" + l.id;
+    var over = l && l.qtyOverflow ? l.qtyOverflow : null;
+    if (over) {
+      /* The ceiling is what the other sets left free. When it is zero, the whole
+         order is already spoken for, so the sentence says that instead of
+         offering "0 of 7", which reads like a bug. */
+      if (over.allowed === 0) {
+        return "<p class=\"colorway-alloc is-over\" id=\"" + esc(id) + "\" role=\"alert\">"
+          + "All " + esc(String(over.total)) + " pieces are already assigned. "
+          + "Reduce another set first to give this one " + esc(String(over.wanted)) + ".</p>";
+      }
+      return "<p class=\"colorway-alloc is-over\" id=\"" + esc(id) + "\" role=\"alert\">"
+        + "Only " + esc(String(over.allowed)) + " of " + esc(String(over.total))
+        + " left for these colors. " + esc(String(over.wanted)) + " was too many.</p>";
+    }
+    if (alloc.isExact) {
+      return "<p class=\"colorway-alloc is-ok\" id=\"" + esc(id) + "\" role=\"status\">"
+        + "All " + esc(String(alloc.total)) + " accounted for.</p>";
+    }
+    if (alloc.isOver) {
+      return "<p class=\"colorway-alloc is-over\" id=\"" + esc(id) + "\" role=\"alert\">"
+        + "Colorways claim " + esc(String(alloc.allocated)) + " but the order is "
+        + esc(String(alloc.total)) + ". Remove " + esc(String(-alloc.remaining)) + ".</p>";
+    }
+    return "<p class=\"colorway-alloc is-short\" id=\"" + esc(id) + "\" role=\"status\">"
+      + esc(String(alloc.remaining)) + " of " + esc(String(alloc.total))
+      + " still to assign.</p>";
+  }
+
+  /* The collapsed summary of a grouped line: one chip per set, each a dot (or a
+     dot per part when the parts differ) and the quantity. With many sets the
+     chips give way to a count, the same rule the plain summary uses, so a line
+     split ten ways cannot push the head into a wall.
+
+     A single set is not a split — it is simply the line's colours — so it shows
+     as the plain colour names without a quantity, which would only repeat the
+     line's own Qty. */
+  var COLORWAY_CHIP_MAX = 3;
+  function colorwayChipsHtml(l, parts) {
+    var shown = colorwaySetsFor(l, parts);
+    var ways = shown.sets;
+    if (!ways.length) return "<span class=\"color-none\">No colors</span>";
+    if (ways.length === 1) {
+      var names = [];
+      parts.forEach(function (part) {
+        var c = findColorwayColor(ways[0], part.key);
+        if (c && c.hex) names.push(parts.length > 1 ? part.label + " " + c.name : c.name);
+      });
+      if (!names.length) return "<span class=\"color-none\">No colors</span>";
+      var dots = "";
+      parts.forEach(function (part) {
+        var c = findColorwayColor(ways[0], part.key);
+        dots += "<i" + (c && c.hex ? " style=\"background:" + esc(c.hex) + "\"" : " class=\"is-empty\"") + "></i>";
+      });
+      /* The count is shown here too, so the summary reads the same whether the
+         line has one set or several. With one set it is just the line's own
+         quantity, which is the number of pieces that combination is made in. */
+      return "<span class=\"color-summary\"><span class=\"colorway-dots\">" + dots + "</span>"
+        + "<span class=\"colorway-text\">" + esc(names.join(" · ")) + "</span>"
+        + "<span class=\"colorway-x\">×" + esc(String(Math.max(0, Math.round(num(l.qty, 0))))) + "</span></span>";
+    }
+    /* Only sets that make pieces belong in the summary. Filtering before the cap
+       matters: otherwise an empty set would consume one of the three chip slots
+       and the "+N" count would describe sets nobody is ordering. */
+    var real = ways.filter(function (w) { return Math.max(0, Math.round(num(w && w.qty, 0))) > 0; });
+    if (!real.length) return "<span class=\"color-none\">No colors</span>";
+    var visible = real.length > COLORWAY_CHIP_MAX ? real.slice(0, COLORWAY_CHIP_MAX) : real;
+    var hidden = real.length - visible.length;
+    var html = "<span class=\"color-summary colorway-chips\">";
+    visible.forEach(function (way) {
+      html += "<span class=\"colorway-chip\">" + colorwaySummaryHtml(way, parts) + "</span>";
+    });
+    if (hidden > 0) {
+      html += "<span class=\"color-more\" title=\""
+        + esc(real.slice(COLORWAY_CHIP_MAX).map(function (w) { return "×" + Math.max(0, Math.round(num(w.qty, 0))); }).join(", "))
+        + "\">+" + hidden + "</span>";
+    }
     html += "</span>";
     return html;
   }
@@ -6094,6 +7057,14 @@
   function lineColorPanelHtml(l) {
     var parts = lineColorParts(l);
     var open = isQuoteLineColorsOpen(l.id);
+    var ways = lineColorways(l);
+    /* One part means one colour, so it is a plain picker with nothing to group.
+       Two or more parts is always a combination of colours, so the same word
+       covers both cases: a line's "colors" are the colours of its parts, and a
+       multi-part line's colors are chosen together, one set per batch of pieces.
+       The panel is worded from that rule rather than offering a "colorway" the
+       single-part case would never have. */
+    var grouped = parts.length > 1;
     var html = "<div class=\"line-colors" + (open ? " is-open" : "") + "\" data-line-colors=\"" + esc(l.id) + "\">";
     html += "<div class=\"line-colors-head\">"
       + "<button class=\"line-colors-toggle\" type=\"button\" data-line-colors-toggle=\"" + esc(l.id) + "\""
@@ -6101,48 +7072,27 @@
       + "<span class=\"caret\" aria-hidden=\"true\"></span>"
       + "<span class=\"line-colors-lab\">Colors</span>"
       + "</button>"
-      + lineColorSummaryHtml(l)
+      + (grouped ? colorwayChipsHtml(l, parts) : lineColorSummaryHtml(l))
       + "</div>";
     if (!open) return html + "</div>";
     html += "<div class=\"line-colors-body\" id=\"line-colors-body-" + esc(l.id) + "\">";
     if (!parts.length) {
       html += "<p class=\"color-empty\">Pick a product for this line to choose its colors.</p>";
+    } else if (grouped) {
+      /* Several parts always make a set: each set is one colour per part plus
+         the pieces made in that set, and the sets are the whole story. The plain
+         per-part rows would be a second, conflicting place to set a colour. */
+      html += colorwayPanelHtml(l, parts);
     } else {
-      parts.forEach(function (part) {
-        var chosen = lineColorFor(l, part.key);
-        var fil = findFilament(part.materialId);
-        var palette = fil && Array.isArray(fil.colors) ? fil.colors : [];
-        html += "<div class=\"line-color-row\" data-line-color-part=\"" + esc(part.key) + "\">"
-          + "<span class=\"line-color-part\">" + esc(part.label) + "</span>"
-          + "<span class=\"line-color-name\">" + (fil ? esc(fil.name) : "No material") + "</span>";
-        if (!palette.length) {
-          html += "<span class=\"color-empty-sm\">No colors on this material</span>";
-        } else {
-          html += "<span class=\"line-color-swatches\">";
-          palette.forEach(function (c) {
-            var on = chosen && chosen.colorId === c.id;
-            html += "<button class=\"swatch" + (c.inStock === false ? " is-out" : "") + (on ? " is-on" : "") + "\" type=\"button\""
-              + " data-line-color=\"" + esc(c.id) + "\""
-              + " data-line-color-line=\"" + esc(l.id) + "\""
-              + " data-line-color-part=\"" + esc(part.key) + "\""
-              + " data-line-color-material=\"" + esc(part.materialId) + "\""
-              + " aria-pressed=\"" + (on ? "true" : "false") + "\""
-              + " aria-label=\"" + esc(c.name) + " · " + esc(c.hex) + "\">"
-              + "<span class=\"swatch-dot\" style=\"background:" + esc(c.hex) + "\"></span>"
-              + "</button>";
-          });
-          if (chosen) {
-            html += "<button class=\"btn icon btn-x\" type=\"button\" data-line-color-clear=\"" + esc(l.id) + "\""
-              + " data-line-color-part=\"" + esc(part.key) + "\" aria-label=\"Clear color for " + esc(part.label) + "\">×</button>";
-          }
-          html += "</span>";
-        }
-        if (chosen) {
-          html += "<span class=\"line-color-picked\"><i style=\"background:" + esc(chosen.hex) + "\"></i>"
-            + esc(chosen.name) + "</span>";
-        }
-        html += "</div>";
-      });
+      /* One part, one colour: no sets, no split button, nothing to group. */
+      var only = parts[0];
+      var chosen = lineColorFor(l, only.key);
+      var fil = findFilament(only.materialId);
+      html += "<div class=\"line-color-row\" data-line-color-part=\"" + esc(only.key) + "\">"
+        + "<span class=\"line-color-part\">" + esc(only.label) + "</span>"
+        + "<span class=\"line-color-name\">" + (fil ? esc(fil.name) : "No material") + "</span>"
+        + colorPickButtonHtml(l.id, only.key, only.materialId, chosen, "")
+        + "</div>";
     }
     html += "</div></div>";
     return html;
@@ -6157,26 +7107,46 @@
     else delete QUOTE_COLOR_OPEN[id];
   }
 
-  /* Sets or clears one part's colour on a line. The palette entry is copied in,
-     not referenced, so a later rename cannot rewrite a saved order. */
+  /* Resolves one part's colour against its palette. Returns the palette entry
+     ready to be copied into a quote, or null when the colour is unknown or a
+     spool that is out of stock cannot be promised. The dialog disables those
+     options, but every write goes through here, so no caller can slip past it. */
+  function resolveLineColor(materialId, colorId) {
+    if (!colorId) return null;
+    var fil = findFilament(materialId);
+    var picked = null;
+    if (fil && Array.isArray(fil.colors)) {
+      fil.colors.forEach(function (c) { if (c.id === colorId) picked = c; });
+    }
+    if (!picked || picked.inStock === false) return null;
+    /* The palette entry is copied in, not referenced, so a later rename cannot
+       rewrite a saved order. */
+    return {
+      materialId: materialId,
+      colorId: picked.id,
+      name: picked.name,
+      hex: picked.hex
+    };
+  }
+
+  /* Sets or clears one part's colour on a line. */
   function setLineColor(lineId, partKey, materialId, colorId) {
     var q = ensureCurrentQuote();
     var line = null;
     (q.lines || []).forEach(function (l) { if (l.id === lineId) line = l; });
     if (!line) return;
     if (!Array.isArray(line.colors)) line.colors = [];
+    /* Resolve before touching the line: an unknown or unavailable colour has to
+       leave the stored choice alone, not clear the part on its way to being
+       rejected. */
+    var picked = colorId ? resolveLineColor(materialId, colorId) : null;
+    if (colorId && !picked) return;
     line.colors = line.colors.filter(function (c) { return c.part !== partKey; });
-    if (colorId) {
-      var fil = findFilament(materialId);
-      var picked = null;
-      if (fil && Array.isArray(fil.colors)) {
-        fil.colors.forEach(function (c) { if (c.id === colorId) picked = c; });
-      }
-      if (!picked) return;
+    if (picked) {
       line.colors.push({
         part: partKey,
-        materialId: materialId,
-        colorId: picked.id,
+        materialId: picked.materialId,
+        colorId: picked.colorId,
         name: picked.name,
         hex: picked.hex
       });
@@ -6184,6 +7154,420 @@
     save();
     renderQuoteLines();
     renderQuotePreview();
+  }
+
+  /* ---------------- colorways on a line ---------------- */
+
+  /* A line with several colour combinations holds them as ways: each way is a
+     colour per part plus the number of pieces made in that combination. The
+     line's own quantity is their sum, so the price and the production
+     instruction can never disagree. */
+
+  /* The ways of one line, always an array. A line with no ways is a plain
+     single-colour order; `line.colors` still holds that case. */
+  function lineColorways(l) {
+    return l && Array.isArray(l.colorways) ? l.colorways : [];
+  }
+
+  function findColorway(lineId, wayId) {
+    var line = null;
+    (ensureCurrentQuote().lines || []).forEach(function (l) { if (l.id === lineId) line = l; });
+    if (!line) return null;
+    var list = lineColorways(line);
+    for (var i = 0; i < list.length; i++) if (list[i].id === wayId) return { line: line, way: list[i], index: i };
+    return null;
+  }
+
+  function findColorwayColor(way, partKey) {
+    var list = way && Array.isArray(way.colors) ? way.colors : [];
+    for (var i = 0; i < list.length; i++) if (list[i].part === partKey) return list[i];
+    return null;
+  }
+
+  /* Adds another set of colours to a multi-part line.
+
+     The first set is the line's own colours, so adding the second is what turns
+     them into a choice about how the order divides. The new set repeats the set
+     above it: a second set usually differs in one part, and starting blank would
+     mean choosing them all again. Its quantity is whatever the earlier sets left
+     of the line's own, since a split that began short would make the user
+     re-total an order they had already stated. */
+  function addColorway(lineId) {
+    var line = null;
+    (ensureCurrentQuote().lines || []).forEach(function (l) { if (l.id === lineId) line = l; });
+    if (!line) return;
+    var parts = lineColorParts(line);
+    /* One part is one colour, so there is nothing to group. */
+    if (parts.length < 2) return;
+    /* Asking for a set is the shop saying these colours matter again, so the
+       "removed them all" state is left behind. */
+    delete line.colorsCleared;
+    var existing = lineColorways(line);
+    materializeColorways(line, colorwaySetsFor(line, parts));
+    /* Coming back from "no colors", the draft set that materialize just adopted
+       is the whole list: adding another on top would open with two sets where
+       the shop asked for one. */
+    if (!existing.length) {
+      absorbRemainderIntoLastWay(Math.max(1, Math.round(num(line.qty, 1))), line.colorways);
+      save();
+      renderQuoteLines();
+      renderQuotePreview();
+      return;
+    }
+    var previous = line.colorways[line.colorways.length - 1];
+    var seeded = parts.map(function (part) {
+      var prior = findColorwayColor(previous, part.key);
+      return {
+        part: part.key,
+        materialId: part.materialId,
+        colorId: prior ? prior.colorId : "",
+        name: prior ? prior.name : "",
+        hex: prior ? prior.hex : ""
+      };
+    });
+    line.colorways.push({ id: uid("cw"), qty: 0, colors: seeded });
+    absorbRemainderIntoLastWay(Math.max(1, Math.round(num(line.qty, 1))), line.colorways);
+    save();
+    renderQuoteLines();
+    renderQuotePreview();
+  }
+
+  function removeColorway(lineId, wayId) {
+    var found = resolveColorway(lineId, wayId);
+    if (!found) return;
+    /* The draft set is adopted before removal so the line has a real list to
+       filter. Adoption renames its id, so the live id on the adopted object is
+       what must be matched — filtering on the id that came in from the DOM would
+       find nothing and the set would appear impossible to delete. */
+    var target = found.way;
+    materializeColorways(found.line, found.shown);
+    /* A refusal recorded against this set means nothing once it is gone. */
+    clearQtyOverflow(found.line, target.id);
+    found.line.colorways = found.line.colorways.filter(function (w) { return w !== target; });
+    /* One set is not a split, so the stored list goes away and the plain picker
+       returns. The colours of the surviving set are written onto the line first:
+       the plain picker reads `line.colors`, and dropping the list without that
+       would silently discard the only copy of them.
+
+       Removing the very last set clears the colours entirely. The line keeps its
+       product and quantity, so it simply reads as "no colour chosen yet" rather
+       than leaving a stale colour behind from a set that no longer exists. */
+    if (found.line.colorways.length < 2) {
+      var kept = found.line.colorways[0];
+      found.line.colors = kept
+        ? (Array.isArray(kept.colors) ? kept.colors : [])
+            .filter(function (c) { return c && c.hex; })
+            .map(function (c) {
+              return {
+                part: c.part,
+                materialId: c.materialId,
+                colorId: c.colorId,
+                name: c.name,
+                hex: c.hex
+              };
+            })
+        : [];
+      delete found.line.colorways;
+      /* With nothing left, the line says so in its own field. Without this a
+         multi-part line would put its empty draft set straight back and the
+         remove button would look broken. */
+      if (!kept) found.line.colorsCleared = true;
+    }
+    save();
+    renderQuoteLines();
+    renderQuotePreview();
+  }
+
+  /* A set's quantity, capped by what the line has left.
+
+     Typing past the line's total does not silently trim to fit: the number the
+     user asked for is remembered on the line as a rejected attempt, so the
+     allocation line below can say what was refused and why. A toast would be the
+     wrong place — it disappears, and the reason a number was refused should stay
+     on screen next to the field that refused it. */
+  function setColorwayQty(lineId, wayId, value) {
+    var found = resolveColorway(lineId, wayId);
+    if (!found) return;
+    if (found.synthetic) materializeColorways(found.line, found.shown);
+    var total = Math.max(1, Math.round(num(found.line.qty, 1)));
+    var wanted = Math.max(0, Math.round(num(value, 0)));
+    var allowed = clampColorwayQty(total, found.line.colorways, wayId, wanted);
+    found.way.qty = allowed;
+    /* Remember the refusal so it survives the re-render that follows. `null`
+       clears it: every write that fits means there is nothing left to complain
+       about. */
+    if (wanted > allowed) {
+      found.line.qtyOverflow = {
+        wayId: wayId,
+        wanted: wanted,
+        allowed: allowed,
+        total: total
+      };
+    } else {
+      delete found.line.qtyOverflow;
+    }
+    save();
+    renderQuoteLines();
+    renderQuotePreview();
+  }
+
+  /* Clears a remembered refusal, e.g. when the set it belongs to is removed. */
+  function clearQtyOverflow(line, wayId) {
+    if (!line || !line.qtyOverflow) return;
+    if (!wayId || line.qtyOverflow.wayId === wayId) delete line.qtyOverflow;
+  }
+
+  /* Takes quantity back from the last way when the line's own quantity drops
+     below what the ways already claim, so the split can never describe more
+     pieces than the buyer ordered. Later ways are emptied before earlier ones,
+     and a way is never made negative. */
+  function trimColorwaysToLineQty(line) {
+    var ways = lineColorways(line);
+    if (!ways.length) return;
+    var total = Math.max(0, Math.round(num(line.qty, 0)));
+    /* Walk backwards, taking the excess from the last way first: the rows at the
+       bottom are the ones most recently added and least likely to be settled. */
+    for (var i = ways.length - 1; i >= 0 && colorwayTotalQty(ways) > total; i--) {
+      var over = colorwayTotalQty(ways) - total;
+      var held = Math.max(0, Math.round(num(ways[i].qty, 0)));
+      ways[i].qty = Math.max(0, held - over);
+    }
+  }
+
+  /* Sets one part's colour inside one set. Same resolution rule as a plain line:
+     out of stock is refused rather than written. */
+  function setColorwayColor(lineId, wayId, partKey, materialId, colorId) {
+    var found = resolveColorway(lineId, wayId);
+    if (!found) return;
+    var picked = colorId ? resolveLineColor(materialId, colorId) : null;
+    if (colorId && !picked) return;
+    /* Writing to the set that was only on screen is what makes it real. The
+       resolved set is handed over so the object written below is the one the
+       line keeps. */
+    if (found.synthetic) materializeColorways(found.line, found.shown);
+    var way = found.way;
+    if (!Array.isArray(way.colors)) way.colors = [];
+    way.colors = way.colors.filter(function (c) { return c.part !== partKey; });
+    way.colors.push({
+      part: partKey,
+      materialId: materialId,
+      colorId: picked ? picked.colorId : "",
+      name: picked ? picked.name : "",
+      hex: picked ? picked.hex : ""
+    });
+    save();
+    renderQuoteLines();
+    renderQuotePreview();
+  }
+
+  /* ---------------- line colour picker ---------------- */
+
+  /* One part's palette opens in a dialog rather than inline. A material can
+     carry dozens of colours and a quote row has to stay the height of its
+     fields, so the row keeps a single button that reports the current colour
+     and the list itself waits here. Picking a colour is the commit, so there is
+     no save button to forget.
+
+     `wayId` pins the dialog to one colour way; an empty value means the line's
+     own single colour. */
+  var lineColorModal = { open: false, lineId: "", partKey: "", wayId: "" };
+
+  function lineColorEls() {
+    if (lineColorEls.cache) return lineColorEls.cache;
+    var ids = ["lineColorOverlay", "lineColorCard", "lineColorTitle", "lineColorSub",
+      "lineColorOpts", "lineColorClear", "lineColorDone"];
+    var map = {};
+    ids.forEach(function (key) { map[key] = document.getElementById(key); });
+    lineColorEls.cache = map;
+    return map;
+  }
+
+  /* The line and part the dialog was opened for, resolved fresh every time: a
+     sync, a product change or a deletion can all happen while it is open. */
+  function lineColorModalPart() {
+    var line = null;
+    (ensureCurrentQuote().lines || []).forEach(function (l) {
+      if (l.id === lineColorModal.lineId) line = l;
+    });
+    if (!line) return null;
+    var parts = lineColorParts(line);
+    for (var i = 0; i < parts.length; i++) {
+      if (parts[i].key === lineColorModal.partKey) return { line: line, part: parts[i] };
+    }
+    return null;
+  }
+
+  /* The colour currently set for the dialog's target: a set's part when opened
+     from one, otherwise the line's own part. */
+  function lineColorModalChosen(found) {
+    if (!found) return null;
+    if (lineColorModal.wayId) {
+      var hit = resolveColorway(lineColorModal.lineId, lineColorModal.wayId);
+      if (!hit) return null;
+      var inWay = findColorwayColor(hit.way, found.part.key);
+      return inWay && inWay.hex ? inWay : null;
+    }
+    return lineColorFor(found.line, found.part.key);
+  }
+
+  /* The row is rebuilt whenever a colour is set, so the button that opened the
+     dialog no longer exists by the time it closes; its replacement takes focus.
+     A colour way's button also carries the way it belongs to. */
+  function lineColorTriggerFor(lineId, partKey, wayId) {
+    if (!qEls.qLines) return null;
+    var nodes = qEls.qLines.querySelectorAll("[data-line-color-open]");
+    for (var i = 0; i < nodes.length; i++) {
+      if (nodes[i].getAttribute("data-line-color-open") === lineId
+        && nodes[i].getAttribute("data-line-color-part") === partKey
+        && (nodes[i].getAttribute("data-line-color-way") || "") === (wayId || "")) return nodes[i];
+    }
+    return null;
+  }
+
+  function renderLineColorModal() {
+    var els = lineColorEls();
+    var found = lineColorModalPart();
+    if (!els.lineColorOpts || !found) return;
+    var chosen = lineColorModalChosen(found);
+    var fil = findFilament(found.part.materialId);
+    var palette = fil && Array.isArray(fil.colors) ? fil.colors : [];
+    if (els.lineColorTitle) els.lineColorTitle.textContent = found.part.label;
+    if (els.lineColorSub) {
+      var sub = (fil ? fil.name : "No material") + " · "
+        + palette.length + (palette.length === 1 ? " color" : " colors");
+      /* Which set this colour belongs to, so two dialogs for the same part are
+         never mistaken for each other. Only worth saying when there are several
+         sets; with one, the dialog is simply the line's colour. */
+      if (lineColorModal.wayId) {
+        var wayHit = resolveColorway(lineColorModal.lineId, lineColorModal.wayId);
+        if (wayHit) {
+          var allWays = colorwaySetsFor(wayHit.line, wayHit.parts).sets;
+          if (allWays.length > 1) {
+            sub = "Colors " + (allWays.indexOf(wayHit.way) + 1) + " of " + allWays.length + " · " + sub;
+          }
+        }
+      }
+      els.lineColorSub.textContent = sub;
+    }
+    /* With nothing set there is nothing to clear. */
+    if (els.lineColorClear) els.lineColorClear.disabled = !chosen;
+    els.lineColorOpts.innerHTML = palette.map(function (c) {
+      var out = c.inStock === false;
+      var on = chosen && chosen.colorId === c.id;
+      /* An out-of-stock colour stays visible but cannot be chosen: the shop
+         still needs to know the colour exists, and the line above says what it
+         is already set to, but a spool that is not there cannot be promised.
+         `disabled` is what enforces it — the button stops taking clicks and
+         drops out of the tab order, so it reads as unavailable to a keyboard
+         user as well as a pointer. */
+      return "<button class=\"line-color-opt" + (out ? " is-out" : "") + "\" type=\"button\""
+        + " data-line-color-opt=\"" + esc(c.id) + "\""
+        + (out ? " disabled" : "")
+        + " aria-pressed=\"" + (on ? "true" : "false") + "\">"
+        + "<span class=\"swatch-dot\" style=\"background:" + esc(c.hex) + "\" aria-hidden=\"true\"></span>"
+        + "<span class=\"line-color-opt-name\">" + esc(c.name) + "</span>"
+        + (out ? "<span class=\"line-color-opt-out\">Out</span>" : "")
+        + "</button>";
+    }).join("");
+  }
+
+  function openLineColorModal(lineId, partKey, wayId) {
+    var els = lineColorEls();
+    if (!els.lineColorOverlay) return;
+    lineColorModal.lineId = lineId;
+    lineColorModal.partKey = partKey;
+    lineColorModal.wayId = wayId || "";
+    if (!lineColorModalPart()) return;
+    lineColorModal.open = true;
+    renderLineColorModal();
+    els.lineColorOverlay.hidden = false;
+    document.body.style.overflow = "hidden";
+    /* Opens on the decision, not on the title: the colour already set, or the
+       first one actually offered — an out-of-stock option is disabled and cannot
+       take focus. */
+    var start = els.lineColorOpts.querySelector("[aria-pressed=\"true\"]:not(:disabled)")
+      || els.lineColorOpts.querySelector("button:not(:disabled)")
+      || els.lineColorDone;
+    if (start) {
+      try { start.focus(); } catch (e) { /* nothing focusable to hand focus to */ }
+    }
+  }
+
+  function closeLineColorModal() {
+    var els = lineColorEls();
+    if (!els.lineColorOverlay || !lineColorModal.open) return;
+    els.lineColorOverlay.hidden = true;
+    document.body.style.overflow = "";
+    lineColorModal.open = false;
+    var again = lineColorTriggerFor(lineColorModal.lineId, lineColorModal.partKey, lineColorModal.wayId);
+    if (again) {
+      try { again.focus(); } catch (e) { /* the line may have been removed */ }
+    }
+  }
+
+  function chooseLineColor(colorId) {
+    var found = lineColorModalPart();
+    if (!found) { closeLineColorModal(); return; }
+    /* Refuse an unavailable colour without closing: the dialog stays so the user
+       can see the palette still names it "Out" and pick another. */
+    if (colorId && !resolveLineColor(found.part.materialId, colorId)) {
+      toast("That color is out of stock");
+      return;
+    }
+    if (lineColorModal.wayId) {
+      setColorwayColor(found.line.id, lineColorModal.wayId, found.part.key, found.part.materialId, colorId || "");
+      /* Writing to the displayed-but-unstored set gave it a real id, so the
+         button to focus afterwards is the one holding that id now. */
+      var after = colorwaySetsFor(found.line, lineColorParts(found.line)).sets;
+      if (after.length === 1) lineColorModal.wayId = after[0].id;
+    } else {
+      setLineColor(found.line.id, found.part.key, found.part.materialId, colorId || "");
+    }
+    closeLineColorModal();
+  }
+
+  function lineColorTrapTab(ev) {
+    var els = lineColorEls();
+    if (!els.lineColorCard) return;
+    var items = Array.prototype.filter.call(
+      els.lineColorCard.querySelectorAll("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])"),
+      function (el) { return !el.disabled && el.offsetParent !== null; }
+    );
+    if (!items.length) { ev.preventDefault(); els.lineColorCard.focus(); return; }
+    var first = items[0], last = items[items.length - 1];
+    var active = document.activeElement;
+    if (ev.shiftKey) {
+      if (active === first || !els.lineColorCard.contains(active)) {
+        ev.preventDefault(); last.focus();
+      }
+    } else if (active === last || !els.lineColorCard.contains(active)) {
+      ev.preventDefault(); first.focus();
+    }
+  }
+
+  function wireLineColorModal() {
+    var els = lineColorEls();
+    if (!els.lineColorOverlay) return;
+    if (els.lineColorOpts) {
+      els.lineColorOpts.addEventListener("click", function (ev) {
+        var t = ev.target;
+        if (!(t instanceof Element)) return;
+        var opt = t.closest("[data-line-color-opt]");
+        if (opt) chooseLineColor(opt.getAttribute("data-line-color-opt"));
+      });
+    }
+    if (els.lineColorClear) {
+      els.lineColorClear.addEventListener("click", function () { chooseLineColor(""); });
+    }
+    if (els.lineColorDone) els.lineColorDone.addEventListener("click", closeLineColorModal);
+    els.lineColorOverlay.addEventListener("mousedown", function (ev) {
+      if (ev.target === els.lineColorOverlay) closeLineColorModal();
+    });
+    document.addEventListener("keydown", function (ev) {
+      if (!lineColorModal.open) return;
+      if (ev.key === "Escape") { ev.preventDefault(); closeLineColorModal(); return; }
+      if (ev.key === "Tab") lineColorTrapTab(ev);
+    });
   }
 
   function renderQuoteLines() {
@@ -6206,7 +7590,13 @@
       html += "<button class=\"btn icon btn-x danger\" type=\"button\" data-qdel=\"" + esc(l.id) + "\" aria-label=\"Remove line\">×</button>";
       html += "</div>";
       html += "<div class=\"litem-nums\">";
-      html += "<div class=\"field\"><label>Qty</label><input type=\"number\" min=\"1\" step=\"1\" data-qline=\"" + esc(l.id) + "\" data-lf=\"qty\" value=\"" + l.qty + "\" aria-label=\"Quantity\" /></div>";
+      /* The line's quantity is the order, so it stays editable even when it is
+         divided among several sets of colours. Only a real split has an
+         allocation notice to point at; one set is the whole line. */
+      var splitLine = colorwaySetsFor(l, lineColorParts(l)).sets.length > 1;
+      html += "<div class=\"field\"><label>Qty</label><input type=\"number\" min=\"1\" step=\"1\" data-qline=\"" + esc(l.id) + "\" data-lf=\"qty\" value=\"" + l.qty + "\""
+        + (splitLine ? " aria-describedby=\"qty-alloc-" + esc(l.id) + "\"" : "")
+        + " aria-label=\"Quantity\" /></div>";
       html += "<div class=\"field\"><label>Unit price</label><div class=\"ctl money\"><span class=\"pre\">₱</span>"
         + "<input type=\"number\" min=\"0\" step=\"1\" data-qline=\"" + esc(l.id) + "\" data-lf=\"unitPrice\" value=\"" + l.unitPrice + "\" aria-label=\"Unit price\" /></div></div>";
       html += "<div class=\"field\"><label>Discount</label><div class=\"ctl\"><input type=\"number\" min=\"0\" max=\"100\" step=\"0.1\" data-qline=\"" + esc(l.id) + "\" data-lf=\"discountPct\" value=\"" + l.discountPct + "\" aria-label=\"Discount percent off this line total\" />"
@@ -6233,7 +7623,10 @@
   function renderQuoteSavedList() {
     var q = ensureCurrentQuote();
     var opts = "<option value=\"\">Current quote</option>";
-    state.quotes.forEach(function (s) {
+    /* Listed by quote number so the same code is always in the same place in
+       the dropdown. The saved list is kept newest-first for every other reader;
+       this order belongs to the dropdown alone. */
+    quotesByNumber(state.quotes).forEach(function (s) {
       opts += "<option value=\"" + esc(s.id) + "\"" + (s.id === q.id ? " selected" : "") + ">"
         + esc(migrateQuoteNumber(s.number)) + " · " + esc(s.buyer || "no buyer") + " · " + money(quoteTotal(s)) + "</option>";
     });
@@ -6286,7 +7679,7 @@
     if (col.key === "name") {
       return "<td class=\"qname\"><span class=\"qname-title\">" + esc(row.name) + "</span>"
         + (q.showProduction === true && row.production ? "<span class=\"qprod\">" + esc(row.production) + "</span>" : "")
-        + (q.showColors === true && row.colors ? "<span class=\"qprod qcolors\">" + row.colors + "</span>" : "")
+        + (q.showColors === true && row.colors ? "<span class=\"qprod qcolors\">" + esc(row.colors) + "</span>" : "")
         + "</td>";
     }
     var text = "";
@@ -7038,7 +8431,20 @@
       q.lines.forEach(function (l) { if (l.id === el.dataset.qline) line = l; });
       if (!line) return;
       var f = el.dataset.lf;
-      if (f === "qty") line.qty = Math.max(1, Math.round(num(el.value, 1)));
+      if (f === "qty") {
+        line.qty = Math.max(1, Math.round(num(el.value, 1)));
+        /* Lowering the order below what the ways already hold would leave more
+           pieces promised than bought. The last way gives up the difference,
+           which is the row the user is least likely to be looking at. */
+        trimColorwaysToLineQty(line);
+        /* A refusal is about the old total. Changing the order changes what fits,
+           so the old complaint no longer describes anything true. */
+        clearQtyOverflow(line, "");
+        /* The ways are capped by this number, so their ceilings and the
+           allocation notice have to be repainted with it. */
+        save(); renderQuoteLines(); renderQuotePreview(); renderQuoteSavedList();
+        return;
+      }
       else if (f === "unitPrice") line.unitPrice = Math.max(0, num(el.value, 0));
       else if (f === "discountPct") line.discountPct = clampLineDiscount(el.value);
       var row = el.closest(".litem");
@@ -7049,7 +8455,14 @@
 
     qEls.qLines.addEventListener("change", function (ev) {
       var el = ev.target;
-      if (!el || !el.dataset || !el.dataset.qline) return;
+      if (!el || !el.dataset) return;
+      /* A colour way's own quantity. It writes the line's quantity as the sum,
+         so the two can never disagree. */
+      if (el.dataset.colorwayQty) {
+        setColorwayQty(el.dataset.colorwayLine, el.dataset.colorwayQty, el.value);
+        return;
+      }
+      if (!el.dataset.qline) return;
       if (el.dataset.lf === "discountPct") {
         var quoted = ensureCurrentQuote();
         var discounted = null;
@@ -7075,9 +8488,17 @@
         line.name = p.name;
         line.unitPrice = suggestedUnitPrice(pid);
         line.production = productionSummary(p);
+        line.materialIds = materialIdsFor(p);
       } else {
         line.production = "";
+        line.materialIds = [];
       }
+      /* Colours belong to the parts of the product that was chosen. A colour
+         left over from the previous product names a part this one does not
+         have, and a colour way of the old parts is not a colour way of these, so
+         both are cleared rather than carried onto the new item. */
+      line.colors = [];
+      delete line.colorways;
       save(); renderQuoteLines(); renderQuotePreview(); renderQuoteSavedList();
     });
 
@@ -7085,7 +8506,7 @@
       var t = ev.target;
       if (!(t instanceof Element)) return;
 
-      /* The colour panel: open/close, choose a swatch, or clear one part. */
+      /* The colour panel: open/close, or open one part's colour dialog. */
       var colorToggle = t.closest("[data-line-colors-toggle]");
       if (colorToggle) {
         var toggleId = colorToggle.getAttribute("data-line-colors-toggle");
@@ -7093,27 +8514,28 @@
         renderQuoteLines();
         return;
       }
-      var pick = t.closest("[data-line-color]");
-      if (pick) {
-        var pickLine = pick.getAttribute("data-line-color-line");
-        var pickPart = pick.getAttribute("data-line-color-part");
-        var already = false;
-        (ensureCurrentQuote().lines || []).forEach(function (l) {
-          if (l.id !== pickLine) return;
-          var cur = lineColorFor(l, pickPart);
-          if (cur && cur.colorId === pick.getAttribute("data-line-color")) already = true;
-        });
-        setLineColor(
-          pickLine,
-          pickPart,
-          pick.getAttribute("data-line-color-material"),
-          already ? "" : pick.getAttribute("data-line-color")
+      var colorOpen = t.closest("[data-line-color-open]");
+      if (colorOpen) {
+        openLineColorModal(
+          colorOpen.getAttribute("data-line-color-open"),
+          colorOpen.getAttribute("data-line-color-part"),
+          colorOpen.getAttribute("data-line-color-way") || ""
         );
         return;
       }
-      var clear = t.closest("[data-line-color-clear]");
-      if (clear) {
-        setLineColor(clear.getAttribute("data-line-color-clear"), clear.getAttribute("data-line-color-part"), "", "");
+
+      /* Colourways: add one, remove one, or pick a colour inside one. */
+      var wayAdd = t.closest("[data-colorway-add]");
+      if (wayAdd) {
+        addColorway(wayAdd.getAttribute("data-colorway-add"));
+        return;
+      }
+      var wayDel = t.closest("[data-colorway-del]");
+      if (wayDel) {
+        removeColorway(
+          wayDel.getAttribute("data-colorway-line"),
+          wayDel.getAttribute("data-colorway-del")
+        );
         return;
       }
 
@@ -7131,6 +8553,7 @@
       q.lines.push(normalizeQuoteLine({
         id: uid("l"),
         productId: first ? first.id : "",
+        materialIds: first ? materialIdsFor(first) : [],
         name: first ? first.name : "Custom item",
         qty: 1,
         unitPrice: first ? suggestedUnitPrice(first.id) : 0,
@@ -7468,7 +8891,7 @@
 
   var cEls = {};
   function custInit() {
-    ["custBody", "custEmpty", "custCount", "custTotal", "custSearch", "custTable"]
+    ["custBody", "custEmpty", "custCount", "custTotal", "custCost", "custProfit", "custSearch", "custTable"]
       .forEach(function (id) { cEls[id] = document.getElementById(id); });
   }
 
@@ -7591,14 +9014,14 @@
     return scheduleMinutesByDate(orders);
   }
 
-  /* The days between today and the last usable date that are already booked to
-     capacity, named so the picker is not a guessing game. */
-  function productionFullDays(quoteId, entryId, lastUsable) {
+  /* The days between the quote date and the last usable date that are already
+     booked to capacity, named so the picker is not a guessing game. */
+  function productionFullDays(quoteId, entryId, lastUsable, firstUsable) {
     var cap = capacityMinutes();
     if (cap <= 0 || !isIsoDate(lastUsable)) return [];
     var load = productionDayLoad(quoteId, entryId);
     var out = [];
-    var day = todayISO();
+    var day = isIsoDate(firstUsable) && daysBetweenIso(todayISO(), firstUsable) > 0 ? firstUsable : todayISO();
     for (var guard = 0; guard < 400; guard++) {
       if (!day || daysBetweenIso(day, lastUsable) < 0) break;
       if (productionDayFull(day, load, cap)) out.push(formatQuoteDate(day));
@@ -7608,11 +9031,14 @@
   }
 
   /* The load and the daily capacity are passed in, so a render scans the whole
-     schedule once instead of once per row. */
+     schedule once instead of once per row. Latest start is measured against the
+     same last usable day a drop and a picker obey, so a date the column calls
+     possible is never one the calendar refuses. */
   function productionRow(q, load, cap) {
     var need = productionNeed(q);
+    var last = q.deliveryDate ? lastProductionDate(q.deliveryDate, state.inputs.productionSoonDays) : "";
     var latest = need.minutes > 0
-      ? latestStartFor(need.minutes, q.deliveryDate, load || {}, cap || capacityMinutes(), todayISO())
+      ? latestStartFor(need.minutes, q.deliveryDate, load || {}, cap || capacityMinutes(), todayISO(), last)
       : "";
     return { quote: q, need: need.minutes, estimated: need.estimated, latest: latest };
   }
@@ -7630,10 +9056,7 @@
       if (view === "waiting" && scheduled) return false;
       if (view === "scheduled" && !scheduled) return false;
       if (!term) return true;
-      var q = row.quote;
-      return String(q.buyer || "").toLowerCase().indexOf(term) >= 0
-        || String(q.number || "").toLowerCase().indexOf(term) >= 0
-        || migrateQuoteNumber(q.number).toLowerCase().indexOf(term) >= 0;
+      return productionSearchHit(row.quote, term);
     });
     rows.sort(compareProduction);
     return rows;
@@ -7658,6 +9081,288 @@
     return quoteNumberValue(a.quote.number) - quoteNumberValue(b.quote.number);
   }
 
+  /* The spool ids on a product, and only the ones a part actually names. A part
+     with no spool is not PLA: borrowing that id would make two different
+     materials compare equal. */
+  function materialIdsFor(product) {
+    var ids = [];
+    var seen = {};
+    ((product && product.parts) || []).forEach(function (part) {
+      var id = part && typeof part.materialId === "string" ? part.materialId : "";
+      if (!id || seen[id]) return;
+      seen[id] = true;
+      ids.push(id);
+    });
+    return ids;
+  }
+
+  function productionSearchHit(q, term) {
+    if (String(q.buyer || "").toLowerCase().indexOf(term) >= 0) return true;
+    if (String(q.number || "").toLowerCase().indexOf(term) >= 0) return true;
+    if (migrateQuoteNumber(q.number).toLowerCase().indexOf(term) >= 0) return true;
+    var lines = q.lines || [];
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      if (String(line && line.name || "").toLowerCase().indexOf(term) >= 0) return true;
+      var shares = lineMaterialShares(line);
+      for (var j = 0; j < shares.length; j++) {
+        if (String(shares[j].name || "").toLowerCase().indexOf(term) >= 0) return true;
+      }
+    }
+    return false;
+  }
+
+  /* One line can print on more than one spool. Each share is the pieces and the
+     time that spool has to carry, so the material view can add them up without
+     counting a two-part product twice on the same spool. A product that is gone
+     has no spool to name, and lands under Unlisted material. */
+  function lineMaterialShares(line) {
+    var qty = Math.max(1, Math.round(num(line && line.qty, 1)));
+    var product = line && line.productId ? findProduct(line.productId) : null;
+    var timed = lineProductionMinutes(line, product);
+    if (!product || !Array.isArray(product.parts) || !product.parts.length) {
+      var remembered = Array.isArray(line && line.materialIds) ? line.materialIds.filter(Boolean) : [];
+      if (!remembered.length) {
+        return [{ id: "", name: "Unlisted material", qty: qty, minutes: timed.minutes }];
+      }
+      var each = timed.minutes / remembered.length;
+      return remembered.map(function (id) {
+        var fil = findFilament(id);
+        var name = fil && String(fil.name || "").trim() ? String(fil.name).trim() : "Removed material";
+        return { id: id, name: name, qty: qty, minutes: each };
+      });
+    }
+    var share = productionPieceShare(product);
+    var byId = {};
+    product.parts.forEach(function (part) {
+      var id = part && typeof part.materialId === "string" && part.materialId ? part.materialId : "";
+      var fil = id ? findFilament(id) : null;
+      var name = fil && String(fil.name || "").trim() ? String(fil.name).trim() : (id ? "Removed material" : "Unlisted material");
+      var key = id || "unlisted";
+      var mins = (scaledPrintTime(part, share) + scaledAssemblyTime(part, share)) * qty;
+      if (!byId[key]) byId[key] = { id: id, name: name, qty: qty, minutes: 0 };
+      byId[key].minutes += mins;
+    });
+    return Object.keys(byId).map(function (key) { return byId[key]; });
+  }
+
+  /* The production status control. `scope` names the view it is drawn in and,
+     in the material view, the product group it sits under: one quote can appear
+     under several products, so the order id alone is not unique within a render.
+     The data attribute stays the plain order id, so the change handler does not
+     care how many copies of the control exist. */
+  function productionStatusSelect(q, scope) {
+    var id = "ps-" + (scope ? scope + "-" : "") + String(q && q.id ? q.id : "");
+    return "<div class=\"prod-status\"><label class=\"prod-status-lab\" for=\"" + esc(id) + "\">Production</label>"
+      + "<select class=\"prod-status-sel\" id=\"" + esc(id) + "\" data-prod-status=\"" + esc(q.id) + "\" aria-label=\"Production status for " + esc(q.buyer || "this order") + "\">"
+      + PRODUCTION_STATUSES.map(function (st) {
+        return "<option value=\"" + esc(st) + "\"" + (productionStatusOf(q) === st ? " selected" : "") + ">" + esc(st) + "</option>";
+      }).join("")
+      + "</select></div>";
+  }
+
+  function productionOwnerHtml(rows) {
+    var ordered = rows.slice().sort(function (a, b) {
+      var byPay = calendarPayRank(b.quote) - calendarPayRank(a.quote);
+      if (byPay) return byPay;
+      return compareProduction(a, b);
+    });
+    return ordered.map(function (row) {
+      var q = row.quote;
+      return "<article class=\"prod-card " + calendarPayClass(q) + (productionIsOpen(q) ? "" : " is-finished") + "\" data-prod-row=\"" + esc(q.id) + "\">"
+        + "<div class=\"prod-card-main\">"
+        + "<div class=\"prod-card-top\"><div>"
+        + "<div class=\"pwho\">" + esc(q.buyer || "Unnamed customer") + "</div>"
+        + "<div class=\"pnum\">" + esc(migrateQuoteNumber(q.number)) + "</div>"
+        + "</div><span class=\"stat " + statusTone(q.payStatus, "pay") + "\">" + esc(calendarPayLabel(q)) + "</span></div>"
+        + productionItemsHtml(q)
+        + "<div class=\"prod-card-meta\">"
+        + "<span><span class=\"prod-k\">Delivery</span>" + (q.deliveryDate ? esc(formatQuoteDate(q.deliveryDate)) : "<span class=\"prod-hint\">Not set</span>") + "</span>"
+        + "<span><span class=\"prod-k\">Needs</span>" + (row.need > 0 ? minutes(row.need) : "—") + "</span>"
+        + "<span><span class=\"prod-k\">Latest</span>" + productionLatestHtml(row) + "</span>"
+        + "</div>"
+        + "</div>"
+        + "<div class=\"prod-card-dates\">"
+        + productionStatusSelect(q, "owner")
+        + productionDatesHtml(q)
+        + "</div>"
+        + "</article>";
+    }).join("");
+  }
+
+  function productionMaterialHtml(rows) {
+    var groups = {};
+    rows.forEach(function (row) {
+      var q = row.quote;
+      var lines = q.lines || [];
+      if (!lines.length) {
+        var gid = "unlisted";
+        if (!groups[gid]) groups[gid] = { id: "", name: "Unlisted material", qty: 0, minutes: 0, products: {} };
+        var empty = groups[gid];
+        if (!empty.products.none) empty.products.none = { id: "", name: "No items yet", qty: 0, minutes: 0, owners: {} };
+        if (!empty.products.none.owners[q.id]) {
+          empty.products.none.owners[q.id] = { quote: q, row: row, qty: 0, minutes: 0 };
+        }
+        return;
+      }
+      lines.forEach(function (line) {
+        lineMaterialShares(line).forEach(function (share) {
+          var gid = share.id || "unlisted";
+          if (!groups[gid]) groups[gid] = { id: share.id || "", name: share.name, qty: 0, minutes: 0, products: {} };
+          var group = groups[gid];
+          group.qty += share.qty;
+          group.minutes += share.minutes;
+          var pname = String(line.name || "Item").trim() || "Item";
+          var linked = line.productId ? findProduct(line.productId) : null;
+          if (linked && linked.name) pname = String(linked.name).trim() || pname;
+          /* Same product id is the same product, even when a quote renamed the
+             line. A line with no product is its own row, not a match on the
+             words in the name. */
+          var pid = line.productId || ("line:" + (line.id || pname));
+          if (!group.products[pid]) group.products[pid] = { id: line.productId || "", name: pname, qty: 0, minutes: 0, owners: {} };
+          var product = group.products[pid];
+          product.qty += share.qty;
+          product.minutes += share.minutes;
+          if (!product.owners[q.id]) {
+            product.owners[q.id] = { quote: q, row: row, qty: 0, minutes: 0, lines: [] };
+          }
+          var held = product.owners[q.id];
+          held.qty += share.qty;
+          held.minutes += share.minutes;
+          if (!held.lines.some(function (existing) { return existing.id === line.id; })) held.lines.push(line);
+        });
+      });
+    });
+    var list = Object.keys(groups).map(function (key) { return groups[key]; });
+    list.sort(function (a, b) {
+      if (a.name === "Unlisted material") return 1;
+      if (b.name === "Unlisted material") return -1;
+      if (b.qty !== a.qty) return b.qty - a.qty;
+      return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+    });
+    if (!list.length) return "";
+    return list.map(function (group) {
+      var products = Object.keys(group.products).map(function (key) { return group.products[key]; });
+      products.sort(function (a, b) {
+        if (b.qty !== a.qty) return b.qty - a.qty;
+        return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+      });
+      var pieces = group.qty === 1 ? "1 piece" : group.qty + " pieces";
+      var head = "<header class=\"prod-mat-h\"><div><h3>" + esc(group.name) + "</h3>"
+        + "<p>" + products.length + (products.length === 1 ? " product" : " products")
+        + " · " + (group.minutes > 0 ? minutes(group.minutes) : "time unknown") + "</p></div>"
+        + "<div class=\"prod-mat-total\">" + pieces + "</div></header>";
+      var body = products.map(function (product) {
+        var owners = Object.keys(product.owners).map(function (id) { return product.owners[id]; });
+        owners.sort(function (a, b) {
+          var byPay = calendarPayRank(b.quote) - calendarPayRank(a.quote);
+          if (byPay) return byPay;
+          var byDate = String(a.quote.deliveryDate || "9999").localeCompare(String(b.quote.deliveryDate || "9999"));
+          if (byDate) return byDate;
+          return String(a.quote.buyer || "").localeCompare(String(b.quote.buyer || ""), undefined, { sensitivity: "base" });
+        });
+        var orders = owners.length === 1 ? "1 order" : owners.length + " orders";
+        var title = "<div class=\"prod-product-h\"><b>" + esc(product.name) + "</b><span>× "
+          + product.qty + " · " + orders
+          + (product.minutes > 0 ? " · " + minutes(product.minutes) : "") + "</span></div>";
+        var lines = owners.map(function (owner) {
+          var q = owner.quote;
+          var row = owner.row;
+          /* Built from the same parts as the customer card: who and what is owed,
+             the three production figures, the status, and the dates in the open.
+             The piece count is this order's share of the product. */
+          return "<div class=\"prod-owner " + calendarPayClass(q) + "\">"
+            + "<div class=\"prod-owner-id\">"
+            + "<div class=\"prod-card-top\"><div>"
+            + "<div class=\"pwho\">" + esc(q.buyer || "Unnamed customer") + "</div>"
+            + "<div class=\"pnum\">" + esc(migrateQuoteNumber(q.number))
+            + (q.deliveryDate ? " · due " + esc(formatQuoteDate(q.deliveryDate)) : "") + "</div>"
+            + "</div>"
+            + "<span class=\"stat " + statusTone(q.payStatus, "pay") + "\">" + esc(calendarPayLabel(q)) + "</span>"
+            + "</div>"
+            + (owner.lines || []).map(function (line) { return productionColorHtml(q, line); }).join("")
+            + "</div>"
+            + "<div class=\"prod-owner-meta\">"
+            + "<span><span class=\"prod-k\">Pieces</span>× " + owner.qty + "</span>"
+            + "<span><span class=\"prod-k\">Needs</span>" + (row && row.need > 0 ? minutes(row.need) : "—") + "</span>"
+            + "<span><span class=\"prod-k\">Latest</span>" + (row ? productionLatestHtml(row) : "<span class=\"prod-hint\">—</span>") + "</span>"
+            + "</div>"
+            + productionStatusSelect(q, "mat-" + String(product.id || "x"))
+            + "<div class=\"prod-owner-dates\">" + productionDatesHtml(q) + "</div>"
+            + "</div>";
+        }).join("");
+        return "<div class=\"prod-product\" data-product-id=\"" + esc(product.id || "") + "\">" + title + lines + "</div>";
+      }).join("");
+      return "<section class=\"prod-mat\" data-material-id=\"" + esc(group.id || "") + "\">" + head + body + "</section>";
+    }).join("");
+  }
+
+  function lineColorHtml(l) {
+    if (!quoteColorText(l)) return "";
+    var entries = productionColorEntries(l);
+    if (!entries.length) return "";
+    return "<div class=\"cal-colors\">" + entries.map(function (entry) {
+      return "<div class=\"prod-colors-row\">" + entry.row + "</div>";
+    }).join("") + "</div>";
+  }
+
+  /* Which production colour list is open. A refresh rebuilds the board, and
+     this is what puts a list the reader had opened back the way they left it. */
+  var PROD_COLOR_OPEN = {};
+
+  /* One entry per combination that is actually being made: the dots for the
+     closed line, and the names for the open one. A single-part line keeps its
+     plain colours, which are not stored as combinations. */
+  function productionColorEntries(line) {
+    var parts = lineColorParts(line);
+    var ways = colorwaySetsFor(line, parts).sets.filter(function (way) {
+      return colorwaySummaryHtml(way, parts);
+    });
+    if (ways.length) {
+      return ways.map(function (way) {
+        var dots = "";
+        parts.forEach(function (part) {
+          var chosen = findColorwayColor(way, part.key);
+          var hex = chosen && chosen.hex ? chosen.hex : "";
+          dots += "<i" + (hex ? " style=\"background:" + esc(hex) + "\"" : " class=\"is-empty\"") + "></i>";
+        });
+        return {
+          dots: "<span class=\"colorway-dots\">" + dots + "</span>",
+          row: colorwaySummaryHtml(way, parts)
+        };
+      });
+    }
+    var valid = {};
+    parts.forEach(function (part) { valid[part.key] = true; });
+    return (Array.isArray(line.colors) ? line.colors : []).filter(function (color) {
+      return color && color.hex && (!color.part || valid[color.part]);
+    }).map(function (color) {
+      var dot = "<span class=\"colorway-dots\"><i style=\"background:" + esc(color.hex) + "\"></i></span>";
+      return { dots: dot, row: dot + "<span class=\"colorway-text\">" + esc(color.name || "") + "</span>" };
+    });
+  }
+
+  function productionColorHtml(q, line) {
+    if (!quoteColorText(line)) return "";
+    var entries = productionColorEntries(line);
+    if (!entries.length) return "";
+    var key = String(q && q.id || "") + ":" + String(line && (line.id || line.name) || "");
+    var shown = entries.slice(0, 4);
+    var extra = entries.length - shown.length;
+    var marks = shown.map(function (entry) {
+      return "<span class=\"prod-colors-mark\">" + entry.dots + "</span>";
+    }).join("");
+    if (extra > 0) marks += "<span class=\"color-more\">+" + extra + "</span>";
+    var rows = entries.map(function (entry) {
+      return "<div class=\"prod-colors-row\">" + entry.row + "</div>";
+    }).join("");
+    return "<details class=\"prod-colors\"" + (PROD_COLOR_OPEN[key] ? " open" : "")
+      + " data-prod-colors=\"" + esc(key) + "\">"
+      + "<summary><span class=\"caret\" aria-hidden=\"true\"></span>"
+      + "<span>Colors</span><span class=\"prod-colors-marks\">" + marks + "</span></summary>"
+      + "<div class=\"prod-colors-list\">" + rows + "</div></details>";
+  }
+
   function productionItemsHtml(q) {
     var lines = q.lines || [];
     if (!lines.length) return "<div class=\"pnone\">No items yet — quote this order first</div>";
@@ -7667,8 +9372,9 @@
       var product = line && line.productId ? findProduct(line.productId) : null;
       var part = lineProductionMinutes(line, product);
       if (part.estimated && part.minutes > 0) anyEstimates = true;
-      html += "<div class=\"pitem\"><span>" + esc(line.name || "Item") + " × " + Math.max(1, Math.round(num(line.qty, 1)))
-        + "</span><span class=\"ptime\">" + minutes(part.minutes) + "</span></div>";
+      html += "<div class=\"pitem\"><div class=\"pitem-head\"><span>" + esc(line.name || "Item") + " × " + Math.max(1, Math.round(num(line.qty, 1)))
+        + "</span><span class=\"ptime\">" + minutes(part.minutes) + "</span></div>"
+        + productionColorHtml(q, line) + "</div>";
     });
     html += "</div>";
     if (anyEstimates) html += "<div class=\"prod-hint\">Some times come from the saved quote text because the product is gone.</div>";
@@ -7679,7 +9385,7 @@
     var entries = Array.isArray(q.production) ? q.production : [];
     var allocated = quoteScheduledMinutes(q);
     var need = productionNeed(q).minutes;
-    var latest = q.deliveryDate ? addDaysIso(q.deliveryDate, -1) : "";
+    var latest = q.deliveryDate ? lastProductionDate(q.deliveryDate, state.inputs.productionSoonDays) : "";
     var html = "<div class=\"prod-dates\">";
     if (!q.deliveryDate) {
       html += "<span class=\"prod-hint\">Set a delivery date first.</span>";
@@ -7689,13 +9395,14 @@
       }
       entries.forEach(function (e) {
         var dated = isIsoDate(e.date);
-        var stale = dated && !productionDateAllowed(e.date, q.deliveryDate);
+        var stale = dated && !productionDateAllowed(e.date, q.deliveryDate, state.inputs.productionSoonDays, q.date);
         var full = dated && productionDayFull(e.date, productionDayLoad(q.id, e.id), capacityMinutes());
         html += "<div class=\"prod-date-row\">"
           + "<input type=\"date\" value=\"" + esc(dated ? e.date : "") + "\" max=\"" + esc(latest) + "\""
+          + (q.date ? " min=\"" + esc(q.date) + "\"" : "")
           + (stale || full ? " class=\"is-stale\"" : "")
           + " data-prod-date=\"" + esc(q.id) + ":" + esc(e.id) + "\" aria-label=\"Production date\""
-          + (stale ? " title=\"This date is on or after the delivery date\""
+          + (stale ? " title=\"" + esc(productionDateHint(e.date, q)) + "\""
             : (full ? " title=\"This day is already fully booked\"" : "")) + " />"
           + "<input type=\"number\" class=\"pmins\" min=\"0\" step=\"5\" value=\"" + Math.round(num(e.minutes, 0)) + "\""
           + " data-prod-mins=\"" + esc(q.id) + ":" + esc(e.id) + "\" aria-label=\"Minutes booked on this date\" />"
@@ -7704,8 +9411,9 @@
           + "</div>";
         if (!dated) {
           var left = dayMinutesLeft(latest, productionDayLoad(q.id, e.id), capacityMinutes());
-          html += "<div class=\"prod-hint\">Pick a date before " + esc(formatQuoteDate(latest))
-            + (left > 0 ? " · " + minutes(left) + " left on the day before delivery" : "") + "</div>";
+          html += "<div class=\"prod-hint\">Pick a date between " + esc(formatQuoteDate(q.date))
+            + " and " + esc(formatQuoteDate(latest))
+            + (left > 0 ? " · " + minutes(left) + " left on the last day" : "") + "</div>";
         }
       });
       var openRow = entries.filter(function (e) { return !isIsoDate(e.date); })[0];
@@ -7716,9 +9424,9 @@
             + (fullDays.length > 3 ? " and " + (fullDays.length - 3) + " more" : "") + "</div>";
         }
       }
-      var anyStale = entries.some(function (e) { return isIsoDate(e.date) && !productionDateAllowed(e.date, q.deliveryDate); });
+      var anyStale = entries.some(function (e) { return isIsoDate(e.date) && !productionDateAllowed(e.date, q.deliveryDate, state.inputs.productionSoonDays, q.date); });
       if (anyStale) {
-        html += "<div class=\"prod-meter over\">Move this date before " + esc(formatQuoteDate(latest)) + "</div>";
+        html += "<div class=\"prod-meter over\">Move this date into the allowed window</div>";
       }
       if (need > 0) {
         html += "<div class=\"prod-meter" + (allocated > need ? " over" : "") + "\">"
@@ -7787,7 +9495,7 @@
   }
 
   function renderProduction() {
-    if (!prodEls.body) return;
+    if (!prodEls.board) return;
     var all = productionOrders();
     var scheduled = all.filter(quoteHasSchedule).length;
     if (prodEls.waiting) prodEls.waiting.textContent = String(all.length - scheduled);
@@ -7808,12 +9516,12 @@
       prodEls.load.className = "val refresh-val" + (total > capacity ? "" : " on");
     }
 
-    syncProdSortHeaders();
     var rows = productionVisible();
     var view = ui.prodView || "waiting";
+    var group = ui.prodGroup === "material" ? "material" : "owner";
     var hasAny = all.length > 0;
     prodEls.empty.hidden = rows.length > 0;
-    prodEls.table.style.display = rows.length ? "" : "none";
+    prodEls.board.style.display = rows.length ? "" : "none";
     if (!rows.length) {
       if (!hasAny) {
         prodEls.empty.innerHTML = "<div class=\"big\">Nothing to make yet</div>"
@@ -7825,48 +9533,46 @@
         prodEls.empty.innerHTML = "<div class=\"big\">Nothing here</div>"
           + "<div class=\"sub2\">No order matches that view or search.</div>";
       }
-      prodEls.body.innerHTML = "";
+      prodEls.board.innerHTML = "";
       return;
     }
 
-    var html = "";
-    rows.forEach(function (row) {
-      var q = row.quote;
-      html += "<tr data-prod-row=\"" + esc(q.id) + "\"" + (productionIsOpen(q) ? "" : " class=\"is-finished\"") + ">";
-      html += "<td><div class=\"pwho\">" + esc(q.buyer || "Unnamed customer") + "</div>"
-        + "<div class=\"pnum\">" + esc(migrateQuoteNumber(q.number)) + "</div>"
-        + productionItemsHtml(q)
-        + "<div class=\"pmeta\"><span class=\"stat st-order " + statusTone(q.orderStatus, "order") + "\">" + esc(q.orderStatus || ORDER_STATUSES[0]) + "</span>"
-        + "<span class=\"stat st-pay " + statusTone(q.payStatus, "pay") + "\">" + esc(q.payStatus || PAY_STATUSES[0]) + "</span>"
-        + "</div>"
-        + "<div class=\"prod-status\"><label class=\"prod-status-lab\" for=\"ps-" + esc(q.id) + "\">Production</label>"
-        + "<select class=\"prod-status-sel\" id=\"ps-" + esc(q.id) + "\" data-prod-status=\"" + esc(q.id) + "\" aria-label=\"Production status\">"
-        + PRODUCTION_STATUSES.map(function (st) {
-          return "<option value=\"" + esc(st) + "\"" + (productionStatusOf(q) === st ? " selected" : "") + ">" + esc(st) + "</option>";
-        }).join("")
-        + "</select></div></td>";
-      html += "<td>" + (q.deliveryDate ? esc(formatQuoteDate(q.deliveryDate)) : "<span class=\"prod-hint\">Not set</span>") + "</td>";
-      html += "<td class=\"num\">" + (row.need > 0 ? minutes(row.need) : "<span class=\"prod-hint\">—</span>")
-        + (row.estimated ? "<div class=\"prod-hint\">from quote text</div>" : "") + "</td>";
-      html += "<td>" + productionLatestHtml(row) + "</td>";
-      html += "<td>" + productionDatesHtml(q) + "</td>";
-      html += "</tr>";
-    });
-    prodEls.body.innerHTML = html;
+    prodEls.board.innerHTML = group === "material" ? productionMaterialHtml(rows) : productionOwnerHtml(rows);
     /* A rebuild replaces the element a tip was pinned to, so drop any leftover. */
-    clearPinTip(prodEls.body);
+    clearPinTip(prodEls.board);
   }
 
   /* Every change to a schedule goes through here so the rules and the shared
-     save are applied once. Two dates are refused: one on or after delivery,
-     because it leaves no time to ship, and one on a day already booked to
-     capacity, because the work cannot fit there. */
+     save are applied once. The two walls around a date live in the model
+     (`productionDateRefusal`), so the calendar drop and this picker refuse the
+     same days for the same reasons. */
+  function productionDateHint(value, q) {
+    var refusal = productionDateRefusal(value, q.deliveryDate, state.inputs.productionSoonDays, q.date);
+    if (refusal === "before-quote") {
+      return "A production date cannot be before the quote date, " + formatQuoteDate(q.date);
+    }
+    if (refusal === "after-last") {
+      return "A production date must be on or before " + formatQuoteDate(lastProductionDate(q.deliveryDate, state.inputs.productionSoonDays))
+        + ", which is " + soonWindowText() + " before delivery on " + formatQuoteDate(q.deliveryDate);
+    }
+    if (refusal === "no-delivery") return "Set a delivery date on this order first";
+    return "That is not a date";
+  }
+
+  /* How the heads-up window reads in a sentence: one day is "1 day", and a
+     window of zero still means the day before delivery. */
+  function soonWindowText() {
+    var soon = Math.max(1, Math.round(num(state.inputs.productionSoonDays, DEFAULT_SOON_DAYS)));
+    return soon === 1 ? "1 day" : soon + " days";
+  }
+
   function setProductionDate(quoteId, entryId, value) {
     var q = findRecord(quoteId);
     if (!q) return false;
     if (value && !isIsoDate(value)) return false;
-    if (!productionDateAllowed(value, q.deliveryDate)) {
-      toast("A production date must be before " + formatQuoteDate(q.deliveryDate));
+    var refusal = productionDateRefusal(value, q.deliveryDate, state.inputs.productionSoonDays, q.date);
+    if (refusal) {
+      toast(productionDateHint(value, q));
       return false;
     }
     if (!Array.isArray(q.production)) return false;
@@ -7881,6 +9587,109 @@
     save();
     renderProduction();
     renderCalendar();
+    return true;
+  }
+
+  /* A whole order's run moves in one write when its calendar chip is dropped:
+     every entry that sits on `from` belongs to the chip the user grabbed, so
+     dragging one day of a two-day run must not leave the other half behind.
+     The load left out is this order's own, so the move is judged on the room
+     other orders have left. */
+  function moveProductionRun(quoteId, fromIso, toIso) {
+    var q = findRecord(quoteId);
+    if (!q || !Array.isArray(q.production)) return false;
+    if (fromIso === toIso) return false;
+    if (isCompleted(q)) {
+      toast("Completed order " + migrateQuoteNumber(q.number) + " cannot be changed");
+      return false;
+    }
+    var refusal = productionDateRefusal(toIso, q.deliveryDate, state.inputs.productionSoonDays, q.date);
+    if (refusal) {
+      toast(productionDateHint(toIso, q));
+      return false;
+    }
+    var moving = q.production.filter(function (e) { return e && e.date === fromIso; });
+    if (!moving.length) return false;
+    /* The load that counts is every other order's, plus this order's own entries
+       on days that are staying put. The moving minutes are what is being asked
+       about, so counting them against the target would refuse a move that fits. */
+    var staying = Object.assign({}, q);
+    staying.production = q.production.filter(function (e) { return moving.indexOf(e) < 0; });
+    var load = scheduleMinutesByDate(productionOrders().map(function (other) {
+      return other.id === q.id ? staying : other;
+    }));
+    var cap = capacityMinutes();
+    /* The picker's own rule: a day already booked to capacity refuses the move.
+       A run longer than a day is not refused, because the schedule is built to
+       split one across several dates. */
+    if (cap > 0 && productionDayFull(toIso, load, cap)) {
+      toast(formatQuoteDate(toIso) + " is already fully booked");
+      return false;
+    }
+    /* Moving onto a day this order is already booked on adds to that day
+       rather than making a second entry for the same date. */
+    var sameDay = q.production.filter(function (e) { return e && e.date === toIso; })[0];
+    moving.forEach(function (e) {
+      if (sameDay && sameDay !== e) {
+        sameDay.minutes = nonNeg(sameDay.minutes) + nonNeg(e.minutes);
+        e.date = "";
+        e.minutes = 0;
+        return;
+      }
+      e.date = toIso;
+    });
+    q.production = q.production.filter(function (e, i) {
+      if (!e || e.date !== "") return true;
+      /* Keep a row that was already waiting for a date; drop only the emptied
+         halves of a merge. */
+      return moving.indexOf(e) < 0;
+    });
+    save();
+    renderProduction();
+    renderCalendar();
+    toast(moving.length > 1
+      ? "Moved " + moving.length + " production days to " + formatQuoteDate(toIso)
+      : "Production moved to " + formatQuoteDate(toIso));
+    return true;
+  }
+
+  /* Dropping a delivery chip moves the delivery and nothing else: the shop
+     decides separately whether the schedule still fits, and a stale production
+     date is flagged rather than silently rewritten. The open draft is updated
+     too, so a later Save cannot put the old date back. */
+  function setDeliveryDate(quoteId, value) {
+    var q = findRecord(quoteId);
+    if (!q) return false;
+    if (!isIsoDate(value)) return false;
+    if (q.deliveryDate === value) return false;
+    if (isCompleted(q)) {
+      toast("Completed order " + migrateQuoteNumber(q.number) + " cannot be changed");
+      return false;
+    }
+    var productionDates = (q.production || []).map(function (e) { return e && e.date; });
+    var refusal = deliveryDateRefusal(value, q.date, productionDates);
+    if (refusal === "before-quote") {
+      toast("A delivery date cannot be before the quote date, " + formatQuoteDate(q.date));
+      return false;
+    }
+    if (refusal === "before-production") {
+      toast("Production is booked on " + formatQuoteDate(latestOfDates(productionDates))
+        + ", so delivery must be later than that");
+      return false;
+    }
+    if (refusal) return false;
+    q.deliveryDate = value;
+    if (state.current && state.current.id === q.id) state.current.deliveryDate = value;
+    save();
+    renderProduction();
+    renderCalendar();
+    if (state.current && state.current.id === q.id) renderQuoteEditor();
+    var stale = (q.production || []).filter(function (e) {
+      return e && isIsoDate(e.date) && !productionDateAllowed(e.date, q.deliveryDate, state.inputs.productionSoonDays, q.date);
+    }).length;
+    toast(stale
+      ? "Delivery moved to " + formatQuoteDate(value) + " · " + stale + " production date" + (stale === 1 ? "" : "s") + " now out of range"
+      : "Delivery moved to " + formatQuoteDate(value));
     return true;
   }
 
@@ -7943,19 +9752,21 @@
   }
 
   function wireProduction() {
-    prodEls.body = document.getElementById("prodBody");
-    prodEls.table = document.getElementById("prodTable");
-    /* The coloured latest-start dates carry pinned tips: the table scrolls, so
+    prodEls.board = document.getElementById("prodBoard");
+    prodEls.body = prodEls.board;
+    prodEls.table = prodEls.board;
+    /* The coloured latest-start dates carry pinned tips: the board scrolls, so
        an ordinary tooltip would be clipped. */
-    wirePinTips(prodEls.body);
+    wirePinTips(prodEls.board);
     prodEls.empty = document.getElementById("prodEmpty");
     prodEls.waiting = document.getElementById("prodWaiting");
     prodEls.scheduled = document.getElementById("prodScheduled");
     prodEls.load = document.getElementById("prodLoad");
     var search = document.getElementById("prodSearch");
-    var seg = document.querySelector("#panel-production .seg");
+    var seg = document.getElementById("prodFilter");
+    var group = document.getElementById("prodGroup");
     var soonInput = document.getElementById("prodSoonDays");
-    if (!prodEls.body) return;
+    if (!prodEls.board) return;
 
     /* The heads-up window is a shop setting, so it is stored with the rest of
        the record and reaches every device. */
@@ -7995,8 +9806,35 @@
         renderProduction();
       });
     }
+    if (group) {
+      group.addEventListener("click", function (ev) {
+        var t = ev.target;
+        if (!(t instanceof Element)) return;
+        var btn = t.closest("[data-prod-group]");
+        if (!btn) return;
+        ui.prodGroup = btn.getAttribute("data-prod-group") === "material" ? "material" : "owner";
+        var all = group.querySelectorAll("[data-prod-group]");
+        for (var i = 0; i < all.length; i++) {
+          var on = all[i] === btn;
+          all[i].classList.toggle("is-on", on);
+          all[i].setAttribute("aria-pressed", on ? "true" : "false");
+        }
+        renderProduction();
+      });
+    }
 
-    prodEls.table.addEventListener("click", function (ev) {
+    /* toggle does not bubble, so this listens on the way down. The open flag
+       is remembered before the next rebuild replaces the element. */
+    prodEls.board.addEventListener("toggle", function (ev) {
+      var node = ev.target;
+      if (!(node instanceof Element) || !node.classList.contains("prod-colors")) return;
+      var key = node.getAttribute("data-prod-colors");
+      if (!key) return;
+      if (node.open) PROD_COLOR_OPEN[key] = true;
+      else delete PROD_COLOR_OPEN[key];
+    }, true);
+
+    prodEls.board.addEventListener("click", function (ev) {
       var t = ev.target;
       if (!(t instanceof Element)) return;
       var sortBtn = t.closest(".th-sort");
@@ -8023,7 +9861,7 @@
 
     /* A date change can be refused, and then the field still shows the value
        that was rejected. Repaint puts the stored date back. */
-    prodEls.table.addEventListener("change", function (ev) {
+    prodEls.board.addEventListener("change", function (ev) {
       var el = ev.target;
       if (!el || !el.getAttribute) return;
       var dateRef = el.getAttribute("data-prod-date");
@@ -8074,14 +9912,33 @@
   function calendarIso(year, month, day) {
     return year + "-" + String(month + 1).padStart(2, "0") + "-" + String(day).padStart(2, "0");
   }
+  /* Fully paid outranks a down payment, and a down payment outranks an order
+     that has not been paid. "Paid" is the old name of "Fully Paid". */
+  function calendarPayRank(q) {
+    var pay = String(q && q.payStatus || "");
+    if (pay === "Paid" || pay === "Fully Paid") return 2;
+    if (pay === "DP paid") return 1;
+    return 0;
+  }
+  function calendarPayClass(q) {
+    var rank = calendarPayRank(q);
+    return rank >= 2 ? "k-paid" : (rank === 1 ? "k-dp" : "k-due");
+  }
+  function calendarPayLabel(q) {
+    var rank = calendarPayRank(q);
+    return rank >= 2 ? "Fully Paid" : (rank === 1 ? "DP paid" : "Pending");
+  }
+  function calendarCompare(a, b) {
+    var byPay = calendarPayRank(b) - calendarPayRank(a);
+    if (byPay) return byPay;
+    var byName = calendarBuyerLabel(a).localeCompare(calendarBuyerLabel(b), undefined, { sensitivity: "base" });
+    if (byName) return byName;
+    return quoteNumberValue(a.number) - quoteNumberValue(b.number);
+  }
   function calendarDayProduction(iso) {
     return productionOrders().filter(function (q) {
       return (q.production || []).some(function (e) { return e && e.date === iso; });
-    }).sort(function (a, b) {
-      var byName = calendarBuyerLabel(a).localeCompare(calendarBuyerLabel(b), undefined, { sensitivity: "base" });
-      if (byName) return byName;
-      return quoteNumberValue(a.number) - quoteNumberValue(b.number);
-    });
+    }).sort(calendarCompare);
   }
   function calendarProductionMinutes(q, iso) {
     var total = 0;
@@ -8091,11 +9948,27 @@
     return total;
   }
   function calendarDayQuotes(iso) {
-    return state.quotes.filter(function (q) { return q.deliveryDate === iso; }).sort(function (a, b) {
-      var byName = calendarBuyerLabel(a).localeCompare(calendarBuyerLabel(b), undefined, { sensitivity: "base" });
-      if (byName) return byName;
-      return String(migrateQuoteNumber(a.number)).localeCompare(String(migrateQuoteNumber(b.number)));
-    });
+    return state.quotes.filter(function (q) { return q.deliveryDate === iso; }).sort(calendarCompare);
+  }
+  function calendarPeekButton(q) {
+    return "<button class=\"cal-peek\" type=\"button\" data-cal-peek=\"" + esc(q.id) + "\""
+      + " aria-label=\"Peek at " + esc(calendarBuyerLabel(q)) + "\" title=\"Peek\">"
+      + "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\""
+      + " stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">"
+      + "<path d=\"M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z\"/>"
+      + "<circle cx=\"12\" cy=\"12\" r=\"3\"/></svg></button>";
+  }
+  function calendarEventButton(q, kind, iso, text, title) {
+    var rank = calendarPayRank(q);
+    var mark = rank >= 2 ? "✓" : (rank === 1 ? "½" : "");
+    return "<div class=\"cal-event" + (kind === "production" ? " k-prod" : "") + " " + calendarPayClass(q) + "\""
+      + " data-cal-quote=\"" + esc(q.id) + "\""
+      + " data-cal-kind=\"" + kind + "\" data-cal-date=\"" + esc(iso) + "\""
+      + " title=\"" + esc(title) + "\">"
+      + "<span class=\"cal-pay\" aria-hidden=\"true\">" + mark + "</span>"
+      + (kind === "production" ? "<span class=\"cal-kind\" aria-hidden=\"true\">⚙</span>" : "")
+      + "<span class=\"cal-name\">" + esc(text) + "</span>"
+      + calendarPeekButton(q) + "</div>";
   }
   function calendarEventLabel(q, dayQuotes) {
     var name = calendarBuyerLabel(q);
@@ -8131,35 +10004,59 @@
     }).join("<br>");
   }
   function calendarItemHtml(q) {
-    var lines = (q.lines || []).map(function (l) {
-      return esc(l.name) + " × " + Math.max(1, Math.round(num(l.qty, 1)));
-    });
-    return lines.length ? lines.join("<br>") : "—";
+    var lines = q.lines || [];
+    if (!lines.length) return "—";
+    return lines.map(function (l) {
+      var qty = Math.max(1, Math.round(num(l.qty, 1)));
+      var head = "<div class=\"cal-item-name\"><span>" + esc(l.name) + "</span><span class=\"cal-item-qty\">× " + qty + "</span></div>";
+      /* A line with no colours chosen contributes nothing here, so the details
+         stay the product and the count. */
+      var colors = lineColorHtml(l);
+      return "<div class=\"cal-item\">" + head + colors + "</div>";
+    }).join("");
   }
   function calendarStatusHtml(value, kind) {
     return "<span class=\"stat " + statusTone(value, kind) + "\">" + esc(value || "—") + "</span>";
   }
+  function calendarFact(label, value) {
+    return "<dt>" + esc(label) + "</dt><dd>" + value + "</dd>";
+  }
+  function calendarSection(title, facts) {
+    return "<section class=\"cal-sec\"><h3>" + esc(title) + "</h3><dl>" + facts.join("") + "</dl></section>";
+  }
   function calendarSummaryHtml(q) {
     var notes = String(q.notes || "").trim();
-    var rows = [
-      ["Quote no.", esc(migrateQuoteNumber(q.number))],
-      ["Delivery date", esc(formatQuoteDate(q.deliveryDate) || "—")],
-      ["Production dates", calendarProductionText(q) || "Not scheduled"],
-      ["Quote date", esc(formatQuoteDate(q.date) || "—")],
-      ["Contact", esc(String(q.contact || "").trim() || "—")],
-      ["Address", esc(String(q.address || "").trim() || "—")],
-      ["Social", esc(calendarSocialText(q) || "—")],
-      ["Delivery mode", esc(q.deliveryMode || "—")],
-      ["Items", calendarItemHtml(q)],
-      ["Grand total", esc(money(quoteTotal(q)))],
-      ["Order", calendarStatusHtml(q.orderStatus, "order")],
-      ["Payment", calendarStatusHtml(q.payStatus, "pay")],
-      ["Delivery", calendarStatusHtml(q.deliveryStatus, "delivery")],
-      ["Notes", notes ? esc(notes).replace(/\n/g, "<br>") : "—"]
+    var social = calendarSocialText(q);
+    var schedule = [
+      calendarFact("Quote date", esc(formatQuoteDate(q.date) || "—")),
+      calendarFact("Delivery", esc(formatQuoteDate(q.deliveryDate) || "—")),
+      calendarFact("Production", calendarProductionText(q) || "Not scheduled")
     ];
-    return "<dl class=\"cal-summary\">" + rows.map(function (row) {
-      return "<dt>" + row[0] + "</dt><dd>" + row[1] + "</dd>";
-    }).join("") + "</dl>";
+    var customer = [
+      calendarFact("Contact", esc(String(q.contact || "").trim() || "—")),
+      calendarFact("Address", esc(String(q.address || "").trim() || "—"))
+    ];
+    if (social) customer.push(calendarFact("Social", esc(social)));
+    customer.push(calendarFact("Delivery mode", esc(q.deliveryMode || "—")));
+    var top = "<div class=\"cal-detail-top\">"
+      + "<div class=\"cal-detail-no\">" + esc(migrateQuoteNumber(q.number)) + "</div>"
+      + "<div class=\"cal-detail-stats\">"
+      + calendarStatusHtml(q.orderStatus, "order")
+      + calendarStatusHtml(q.payStatus, "pay")
+      + calendarStatusHtml(q.deliveryStatus, "delivery")
+      + "</div></div>";
+    var items = "<section class=\"cal-sec\"><h3>Items</h3><div class=\"cal-items\">"
+      + calendarItemHtml(q) + "</div>"
+      + "<div class=\"cal-total\"><span>Grand total</span><b>" + esc(money(quoteTotal(q))) + "</b></div></section>";
+    var note = notes
+      ? "<section class=\"cal-sec\"><h3>Notes</h3><p class=\"cal-notes\">" + esc(notes) + "</p></section>"
+      : "";
+    return "<div class=\"cal-detail\">" + top
+      + "<div class=\"cal-detail-grid\">"
+      + calendarSection("Schedule", schedule)
+      + calendarSection("Customer", customer)
+      + "</div>"
+      + items + note + "</div>";
   }
   function refreshCalendarModal() {
     var q = findRecord(calModal.quoteId);
@@ -8200,6 +10097,56 @@
     var panel = document.getElementById("panel-quotation");
     if (panel) panel.focus();
   }
+  function markProdSeg(hostId, attr, value) {
+    var host = document.getElementById(hostId);
+    if (!host) return;
+    var buttons = host.querySelectorAll("[" + attr + "]");
+    for (var i = 0; i < buttons.length; i++) {
+      var on = buttons[i].getAttribute(attr) === value;
+      buttons[i].classList.toggle("is-on", on);
+      buttons[i].setAttribute("aria-pressed", on ? "true" : "false");
+    }
+  }
+  function openCalendarProduction() {
+    var id = calModal.quoteId;
+    calModal.trigger = null;
+    closeCalendarModal();
+    var q = findRecord(id);
+    if (!q) {
+      toast("That order is no longer saved");
+      return;
+    }
+    /* The owner view is one card per order, so the line lands on this customer
+       rather than a product buried under a spool. */
+    ui.prodGroup = "owner";
+    markProdSeg("prodGroup", "data-prod-group", "owner");
+    var view = ui.prodView || "waiting";
+    var scheduled = quoteHasSchedule(q);
+    if (q.deliveryStatus === "Delivered" || !productionIsOpen(q)) view = "all";
+    else if (view === "waiting" && scheduled) view = "scheduled";
+    else if (view === "scheduled" && !scheduled) view = "waiting";
+    ui.prodView = view;
+    markProdSeg("prodFilter", "data-prod-view", view);
+    var term = String(ui.prodSearch || "").trim().toLowerCase();
+    if (term && !productionSearchHit(q, term)) {
+      ui.prodSearch = "";
+      var search = document.getElementById("prodSearch");
+      if (search) search.value = "";
+    }
+    setTab("production", { focus: false });
+    renderProduction();
+    var card = prodEls.board ? prodEls.board.querySelector("[data-prod-row=\"" + id + "\"]") : null;
+    var panel = document.getElementById("panel-production");
+    if (!card) {
+      toast("That order is not on the production line");
+      if (panel) panel.focus();
+      return;
+    }
+    card.classList.add("is-target");
+    card.scrollIntoView({ block: "center" });
+    window.setTimeout(function () { card.classList.remove("is-target"); }, 2200);
+    if (panel) panel.focus();
+  }
   function renderCalendar() {
     if (!calEls.grid || !calEls.title) return;
     var label = CAL_MONTHS[calView.month] + " " + calView.year;
@@ -8209,10 +10156,14 @@
     var cap = capacityMinutes();
     var keyParts = [calView.year, calView.month, String(cap)];
     state.quotes.forEach(function (q) {
-      keyParts.push(q.id, q.deliveryDate || "", q.buyer || "", migrateQuoteNumber(q.number));
+      keyParts.push(q.id, q.deliveryDate || "", q.buyer || "", migrateQuoteNumber(q.number), q.payStatus || "");
       (q.production || []).forEach(function (e) { keyParts.push(e.date || "", String(nonNeg(e.minutes))); });
     });
     var key = keyParts.join("\u0001");
+    /* A redraw during a drag would replace the chip under the pointer and the
+       drop would land on a detached element, so the grid waits until the drag
+       ends and rebuilds from the new key then. */
+    if (calDrag.active) { calGridKey = ""; return; }
     if (key !== calGridKey) {
       calGridKey = key;
       var firstDow = new Date(calView.year, calView.month, 1).getDay();
@@ -8231,19 +10182,18 @@
         var made = calendarDayProduction(iso);
         var booked = nonNeg(load[iso]);
         html += "<div class=\"cal-day" + (inMonth ? "" : " is-out") + (iso === today ? " is-today" : "")
-          + (booked > 0 && iso >= today && booked > cap ? " is-over" : "") + "\">";
+          + (booked > 0 && iso >= today && booked > cap ? " is-over" : "") + "\""
+          + " data-cal-day=\"" + esc(iso) + "\">";
         html += "<div class=\"cal-num\">" + cell.getDate() + "</div>";
         made.forEach(function (q) {
-          var text = "⚙ " + calendarBuyerLabel(q);
-          html += "<button class=\"cal-event k-prod\" type=\"button\" data-cal-quote=\"" + esc(q.id) + "\""
-            + " title=\"" + esc("Production for " + calendarBuyerLabel(q) + " · " + minutes(calendarProductionMinutes(q, iso))) + "\">"
-            + esc(text) + "</button>";
+          html += calendarEventButton(q, "production", iso, calendarBuyerLabel(q),
+            "Production for " + calendarBuyerLabel(q) + " · " + minutes(calendarProductionMinutes(q, iso))
+              + " · " + calendarPayLabel(q) + " · drag to another day");
         });
         quotes.forEach(function (q) {
           var text = calendarEventLabel(q, quotes);
-          html += "<button class=\"cal-event\" type=\"button\" data-cal-quote=\"" + esc(q.id) + "\""
-            + " title=\"" + esc(text + " · " + formatQuoteDate(iso)) + "\">"
-            + esc(text) + "</button>";
+          html += calendarEventButton(q, "delivery", iso, text,
+            text + " · " + formatQuoteDate(iso) + " · " + calendarPayLabel(q) + " · drag to another day");
         });
         if (booked > 0) {
           html += "<div class=\"cal-load" + (iso >= today && booked > cap ? " over" : "") + "\">"
@@ -8261,6 +10211,212 @@
       function (el) { return !el.disabled && el.offsetParent !== null; }
     );
   }
+
+  /* ---------------- dragging a chip to another day ---------------- */
+
+  /* One chip is held at a time. The state lives for the length of a pointer
+     gesture: `moved` separates a click (which opens the details) from a drag,
+     and `day` is the day currently under the pointer. */
+  var calDrag = { active: false, kind: "", quoteId: "", from: "", ghost: null, note: null, day: "" };
+  var CAL_DRAG_THRESHOLD = 4;
+  /* Set when a gesture ends in a drop, because the browser still sends a click
+     afterwards and that click must not open the details. */
+  var calJustDragged = false;
+
+  function calDragCleanup() {
+    if (calDrag.ghost && calDrag.ghost.parentNode) calDrag.ghost.parentNode.removeChild(calDrag.ghost);
+    if (calDrag.note && calDrag.note.parentNode) calDrag.note.parentNode.removeChild(calDrag.note);
+    if (calEls.grid) {
+      calEls.grid.classList.remove("is-dragging");
+      var days = calEls.grid.querySelectorAll(".cal-day");
+      for (var i = 0; i < days.length; i++) {
+        days[i].classList.remove("is-drop-ok", "is-drop-no", "is-drop-soon", "is-drop-hot");
+      }
+    }
+    calDrag.active = false;
+    calDrag.kind = "";
+    calDrag.quoteId = "";
+    calDrag.from = "";
+    calDrag.ghost = null;
+    calDrag.note = null;
+    calDrag.day = "";
+  }
+
+  /* Why a delivery chip may not be dropped on a day, or "" when it may. A
+     delivery cannot precede the quotation, and cannot land on or before work
+     already booked, because production has to finish first. */
+  function calendarDeliveryRefusal(q, iso) {
+    var refusal = deliveryDateRefusal(iso, q.date, (q.production || []).map(function (e) { return e && e.date; }));
+    if (refusal === "before-quote") {
+      return "Delivery cannot be before the quote date, " + formatQuoteDate(q.date);
+    }
+    if (refusal === "before-production") {
+      return "Production is booked on " + formatQuoteDate(latestOfDates((q.production || []).map(function (e) { return e && e.date; })))
+        + ", so delivery has to be later";
+    }
+    return refusal ? "That is not a date" : "";
+  }
+
+  /* The same question for a production chip: the two walls from the model, plus
+     the room left on the day. The test is the picker's own — a day is refused
+     when it is already booked to capacity, not when this job is bigger than a
+     day, because a run longer than a day day is normal here and is split across
+     dates. Judging "does it fit" instead would refuse every such run. */
+  function calendarProductionRefusal(q, fromIso, iso) {
+    var refusal = productionDateRefusal(iso, q.deliveryDate, state.inputs.productionSoonDays, q.date);
+    if (refusal === "before-quote") return "Cannot be before the quote date, " + formatQuoteDate(q.date);
+    if (refusal === "after-last") {
+      return "Last day is " + formatQuoteDate(lastProductionDate(q.deliveryDate, state.inputs.productionSoonDays))
+        + " (" + soonWindowText() + " before delivery)";
+    }
+    if (refusal === "no-delivery") return "Set a delivery date on this order first";
+    if (refusal) return "That is not a date";
+    if (iso === fromIso) return "";
+    var cap = capacityMinutes();
+    if (cap <= 0) return "";
+    /* The order's own minutes do not count against the day they are leaving,
+       so moving within the same order is never refused by itself. */
+    var staying = Object.assign({}, q);
+    staying.production = (q.production || []).filter(function (e) { return !e || e.date !== fromIso; });
+    var load = scheduleMinutesByDate(productionOrders().map(function (other) {
+      return other.id === q.id ? staying : other;
+    }));
+    return productionDayFull(iso, load, cap) ? "Already fully booked" : "";
+  }
+
+  /* True when a production drop lands inside the heads-up window, which is a
+     flag rather than a refusal. Only production chips can be flagged: a
+     delivery date is not a start. */
+  function calendarDropIsSoon(q, iso) {
+    if (!isIsoDate(q.deliveryDate)) return false;
+    var daysToDelivery = daysBetweenIso(iso, q.deliveryDate);
+    var soon = Math.max(1, Math.round(num(state.inputs.productionSoonDays, DEFAULT_SOON_DAYS)));
+    return daysToDelivery > 0 && daysToDelivery <= soon;
+  }
+
+  /* Which day the pointer is over. The ghost follows the pointer and is not a
+     hit target, so this reads the grid's own boxes; a point outside the grid
+     returns "" and dropping there puts the chip back. */
+  function calendarDayAt(x, y) {
+    if (!calEls.grid) return "";
+    var days = calEls.grid.querySelectorAll("[data-cal-day]");
+    for (var i = 0; i < days.length; i++) {
+      var box = days[i].getBoundingClientRect();
+      if (x >= box.left && x <= box.right && y >= box.top && y <= box.bottom) {
+        return days[i].getAttribute("data-cal-day");
+      }
+    }
+    return "";
+  }
+
+  function calDragHighlight(iso, refusal) {
+    if (!calEls.grid) return;
+    var days = calEls.grid.querySelectorAll("[data-cal-day]");
+    for (var i = 0; i < days.length; i++) {
+      /* The per-day verdict was settled once in calDragMarkDays; this only moves
+         the pointer highlight, or a day could lose its verdict as the pointer
+         travelled across it. */
+      days[i].classList.toggle("is-drop-hot", days[i].getAttribute("data-cal-day") === iso);
+    }
+    if (calDrag.note) {
+      if (!iso || !refusal) {
+        calDrag.note.hidden = true;
+      } else {
+        calDrag.note.hidden = false;
+        calDrag.note.textContent = refusal;
+      }
+    }
+  }
+
+  /* Every day gets its verdict once at the start of a drag, so the dimming and
+     the amber window are visible before the user aims anywhere. */
+  function calDragMarkDays() {
+    if (!calEls.grid) return;
+    var q = findRecord(calDrag.quoteId);
+    if (!q) return;
+    var days = calEls.grid.querySelectorAll("[data-cal-day]");
+    for (var i = 0; i < days.length; i++) {
+      var iso = days[i].getAttribute("data-cal-day");
+      var refusal = calDrag.kind === "production"
+        ? calendarProductionRefusal(q, calDrag.from, iso)
+        : calendarDeliveryRefusal(q, iso);
+      days[i].classList.add(refusal ? "is-drop-no" : "is-drop-ok");
+      if (!refusal && calDrag.kind === "production" && calendarDropIsSoon(q, iso)) {
+        days[i].classList.add("is-drop-soon");
+      }
+    }
+  }
+
+  function calDragStart(btn, ev) {
+    var q = findRecord(btn.getAttribute("data-cal-quote"));
+    if (!q) return;
+    var kind = btn.getAttribute("data-cal-kind") || "";
+    var from = btn.getAttribute("data-cal-date") || "";
+    if (!kind || !from) return;
+    if (isCompleted(q)) return;
+    calDrag.active = true;
+    calDrag.kind = kind;
+    calDrag.quoteId = q.id;
+    calDrag.from = from;
+    var box = btn.getBoundingClientRect();
+    var ghost = btn.cloneNode(true);
+    ghost.classList.add("is-dragging");
+    ghost.removeAttribute("data-cal-quote");
+    ghost.removeAttribute("draggable");
+    ghost.style.width = Math.min(200, box.width) + "px";
+    ghost.style.left = ev.clientX + "px";
+    ghost.style.top = ev.clientY + "px";
+    document.body.appendChild(ghost);
+    calDrag.ghost = ghost;
+    var note = document.createElement("div");
+    note.className = "cal-drop-note";
+    note.hidden = true;
+    document.body.appendChild(note);
+    calDrag.note = note;
+    calEls.grid.classList.add("is-dragging");
+    calDragMarkDays();
+    calDragHighlight(from, "");
+  }
+
+  function calDragMove(ev) {
+    if (!calDrag.active) return;
+    if (calDrag.ghost) {
+      calDrag.ghost.style.left = ev.clientX + "px";
+      calDrag.ghost.style.top = ev.clientY + "px";
+    }
+    var iso = calendarDayAt(ev.clientX, ev.clientY);
+    calDrag.day = iso;
+    var q = findRecord(calDrag.quoteId);
+    var refusal = "";
+    if (iso && q) {
+      refusal = calDrag.kind === "production"
+        ? calendarProductionRefusal(q, calDrag.from, iso)
+        : calendarDeliveryRefusal(q, iso);
+    }
+    calDragHighlight(iso, refusal);
+    if (calDrag.note) {
+      if (iso && refusal) {
+        calDrag.note.style.left = Math.min(ev.clientX + 14, window.innerWidth - 270) + "px";
+        calDrag.note.style.top = (ev.clientY + 18) + "px";
+      }
+    }
+  }
+
+  function calDragEnd(ev, cancelled) {
+    if (!calDrag.active) return;
+    var kind = calDrag.kind;
+    var quoteId = calDrag.quoteId;
+    var from = calDrag.from;
+    var target = cancelled ? "" : (ev ? calendarDayAt(ev.clientX, ev.clientY) : "");
+    calDragCleanup();
+    calGridKey = "";
+    /* A drop that goes nowhere writes nothing, so the grid is rebuilt as it was.
+       A drop that lands lets the move render, so the chip never appears on two
+       days at once. */
+    if (!target || target === from) { renderCalendar(); return; }
+    if (kind === "production") moveProductionRun(quoteId, from, target);
+    else setDeliveryDate(quoteId, target);
+  }
   function wireCalendar() {
     calEls.grid = document.getElementById("calGrid");
     calEls.title = document.getElementById("calTitle");
@@ -8270,6 +10426,7 @@
     calEls.modalBody = document.getElementById("calModalBody");
     calEls.close = document.getElementById("calModalClose");
     calEls.openQuote = document.getElementById("calModalOpen");
+    calEls.openProduction = document.getElementById("calModalProduction");
     var prev = document.getElementById("calPrev");
     var next = document.getElementById("calNext");
     var todayBtn = document.getElementById("calToday");
@@ -8284,14 +10441,82 @@
       renderCalendar();
     });
     calEls.grid.addEventListener("click", function (ev) {
+      /* The drop that ends a drag also fires a click. Only the eye opens the
+         details, so a click on the name or the payment mark does nothing. */
+      if (calJustDragged) { calJustDragged = false; return; }
       var t = ev.target;
       if (!(t instanceof Element)) return;
-      var btn = t.closest("[data-cal-quote]");
+      var peek = t.closest("[data-cal-peek]");
+      if (!peek || !calEls.grid.contains(peek)) return;
+      var btn = peek.closest("[data-cal-quote]");
       if (!btn) return;
-      openCalendarModal(btn.getAttribute("data-cal-quote"), btn);
+      openCalendarModal(btn.getAttribute("data-cal-quote"), peek);
+    });
+
+    /* A chip is dragged with pointer events rather than HTML5 drag and drop, so
+       touch and pen behave like a mouse, and so the chip can be moved by hand
+       rather than through a drag image the grid cannot style. */
+    var calPress = null;
+    calEls.grid.addEventListener("pointerdown", function (ev) {
+      if (ev.button !== 0 && ev.pointerType === "mouse") return;
+      /* A fresh press is a fresh gesture: whatever click the previous drag left
+         behind has already been dispatched by now. */
+      calJustDragged = false;
+      var t = ev.target;
+      if (!(t instanceof Element)) return;
+      /* The eye opens the details. A press there must not lift the chip. */
+      if (t.closest("[data-cal-peek]")) return;
+      var btn = t.closest("[data-cal-quote]");
+      if (!btn || !calEls.grid.contains(btn)) return;
+      calPress = { btn: btn, x: ev.clientX, y: ev.clientY, id: ev.pointerId, dragging: false };
+    });
+    calEls.grid.addEventListener("pointermove", function (ev) {
+      if (!calPress || ev.pointerId !== calPress.id) return;
+      if (!calPress.dragging) {
+        var dx = Math.abs(ev.clientX - calPress.x);
+        var dy = Math.abs(ev.clientY - calPress.y);
+        if (dx < CAL_DRAG_THRESHOLD && dy < CAL_DRAG_THRESHOLD) return;
+        var q = findRecord(calPress.btn.getAttribute("data-cal-quote"));
+        /* A completed order is locked, so it does not lift at all. The eye is
+           the only control that opens the details. */
+        if (!q || isCompleted(q)) { calPress = null; return; }
+        calPress.dragging = true;
+        calDragStart(calPress.btn, ev);
+        try { calEls.grid.setPointerCapture(ev.pointerId); } catch (e) { /* older pointer stacks */ }
+      }
+      ev.preventDefault();
+      calDragMove(ev);
+    });
+    function endCalPress(ev, cancelled) {
+      if (!calPress) return;
+      var wasDragging = calPress.dragging;
+      var id = calPress.id;
+      calPress = null;
+      try { calEls.grid.releasePointerCapture(id); } catch (e) { /* not captured */ }
+      if (!wasDragging) return;
+      calJustDragged = true;
+      calDragEnd(ev, cancelled);
+    }
+    calEls.grid.addEventListener("pointerup", function (ev) {
+      if (!calPress || ev.pointerId !== calPress.id) return;
+      endCalPress(ev, false);
+    });
+    calEls.grid.addEventListener("pointercancel", function (ev) {
+      if (!calPress || ev.pointerId !== calPress.id) return;
+      endCalPress(ev, true);
+    });
+    /* Escape puts the chip back without writing anything. */
+    document.addEventListener("keydown", function (ev) {
+      if (!calDrag.active || ev.key !== "Escape") return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      calPress = null;
+      calJustDragged = true;
+      calDragEnd(null, true);
     });
     calEls.close.addEventListener("click", closeCalendarModal);
     calEls.openQuote.addEventListener("click", openCalendarQuotation);
+    if (calEls.openProduction) calEls.openProduction.addEventListener("click", openCalendarProduction);
     calEls.overlay.addEventListener("mousedown", function (ev) {
       if (ev.target === calEls.overlay) closeCalendarModal();
     });
@@ -8323,6 +10548,24 @@
       + "<span class=\"sect-tip-box\" role=\"tooltip\" id=\"qEditingTip\">"
       + "<span>This order is open in the Quotation tab.</span>"
       + "<span>Edits here change the saved record when you save the quote.</span>"
+      + "</span></span>";
+  }
+
+  /* The marker at the start of a row that still has something unfinished. It is a
+     count rather than a message, because the table is a list and a paragraph per
+     row would not scan; the tip names each problem when it is opened. A row with
+     nothing wrong shows an empty cell, so the column stays a quiet gutter. */
+  function quoteIssueMark(q, issues) {
+    if (!issues.length) return "";
+    var tipId = "qIssues-" + String(q.id).replace(/[^A-Za-z0-9_-]/g, "");
+    var body = issues.map(function (i) { return "<span>" + esc(i.text) + "</span>"; }).join("");
+    return "<span class=\"issue-mark pin-tip\" tabindex=\"0\" role=\"button\""
+      + " aria-label=\"" + esc(issues.length + (issues.length === 1 ? " issue" : " issues")) + "\""
+      + " aria-describedby=\"" + esc(tipId) + "\">"
+      + "<span aria-hidden=\"true\">" + issues.length + "</span>"
+      + "<span class=\"sect-tip-box\" role=\"tooltip\" id=\"" + esc(tipId) + "\">"
+      + "<span class=\"issue-tip-head\">" + esc(issues.length === 1 ? "1 thing to finish" : issues.length + " things to finish") + "</span>"
+      + body
       + "</span></span>";
   }
 
@@ -8377,10 +10620,20 @@
   function renderCustomers() {
     renderCalendar();
     renderProduction();
+    syncCustomerTabNotice();
     if (!cEls.custBody) return;
     var stats = recordStats();
     cEls.custCount.textContent = String(stats.count);
     cEls.custTotal.textContent = money(stats.total);
+    /* Value, cost, and profit have to come from the same pass or the three
+       cards would not add up for a reader checking the arithmetic. */
+    var money_ = recordProfitStats();
+    if (cEls.custCost) cEls.custCost.textContent = money(money_.cost);
+    if (cEls.custProfit) {
+      cEls.custProfit.textContent = money(money_.profit);
+      /* Red only when the shop is actually losing money on the whole book. */
+      cEls.custProfit.classList.toggle("is-loss", money_.profit < 0);
+    }
 
     syncCustSortHeaders();
     var rows = visibleRecords();
@@ -8404,7 +10657,13 @@
     var html = "";
     rows.forEach(function (q) {
       var isEditing = q.id === editingId;
-      html += "<tr data-record=\"" + esc(q.id) + "\">";
+      /* What is still unfinished on this order. A quote can be saved with any of
+         these, so the row carries a marker rather than the save being refused:
+         the buyer may not have chosen yet, and blocking the save would lose the
+         rest of the quote with it. */
+      var issues = quoteIssues(q, function (line) { return lineColorParts(line); });
+      html += "<tr data-record=\"" + esc(q.id) + "\"" + (issues.length ? " class=\"has-issues\"" : "") + ">";
+      html += "<td class=\"flag\">" + quoteIssueMark(q, issues) + "</td>";
       html += "<td class=\"qnum" + (isEditing ? " is-editing" : "") + "\">" + quoteNumberMark(q, isEditing) + "</td>";
       html += "<td class=\"buyer\">" + esc(q.buyer || "—") + "</td>";
       html += "<td class=\"col-date\">" + esc(formatQuoteDate(q.date)) + "</td>";
@@ -8991,6 +11250,7 @@
   syncInputs();
   wireFilament();
   wireColorModal();
+  wireLineColorModal();
   wirePrinter();
   wireCalcPanels();
   renderTabBar();
@@ -9050,7 +11310,7 @@
         if (!p) return null;
         var q = ensureCurrentQuote();
         q.lines.push(normalizeQuoteLine({
-          id: uid("l"), productId: p.id, name: p.name,
+          id: uid("l"), productId: p.id, materialIds: materialIdsFor(p), name: p.name,
           qty: qty === undefined ? 1 : qty, unitPrice: suggestedUnitPrice(p.id),
           production: productionSummary(p)
         }));

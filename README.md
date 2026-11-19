@@ -42,3 +42,18 @@ npm test
 The shop is gated by one shared code, `KMLABS_ACCESS_CODE`. The browser sends it
 once to `POST /api/session` and then holds an HttpOnly session cookie; the code is
 never stored in the browser. See `AGENTS.md` for the full model.
+
+## Multiple devices
+
+The shop's data is one shared record, so more than one device can have it open at
+once. A few things follow from that:
+
+- the page checks for another machine's changes every 3 seconds and applies them
+  when you are not mid-edit
+- a save from a device that is behind merges rather than overwrites, and a deleted
+  product stays deleted
+- opening an order someone else has open shows a warning, not a block
+
+Two devices editing the same value at the same moment still resolves to whichever
+saved last. That is a known gap, written up with the decisions it needs in
+`docs/deferred-edit-conflicts.md`.

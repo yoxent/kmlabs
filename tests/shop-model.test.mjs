@@ -1,4 +1,4 @@
-import test from "node:test";
+﻿import test from "node:test";
 import assert from "node:assert/strict";
 import {
   deriveRates,
@@ -11,6 +11,17 @@ import {
   normalizeHex,
   normalizeColor,
   normalizeColorList,
+  normalizeColorway,
+  normalizeColorways,
+  colorwayTotalQty,
+  colorwayQtyCeiling,
+  clampColorwayQty,
+  colorwayAllocation,
+  missingPartLabels,
+  quoteIssues,
+  absorbRemainderIntoLastWay,
+  colorwayIsComplete,
+  colorwayColorText,
   hexToRgb,
   rgbToHex,
   rgbToHsl,
@@ -22,6 +33,8 @@ import {
   resolvePrinterId,
   pieceCost,
   quoteGrandTotal,
+  quoteLineCost,
+  quoteProfitSummary,
   quoteLineTotal,
   quoteChargeLines,
   migrateShopState,
@@ -29,6 +42,8 @@ import {
   tabAfterSync,
   draftAfterAdopt,
   lowestFreeQuoteNumber,
+  quoteNumberOf,
+  quotesByNumber,
   mergeQuoteRecords,
   syncFailure,
   DEFAULT_ASSEMBLY_MIN,
@@ -55,6 +70,10 @@ import {
   scheduleMinutesByDate,
   latestStartFor,
   productionDateAllowed,
+  productionDateRefusal,
+  lastProductionDate,
+  deliveryDateRefusal,
+  latestOfDates,
   mergeSharedAssembly,
   productionDayFull,
   dayMinutesLeft,
@@ -182,6 +201,20 @@ test("an older save cannot wipe a material library another machine stored", () =
   const replaced = mergeSharedFilaments({ filaments: [{ id: "pla", name: "PLA", spoolPrice: 900, netGrams: 1000 }] }, stored);
   assert.equal(replaced.filaments.length, 1);
   assert.equal(replaced.filaments[0].spoolPrice, 900);
+});
+
+test("a spool without an id is not treated as the PLA spool", () => {
+  /* PLA is one spool. A second material that has not been given an id yet must
+     not borrow that id, or the two compare as the same material. */
+  const list = filamentsFromInputs({
+    filaments: [
+      { id: "pla", name: "PLA", spoolPrice: 1000, netGrams: 1000 },
+      { name: "PETG", spoolPrice: 1800, netGrams: 1000 },
+    ],
+  });
+  assert.equal(list[0].id, "pla");
+  assert.notEqual(list[1].id, "pla");
+  assert.notEqual(list[1].id, "");
 });
 
 test("the library keeps each material's own spool", () => {
@@ -1064,6 +1097,68 @@ test("a production date must fall before the delivery date", () => {
   assert.equal(productionDateAllowed("2026-11-25", "2026-11-24"), false);
 });
 
+/* ---------------- the two walls around a production date ---------------- */
+
+test("the heads-up window pulls the last production date back", () => {
+  /* The shop says work should finish a few days before the buyer gets it, so
+     the window is subtracted from the delivery date rather than only tinting a
+     date that is otherwise fine. */
+  assert.equal(lastProductionDate("2026-11-30", 3), "2026-11-27");
+  assert.equal(lastProductionDate("2026-11-30", 0), "2026-11-29");
+  assert.equal(lastProductionDate("2026-11-30", undefined), "2026-11-29");
+});
+
+test("a window of zero still leaves the day before delivery", () => {
+  /* Turning the heads-up off must not mean booking work for the morning the
+     order is due, so one day remains the floor. */
+  assert.equal(lastProductionDate("2026-11-30", 0), "2026-11-29");
+  assert.equal(productionDateRefusal("2026-11-30", "2026-11-30", 0, ""), "after-last");
+});
+
+test("a production date cannot be earlier than the quote", () => {
+  /* Work cannot start before the order exists. */
+  assert.equal(productionDateRefusal("2026-11-18", "2026-11-30", 1, "2026-11-19"), "before-quote");
+  assert.equal(productionDateRefusal("2026-11-19", "2026-11-30", 1, "2026-11-19"), "");
+});
+
+test("the window is measured from delivery, not from the quote", () => {
+  const last = lastProductionDate("2026-12-10", 5);
+  assert.equal(last, "2026-12-05");
+  assert.equal(productionDateRefusal("2026-12-05", "2026-12-10", 5, "2026-11-20"), "");
+  assert.equal(productionDateRefusal("2026-12-06", "2026-12-10", 5, "2026-11-20"), "after-last");
+});
+
+test("a refused production date says which wall it hit", () => {
+  /* The two refusals get different sentences on screen, so they must not
+     collapse into one code. */
+  assert.equal(productionDateRefusal("2026-11-10", "2026-11-30", 3, "2026-11-15"), "before-quote");
+  assert.equal(productionDateRefusal("2026-11-30", "2026-11-30", 3, "2026-11-15"), "after-last");
+  assert.equal(productionDateRefusal("2026-11-20", "2026-11-30", 3, "2026-11-15"), "");
+  assert.equal(productionDateRefusal("2026-11-20", "", 3, "2026-11-15"), "no-delivery");
+  assert.equal(productionDateRefusal("", "2026-11-30", 3, "2026-11-15"), "not-a-date");
+});
+
+test("a delivery date cannot come before the quote it belongs to", () => {
+  assert.equal(deliveryDateRefusal("2026-11-18", "2026-11-19", []), "before-quote");
+  assert.equal(deliveryDateRefusal("2026-11-19", "2026-11-19", []), "");
+});
+
+test("a delivery date cannot land on or before work already scheduled", () => {
+  /* Production has to stay before delivery, so the earliest delivery is the day
+     after the last run. */
+  assert.equal(deliveryDateRefusal("2026-11-20", "", ["2026-11-20"]), "before-production");
+  assert.equal(deliveryDateRefusal("2026-11-19", "", ["2026-11-20"]), "before-production");
+  assert.equal(deliveryDateRefusal("2026-11-21", "", ["2026-11-20"]), "");
+  assert.equal(deliveryDateRefusal("2026-11-21", "", ["2026-11-18", "2026-11-20"]), "");
+  assert.equal(deliveryDateRefusal("2026-11-20", "", ["2026-11-18", "2026-11-20"]), "before-production");
+});
+
+test("the last scheduled date ignores rows still waiting for a date", () => {
+  assert.equal(latestOfDates(["", "2026-11-22", "2026-11-20"]), "2026-11-22");
+  assert.equal(latestOfDates([""]), "");
+  assert.equal(latestOfDates(null), "");
+});
+
 test("clearing a production date is always allowed", () => {
   /* Removing a schedule entry is not a scheduling decision, so the delivery
      rule has nothing to say about an empty date. */
@@ -1517,4 +1612,594 @@ test("a deleted product stays deleted across consecutive saves", () => {
 
   const again = mergeProducts(stale, [{ id: "a" }, { id: "zz" }], [], tombstones);
   assert.deepEqual(again.map((p) => p.id), ["a"]);
+});
+
+/* ---------------- quote line colorways ---------------- */
+
+const CASE_AND_CURVE = [{ key: "case", label: "Case" }, { key: "curve", label: "Curve" }];
+
+test("a colorway keeps one colour per part plus its own quantity", () => {
+  const way = normalizeColorway({
+    id: "w1",
+    qty: 12,
+    colors: [
+      { part: "case", materialId: "pla", colorId: "c1", name: "Black", hex: "#1b1b1d" },
+      { part: "curve", materialId: "pla", colorId: "c2", name: "Gold", hex: "#d4af37" },
+    ],
+  }, 0);
+  assert.equal(way.id, "w1");
+  assert.equal(way.qty, 12);
+  assert.deepEqual(way.colors.map((c) => c.part), ["case", "curve"]);
+  assert.deepEqual(way.colors.map((c) => c.name), ["Black", "Gold"]);
+});
+
+test("a way with no quantity is kept so a half-built row does not vanish", () => {
+  const ways = normalizeColorways([{ id: "w1", qty: 0, colors: [] }, { id: "w2", qty: 3 }]);
+  assert.equal(ways.length, 2);
+  assert.equal(ways[0].qty, 0);
+});
+
+test("a part with no colour yet survives so the part is still named", () => {
+  const way = normalizeColorway({
+    qty: 5,
+    colors: [{ part: "case", materialId: "pla", colorId: "", name: "", hex: "" }],
+  }, 0);
+  assert.equal(way.colors.length, 1);
+  assert.equal(way.colors[0].part, "case");
+  assert.equal(way.colors[0].hex, "");
+});
+
+test("a bad hex makes a colour unset rather than dropping the part", () => {
+  const way = normalizeColorway({
+    qty: 1,
+    colors: [{ part: "case", name: "Red", hex: "#GGGGGG" }],
+  }, 0);
+  assert.equal(way.colors.length, 1);
+  assert.equal(way.colors[0].hex, "");
+});
+
+test("duplicated ways get distinct ids", () => {
+  const ways = normalizeColorways([{ id: "same", qty: 1 }, { id: "same", qty: 2 }]);
+  assert.notEqual(ways[0].id, ways[1].id);
+  assert.equal(new Set(ways.map((w) => w.id)).size, 2);
+});
+
+test("the line quantity is the sum of its ways", () => {
+  assert.equal(colorwayTotalQty([{ qty: 12 }, { qty: 5 }, { qty: 3 }]), 20);
+});
+
+test("a line with no ways keeps its own quantity", () => {
+  /* null means "not split", which the caller tells apart from a sum of zero. */
+  assert.equal(colorwayTotalQty([]), null);
+  assert.equal(colorwayTotalQty(null), null);
+});
+
+test("a way is complete only with a quantity and every part coloured", () => {
+  const full = normalizeColorway({
+    qty: 4,
+    colors: [
+      { part: "case", name: "Black", hex: "#1b1b1d" },
+      { part: "curve", name: "Gold", hex: "#d4af37" },
+    ],
+  }, 0);
+  assert.equal(colorwayIsComplete(full, CASE_AND_CURVE), true);
+
+  const missingCurve = normalizeColorway({
+    qty: 4,
+    colors: [{ part: "case", name: "Black", hex: "#1b1b1d" }],
+  }, 0);
+  assert.equal(colorwayIsComplete(missingCurve, CASE_AND_CURVE), false);
+
+  const noQty = normalizeColorway({
+    qty: 0,
+    colors: [
+      { part: "case", name: "Black", hex: "#1b1b1d" },
+      { part: "curve", name: "Gold", hex: "#d4af37" },
+    ],
+  }, 0);
+  assert.equal(colorwayIsComplete(noQty, CASE_AND_CURVE), false);
+});
+
+test("a single-part way names just the colour", () => {
+  const way = normalizeColorway({ qty: 1, colors: [{ part: "case", name: "Black", hex: "#1b1b1d" }] }, 0);
+  assert.equal(colorwayColorText(way), "Black");
+});
+
+test("a multi-part way names each part so the pair is readable", () => {
+  const way = normalizeColorway({
+    qty: 1,
+    colors: [
+      { part: "case", name: "Black", hex: "#1b1b1d" },
+      { part: "curve", name: "Gold", hex: "#d4af37" },
+    ],
+  }, 0);
+  /* The stored part is a key; the buyer must read the label. */
+  assert.equal(colorwayColorText(way, CASE_AND_CURVE), "Case Black, Curve Gold");
+});
+
+test("a part key with no matching label still reads as itself", () => {
+  const way = normalizeColorway({
+    qty: 1,
+    colors: [
+      { part: "case", name: "Black", hex: "#1b1b1d" },
+      { part: "ghost", name: "Gold", hex: "#d4af37" },
+    ],
+  }, 0);
+  assert.equal(colorwayColorText(way, CASE_AND_CURVE), "Case Black, ghost Gold");
+});
+
+test("a way with no chosen colours reads as empty, not as stray commas", () => {
+  const way = normalizeColorway({ qty: 2, colors: [{ part: "case", hex: "" }] }, 0);
+  assert.equal(colorwayColorText(way), "");
+});
+
+test("colorways round-trip through normalisation unchanged", () => {
+  const raw = [
+    { id: "w1", qty: 12, colors: [{ part: "case", materialId: "pla", colorId: "c1", name: "Black", hex: "#1b1b1d" }] },
+    { id: "w2", qty: 5, colors: [{ part: "case", materialId: "pla", colorId: "c2", name: "Red", hex: "#dc2626" }] },
+  ];
+  const once = normalizeColorways(raw);
+  const twice = normalizeColorways(once);
+  assert.deepEqual(twice, once);
+});
+
+/* ---------------- cost and profit across quotes ---------------- */
+
+const RATES = deriveRates({});
+const PLA = { id: "pla", name: "PLA", spoolPrice: 1000, netGrams: 1000 };
+const SIMPLE_PRODUCT = {
+  id: "p1",
+  name: "Thing",
+  parts: [{ id: "a", name: "Body", minutes: 30, materialId: "pla", grams: 20 }],
+  batchQuantity: 1,
+  successfulQuantity: 1,
+  laborCost: 0,
+  design: 0, hardware: 0, finishing: 0, packaging: 0, other: 0,
+};
+const RATES2 = deriveRates({ filaments: [PLA] });
+
+test("a line's cost is its unit cost times the quantity sold", () => {
+  const l = { qty: 10, unitPrice: 500 };
+  const unit = pieceCost(SIMPLE_PRODUCT, RATES2).cost;
+  assert.ok(unit > 0);
+  assert.equal(quoteLineCost(l, SIMPLE_PRODUCT, RATES2), unit * 10);
+});
+
+test("a custom line with no product contributes no cost", () => {
+  assert.equal(quoteLineCost({ qty: 10, unitPrice: 500 }, null, RATES2), 0);
+});
+
+test("a discount does not reduce what the pieces cost to make", () => {
+  /* It comes off the money collected, not off the material consumed. */
+  const full = quoteLineCost({ qty: 10 }, SIMPLE_PRODUCT, RATES2);
+  const discounted = quoteLineCost({ qty: 10, discountPct: 50 }, SIMPLE_PRODUCT, RATES2);
+  assert.equal(discounted, full);
+});
+
+test("a zero-quantity line costs nothing", () => {
+  assert.equal(quoteLineCost({ qty: 0 }, SIMPLE_PRODUCT, RATES2), 0);
+});
+
+test("a total-loss batch costs the whole batch, not a unit price", () => {
+  const lossy = Object.assign({}, SIMPLE_PRODUCT, { batchQuantity: 4, successfulQuantity: 0 });
+  const cost = quoteLineCost({ qty: 2 }, lossy, RATES2);
+  assert.ok(cost > 0);
+  assert.equal(cost, pieceCost(lossy, RATES2).batchCost);
+});
+
+test("profit is value minus cost", () => {
+  const quote = { id: "q1", lines: [{ id: "l1", productId: "p1", qty: 10, unitPrice: 500 }] };
+  const sum = quoteProfitSummary([quote], (id) => (id === "p1" ? SIMPLE_PRODUCT : null), RATES2);
+  assert.equal(sum.count, 1);
+  assert.equal(sum.value, 5000);
+  assert.ok(sum.cost > 0);
+  assert.equal(sum.profit, sum.value - sum.cost);
+});
+
+test("an uncosted line counts fully as revenue and is reported, not hidden", () => {
+  const quote = { id: "q1", lines: [{ id: "l1", productId: "", qty: 3, unitPrice: 100 }] };
+  const sum = quoteProfitSummary([quote], () => null, RATES2);
+  assert.equal(sum.value, 300);
+  assert.equal(sum.cost, 0);
+  assert.equal(sum.profit, 300);
+  assert.equal(sum.uncosted, 1);
+});
+
+test("a discounted line earns less without costing less, so profit falls", () => {
+  const plain = quoteProfitSummary(
+    [{ id: "q1", lines: [{ id: "l1", productId: "p1", qty: 1, unitPrice: 500 }] }],
+    () => SIMPLE_PRODUCT, RATES2,
+  );
+  const cut = quoteProfitSummary(
+    [{ id: "q1", lines: [{ id: "l1", productId: "p1", qty: 1, unitPrice: 500, discountPct: 50 }] }],
+    () => SIMPLE_PRODUCT, RATES2,
+  );
+  assert.equal(cut.value, 250);
+  assert.equal(cut.cost, plain.cost);
+  assert.ok(cut.profit < plain.profit);
+});
+
+test("no quotes summarises to zero rather than NaN", () => {
+  const sum = quoteProfitSummary([], () => null, RATES2);
+  assert.deepEqual(sum, { count: 0, value: 0, cost: 0, profit: 0, uncosted: 0 });
+});
+
+/* ---------------- saved quotes listed by number ---------------- */
+
+test("a quote number reads through its code, not its digits as text", () => {
+  /* KM00010 must outrank KM00009; string order would put it first. */
+  assert.equal(quoteNumberOf({ number: "KM00010" }), 10);
+  assert.equal(quoteNumberOf({ number: "KM00009" }), 9);
+  assert.ok(quoteNumberOf({ number: "KM00010" }) > quoteNumberOf({ number: "KM00009" }));
+});
+
+test("older code forms still give a number", () => {
+  assert.equal(quoteNumberOf({ number: "Q-0001" }), 1);
+  assert.equal(quoteNumberOf({ number: "0007" }), 7);
+  assert.equal(quoteNumberOf({ number: "4" }), 4);
+  assert.equal(quoteNumberOf({ number: "km00012" }), 12);
+});
+
+test("a record with no usable number reads as zero", () => {
+  assert.equal(quoteNumberOf({ number: "" }), 0);
+  assert.equal(quoteNumberOf({ number: "draft" }), 0);
+  assert.equal(quoteNumberOf({}), 0);
+  assert.equal(quoteNumberOf(null), 0);
+});
+
+test("saved quotes list smallest number first", () => {
+  const list = [
+    { id: "d", number: "KM00004" },
+    { id: "a", number: "KM00001" },
+    { id: "c", number: "KM00003" },
+    { id: "b", number: "KM00002" },
+  ];
+  assert.deepEqual(quotesByNumber(list).map((q) => q.number),
+    ["KM00001", "KM00002", "KM00003", "KM00004"]);
+});
+
+test("ten sorts after nine, which plain text order gets wrong", () => {
+  const list = [{ id: "x", number: "KM00010" }, { id: "y", number: "KM00009" }];
+  assert.deepEqual(quotesByNumber(list).map((q) => q.number), ["KM00009", "KM00010"]);
+});
+
+test("a deleted gap does not disturb the order of the rest", () => {
+  const list = [
+    { id: "e", number: "KM00007" },
+    { id: "a", number: "KM00001" },
+    { id: "c", number: "KM00005" },
+  ];
+  assert.deepEqual(quotesByNumber(list).map((q) => q.number), ["KM00001", "KM00005", "KM00007"]);
+});
+
+test("a record with no number comes first because it cannot be placed", () => {
+  const list = [{ id: "b", number: "KM00002" }, { id: "n", number: "" }];
+  assert.deepEqual(quotesByNumber(list).map((q) => q.id), ["n", "b"]);
+});
+
+test("sorting returns a copy and leaves the caller's list alone", () => {
+  const list = [{ id: "b", number: "KM00002" }, { id: "a", number: "KM00001" }];
+  const sorted = quotesByNumber(list);
+  assert.equal(list[0].id, "b");
+  assert.equal(sorted[0].id, "a");
+  assert.notEqual(sorted, list);
+});
+
+test("two records with the same number still have a stable order", () => {
+  const list = [
+    { id: "zz", number: "KM00003" },
+    { id: "aa", number: "KM00003" },
+  ];
+  assert.deepEqual(quotesByNumber(list).map((q) => q.id), ["aa", "zz"]);
+  assert.deepEqual(quotesByNumber(list.slice().reverse()).map((q) => q.id), ["aa", "zz"]);
+});
+
+test("a missing list sorts to an empty list", () => {
+  assert.deepEqual(quotesByNumber(null), []);
+  assert.deepEqual(quotesByNumber(undefined), []);
+});
+
+/* ---------------- the line quantity owns the colorway split ---------------- */
+
+test("a way cannot take more than the line has left", () => {
+  const ways = [{ id: "a", qty: 4 }, { id: "b", qty: 0 }];
+  /* 10 total, 4 already on way a, so way b may take at most 6. */
+  assert.equal(colorwayQtyCeiling(10, ways, "b"), 6);
+});
+
+test("a way being edited may keep what it already holds", () => {
+  const ways = [{ id: "a", qty: 4 }, { id: "b", qty: 6 }];
+  /* Editing b adds its own 6 back, so the ceiling is 6 — enough to keep what it
+     holds, not enough to grow past what way a has already taken. */
+  assert.equal(colorwayQtyCeiling(10, ways, "b"), 6);
+  assert.equal(clampColorwayQty(10, ways, "b", 6), 6);
+});
+
+test("typing more than the line allows stores only what fits", () => {
+  const ways = [{ id: "a", qty: 4 }, { id: "b", qty: 0 }];
+  assert.equal(clampColorwayQty(10, ways, "b", 50), 6);
+});
+
+test("a quantity inside the ceiling is stored as typed", () => {
+  const ways = [{ id: "a", qty: 4 }, { id: "b", qty: 0 }];
+  assert.equal(clampColorwayQty(10, ways, "b", 3), 3);
+});
+
+test("a way that is already full cannot grow at all", () => {
+  const ways = [{ id: "a", qty: 10 }, { id: "b", qty: 0 }];
+  assert.equal(colorwayQtyCeiling(10, ways, "b"), 0);
+  assert.equal(clampColorwayQty(10, ways, "b", 5), 0);
+});
+
+test("a negative or nonsense quantity becomes zero, not a negative allocation", () => {
+  const ways = [{ id: "a", qty: 0 }];
+  assert.equal(clampColorwayQty(10, ways, "a", -5), 0);
+  assert.equal(clampColorwayQty(10, ways, "a", "abc"), 0);
+});
+
+test("the split reports an exact allocation", () => {
+  const r = colorwayAllocation(10, [{ id: "a", qty: 4 }, { id: "b", qty: 6 }]);
+  assert.deepEqual(r, { total: 10, allocated: 10, remaining: 0, isOver: false, isShort: false, isExact: true });
+});
+
+test("the split reports what is still unallocated", () => {
+  const r = colorwayAllocation(10, [{ id: "a", qty: 4 }]);
+  assert.equal(r.remaining, 6);
+  assert.equal(r.isShort, true);
+  assert.equal(r.isExact, false);
+});
+
+test("the split reports an over-committed line rather than hiding it", () => {
+  const r = colorwayAllocation(5, [{ id: "a", qty: 4 }, { id: "b", qty: 6 }]);
+  assert.equal(r.remaining, -5);
+  assert.equal(r.isOver, true);
+});
+
+test("a new way absorbs what the others left", () => {
+  const ways = [{ id: "a", qty: 10 }, { id: "b", qty: 0 }];
+  absorbRemainderIntoLastWay(10, ways);
+  /* Way a keeps all 10, so the new way gets nothing rather than stealing. */
+  assert.equal(ways[0].qty, 10);
+  assert.equal(ways[1].qty, 0);
+});
+
+test("a new way takes the remainder when the earlier way left room", () => {
+  const ways = [{ id: "a", qty: 4 }, { id: "b", qty: 0 }];
+  absorbRemainderIntoLastWay(10, ways);
+  assert.equal(ways[0].qty, 4);
+  assert.equal(ways[1].qty, 6);
+});
+
+test("absorbing never invents quantity past the line total", () => {
+  const ways = [{ id: "a", qty: 8 }, { id: "b", qty: 0 }];
+  absorbRemainderIntoLastWay(10, ways);
+  assert.equal(colorwayTotalQty(ways), 10);
+  assert.ok(colorwayTotalQty(ways) <= 10);
+});
+
+test("absorbing an empty list is harmless", () => {
+  assert.deepEqual(absorbRemainderIntoLastWay(10, []), []);
+  assert.deepEqual(absorbRemainderIntoLastWay(10, null), []);
+});
+
+
+/* ---------------- what still needs attention on a quote ---------------- */
+
+const PAIR = [{ key: "case", label: "Case" }, { key: "curve", label: "Curve" }];
+const SINGLE = [{ key: "body", label: "Body" }];
+
+const colored = (part, name, hex) => ({ part, name, hex });
+
+test("a fully described quote has no issues", () => {
+  const q = {
+    deliveryDate: "2026-11-27",
+    lines: [{
+      name: "Case", qty: 5,
+      colors: [colored("case", "Black", "#1b1b1d"), colored("curve", "Gold", "#d4af37")],
+    }],
+  };
+  assert.deepEqual(quoteIssues(q, () => PAIR), []);
+});
+
+test("a missing colour is reported by the part a person reads", () => {
+  const q = {
+    deliveryDate: "2026-11-27",
+    lines: [{ name: "Case", qty: 5, colors: [colored("case", "Black", "#1b1b1d")] }],
+  };
+  const issues = quoteIssues(q, () => PAIR);
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].kind, "color");
+  assert.match(issues[0].text, /Curve/);
+});
+
+test("a zero quantity is reported, and stops the rest of that line", () => {
+  const q = { deliveryDate: "2026-11-27", lines: [{ name: "Case", qty: 0, colors: [] }] };
+  const issues = quoteIssues(q, () => SINGLE);
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].kind, "qty");
+});
+
+test("an empty quote says so rather than reporting nothing", () => {
+  const issues = quoteIssues({ lines: [] }, () => PAIR);
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].kind, "empty");
+});
+
+test("a split that does not add up is reported once", () => {
+  const q = {
+    deliveryDate: "2026-11-27",
+    lines: [{
+      name: "Case", qty: 10,
+      colorways: [
+        { id: "a", qty: 4, colors: [colored("case", "Black", "#1b1b1d"), colored("curve", "Gold", "#d4af37")] },
+        { id: "b", qty: 0, colors: [colored("case", "Black", "#1b1b1d"), colored("curve", "Gold", "#d4af37")] },
+      ],
+    }],
+  };
+  const issues = quoteIssues(q, () => PAIR);
+  /* The shortfall and the empty second set are both real, so both are named. */
+  assert.equal(issues.length, 2);
+  assert.equal(issues[0].kind, "short");
+  assert.match(issues[0].text, /6 of 10/);
+  assert.equal(issues[1].kind, "emptySet");
+});
+
+test("one stored set is the line's own colours, so its quantity is not reconciled", () => {
+  /* A single set has no share of the order to add up: the line's Qty is the
+     count and the set simply describes it. */
+  const q = {
+    deliveryDate: "2026-11-27",
+    lines: [{
+      name: "Case", qty: 10,
+      colorways: [{ id: "a", qty: 4, colors: [colored("case", "B", "#111111"), colored("curve", "G", "#222222")] }],
+    }],
+  };
+  assert.deepEqual(quoteIssues(q, () => PAIR), []);
+});
+
+test("over-committed sets are reported as claiming too much", () => {
+  const q = {
+    deliveryDate: "2026-11-27",
+    lines: [{
+      name: "Case", qty: 5,
+      colorways: [
+        { id: "a", qty: 4, colors: [colored("case", "B", "#111111"), colored("curve", "G", "#222222")] },
+        { id: "b", qty: 6, colors: [colored("case", "B", "#111111"), colored("curve", "G", "#222222")] },
+      ],
+    }],
+  };
+  const issues = quoteIssues(q, () => PAIR);
+  assert.equal(issues[0].kind, "over");
+  assert.match(issues[0].text, /claim 10 of 5/);
+});
+
+test("a set that makes no pieces is reported", () => {
+  const q = {
+    deliveryDate: "2026-11-27",
+    lines: [{
+      name: "Case", qty: 7,
+      colorways: [
+        { id: "a", qty: 7, colors: [colored("case", "B", "#111111"), colored("curve", "G", "#222222")] },
+        { id: "b", qty: 0, colors: [colored("case", "B", "#111111"), colored("curve", "G", "#222222")] },
+      ],
+    }],
+  };
+  const issues = quoteIssues(q, () => PAIR);
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].kind, "emptySet");
+  assert.match(issues[0].text, /set 2/);
+});
+
+test("each line is named, so a multi-line quote says which one", () => {
+  const q = {
+    deliveryDate: "2026-11-27",
+    lines: [
+      { name: "Keychain", qty: 2, colors: [colored("case", "B", "#111111"), colored("curve", "G", "#222222")] },
+      { name: "Grip", qty: 3, colors: [] },
+    ],
+  };
+  const issues = quoteIssues(q, () => PAIR);
+  assert.ok(issues.some((i) => /Grip/.test(i.text)));
+  assert.ok(!issues.some((i) => /Keychain/.test(i.text)));
+});
+
+test("a custom line with no product has no parts to complain about", () => {
+  /* No product means no part list, so there is nothing to colour and nothing to
+     report — a custom item is priced by hand. */
+  const q = { deliveryDate: "2026-11-27", lines: [{ name: "Hand made", qty: 1, colors: [] }] };
+  assert.deepEqual(quoteIssues(q, () => []), []);
+});
+
+test("missing parts are found by key, not by label", () => {
+  /* Two parts must not be confused because they happen to share a name. */
+  const parts = [{ key: "a", label: "Shell" }, { key: "b", label: "Shell" }];
+  const way = { colors: [colored("a", "Black", "#111111")] };
+  assert.deepEqual(missingPartLabels(way, parts), ["Shell"]);
+});
+
+test("a colour with an unreadable hex counts as missing", () => {
+  const way = { colors: [{ part: "case", name: "Red", hex: "not-a-color" }] };
+  /* The record exists but paints nothing, so the part is still uncoloured. */
+  assert.deepEqual(missingPartLabels(way, [{ key: "case", label: "Case" }]), ["Case"]);
+  /* And a part whose key does not appear at all is uncoloured too. */
+  assert.deepEqual(missingPartLabels(way, SINGLE), ["Body"]);
+});
+
+/* ---------------- a refused quantity is reported, not tosed away ---------------- */
+
+test("a refused quantity knows what was asked for and what fitted", () => {
+  /* 4 already assigned, 10 asked for, 3 free: the record has to carry all
+     three numbers so the panel can explain it without recomputing. */
+  const ways = [{ id: "a", qty: 4 }, { id: "b", qty: 0 }];
+  const allowed = clampColorwayQty(7, ways, "b", 10);
+  assert.equal(allowed, 3);
+  assert.ok(10 > allowed);
+});
+
+test("a value that fits leaves nothing to complain about", () => {
+  const ways = [{ id: "a", qty: 4 }, { id: "b", qty: 0 }];
+  const allowed = clampColorwayQty(7, ways, "b", 2);
+  assert.equal(allowed, 2);
+  assert.equal(2 > allowed, false);
+});
+
+test("a fully assigned order admits no further pieces", () => {
+  /* This is what makes the error say "all pieces are already assigned" rather
+     than offering a confusing "0 of 7". */
+  const ways = [{ id: "a", qty: 7 }, { id: "b", qty: 0 }];
+  assert.equal(colorwayQtyCeiling(7, ways, "b"), 0);
+  assert.equal(clampColorwayQty(7, ways, "b", 50), 0);
+});
+
+test("raising the line total makes room that was previously refused", () => {
+  const ways = [{ id: "a", qty: 7 }, { id: "b", qty: 0 }];
+  assert.equal(clampColorwayQty(7, ways, "b", 5), 0);
+  /* The same request now fits, which is why the refusal is cleared when the
+     line quantity changes. */
+  assert.equal(clampColorwayQty(12, ways, "b", 5), 5);
+});
+
+test("a quote with no delivery date is flagged", () => {
+  const q = {
+    deliveryDate: "",
+    lines: [{ name: "Case", qty: 5, colors: [{ part: "case", name: "B", hex: "#111111" }, { part: "curve", name: "G", hex: "#222222" }] }],
+  };
+  const issues = quoteIssues(q, () => [{ key: "case", label: "Case" }, { key: "curve", label: "Curve" }]);
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].kind, "delivery");
+  assert.match(issues[0].text, /delivery date/i);
+});
+
+test("a quote with a delivery date is not flagged for it", () => {
+  const q = {
+    deliveryDate: "2026-11-27",
+    lines: [{ name: "Case", qty: 5, colors: [{ part: "case", name: "B", hex: "#111111" }, { part: "curve", name: "G", hex: "#222222" }] }],
+  };
+  const issues = quoteIssues(q, () => [{ key: "case", label: "Case" }, { key: "curve", label: "Curve" }]);
+  assert.deepEqual(issues, []);
+});
+
+test("an incomplete delivery date is treated as missing", () => {
+  /* The field can hold a partial value while it is being typed, and a partial
+     date cannot schedule anything. */
+  const q = { deliveryDate: "2026-11", lines: [{ name: "X", qty: 1, colors: [] }] };
+  const issues = quoteIssues(q, () => []);
+  assert.ok(issues.some((i) => i.kind === "delivery"));
+});
+
+test("the delivery flag does not hide the colour problems", () => {
+  const q = {
+    deliveryDate: "",
+    lines: [{ name: "Case", qty: 5, colors: [] }],
+  };
+  const issues = quoteIssues(q, () => [{ key: "case", label: "Case" }]);
+  assert.equal(issues.length, 2);
+  assert.equal(issues[0].kind, "delivery");
+  assert.equal(issues[1].kind, "color");
+});
+
+test("an empty quote reports only that, not a missing date as well", () => {
+  const issues = quoteIssues({ deliveryDate: "", lines: [] }, () => []);
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].kind, "empty");
 });

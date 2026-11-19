@@ -44,3 +44,47 @@ ended by deleting its row in `auth_sessions`. Sessions last 12 hours.
 
 Wrong codes are counted per address in `auth_attempts`; a correct code is never
 counted, and a blocked address can still get in with the code.
+
+## Shared data and concurrent edits
+
+One `app_state` row holds the whole shop as JSONB. Every save is a **full-state
+write**, so anything that protects one machine's view from another's lives in
+`writeState` (`lib/state.ts`) and in the `merge*` helpers (`lib/shop-model.mjs`).
+
+**Two devices, one save.** A write carries the `baseRevision` it read. If the
+stored revision has moved, the write is refused with `409`; the client re-fetches,
+merges its own records in, and retries once. That is optimistic concurrency, and
+it is what stops simultaneous saves from overwriting each other wholesale.
+
+**A page that is behind must not destroy data.** Merging is the answer, not
+trusting the payload:
+
+- a product the save never mentions is kept, unless its id is tombstoned
+  (`mergeProducts` + `mergeTombstones`)
+- a deleted product stays deleted: `app_state.deletedProductIds` is a permanent
+  tombstone list, so a page loaded before the delete cannot send it back
+- a completed order stays completed unless explicitly deleted (`mergeQuoteRecords`)
+- a scalar setting a page has never heard of is not erased (`mergeSharedInputs`)
+- material and printer libraries only grow (`mergeSharedFilaments`,
+  `mergeSharedPrinters`)
+- assembly offsets are backfilled for pages built before they existed
+  (`mergeSharedAssembly`)
+
+The tombstone list is **server-owned**: the client's copy is discarded and rebuilt
+as a union of what is stored plus this request's deletions. A client that drops a
+tombstone would otherwise revive the product on its next save.
+
+**Known gap:** within a *single* record, a shared scalar is still last-write-wins.
+Two people changing the same rate at once lose one value with no warning. See
+`docs/deferred-edit-conflicts.md` before changing this area.
+
+**Presence is a warning, not a lock.** A device claims the order it has loaded
+(`app/api/presence`, `lib/edit-claim.mjs`) and refreshes every 15s; a claim older
+than 60s stops counting on its own. That expiry is deliberate — a real lock's
+failure mode is an order nobody can open again because one laptop slept mid-edit.
+Never turn this into a block without solving stale-lock release first.
+
+**Polling.** The page asks for a revision stamp every 3s while visible, and pulls
+the full record only when the revision moved. A pull is skipped whenever this
+device has unsaved work (`pullIsSafe`), so a background refresh can never overwrite
+what someone is typing.
