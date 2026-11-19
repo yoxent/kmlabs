@@ -8,7 +8,7 @@ export const runtime = "nodejs";
    pulls the full list when it changes, so a hidden or unchanged dataset costs
    one small response instead of the whole customer list. */
 export async function GET(request: Request) {
-  const denied = requireCode(request);
+  const denied = await requireCode(request);
   if (denied) return denied;
   const revision = await currentRevision();
   return Response.json({ revision }, { headers: { "cache-control": "no-store" } });

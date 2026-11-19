@@ -7,7 +7,7 @@
     "build": "node scripts/prebuild.mjs && node scripts/migrate.mjs && next build",
     "start": "node scripts/prebuild.mjs && next start",
     "dev": "node scripts/prebuild.mjs && next dev",
-    "test": "node --test tests/shop-model.test.mjs tests/public-order.test.mjs"
+    "test": "node --test tests/shop-model.test.mjs tests/public-order.test.mjs tests/rate-limit-policy.test.mjs tests/rate-limit.test.mjs tests/auth-gate.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

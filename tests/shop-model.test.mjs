@@ -6,7 +6,16 @@ import {
   materialRequirementsFor,
   measurementBasis,
   mergeSharedFilaments,
+  mergeSharedInputs,
   mergeSharedPrinters,
+  normalizeHex,
+  normalizeColor,
+  normalizeColorList,
+  hexToRgb,
+  rgbToHex,
+  rgbToHsl,
+  hslToRgb,
+  colorNameFor,
   normalizeMaterialRequirement,
   printerPerHour,
   printersFromInputs,
@@ -21,6 +30,35 @@ import {
   draftAfterAdopt,
   lowestFreeQuoteNumber,
   mergeQuoteRecords,
+  syncFailure,
+  DEFAULT_ASSEMBLY_MIN,
+  assemblyMinutesOf,
+  assemblyBasisOf,
+  assemblyMinutesPerPiece,
+  printMinutesPerPiece,
+  productionMinutesPerPiece,
+  parseDurationText,
+  lineProductionMinutes,
+  quoteProductionMinutes,
+  addDaysIso,
+  daysBetweenIso,
+  isIsoDate,
+  normalizeProductionEntries,
+  quoteScheduledMinutes,
+  quoteHasSchedule,
+  PRODUCTION_STATUSES,
+  normalizeProductionStatus,
+  productionStatusOf,
+  productionIsOpen,
+  latestStartTone,
+  DEFAULT_SOON_DAYS,
+  scheduleMinutesByDate,
+  latestStartFor,
+  productionDateAllowed,
+  mergeSharedAssembly,
+  productionDayFull,
+  dayMinutesLeft,
+  pullIsSafe,
 } from "../lib/shop-model.mjs";
 
 const ratesInput = {
@@ -438,6 +476,45 @@ test("an older save cannot wipe printers another machine stored", () => {
   assert.equal(replaced.printers.length, 1);
 });
 
+/* The failure this guards: a machine on an older build saves one quote, and its
+   payload has no key for a setting added since. Writing that verbatim erased
+   the setting for every machine, which silently changed which days read as full
+   and when jobs had to start. */
+test("an older save cannot wipe a shop setting it has never heard of", () => {
+  const stored = { wastePct: 5, capacityHoursPerDay: 10, productionSoonDays: 2 };
+  const olderPage = { wastePct: 5 };
+
+  const merged = mergeSharedInputs(olderPage, stored);
+  assert.equal(merged.capacityHoursPerDay, 10);
+  assert.equal(merged.productionSoonDays, 2);
+  assert.equal(merged.wastePct, 5);
+});
+
+test("a setting the page does send always wins, including a deliberate zero", () => {
+  const stored = { capacityHoursPerDay: 10, productionSoonDays: 2 };
+  const merged = mergeSharedInputs({ capacityHoursPerDay: 6, productionSoonDays: 0 }, stored);
+  assert.equal(merged.capacityHoursPerDay, 6);
+  /* Zero turns the heads-up off, so it must not be mistaken for "absent". */
+  assert.equal(merged.productionSoonDays, 0);
+});
+
+test("the lists keep their own rules and are not copied as plain values", () => {
+  const stored = {
+    filaments: [{ id: "pla", name: "PLA", spoolPrice: 1000, netGrams: 1000 }],
+    printers: [{ id: "fast", name: "Fast", watts: 200, purchasePrice: 1, lifeHours: 10, maintPerHour: 0 }],
+  };
+  /* The scalar merge leaves both lists alone, so the list merges still decide. */
+  const merged = mergeSharedInputs({}, stored);
+  assert.equal(merged.filaments, undefined);
+  assert.equal(merged.printers, undefined);
+});
+
+test("a missing record on either side is not an error", () => {
+  assert.deepEqual(mergeSharedInputs(undefined, { capacityHoursPerDay: 10 }), { capacityHoursPerDay: 10 });
+  assert.deepEqual(mergeSharedInputs({ wastePct: 5 }, undefined), { wastePct: 5 });
+  assert.deepEqual(mergeSharedInputs(null, null), {});
+});
+
 test("slicer time for the whole batch is not multiplied by the quantity", () => {
   const rates = deriveRates(Object.assign({}, ratesInput, {
     failurePct: 0,
@@ -611,7 +688,7 @@ test("version 1 with one unit keeps grams and copies calculator hands-on minutes
       parts: [{ id: "t1", name: "Body", grams: 8, minutes: 16 }],
     }],
   });
-  assert.equal(out.version, 3);
+  assert.equal(out.version, 4);
   assert.equal(out.products[0].batchQuantity, 12);
   assert.equal(out.products[0].successfulQuantity, 12);
   assert.equal(out.products[0].grams, undefined);
@@ -651,7 +728,7 @@ test("the old batch of 1 becomes 12 once, and a later choice of 1 stays", () => 
     version: 2,
     products: [{ id: "p", batchQuantity: 1, successfulQuantity: 1, parts: [{ grams: 5 }] }],
   });
-  assert.equal(once.version, 3);
+  assert.equal(once.version, 4);
   assert.equal(once.products[0].batchQuantity, 12);
   assert.equal(once.products[0].successfulQuantity, 12);
   assert.equal(once.products[0].parts[0].grams, 5);
@@ -739,4 +816,587 @@ test("a fractional unit count rounds, and a missing hands-on value is 10", () =>
   });
   assert.equal(out.products[0].parts[0].grams, 13 / 3);
   assert.equal(out.products[0].handsOnMin, 10 / 3);
+});
+
+/* A save is not "sent" until the server accepts it. The debounced push clears
+   its queue before the request leaves, so a failure that is not put back is a
+   silent data loss. These pin the verdict that decides whether to put it back. */
+
+test("an ended session keeps the pending write and asks for an unlock", () => {
+  const v = syncFailure(401, true);
+  assert.equal(v.keepsWrite, true);
+  assert.equal(v.needsUnlock, true);
+  assert.match(v.message, /unlock/i);
+});
+
+test("a rejected code is an unlock, not a network problem", () => {
+  /* 403 is the same decision for the user, so it must not fall through to the
+     generic "could not be reached" wording. */
+  assert.equal(syncFailure(403, false).needsUnlock, true);
+});
+
+test("a busy server keeps the write without asking for the code again", () => {
+  const v = syncFailure(429, true);
+  assert.equal(v.keepsWrite, true);
+  assert.equal(v.needsUnlock, false);
+});
+
+test("being offline keeps the write, because it is still the user's", () => {
+  const v = syncFailure(0, true);
+  assert.equal(v.keepsWrite, true);
+  assert.equal(v.needsUnlock, false);
+  assert.match(v.message, /kept on this device/i);
+});
+
+test("a server error keeps the write too", () => {
+  const v = syncFailure(500, true);
+  assert.equal(v.keepsWrite, true);
+  assert.equal(v.needsUnlock, false);
+});
+
+test("no message claims the code is wrong", () => {
+  /* Before sessions exist a 401 means the stored code was rejected; after them
+     it means the session expired. The wording must be true in both, so it must
+     not assert either cause. */
+  for (const status of [401, 403, 429, 500, 0]) {
+    const msg = syncFailure(status, true).message;
+    assert.ok(!/wrong code/i.test(msg), `${status}: ${msg}`);
+    assert.ok(msg.length > 0);
+  }
+});
+
+/* ---------------- production time ---------------- */
+
+test("a part with no assembly minutes starts at zero", () => {
+  /* Most parts need no hand work, so the offset must not add time by itself. */
+  assert.equal(DEFAULT_ASSEMBLY_MIN, 0);
+  assert.equal(assemblyMinutesOf({ minutes: 40 }), 0);
+  assert.equal(assemblyMinutesOf({ assemblyMin: "" }), 0);
+  assert.equal(assemblyMinutesOf(null), 0);
+});
+
+test("assembly minutes someone typed are kept", () => {
+  assert.equal(assemblyMinutesOf({ assemblyMin: 0 }), 0);
+  assert.equal(assemblyMinutesOf({ assemblyMin: 5 }), 5);
+  assert.equal(assemblyMinutesOf({ assemblyMin: 12.5 }), 12.5);
+});
+
+test("assembly basis falls back to per piece", () => {
+  assert.equal(assemblyBasisOf({}), "per_unit");
+  assert.equal(assemblyBasisOf({ assemblyBasis: "per_batch" }), "per_batch");
+  assert.equal(assemblyBasisOf({ assemblyBasis: "nonsense" }), "per_unit");
+});
+
+test("per piece assembly is one piece's time, per batch is shared by the batch", () => {
+  const perPiece = { batchQuantity: 4, successfulQuantity: 4, parts: [{ minutes: 10, assemblyMin: 5 }] };
+  assert.equal(assemblyMinutesPerPiece(perPiece), 5);
+  assert.equal(printMinutesPerPiece(perPiece), 10);
+  assert.equal(productionMinutesPerPiece(perPiece), 15);
+
+  const perBatch = { batchQuantity: 4, successfulQuantity: 4, parts: [{ minutes: 10, assemblyMin: 8, assemblyBasis: "per_batch" }] };
+  assert.equal(assemblyMinutesPerPiece(perBatch), 2);
+  assert.equal(productionMinutesPerPiece(perBatch), 12);
+});
+
+test("a short batch puts the whole run's time on the pieces that sold", () => {
+  /* Two of four succeeded: the two sellable pieces carry the run. */
+  const product = { batchQuantity: 4, successfulQuantity: 2, parts: [{ minutes: 8, durationBasis: "per_batch", assemblyMin: 8, assemblyBasis: "per_batch" }] };
+  assert.equal(printMinutesPerPiece(product), 4);
+  assert.equal(assemblyMinutesPerPiece(product), 4);
+});
+
+test("print time never includes assembly, so the machine rate is untouched", () => {
+  const product = { batchQuantity: 1, successfulQuantity: 1, parts: [{ minutes: 60, assemblyMin: 30 }] };
+  assert.equal(printMinutesPerPiece(product), 60);
+  assert.equal(productionMinutesPerPiece(product), 90);
+});
+
+test("a duration written on a quote line is read back", () => {
+  assert.equal(parseDurationText("PLA 21g · 2 h 56min"), 176);
+  assert.equal(parseDurationText("PLA 6g · 12min"), 12);
+  assert.equal(parseDurationText("1 d 2 h"), 1560);
+  assert.equal(parseDurationText("no time here"), 0);
+  assert.equal(parseDurationText(""), 0);
+  assert.equal(parseDurationText(null), 0);
+});
+
+test("the same text parses the same way twice", () => {
+  /* The parser keeps a module-level expression, so a second pass must not
+     resume where the first stopped. */
+  assert.equal(parseDurationText("3h"), 180);
+  assert.equal(parseDurationText("3h"), 180);
+});
+
+test("a line with a live product uses the product, scaled by quantity", () => {
+  const product = { batchQuantity: 1, successfulQuantity: 1, parts: [{ minutes: 20, assemblyMin: 10 }] };
+  const line = { qty: 3, production: "PLA 9g · 5min" };
+  const out = lineProductionMinutes(line, product);
+  assert.equal(out.minutes, 90);
+  assert.equal(out.estimated, false);
+});
+
+test("a line whose product is gone falls back to its stored text", () => {
+  const out = lineProductionMinutes({ qty: 2, production: "PLA 21g · 1 h" }, null);
+  assert.equal(out.minutes, 120);
+  assert.equal(out.estimated, true);
+});
+
+test("a whole quote adds up its lines", () => {
+  const products = { p1: { batchQuantity: 1, successfulQuantity: 1, parts: [{ minutes: 30, assemblyMin: 5 }] } };
+  const quote = { lines: [{ productId: "p1", qty: 2 }, { productId: "gone", qty: 1, production: "1h" }] };
+  assert.equal(quoteProductionMinutes(quote, (id) => products[id]), 130);
+});
+
+test("dates walk without drifting by a day", () => {
+  assert.equal(isIsoDate("2026-11-19"), true);
+  assert.equal(isIsoDate("2026-02-31"), false);
+  assert.equal(isIsoDate(""), false);
+  assert.equal(addDaysIso("2026-11-19", 1), "2026-11-20");
+  assert.equal(addDaysIso("2026-12-31", 1), "2027-01-01");
+  assert.equal(addDaysIso("2026-03-01", -1), "2026-02-28");
+  assert.equal(daysBetweenIso("2026-11-19", "2026-11-24"), 5);
+});
+
+test("schedule entries drop bad dates and keep the rest", () => {
+  const list = normalizeProductionEntries([
+    { date: "2026-11-20", minutes: 120 },
+    { date: "no", minutes: 60 },
+    { date: "2026-11-21", minutes: -5 },
+  ]);
+  assert.equal(list.length, 2);
+  assert.equal(list[0].date, "2026-11-20");
+  assert.equal(list[1].minutes, 0);
+  assert.ok(list[0].id);
+});
+
+test("an order can hold several dates", () => {
+  const q = { production: normalizeProductionEntries([
+    { date: "2026-11-20", minutes: 240 },
+    { date: "2026-11-21", minutes: 120 },
+  ]) };
+  assert.equal(quoteScheduledMinutes(q), 360);
+});
+
+test("delivered orders stop loading the calendar", () => {
+  const load = scheduleMinutesByDate([
+    { production: [{ date: "2026-11-20", minutes: 120 }] },
+    { deliveryStatus: "Delivered", production: [{ date: "2026-11-20", minutes: 600 }] },
+  ]);
+  assert.equal(load["2026-11-20"], 120);
+});
+
+test("latest start is the day the job still fits before delivery", () => {
+  /* 8h a day, a 10h job due on the 24th: the 23rd alone is not enough, so the
+     run has to begin on the 22nd. */
+  assert.equal(latestStartFor(600, "2026-11-24", {}, 480, "2026-11-19"), "2026-11-22");
+});
+
+test("a booked day pushes the latest start back", () => {
+  /* The 23rd is already full, so the run starts a day earlier still. */
+  assert.equal(latestStartFor(600, "2026-11-24", { "2026-11-23": 480 }, 480, "2026-11-19"), "2026-11-21");
+});
+
+test("a job that fits in one clear day starts the day before delivery", () => {
+  assert.equal(latestStartFor(120, "2026-11-24", {}, 480, "2026-11-19"), "2026-11-23");
+});
+
+test("a job whose start would be in the past reports nothing", () => {
+  /* 23rd and 22nd are full, so only the 21st could hold the run — but today is
+     the 21st and the walk already passed it, so the job is already late. */
+  assert.equal(latestStartFor(600, "2026-11-24", { "2026-11-23": 480, "2026-11-22": 480 }, 480, "2026-11-21"), "");
+});
+
+test("no capacity or no delivery date leaves the start unknown", () => {
+  assert.equal(latestStartFor(60, "2026-11-24", {}, 0, "2026-11-19"), "");
+  assert.equal(latestStartFor(60, "", {}, 480, "2026-11-19"), "");
+  assert.equal(latestStartFor(0, "2026-11-24", {}, 480, "2026-11-19"), "");
+});
+
+/* The race: a save fails with 401, the code is cleared so no retry can run, and
+   the edit waits in memory. Reloading at the gate used to lose it, because the
+   in-memory counters come back equal and the boot-time pull replaced local
+   state with the server's older copy. These pin the rule that prevents it. */
+
+test("an unsaved edit blocks a pull even after a reload", () => {
+  /* Every in-memory signal is clear, exactly as it is on a fresh boot. */
+  const freshBoot = pullIsSafe({ dirty: false, pending: false, pushing: false, editing: false, unacked: false });
+  assert.equal(freshBoot, true, "a settled device may pull");
+
+  /* Same boot, but the durable flag survived from before the reload. */
+  const withEdit = pullIsSafe({ dirty: true, pending: false, pushing: false, editing: false, unacked: false });
+  assert.equal(withEdit, false, "a dirty device must not adopt the server copy");
+});
+
+test("every in-flight reason blocks a pull on its own", () => {
+  const clear = { dirty: false, pending: false, pushing: false, editing: false, unacked: false };
+  for (const reason of ["pending", "pushing", "editing", "unacked"]) {
+    assert.equal(pullIsSafe({ ...clear, [reason]: true }), false, `${reason} should block`);
+  }
+});
+
+test("nothing is required for a pull that is safe", () => {
+  assert.equal(pullIsSafe(), true);
+  assert.equal(pullIsSafe({}), true);
+});
+
+test("a 401 with unsaved edits keeps the write; a 401 without them does not", () => {
+  /* keepWrite drives the durable flag, so it must be true exactly when there is
+     something worth not losing. */
+  assert.equal(syncFailure(401, true).keepsWrite, true);
+  assert.equal(syncFailure(401, false).keepsWrite, false);
+});
+
+test("only a 401 or 403 sends the user back to the gate", () => {
+  /* Asking for the code again on a 500 or an offline blip would interrupt the
+     user for nothing. */
+  for (const status of [429, 500, 502, 0]) {
+    assert.equal(syncFailure(status, true).needsUnlock, false, `${status} must not lock`);
+  }
+  assert.equal(syncFailure(401, false).needsUnlock, true);
+  assert.equal(syncFailure(403, false).needsUnlock, true);
+});
+
+test("a production date must fall before the delivery date", () => {
+  assert.equal(productionDateAllowed("2026-11-23", "2026-11-24"), true);
+  assert.equal(productionDateAllowed("2026-11-24", "2026-11-24"), false);
+  assert.equal(productionDateAllowed("2026-11-25", "2026-11-24"), false);
+});
+
+test("clearing a production date is always allowed", () => {
+  /* Removing a schedule entry is not a scheduling decision, so the delivery
+     rule has nothing to say about an empty date. */
+  assert.equal(productionDateAllowed("", "2026-11-24"), true);
+  assert.equal(productionDateAllowed("not a date", "2026-11-24"), false);
+});
+
+test("an order with no delivery date does not block a production date", () => {
+  /* There is nothing to be before yet; the tab asks for a delivery date and
+     never offers a picker until there is one. */
+  assert.equal(productionDateAllowed("2026-11-20", ""), true);
+});
+
+test("a saved placeholder offset of five becomes zero once", () => {
+  /* Five was the first default. It is replaced by the shop's zero, so existing
+     products do not carry time nobody asked for. */
+  const raw = {
+    version: 3,
+    products: [{ id: "p1", parts: [{ id: "t1", minutes: 30, assemblyMin: 5 }] }],
+  };
+  const out = migrateShopState(raw);
+  assert.equal(out.version, 4);
+  assert.equal(out.products[0].parts[0].assemblyMin, 0);
+});
+
+test("an assembly time someone typed is not overwritten by the migration", () => {
+  const raw = {
+    version: 3,
+    products: [{ id: "p1", parts: [{ id: "t1", minutes: 30, assemblyMin: 12 }] }],
+  };
+  const out = migrateShopState(raw);
+  assert.equal(out.products[0].parts[0].assemblyMin, 12);
+});
+
+test("a part with no stored offset is left for the default to fill", () => {
+  const raw = {
+    version: 3,
+    products: [{ id: "p1", parts: [{ id: "t1", minutes: 30 }] }],
+  };
+  const out = migrateShopState(raw);
+  assert.equal(out.products[0].parts[0].assemblyMin, undefined);
+});
+
+test("a version 4 save is not walked again", () => {
+  /* A deliberate 5 typed after the migration must survive later loads. */
+  const raw = {
+    version: 4,
+    products: [{ id: "p1", parts: [{ id: "t1", minutes: 30, assemblyMin: 5 }] }],
+  };
+  const out = migrateShopState(raw);
+  assert.equal(out.version, 4);
+  assert.equal(out.products[0].parts[0].assemblyMin, 5);
+});
+
+test("a save from a page without assembly fields does not erase them", () => {
+  /* This is the real failure: an open tab built before offsets existed sends a
+     part with no assemblyMin, and the shared record must not lose it. */
+  const stored = [{ id: "p1", parts: [{ id: "t1", minutes: 30, assemblyMin: 12, assemblyBasis: "per_batch" }] }];
+  const incoming = [{ id: "p1", parts: [{ id: "t1", minutes: 30 }] }];
+  const out = mergeSharedAssembly(incoming, stored, 4, 4);
+  assert.equal(out.products[0].parts[0].assemblyMin, 12);
+  assert.equal(out.products[0].parts[0].assemblyBasis, "per_batch");
+});
+
+test("a value the page did send is kept over the stored one", () => {
+  const stored = [{ id: "p1", parts: [{ id: "t1", assemblyMin: 12 }] }];
+  const incoming = [{ id: "p1", parts: [{ id: "t1", assemblyMin: 0 }] }];
+  const out = mergeSharedAssembly(incoming, stored, 4, 4);
+  assert.equal(out.products[0].parts[0].assemblyMin, 0);
+});
+
+test("a part the record has never seen is left as sent", () => {
+  const stored = [{ id: "p1", parts: [{ id: "t1", assemblyMin: 12 }] }];
+  const incoming = [{ id: "p1", parts: [{ id: "t1", assemblyMin: 12 }, { id: "t2", assemblyMin: 3 }] }];
+  const out = mergeSharedAssembly(incoming, stored, 4, 4);
+  assert.equal(out.products[0].parts[1].assemblyMin, 3);
+});
+
+test("the record version never moves back to what an older page reports", () => {
+  /* If a v3 page could lower the version, the five-to-zero pass would run
+     again over offsets someone has since typed. */
+  const out = mergeSharedAssembly([], [], 3, 4);
+  assert.equal(out.version, 4);
+});
+
+test("a newer page may still raise the version", () => {
+  const out = mergeSharedAssembly([], [], 5, 4);
+  assert.equal(out.version, 5);
+});
+
+/* ---------------- a day that is already full ---------------- */
+
+test("a day booked to capacity cannot take another order", () => {
+  assert.equal(productionDayFull("2026-11-20", { "2026-11-20": 480 }, 480), true);
+  assert.equal(productionDayFull("2026-11-20", { "2026-11-20": 600 }, 480), true);
+});
+
+test("a day with room left still accepts an order", () => {
+  assert.equal(productionDayFull("2026-11-20", { "2026-11-20": 120 }, 480), false);
+  assert.equal(productionDayFull("2026-11-20", {}, 480), false);
+});
+
+test("room left is what the day has not booked yet", () => {
+  assert.equal(dayMinutesLeft("2026-11-20", { "2026-11-20": 120 }, 480), 360);
+  assert.equal(dayMinutesLeft("2026-11-20", {}, 480), 480);
+  assert.equal(dayMinutesLeft("2026-11-20", { "2026-11-20": 600 }, 480), 0);
+});
+
+test("no capacity figure means no day is called full", () => {
+  /* Without a ceiling there is nothing to compare against, so the picker must
+     not refuse dates it cannot judge. */
+  assert.equal(productionDayFull("2026-11-20", { "2026-11-20": 9999 }, 0), false);
+  assert.equal(productionDayFull("bad-date", { "2026-11-20": 9999 }, 480), false);
+});
+
+/* ---------------- a row waiting for a date ---------------- */
+
+test("a row added without a date survives a save", () => {
+  /* Add date adds an empty row. It must not be dropped on the next save, or
+     the row disappears while the user is choosing. */
+  const list = normalizeProductionEntries([
+    { id: "p1", date: "", minutes: 120 },
+    { id: "p2", date: "2026-11-20", minutes: 60 },
+  ]);
+  assert.equal(list.length, 2);
+  assert.equal(list[0].date, "");
+  assert.equal(list[0].minutes, 120);
+});
+
+test("a date that is present but unreadable is still dropped", () => {
+  const list = normalizeProductionEntries([
+    { id: "p1", date: "2026-13-45", minutes: 60 },
+    { id: "p2", date: "", minutes: 30 },
+  ]);
+  assert.equal(list.length, 1);
+  assert.equal(list[0].id, "p2");
+});
+
+test("an order with only an undated row still counts as unscheduled", () => {
+  /* It belongs in Waiting until a date is picked, not in Scheduled. */
+  assert.equal(quoteHasSchedule({ production: [{ id: "p1", date: "", minutes: 120 }] }), false);
+  assert.equal(quoteHasSchedule({ production: [{ id: "p1", date: "2026-11-20", minutes: 120 }] }), true);
+  assert.equal(quoteHasSchedule({ production: [] }), false);
+});
+
+test("an undated row books no time against any day", () => {
+  const load = scheduleMinutesByDate([
+    { production: [{ date: "", minutes: 999 }, { date: "2026-11-20", minutes: 60 }] },
+  ]);
+  assert.equal(load["2026-11-20"], 60);
+  assert.equal(load[""], undefined);
+});
+
+/* ---------------- production status is set, never inferred ---------------- */
+
+test("the three production states are the only accepted values", () => {
+  assert.deepEqual(PRODUCTION_STATUSES, ["Pending", "Started", "Done"]);
+  assert.equal(normalizeProductionStatus("Started"), "Started");
+  assert.equal(normalizeProductionStatus("Done"), "Done");
+  assert.equal(normalizeProductionStatus("finished"), "Pending");
+  assert.equal(normalizeProductionStatus(""), "Pending");
+  assert.equal(normalizeProductionStatus(null), "Pending");
+  assert.equal(normalizeProductionStatus(undefined), "Pending");
+});
+
+test("an order with no status reads as pending", () => {
+  /* Every saved order predates this field, so a missing value must not look
+     like finished work. */
+  assert.equal(productionStatusOf({}), "Pending");
+  assert.equal(productionStatusOf(null), "Pending");
+});
+
+test("a scheduled date does not make an order started or done", () => {
+  /* The whole reason the status is stored: a date in the past says the work
+     was planned for that day, not that anyone printed it. */
+  const plannedYesterday = { production: [{ date: "2026-11-18", minutes: 480 }] };
+  assert.equal(productionStatusOf(plannedYesterday), "Pending");
+  assert.equal(productionIsOpen(plannedYesterday), true);
+});
+
+test("only Done closes an order off the queue", () => {
+  assert.equal(productionIsOpen({ productionStatus: "Pending" }), true);
+  assert.equal(productionIsOpen({ productionStatus: "Started" }), true);
+  assert.equal(productionIsOpen({ productionStatus: "Done" }), false);
+});
+
+test("a finished run frees the day it was booked on", () => {
+  const load = scheduleMinutesByDate([
+    { production: [{ date: "2026-11-20", minutes: 480 }] },
+    { productionStatus: "Done", production: [{ date: "2026-11-20", minutes: 480 }] },
+  ]);
+  assert.equal(load["2026-11-20"], 480);
+});
+
+test("a started run still holds its place", () => {
+  /* Started work is on the machine, so the day is still spoken for. */
+  const load = scheduleMinutesByDate([
+    { productionStatus: "Started", production: [{ date: "2026-11-20", minutes: 300 }] },
+  ]);
+  assert.equal(load["2026-11-20"], 300);
+});
+
+/* ---------------- material colors ---------------- */
+
+test("a hex code is accepted in the forms a person types", () => {
+  assert.equal(normalizeHex("#1A1A1A"), "#1a1a1a");
+  assert.equal(normalizeHex("1a1a1a"), "#1a1a1a");
+  /* The three-digit shorthand means doubled digits. */
+  assert.equal(normalizeHex("#abc"), "#aabbcc");
+  assert.equal(normalizeHex("  #FFF  "), "#ffffff");
+});
+
+test("something that is not a color is refused rather than guessed", () => {
+  /* Storing black for "red" would be worse than refusing the value. */
+  assert.equal(normalizeHex("red"), "");
+  assert.equal(normalizeHex("#GGG"), "");
+  assert.equal(normalizeHex("#12345"), "");
+  assert.equal(normalizeHex(""), "");
+  assert.equal(normalizeHex(null), "");
+});
+
+test("a color keeps its name and stock flag", () => {
+  const c = normalizeColor({ id: "c1", name: " Matte Black ", hex: "#111111", inStock: false });
+  assert.deepEqual(c, { id: "c1", name: "Matte Black", hex: "#111111", inStock: false });
+  /* A new colour is one the shop intends to print, so stock defaults on. */
+  assert.equal(normalizeColor({ name: "Ivory", hex: "#fffff0" }).inStock, true);
+});
+
+test("an unnamed color is labelled by its hex", () => {
+  assert.equal(normalizeColor({ hex: "#123456" }).name, "#123456");
+});
+
+test("a palette drops entries it cannot paint", () => {
+  const list = normalizeColorList([
+    { id: "a", name: "Black", hex: "#000000" },
+    { id: "b", name: "Broken", hex: "nope" },
+    { id: "c", name: "White", hex: "#fff" },
+  ]);
+  assert.equal(list.length, 2);
+  assert.equal(list[0].name, "Black");
+  assert.equal(list[1].hex, "#ffffff");
+  assert.deepEqual(normalizeColorList(undefined), []);
+});
+
+test("rgb and hex convert both ways without drift", () => {
+  assert.deepEqual(hexToRgb("#ff8000"), { r: 255, g: 128, b: 0 });
+  assert.equal(rgbToHex(255, 128, 0), "#ff8000");
+  assert.equal(rgbToHex(300, -5, 12.6), "#ff000d");
+});
+
+test("hsl round-trips through rgb", () => {
+  const hsl = rgbToHsl(255, 128, 0);
+  assert.equal(Math.round(hsl.h), 30);
+  assert.equal(Math.round(hsl.s), 100);
+  const back = hslToRgb(hsl.h, hsl.s, hsl.l);
+  assert.deepEqual(back, { r: 255, g: 128, b: 0 });
+  /* A grey has no hue, and must not produce a stray colour. */
+  assert.deepEqual(hslToRgb(0, 0, 50), { r: 128, g: 128, b: 128 });
+});
+
+test("an unnamed color gets a readable name", () => {
+  assert.equal(colorNameFor("#000000"), "Black");
+  assert.equal(colorNameFor("#ffffff"), "White");
+  assert.equal(colorNameFor("#808080"), "Grey");
+  assert.equal(colorNameFor("#ff0000"), "Red");
+  assert.equal(colorNameFor("#0000ff"), "Blue");
+});
+
+test("a spool keeps its palette when an older page saves without one", () => {
+  const stored = {
+    filaments: [{ id: "pla", name: "PLA", spoolPrice: 1000, netGrams: 1000, colors: [{ id: "c1", name: "Black", hex: "#000000", inStock: true }] }],
+  };
+  /* An older page sends the spool with no colors key at all. */
+  const merged = mergeSharedFilaments({ filaments: [{ id: "pla", name: "PLA", spoolPrice: 900, netGrams: 1000 }] }, stored);
+  assert.equal(merged.filaments[0].colors.length, 1);
+  assert.equal(merged.filaments[0].colors[0].name, "Black");
+  /* The price change the page did send still applies. */
+  assert.equal(merged.filaments[0].spoolPrice, 900);
+});
+
+test("a page that sends an empty palette is clearing it, not being ignorant", () => {
+  const stored = {
+    filaments: [{ id: "pla", colors: [{ id: "c1", name: "Black", hex: "#000000", inStock: true }] }],
+  };
+  const merged = mergeSharedFilaments({ filaments: [{ id: "pla", colors: [] }] }, stored);
+  assert.deepEqual(merged.filaments[0].colors, []);
+});
+
+test("a spool normalizes with an empty palette rather than none", () => {
+  const fil = filamentsFromInputs({ filaments: [{ id: "pla", name: "PLA" }] });
+  assert.deepEqual(fil[0].colors, []);
+});
+
+/* ---------------- the heads-up window ---------------- */
+
+test("the heads-up window defaults to one day", () => {
+  assert.equal(DEFAULT_SOON_DAYS, 1);
+});
+
+test("a start inside the window is flagged and one outside is not", () => {
+  assert.equal(latestStartTone(3, 3), "soon");
+  assert.equal(latestStartTone(1, 3), "soon");
+  assert.equal(latestStartTone(4, 3), "later");
+  assert.equal(latestStartTone(30, 3), "later");
+});
+
+test("today outranks the window, because the day itself is the deadline", () => {
+  assert.equal(latestStartTone(0, 3), "today");
+  assert.equal(latestStartTone(-2, 3), "today");
+});
+
+test("a wider window flags more days", () => {
+  assert.equal(latestStartTone(7, 3), "later");
+  assert.equal(latestStartTone(7, 7), "soon");
+  assert.equal(latestStartTone(14, 14), "soon");
+});
+
+test("a window of zero leaves only today flagged", () => {
+  /* Zero is how the shop turns the heads-up off without losing the fact that
+     today is still the last chance. */
+  assert.equal(latestStartTone(1, 0), "later");
+  assert.equal(latestStartTone(3, 0), "later");
+  assert.equal(latestStartTone(0, 0), "today");
+});
+
+test("a missing setting falls back to the default", () => {
+  /* With a one-day default, a job that must start tomorrow is flagged and one
+     with two days in hand is not; an absent value must produce that same pair. */
+  assert.equal(latestStartTone(1, undefined), "soon");
+  assert.equal(latestStartTone(1, ""), "soon");
+  assert.equal(latestStartTone(1, null), "soon");
+  assert.equal(latestStartTone(2, undefined), "later");
+});
+
+test("no start date at all is not a tone", () => {
+  /* A job that cannot finish has no day left, so it is not "soon". */
+  assert.equal(latestStartTone(NaN, 3), "done");
 });

@@ -1,4 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
+import { sql } from "./db";
+import { attemptKey, recordAttempt } from "./rate-limit.mjs";
 
 /* The app is public, so every read and write is gated by one shared access code
    held only in the environment. The value is never logged, returned, or embedded
@@ -26,53 +28,58 @@ function safeEqual(a: string, b: string): boolean {
   return timingSafeEqual(ab, bb);
 }
 
+const noStore = { "cache-control": "no-store" };
+
+function denied(status: number, error: string, message: string, headers: Record<string, string> = {}) {
+  return Response.json({ error, message }, { status, headers: { ...noStore, ...headers } });
+}
+
 /* Returns null when the caller may proceed, or a Response to send back.
+
+   Only wrong codes touch the database. A correct code is answered from memory,
+   so the shop's stamp polling (every few seconds per device) never pays for a
+   query, and a blocked address can still get in with the real code. That second
+   point matters: an attacker on the shop's own network, or behind the same
+   carrier NAT, must not be able to lock the shop out of its own app.
+
    A missing server-side code means the deployment is not configured: refuse
    everything rather than silently allowing open access. */
-export function requireCode(request: Request): Response | null {
+export async function requireCode(request: Request): Promise<Response | null> {
   const expected = configuredCode();
-  const noStore = { "cache-control": "no-store" };
   if (expected === "") {
-    return Response.json(
-      { error: "not_configured", message: "Shared access code is not set on the server." },
-      { status: 503, headers: noStore },
-    );
+    return denied(503, "not_configured", "Shared access code is not set on the server.");
   }
+
   const supplied = (request.headers.get(CODE_HEADER) ?? "").trim();
-  if (supplied === "" || !safeEqual(supplied, expected)) {
-    return Response.json(
-      { error: "unauthorized", message: "A valid access code is required." },
-      { status: 401, headers: noStore },
-    );
+  if (supplied !== "" && safeEqual(supplied, expected)) return null;
+
+  /* From here the request is a failed attempt, and guessing is only possible by
+     making failed attempts, so the count below is the whole defense. It lives in
+     the database because a per-process Map would allow one full allowance per
+     instance and would be erased by every cold start. */
+  const key = attemptKey(request.headers);
+
+  try {
+    const outcome = await recordAttempt(sql, key);
+    if (outcome.blocked) {
+      return denied(429, "too_many_attempts", "Too many wrong codes. Try again shortly.", {
+        "retry-after": String(outcome.retryAfter),
+      });
+    }
+  } catch {
+    /* The counter is unreachable, so this attempt cannot be recorded. Deny it
+       rather than letting an uncounted guess through: a wrong code is refused
+       either way, and the correct code never reaches this branch. */
+    return denied(401, "unauthorized", "A valid access code is required.");
   }
-  return null;
+
+  return denied(401, "unauthorized", "A valid access code is required.");
 }
 
-/* A small fixed-window limiter so a public endpoint cannot be brute-forced for
-   the access code. Per-process, which is sufficient for a single shared code. */
-const buckets = new Map<string, { count: number; reset: number }>();
-const WINDOW_MS = 60_000;
-const MAX_FAILURES = 12;
-
-export function tooManyFailures(key: string): boolean {
-  const now = Date.now();
-  const b = buckets.get(key);
-  if (!b || now > b.reset) return false;
-  return b.count >= MAX_FAILURES;
-}
-
-export function recordFailure(key: string): void {
-  const now = Date.now();
-  const b = buckets.get(key);
-  if (!b || now > b.reset) {
-    buckets.set(key, { count: 1, reset: now + WINDOW_MS });
-    return;
-  }
-  b.count += 1;
-  if (buckets.size > 5000) buckets.clear();
-}
-
+/* The address a request is counted against. Vercel sets x-vercel-forwarded-for
+   and overwrites x-forwarded-for, so a visitor cannot forge either one there.
+   Behind a proxy that appends to the chain, the address it saw is the last
+   entry, which is what clientAddress reads. */
 export function clientKey(request: Request): string {
-  const fwd = request.headers.get("x-forwarded-for") ?? "";
-  return fwd.split(",")[0]!.trim() || "unknown";
+  return attemptKey(request.headers);
 }

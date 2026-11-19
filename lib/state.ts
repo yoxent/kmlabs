@@ -1,5 +1,5 @@
 import { sql, transaction } from "./db";
-import { lowestFreeQuoteNumber, mergeQuoteRecords, mergeSharedFilaments, mergeSharedPrinters } from "./shop-model.mjs";
+import { lowestFreeQuoteNumber, mergeQuoteRecords, mergeSharedAssembly, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters } from "./shop-model.mjs";
 import { formatQuoteCode, isCompleted, normalizeNumber, numberValue, PLACEHOLDER, type QuoteRecord } from "./record";
 
 export const ROW_ID = "shared";
@@ -148,11 +148,30 @@ export async function writeState(
     const merged: AppState = { ...clean, quotes: numbered };
     /* Materials and printers live in this same shared record. A save from a
        page that has not learned a library yet must not erase rows another
-       machine added. */
+       machine added. Scalar settings get the same protection first: a page
+       built before a setting existed sends no key for it, and a verbatim write
+       would erase it for every machine. */
     merged.inputs = mergeSharedPrinters(
-      mergeSharedFilaments(merged.inputs, current?.state.inputs),
+      mergeSharedFilaments(
+        mergeSharedInputs(merged.inputs, current?.state.inputs),
+        current?.state.inputs,
+      ),
       current?.state.inputs,
     );
+    /* The same rule for assembly offsets, which a page built before they
+       existed drops from every part, and for the record version, which such a
+       page reports as the older number it was built against. */
+    const currentVersion = Number(current?.state.version);
+    if (Array.isArray(merged.products)) {
+      const shared = mergeSharedAssembly(
+        merged.products as Record<string, unknown>[],
+        current?.state.products as Record<string, unknown>[] | undefined,
+        merged.version,
+        currentVersion,
+      );
+      merged.products = shared.products;
+      merged.version = shared.version;
+    }
     /* `current` is each device's own draft, so it is not part of the shared
        dataset and must never be stored where another device could adopt it. */
     delete (merged as Record<string, unknown>).current;

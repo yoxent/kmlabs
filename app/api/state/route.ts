@@ -8,7 +8,7 @@ export const runtime = "nodejs";
    code gets no data at all. Returns state: null when nothing has been written
    yet, which the client treats as "server has no data". */
 export async function GET(request: Request) {
-  const denied = requireCode(request);
+  const denied = await requireCode(request);
   if (denied) return denied;
   const current = await readState();
   return Response.json(

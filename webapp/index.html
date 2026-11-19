@@ -123,7 +123,6 @@
   .gate-error{margin:8px 0 0;font-size:12.5px;font-weight:600;color:var(--danger);min-height:17px}
   .gate-btn{width:100%;justify-content:center;margin-top:12px;padding:10px 16px;font-size:14px}
   .gate-btn[disabled]{opacity:.6;cursor:default}
-  .gate-note{margin:14px 0 0;font-size:11.5px;color:var(--muted-2);text-align:center}
   .btn{
     appearance:none;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);
     font:inherit;font-size:13px;font-weight:550;padding:8px 12px;border-radius:var(--radius-md);
@@ -137,6 +136,23 @@
   .btn.primary:hover{background:color-mix(in oklch, var(--primary) 86%, black);border-color:color-mix(in oklch, var(--primary) 86%, black)}
   .btn.small{font-size:12px;padding:5px 9px;border-radius:var(--radius-sm)}
   .btn.icon{padding:5px 8px;font-size:12px;line-height:1}
+  /* Every remove control marked × is the same square button, whatever card it
+     sits in. The × is two bars placed on the exact centre of that square: a text
+     glyph carries its own uneven ink box, which reads as off-centre even when
+     the line is centred, so the mark is drawn instead. The character stays in
+     the markup for screen readers, hidden by the zero font size. A worded
+     Delete button is a different action and keeps its own size. */
+  .btn.icon.btn-x{
+    position:relative;width:28px;height:28px;padding:0;flex:none;
+    font-size:0;line-height:0;
+  }
+  .btn.icon.btn-x::before,
+  .btn.icon.btn-x::after{
+    content:"";position:absolute;top:50%;left:50%;
+    width:11px;height:1.5px;border-radius:1px;background:currentColor;
+  }
+  .btn.icon.btn-x::before{transform:translate(-50%,-50%) rotate(45deg)}
+  .btn.icon.btn-x::after{transform:translate(-50%,-50%) rotate(-45deg)}
   /* destructive action: red at rest, solid red on hover, distinct from neutral controls */
   .btn.danger{
     color:var(--danger);border-color:var(--danger);background:var(--surface);font-weight:600;
@@ -169,6 +185,8 @@
     text-align:left;white-space:normal;pointer-events:none;
   }
   .sect-tip:hover .sect-tip-box{display:block}
+  /* Keyboard users reach the box the same way a pointer does. */
+  .sect-tip:focus .sect-tip-box,.sect-tip:focus-visible .sect-tip-box{display:block}
   /* Open toward the empty side once the label sits on the right of its row. */
   @media (min-width:521px){
     .labor-round .sect-tip.tip-end .sect-tip-box{left:auto;right:0}
@@ -391,7 +409,6 @@
   .prod-meta .cost{color:var(--ink);font-weight:600}
   .prod-meta .price{color:var(--accent-ink);font-weight:700}
   .prod-meta .sect-tip.tip-end .sect-tip-box{left:auto;right:0}
-  .badge{font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px;white-space:nowrap;letter-spacing:.01em}
   .caret{width:0;height:0;flex:none;margin-right:2px;border-left:5px solid var(--muted-foreground);border-top:4px solid transparent;border-bottom:4px solid transparent;transition:transform .15s ease}
   .prod.open .caret{transform:rotate(90deg)}
   .prod-b{border-top:1px solid var(--border);padding:14px;display:none;background:var(--card)}
@@ -410,12 +427,13 @@
      and minutes plus the second basis are the print time. */
   .pair-sheet{margin-top:4px;overflow-x:auto}
   .pair-groups,.pair-row{
-    display:grid;grid-template-columns:minmax(7rem,1.3fr) minmax(6.5rem,1.05fr) 4.6rem minmax(6.6rem,.75fr) 4.6rem minmax(6.6rem,.75fr) 6.2rem;
-    gap:8px;align-items:center;min-width:680px;
+    display:grid;grid-template-columns:minmax(7rem,1.2fr) minmax(6.2rem,1fr) 4.4rem minmax(6.2rem,.72fr) 4.4rem minmax(6.2rem,.72fr) 4.2rem minmax(6.2rem,.72fr) 6rem;
+    gap:8px;align-items:center;min-width:900px;
   }
   .pair-own{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted-2);font-weight:600;padding:0 0 4px;border-bottom:1px solid var(--line)}
   .pair-own-mat{grid-column:2 / span 3}
   .pair-own-time{grid-column:5 / span 2}
+  .pair-own-assembly{grid-column:7 / span 2}
   .pair-head{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted-2);font-weight:600;padding:6px 0;border-bottom:1px solid var(--line)}
   .pair-line{min-height:46px;padding:6px 0;border-bottom:1px solid var(--line-2)}
   .pair-line input,.pair-line select{width:100%;min-width:0;padding:6px 8px;font-size:13px;border-radius:var(--radius-sm)}
@@ -445,21 +463,6 @@
   .other-cols{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted-2);font-weight:600}
   .other-line input[type="text"],.other-line .ctl.money input{padding:6px 8px;font-size:13px;border-radius:var(--radius-sm)}
   .other-line .ctl.money input{padding-left:22px}
-  /* The × is two bars placed on the exact centre of a square box. A text glyph
-     carries its own uneven ink box, which reads as off-centre even when the line
-     is centred, so the mark is drawn instead. The text stays for screen readers
-     through the button's aria-label. */
-  .other-line .btn.icon{
-    position:relative;width:28px;height:28px;padding:0;
-    font-size:0;line-height:0;
-  }
-  .other-line .btn.icon::before,
-  .other-line .btn.icon::after{
-    content:"";position:absolute;top:50%;left:50%;
-    width:11px;height:1.5px;border-radius:1px;background:currentColor;
-  }
-  .other-line .btn.icon::before{transform:translate(-50%,-50%) rotate(45deg)}
-  .other-line .btn.icon::after{transform:translate(-50%,-50%) rotate(-45deg)}
   /* A quiet wash so a group reads together without a hard card. */
   .field-panel{
     border-radius:var(--radius-lg);
@@ -508,6 +511,7 @@
   body[data-tab="materials"] .sticky-result{display:none !important}
   body[data-tab="quotation"] .sticky-result{display:none !important}
   body[data-tab="customers"] .sticky-result{display:none !important}
+  body[data-tab="production"] .sticky-result{display:none !important}
   body[data-tab="calendar"] .sticky-result{display:none !important}
 
   /* ---------- quotation ---------- */
@@ -528,7 +532,19 @@
     display:flex;flex-direction:column;gap:8px;
     padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface);
   }
-  .litem-top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+  /* The × sits beside the select, not beside the label. The field becomes a
+     pass-through so its label and select take part in the row's grid directly:
+     the label keeps row one, the select and the × share row two, and centring
+     row two puts the × on the select's exact centre line without depending on
+     the control's height. */
+  .litem-top{
+    display:grid;grid-template-columns:minmax(0,1fr) auto;
+    grid-template-rows:auto auto;column-gap:8px;row-gap:5px;align-items:end;
+  }
+  .litem-top > .field{display:contents}
+  .litem-top > .field > label{grid-column:1;grid-row:1}
+  .litem-top > .field > select{grid-column:1;grid-row:2}
+  .litem-top [data-qdel]{grid-column:2;grid-row:2;align-self:center;justify-self:end}
   .litem-nums{
     display:grid;
     grid-template-columns:minmax(4.25rem,0.7fr) minmax(6.5rem,1.15fr) minmax(5.75rem,0.95fr) minmax(6.25rem,1fr);
@@ -715,34 +731,39 @@
   .with-copy.align-start{align-items:flex-start}
   .with-copy.align-start > .btn{margin-top:1px}
   textarea.client-address{min-height:64px}
+  /* The buyer name and the delivery mode share one row: the name takes the room
+     and the mode keeps a fixed width, so the two labels line up with the fields
+     under them whatever the name's length. */
+  .buyer-row{display:grid;grid-template-columns:minmax(0,1fr) 9.5rem;gap:8px;align-items:start}
+  .buyer-name{min-width:0}
+  @media (max-width:520px){
+    .buyer-row{grid-template-columns:1fr}
+  }
   .social-head{display:flex;align-items:center;gap:8px}
   .social-head label{margin:0}
   .social-add{
     width:22px;height:22px;padding:0;justify-content:center;
     font-size:16px;line-height:1;font-weight:550;border-radius:var(--radius-sm);
   }
-  .social-rows{display:flex;flex-direction:column;gap:8px}
-  .social-pair{
-    display:grid;grid-template-columns:minmax(0,1fr) auto;
+  .social-rows{display:flex;flex-direction:column;gap:8px;margin-top:2px}
+  /* One row is a handle and the platform it belongs to. The column heads share
+     the row template, so each head stays over its field whatever the row count. */
+  .social-pair,.social-cols{
+    display:grid;grid-template-columns:minmax(0,1fr) 9rem;
     gap:8px;align-items:center;
   }
-  .social-pair.has-remove{grid-template-columns:minmax(0,1fr) auto 28px}
-  .social-link{
-    display:flex;align-items:center;min-width:0;
-    font-size:13px;line-height:20px;color:var(--ink-2);
-    background:var(--surface);border:1px solid var(--field-line);border-radius:var(--radius-md);
-    padding:0 10px;
+  .social-pair.has-remove,.social-cols.has-remove{grid-template-columns:minmax(0,1fr) 9rem 28px}
+  .social-cols{
+    font-size:11px;line-height:16px;text-transform:uppercase;letter-spacing:.06em;
+    color:var(--muted-2);font-weight:600;
   }
-  .social-link .social-prefix{flex:none;color:var(--muted-2);white-space:nowrap}
-  .social-link input[type="text"]{
-    flex:1;width:auto;min-width:0;border:0;background:transparent;
-    padding:8px 0;border-radius:0;box-shadow:none;font-size:13px;
+  /* aligned with the text of the fields below, which starts inside their padding */
+  .social-cols span{padding-left:10px}
+  /* On a phone the handle needs the room more than the platform does. */
+  @media (max-width:520px){
+    .social-pair,.social-cols{grid-template-columns:minmax(0,1fr) 7rem}
+    .social-pair.has-remove,.social-cols.has-remove{grid-template-columns:minmax(0,1fr) 7rem 28px}
   }
-  .social-link input[type="text"]:focus{outline:none;border-color:transparent;box-shadow:none}
-  .social-link:focus-within{border-color:var(--km-accent);box-shadow:var(--focus)}
-  .social-open:disabled{opacity:.45;cursor:default}
-  .social-open:disabled:hover{background:var(--surface);border-color:var(--line)}
-  .social-open:disabled:active{transform:none}
   .switch{display:flex;align-items:center;gap:9px;margin-top:14px;cursor:pointer;user-select:none;width:fit-content}
   .switch input{position:absolute;opacity:0;width:0;height:0}
   .switch-track{
@@ -856,19 +877,155 @@
   table.cust tbody tr:hover{background:var(--surface-2)}
   table.cust .num{text-align:right;white-space:nowrap}
   table.cust .qnum{font-weight:650;color:var(--ink);white-space:nowrap}
+  /* The order currently loaded in the Quotation tab is marked by colouring its
+     number, not by a pill beside it. The tint is the shop accent at low
+     strength so the row still reads as a table cell, and the number keeps the
+     contrast it had. Hovering the mark explains what it means. */
+  table.cust .qnum.is-editing .qnum-mark{
+    display:inline-block;padding:2px 7px;border-radius:var(--radius-sm);
+    color:var(--accent-ink);background:var(--accent-soft);
+    box-shadow:inset 0 0 0 1px color-mix(in oklch, var(--accent-ink) 28%, transparent);
+  }
+  /* The customers table sits in a box that scrolls sideways, and such a box
+     clips anything drawn outside it. Any tip marked pin-tip is pinned to the
+     viewport at coordinates measured from its text while it is open, so no row
+     can cut it off. The open state is a class rather than :hover alone,
+     because a hidden box has no size to measure. */
+  .pin-tip .sect-tip-box{top:calc(100% + 6px);left:0}
+  .pin-tip .sect-tip-box.is-open{display:block}
+  .pin-tip .sect-tip-box.is-placed{position:fixed;top:0;left:0}
+  .pin-tip:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+  table.cust .qnum-mark.sect-tip:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
   table.cust .buyer{font-weight:550;color:var(--ink-2);overflow-wrap:anywhere;min-width:110px}
   table.cust .acts{text-align:right;white-space:nowrap}
   table.cust .acts .btn+.btn{margin-left:6px}
   /* Materials is a catalog table. The name keeps a readable width and the row
-     scrolls sideways on a phone rather than crushing the spool name. */
+     scrolls sideways on a phone rather than crushing the spool name. The
+     chevron column comes first so opening a palette never shifts the others, so
+     the widths are named per column rather than by first-child. */
   table.mats{width:max-content;min-width:100%}
-  table.mats th:first-child,table.mats td:first-child{min-width:15rem}
+  table.mats .name{min-width:15rem}
   table.mats .num{width:7.75rem}
   table.mats .grams{width:6.75rem}
+  table.mats .acts{width:1%;white-space:nowrap}
   table.mats td.rate{font-weight:650;color:var(--ink)}
   table.mats input{font-size:13px;padding:6px 8px}
   table.mats .ctl.money input{padding-left:20px;padding-right:8px}
   table.mats .has-suf input{padding-right:26px}
+  /* ---------- material colors ---------- */
+  /* The chevron sits in its own narrow column at the start of a spool row, so
+     the panel under it reads as belonging to that spool and nothing has to
+     move to make room. */
+  table.mats .expand{width:2.25rem;padding-right:0}
+  table.mats .expand .btn{width:22px;height:22px;padding:0;justify-content:center;font-size:0}
+  table.mats .expand .caret{margin:0;border-left:5px solid currentColor;border-top:4px solid transparent;border-bottom:4px solid transparent;transition:transform .15s ease}
+  table.mats tr.is-open .expand .caret{transform:rotate(90deg)}
+  /* The palette row spans the whole table, so it can hold as many swatches as
+     the shop adds without widening the columns above it. */
+  table.mats tr.color-row > td{padding:0;border-bottom:1px solid var(--line-2)}
+  .color-panel{
+    display:flex;flex-wrap:wrap;align-items:center;gap:10px;
+    padding:12px 14px 14px;background:color-mix(in oklch, var(--muted) 8%, transparent);
+  }
+  .color-panel .color-empty{font-size:12.5px;color:var(--km-muted);margin-right:auto}
+  .swatch{
+    appearance:none;border:0;background:transparent;padding:0;cursor:pointer;
+    display:inline-flex;align-items:center;justify-content:center;
+  }
+  /* A circle is the colour itself. The ring keeps a white or black swatch from
+     vanishing against the panel behind it. */
+  .swatch-dot{
+    display:block;width:26px;height:26px;border-radius:50%;
+    border:1px solid color-mix(in oklch, var(--foreground) 18%, transparent);
+    box-shadow:var(--shadow-knob);
+  }
+  .swatch.is-out .swatch-dot{
+    /* Out of stock reads as unavailable without hiding the colour: the dot keeps
+       its fill and gains a diagonal slash. */
+    position:relative;opacity:.55;
+  }
+  .swatch.is-out .swatch-dot::after{
+    content:"";position:absolute;left:50%;top:50%;width:130%;height:1.5px;
+    background:currentColor;transform:translate(-50%,-50%) rotate(-45deg);
+  }
+  .swatch-wrap{position:relative;display:inline-flex}
+  /* Removing a colour is a small × pinned to the corner of its circle, shown on
+     hover or keyboard focus so the palette stays tidy. */
+  .swatch-del{
+    position:absolute;right:-5px;top:-5px;width:16px;height:16px;padding:0;
+    display:none;align-items:center;justify-content:center;
+    border-radius:50%;font-size:0;line-height:0;cursor:pointer;
+    background:var(--surface);border:1px solid var(--line);color:var(--danger);
+  }
+  .swatch-wrap:hover .swatch-del,.swatch-del:focus-visible{display:inline-flex}
+  .swatch-del::before,.swatch-del::after{
+    content:"";position:absolute;left:50%;top:50%;width:7px;height:1.2px;
+    background:currentColor;border-radius:1px;
+  }
+  .swatch-del::before{transform:translate(-50%,-50%) rotate(45deg)}
+  .swatch-del::after{transform:translate(-50%,-50%) rotate(-45deg)}
+  .color-add{font-size:12px;padding:5px 10px;border-radius:var(--radius-sm)}
+  /* A summary reads the palette at a glance: small circles plus the names. */
+  .color-summary{display:inline-flex;flex-wrap:wrap;align-items:center;gap:5px 9px}
+  .color-chip{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--ink-2)}
+  .color-chip i{
+    width:11px;height:11px;border-radius:50%;flex:none;
+    border:1px solid color-mix(in oklch, var(--foreground) 25%, transparent);
+  }
+  .color-chip.is-out{opacity:.55;text-decoration:line-through}
+  /* ---------- colors on a quotation line ---------- */
+  /* The panel lives under the line's own fields, closed by default, and the
+     chosen colours are always readable above it. */
+  .line-colors{margin-top:2px;border-top:1px dashed var(--line-2)}
+  .line-colors-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 0 0}
+  .line-colors-toggle{
+    appearance:none;border:0;background:transparent;padding:0;margin:0;cursor:pointer;
+    display:inline-flex;align-items:center;gap:5px;font:inherit;
+    font-size:11px;letter-spacing:.06em;text-transform:uppercase;font-weight:650;color:var(--km-muted);
+  }
+  .line-colors-toggle:hover{color:var(--ink)}
+  .line-colors-toggle .caret{margin:0}
+  .line-colors.is-open .line-colors-toggle .caret{transform:rotate(90deg)}
+  .line-colors-body{padding:8px 0 2px;display:flex;flex-direction:column;gap:7px}
+  .line-color-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+  .line-color-part{font-size:12px;font-weight:600;color:var(--ink-2);min-width:5.5rem}
+  .line-color-name{font-size:11.5px;color:var(--km-muted);min-width:4.5rem}
+  .line-color-swatches{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .line-color-swatches .swatch-dot{width:20px;height:20px}
+  .swatch.is-on .swatch-dot{
+    box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--km-accent);
+  }
+  .line-color-picked{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--ink-2)}
+  .line-color-picked i{
+    width:11px;height:11px;border-radius:50%;
+    border:1px solid color-mix(in oklch, var(--foreground) 25%, transparent);
+  }
+  .color-empty-sm{font-size:11.5px;color:var(--km-muted);font-style:italic}
+  /* ---------- color modal ---------- */
+  .color-modal{width:min(520px,100%)}
+  .color-preview{display:flex;align-items:center;gap:12px;margin:2px 0 14px}
+  .color-preview .big-dot{
+    width:56px;height:56px;border-radius:50%;flex:none;
+    border:1px solid color-mix(in oklch, var(--foreground) 20%, transparent);
+    box-shadow:var(--shadow-knob);
+  }
+  .color-preview .meta{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .color-preview .meta b{font-size:14px;color:var(--ink);font-weight:650}
+  .color-preview .meta span{font-size:12px;color:var(--km-muted);font-variant-numeric:tabular-nums}
+  .color-ways{display:flex;flex-direction:column;gap:12px}
+  .color-way{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+  .color-way > label{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--km-muted);font-weight:650;min-width:74px}
+  .color-way input[type="color"]{
+    width:44px;height:30px;padding:0;border:1px solid var(--field-line);border-radius:var(--radius-sm);
+    background:var(--field);cursor:pointer;
+  }
+  .color-way input[type="number"]{width:4.6rem;font-size:12.5px;padding:5px 7px}
+  .color-way .hex-in{width:8.5rem;text-transform:lowercase;font-variant-numeric:tabular-nums}
+  .color-presets{display:flex;flex-wrap:wrap;gap:7px}
+  .color-presets .swatch-dot{width:22px;height:22px}
+  .color-stock{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:13px;color:var(--ink-2)}
+  .color-stock input{width:16px;height:16px}
+  .color-err{margin:8px 0 0;font-size:12.5px;font-weight:600;color:var(--danger);min-height:17px}
   .cust-empty{padding:38px 18px;text-align:center}
   .cust-empty .big{font-size:14.5px;font-weight:600;color:var(--ink-2);margin-bottom:5px}
   .cust-empty .sub2{font-size:12.5px;color:var(--km-muted)}
@@ -879,6 +1036,68 @@
   .stat.on{background:var(--green-soft);border-color:color-mix(in oklch, var(--green) 35%, var(--card));color:var(--green)}
   .stat.mid{background:var(--amber-soft);border-color:color-mix(in oklch, var(--amber) 35%, var(--card));color:var(--amber)}
   .stat.off{background:var(--grey-soft);border-color:var(--line);color:var(--grey)}
+
+  /* ---------- production line ---------- */
+  /* The order is the unit that gets scheduled, so the customer and the products
+     share one cell and the dates get a column of their own. */
+  table.prod td{vertical-align:top}
+  table.prod .pwho{font-weight:650;color:var(--ink)}
+  table.prod .pnum{font-size:11.5px;color:var(--km-muted);font-variant-numeric:tabular-nums}
+  table.prod .pitems{margin-top:5px;display:flex;flex-direction:column;gap:2px}
+  table.prod .pitem{font-size:12px;color:var(--ink-2);display:flex;gap:6px;justify-content:space-between;align-items:baseline}
+  table.prod .pitem .ptime{color:var(--km-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+  table.prod .pmeta{margin-top:6px;display:flex;gap:4px;flex-wrap:wrap}
+  table.prod .pnone{font-size:12px;color:var(--km-muted);font-style:italic}
+  .prod-dates{display:flex;flex-direction:column;gap:6px;min-width:13rem}
+  .prod-date-row{display:flex;align-items:center;gap:6px}
+  .prod-date-row input[type="date"]{padding:5px 7px;font-size:12.5px;border-radius:var(--radius-sm);min-width:8.5rem}
+  .prod-date-row .pmins{width:4.6rem;padding:5px 7px;font-size:12.5px;border-radius:var(--radius-sm)}
+  .prod-date-row .punit{font-size:11px;color:var(--km-muted)}
+  .prod-meter{font-size:11px;color:var(--km-muted);font-variant-numeric:tabular-nums}
+  .prod-meter.over{color:var(--amber)}
+  .prod-date-row input.is-stale{border-color:var(--amber);background:var(--amber-soft)}
+  .prod-add{padding:3px 9px;font-size:11.5px}
+  .prod-late{color:var(--danger);font-weight:650}
+  .prod-soon{color:var(--amber);font-weight:650}
+  /* The tip wraps the coloured words so the dotted underline sits under them.
+     The wrapper is inline and inherits, so the cell reads exactly as before. */
+  .prod-tip{display:inline;font-weight:650}
+  .prod-tip .sect-tip-box{font-weight:500;color:var(--popover-foreground)}
+  .prod-hint{font-size:11.5px;color:var(--km-muted)}
+  /* Finished work stays readable in All but recedes, so the open queue is what
+     the eye lands on. */
+  table.prod tr.is-finished td{opacity:.62}
+  .prod-status{display:flex;align-items:center;gap:6px;margin-top:6px}
+  .prod-status-lab{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--km-muted);font-weight:650}
+  .prod-status-sel{padding:3px 22px 3px 7px;font-size:11.5px;border-radius:var(--radius-sm);width:auto}
+  .seg{display:inline-flex;gap:2px;padding:2px;background:var(--muted);border:1px solid var(--border);border-radius:var(--radius-md)}
+  .seg-btn{border:0;background:transparent;color:var(--km-muted)}
+  .seg-btn.is-on{background:var(--primary);color:var(--primary-foreground)}
+  .prod-soon-set{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 11px;
+    background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);font-size:12px}
+  .prod-soon-lab{color:var(--km-muted);font-weight:600;white-space:nowrap}
+  .prod-soon-set input{width:3.4rem;padding:3px 5px;font-size:12.5px;text-align:center;border-radius:var(--radius-sm)}
+  .prod-soon-unit{color:var(--km-muted);white-space:nowrap}
+  @media (min-width:521px){
+    .prod-soon-set .sect-tip.tip-end .sect-tip-box{left:auto;right:0}
+  }
+  .seg-btn.is-on:hover{background:var(--primary);color:var(--primary-foreground)}
+  .cal-legend{display:flex;gap:14px;margin:0 0 10px;flex-wrap:wrap;font-size:11.5px;color:var(--km-muted)}
+  .cal-legend span{display:inline-flex;align-items:center;gap:5px}
+  .cal-legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+  .cal-legend .k-del{background:color-mix(in oklch, var(--primary) 45%, var(--surface))}
+  .cal-legend .k-prod{background:color-mix(in oklch, var(--amber) 55%, var(--surface))}
+  /* A production day carries the hand work and the print run, and its footer
+     says how much of the day that used. */
+  .cal-event.k-prod{background:color-mix(in oklch, var(--amber) 22%, var(--surface))}
+  .cal-event.k-prod:hover{background:color-mix(in oklch, var(--amber) 34%, var(--surface))}
+  .cal-load{
+    margin-top:auto;padding-top:4px;font-size:10px;font-weight:650;color:var(--km-muted);
+    font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:4px;
+  }
+  .cal-load.over{color:var(--amber)}
+  .cal-load.over::after{content:"over";font-size:9px;text-transform:uppercase;letter-spacing:.06em}
+  .cal-day-foot{margin-top:auto}
 
   /* ---------- delivery calendar ---------- */
   .cal-nav{display:flex;align-items:center;gap:8px}
@@ -909,6 +1128,8 @@
     font-size:12px;font-weight:650;color:var(--ink-2);border-radius:999px;
   }
   .cal-day.is-today .cal-num{background:var(--primary);color:var(--primary-foreground)}
+  .cal-day.is-over{background:color-mix(in oklch, var(--amber) 10%, var(--surface))}
+  .cal-day.is-over .cal-num{color:var(--amber)}
   .cal-event{
     appearance:none;border:0;width:100%;text-align:left;cursor:pointer;font:inherit;
     font-size:11.5px;font-weight:650;line-height:1.3;color:var(--ink);
@@ -1074,7 +1295,7 @@
   <div class="gate-card">
     <div class="gate-brand"><img class="mark" src="/logo.png" alt="" width="52" height="52" /><div>
       <h1>KMLabs</h1>
-      <p>Enter the shop's access code to open the app.</p>
+      <p>3D printing • Laser • Paper Crafts</p>
     </div></div>
     <form id="gateForm" autocomplete="off">
       <label for="gateCode">Access code</label>
@@ -1083,7 +1304,6 @@
       <p class="gate-error" id="gateError" role="alert"></p>
       <button class="btn blue gate-btn" id="gateSubmit" type="submit">Unlock</button>
     </form>
-    <p class="gate-note">One code for the whole shop. This device remembers it after you unlock.</p>
   </div>
 </div>
 
@@ -1095,7 +1315,7 @@
       <img class="mark" src="/logo.png" alt="" width="52" height="52" />
       <div>
         <h1>KMLabs</h1>
-        <p>Products, priced from the shop's rates</p>
+        <p>3D printing • Laser • Paper Crafts</p>
       </div>
     </div>
     <div class="top-actions">
@@ -1196,7 +1416,8 @@
           <table class="cust mats" id="matTable">
             <thead>
               <tr>
-                <th aria-sort="ascending"><button class="th-sort is-on" type="button" data-mat-sort="name" aria-pressed="true" aria-label="Sort by material name"><span>Name</span><span class="th-arrow" data-dir="asc" aria-hidden="true"></span></button></th>
+                <th class="expand" aria-label="Show colors"></th>
+                <th class="name" aria-sort="ascending"><button class="th-sort is-on" type="button" data-mat-sort="name" aria-pressed="true" aria-label="Sort by material name"><span>Name</span><span class="th-arrow" data-dir="asc" aria-hidden="true"></span></button></th>
                 <th class="num" aria-sort="none"><button class="th-sort" type="button" data-mat-sort="price" aria-pressed="false" aria-label="Sort by spool price"><span>Spool price</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
                 <th class="num grams" aria-sort="none"><button class="th-sort" type="button" data-mat-sort="grams" aria-pressed="false" aria-label="Sort by net grams"><span>Net grams</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
                 <th class="num" aria-sort="none"><button class="th-sort" type="button" data-mat-sort="rate" aria-pressed="false" aria-label="Sort by cost per gram"><span>Cost / g</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
@@ -1307,6 +1528,16 @@
                     </select>
                   </div>
                 </div>
+                <div class="field">
+                  <label for="qProductionStatus">Production status</label>
+                  <div class="ctl">
+                    <select id="qProductionStatus">
+                      <option value="Pending">Pending</option>
+                      <option value="Started">Started</option>
+                      <option value="Done">Done</option>
+                    </select>
+                  </div>
+                </div>
               </div>
             </div>
           </section>
@@ -1317,10 +1548,20 @@
             </div>
             <div class="card-b">
               <div class="field" id="qBuyerField">
-                <label for="qBuyer">Buyer name <span class="req">*</span></label>
-                <div class="with-copy">
-                  <input type="text" id="qBuyer" placeholder="Acme Trading" autocomplete="off" aria-describedby="qBuyerHint" />
-                  <button class="btn small" type="button" id="qCopyBuyer" aria-label="Copy buyer name">Copy</button>
+                <div class="buyer-row">
+                  <div class="field buyer-name">
+                    <label for="qBuyer">Buyer name <span class="req">*</span></label>
+                    <div class="with-copy">
+                      <input type="text" id="qBuyer" placeholder="Acme Trading" autocomplete="off" aria-describedby="qBuyerHint" />
+                      <button class="btn small" type="button" id="qCopyBuyer" aria-label="Copy buyer name">Copy</button>
+                    </div>
+                  </div>
+                  <div class="field buyer-mode">
+                    <label for="qDeliveryMode">Delivery</label>
+                    <div class="ctl">
+                      <select id="qDeliveryMode" aria-label="Preferred delivery mode"></select>
+                    </div>
+                  </div>
                 </div>
                 <p class="attn" id="qBuyerHint">Add a buyer name first.</p>
               </div>
@@ -1419,6 +1660,10 @@
               <input type="checkbox" id="qShowDiscount" />
               <span>Show discount column</span>
             </label>
+            <label class="check-inline" for="qShowColors">
+              <input type="checkbox" id="qShowColors" />
+              <span>Show colors</span>
+            </label>
           </div>
           <p class="note" id="qFootNote">The preview is exactly what the image contains. Copy image pastes the PNG straight into Messenger or a chat.</p>
         </div>
@@ -1467,6 +1712,7 @@
                 <th class="col-status"><button class="th-sort" type="button" data-cust-sort="order" aria-label="Sort by order status"><span>Order</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
                 <th class="col-status"><button class="th-sort" type="button" data-cust-sort="pay" aria-label="Sort by payment status"><span>Payment</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
                 <th class="col-status"><button class="th-sort" type="button" data-cust-sort="delivery" aria-label="Sort by delivery status"><span>Delivery</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
+                <th class="col-status"><button class="th-sort" type="button" data-cust-sort="production" aria-label="Sort by production status"><span>Production</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
                 <th class="acts"><span>Actions</span></th>
               </tr>
             </thead>
@@ -1476,6 +1722,66 @@
         <div class="cust-empty" id="custEmpty" hidden>
           <div class="big">No customer orders yet</div>
           <div class="sub2">Save a quote from the Quotation tab and it will appear here.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ PRODUCTION ============ -->
+    <section class="tabpanel" id="panel-production" role="tabpanel" aria-labelledby="tab-production" tabindex="0" hidden>
+      <div class="cust-summary">
+        <div class="cust-stat">
+          <div class="lab">Waiting</div>
+          <div class="val" id="prodWaiting">0</div>
+        </div>
+        <div class="cust-stat">
+          <div class="lab">Scheduled</div>
+          <div class="val" id="prodScheduled">0</div>
+        </div>
+        <div class="cust-stat">
+          <div class="lab">Booked next 7 days</div>
+          <div class="val refresh-val" id="prodLoad">—</div>
+        </div>
+      </div>
+
+      <div class="products-head">
+        <div>
+          <h2>Production line</h2>
+          <p>Orders that still have to be made, with the time each one needs. An order larger than one day can be split across several dates. A production date must be before the delivery date, so the calendar always shows whether a delivery is still reachable.</p>
+        </div>
+        <div class="toolbar">
+          <div class="seg" role="group" aria-label="Which orders to show">
+            <button class="btn small seg-btn is-on" type="button" data-prod-view="waiting" aria-pressed="true">Waiting</button>
+            <button class="btn small seg-btn" type="button" data-prod-view="scheduled" aria-pressed="false">Scheduled</button>
+            <button class="btn small seg-btn" type="button" data-prod-view="all" aria-pressed="false">All</button>
+          </div>
+          <label class="prod-soon-set" for="prodSoonDays">
+            <span class="prod-soon-lab">Flag a start within</span>
+            <input type="number" id="prodSoonDays" min="0" max="60" step="1" inputmode="numeric" aria-describedby="prodSoonHelp" />
+            <span class="prod-soon-unit">days</span>
+            <span id="prodSoonHelp" hidden>Latest start is the last day a job can begin and still reach the buyer on time. Dates inside this window are flagged in amber. Today is always flagged. Zero turns the heads-up off.</span>
+          </label>
+          <input type="search" id="prodSearch" placeholder="Search buyer or number" aria-label="Search production orders" />
+        </div>
+      </div>
+
+      <div class="cust-wrap">
+        <div class="cust-scroll">
+          <table class="cust prod" id="prodTable">
+            <thead>
+              <tr>
+                <th><button class="th-sort" type="button" data-prod-sort="buyer" aria-label="Sort by buyer"><span>Customer</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
+                <th><button class="th-sort" type="button" data-prod-sort="deliveryDate" aria-label="Sort by delivery date"><span>Delivery</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
+                <th class="num"><button class="th-sort" type="button" data-prod-sort="need" aria-label="Sort by production time"><span>Needs</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
+                <th><button class="th-sort" type="button" data-prod-sort="latest" aria-label="Sort by latest start"><span>Latest start</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
+                <th><span>Production dates</span></th>
+              </tr>
+            </thead>
+            <tbody id="prodBody"></tbody>
+          </table>
+        </div>
+        <div class="cust-empty" id="prodEmpty" hidden>
+          <div class="big">Nothing waiting</div>
+          <div class="sub2">Every order that still has to be made already has a production date.</div>
         </div>
       </div>
     </section>
@@ -1493,6 +1799,10 @@
           <button class="btn" id="calNext" type="button">Next</button>
           <button class="btn" id="calToday" type="button">Today</button>
         </div>
+      </div>
+      <div class="cal-legend" aria-hidden="true">
+        <span><i class="k-del"></i>Delivery</span>
+        <span><i class="k-prod"></i>Production</span>
       </div>
       <div class="cal-scroll">
         <div class="cal-grid" id="calGrid"></div>
@@ -1535,6 +1845,68 @@
     <div class="modal-actions cal-modal-actions">
       <button class="btn blue" type="button" id="calModalOpen">See quotation</button>
       <button class="btn" type="button" id="calModalClose">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Adding or editing one colour on a material. Every way of choosing a colour
+     writes into the same live preview, so the four methods are alternatives to
+     each other rather than separate modes. -->
+<div class="modal-overlay" id="colorOverlay" hidden>
+  <div class="modal-card color-modal" id="colorCard" role="dialog" aria-modal="true"
+       aria-labelledby="colorTitle" tabindex="-1">
+    <h2 class="modal-title" id="colorTitle">Add color</h2>
+    <div class="color-preview">
+      <span class="big-dot" id="colorBigDot" aria-hidden="true"></span>
+      <span class="meta">
+        <b id="colorPreviewName">New color</b>
+        <span id="colorPreviewHex">#000000</span>
+      </span>
+    </div>
+
+    <div class="color-ways">
+      <div class="color-way">
+        <label for="colorName">Name</label>
+        <input type="text" id="colorName" placeholder="Matte Black" autocomplete="off" style="flex:1;min-width:8rem" />
+      </div>
+      <div class="color-way">
+        <label for="colorPicker">Wheel</label>
+        <input type="color" id="colorPicker" value="#000000" aria-label="Color wheel" />
+        <button class="btn small" type="button" id="colorPickScreen" hidden>Pick from screen</button>
+      </div>
+      <div class="color-way">
+        <label for="colorHex">HTML code</label>
+        <input type="text" class="hex-in" id="colorHex" value="#000000" autocomplete="off"
+               spellcheck="false" placeholder="#1a1a1a" aria-describedby="colorErr" />
+      </div>
+      <div class="color-way">
+        <label for="colorR">RGB</label>
+        <input type="number" id="colorR" min="0" max="255" step="1" aria-label="Red" />
+        <input type="number" id="colorG" min="0" max="255" step="1" aria-label="Green" />
+        <input type="number" id="colorB" min="0" max="255" step="1" aria-label="Blue" />
+      </div>
+      <div class="color-way">
+        <label for="colorH">HSL</label>
+        <input type="number" id="colorH" min="0" max="359" step="1" aria-label="Hue in degrees" />
+        <input type="number" id="colorS" min="0" max="100" step="1" aria-label="Saturation percent" />
+        <input type="number" id="colorL" min="0" max="100" step="1" aria-label="Lightness percent" />
+      </div>
+      <div class="color-way">
+        <label>Presets</label>
+        <div class="color-presets" id="colorPresets"></div>
+      </div>
+    </div>
+
+    <label class="color-stock" for="colorInStock">
+      <input type="checkbox" id="colorInStock" checked />
+      <span>In stock</span>
+    </label>
+
+    <p class="color-err" id="colorErr" role="alert"></p>
+
+    <div class="modal-actions">
+      <button class="btn" type="button" id="colorCancel">Cancel</button>
+      <button class="btn blue" type="button" id="colorSave">Add color</button>
     </div>
   </div>
 </div>
@@ -1603,6 +1975,7 @@
     { key:"wastePct",       group:"loss",    label:"Waste / purge",          tip:"%",       step:"0.1",  min:0,   money:false, suf:"%" },
     { key:"failurePct",     group:"loss",    label:"Failure / reprint",      tip:"%",       step:"0.1",  min:0,   money:false, suf:"%" },
     { key:"kwh",            group:"machine", label:"Electricity",            tip:"per kWh", step:"0.01", min:0,   money:true,  suf:"/kWh" },
+    { key:"capacityHoursPerDay", group:"machine", label:"Production hours a day", tip:"per calendar day", step:"0.5", min:0.5, money:false, suf:"h" },
 
     { key:"targetMarginPct", group:"pricing", label:"Target margin",         tip:"%",       step:"1",    min:0,   max:99, money:false, suf:"%" },
     { key:"taxPct",          group:"pricing", label:"Percentage tax",        tip:"% of selling price", step:"0.1", min:0, max:99, money:false, suf:"%" },
@@ -1613,7 +1986,7 @@
   ];
 
   var DEFAULTS = {
-    pricePerKg:1000, wastePct:5, failurePct:5, watts:150, kwh:16,
+    pricePerKg:1000, wastePct:5, failurePct:5, watts:150, kwh:16, capacityHoursPerDay:8, productionSoonDays: DEFAULT_SOON_DAYS,
     printerPrice:50000, lifeHours:5000, maintPerHour:2,
     targetMarginPct:70, taxPct:3,
     platformFeePct:0, platformFixedFee:0, promoPct:0, wholesaleDiscountPct:0
@@ -1629,6 +2002,7 @@
     { id: "calculator", label: "Calculator", panel: "panel-calculator" },
     { id: "quotation",  label: "Quotation",  panel: "panel-quotation" },
     { id: "customers",  label: "Customers",  panel: "panel-customers" },
+    { id: "production", label: "Production", panel: "panel-production" },
     { id: "calendar",   label: "Calendar",   panel: "panel-calendar" }
   ];
   var DEFAULT_TAB = "products";
@@ -1710,6 +2084,11 @@
     });
   }
   function pct(n) { return nf(n, 2) + "%"; }
+  /* Hours, with one decimal only when the value is not whole. */
+  function hoursShort(mins) {
+    var h = (Number(mins) || 0) / 60;
+    return nf(h, Math.abs(h - Math.round(h)) < 1e-9 ? 0 : 1);
+  }
   function nnum(n, d) { return nf(n, d === undefined ? 2 : d); }
 
   /* ---------------- shared pricing ---------------- */
@@ -1812,7 +2191,13 @@
       grams: Math.max(0, num(p.grams, 0)),
       minutes: Math.max(0, num(p.minutes, 0)),
       materialId: materialId,
-      durationBasis: measurementBasis(p)
+      durationBasis: measurementBasis(p),
+      /* Hand work after the print. It counts toward the production schedule
+         but never toward the machine rate. Most parts need none, so this
+         starts at zero and a part that needs hand work is given its own
+         minutes. */
+      assemblyMin: assemblyMinutesOf(p),
+      assemblyBasis: assemblyBasisOf(p)
     };
   }
 
@@ -1901,6 +2286,13 @@
   var ORDER_STATUSES = ["Pending", "Quote Sent"];
   var PAY_STATUSES = ["Pending", "DP paid", "Fully Paid"];
   var DELIVERY_STATUSES = ["Pending", "Booking", "In transit", "Delivered"];
+  /* A social is a platform plus the handle on it. Facebook is the default so a
+     row saved before platforms existed keeps the link it always had. */
+  var SOCIAL_PLATFORMS = ["Facebook", "Instagram", "Threads", "Personal"];
+  /* How the buyer gets the order. Alphabetical, and blank stays possible so a
+     quote taken before this existed reads as "not chosen" rather than
+     claiming Courier. */
+  var DELIVERY_MODES = ["Courier", "Grab", "Lalamove"];
 
   /* Each line keeps its own price copy, so repricing a product never rewrites an
      old quote. Saved quotes are snapshots: editing the live quote is separate. */
@@ -1939,8 +2331,31 @@
       qty: Math.max(1, Math.round(num(l.qty, 1))),
       unitPrice: Math.max(0, num(l.unitPrice, 0)),
       discountPct: clampLineDiscount(l.discountPct),
-      production: typeof l.production === "string" ? l.production : ""
+      production: typeof l.production === "string" ? l.production : "",
+      /* Which colour the buyer wants, one entry per part of the product. The
+         name and hex are copied into the quote rather than joined back to the
+         palette, so renaming or deleting a colour later cannot change what an
+         order already recorded. */
+      colors: normalizeLineColors(l.colors)
     };
+  }
+  function normalizeLineColors(raw) {
+    if (!Array.isArray(raw)) return [];
+    var out = [];
+    raw.forEach(function (c) {
+      if (!c || typeof c !== "object") return;
+      var hex = normalizeHex(c.hex);
+      if (!hex) return;
+      var name = typeof c.name === "string" && c.name.trim() ? c.name.trim() : hex;
+      out.push({
+        part: typeof c.part === "string" ? c.part : "",
+        materialId: typeof c.materialId === "string" ? c.materialId : "",
+        colorId: typeof c.colorId === "string" ? c.colorId : "",
+        name: name,
+        hex: hex
+      });
+    });
+    return out;
   }
   function normalizeQuote(q) {
     if (!q || typeof q !== "object") return null;
@@ -1954,11 +2369,17 @@
       contact: typeof q.contact === "string" ? q.contact : "",
       address: typeof q.address === "string" ? q.address : "",
       socials: socials,
-      socialHandle: socials[0] || "",
+      socialHandle: socials[0] ? socials[0].handle : "",
+      /* A mode nobody offers any more is dropped, so a stale stored value can
+         never show as a selection the dropdown does not contain. */
+      deliveryMode: DELIVERY_MODES.indexOf(q.deliveryMode) >= 0 ? q.deliveryMode : "",
       notes: typeof q.notes === "string" ? q.notes : "",
       showNumber: q.showNumber === false ? false : true,
       showProduction: q.showProduction === true,
       showDiscount: q.showDiscount === true,
+      /* The buyer only sees colours when the shop asks for it, so the default is
+         off and an absent key reads as off. */
+      showColors: q.showColors === true,
       /* order/payment/delivery tracking, stored with the record.
          "Sent to buyer" is the previous name of "Quote Sent". */
       orderStatus: (function (order) {
@@ -1971,6 +2392,10 @@
         return PAY_STATUSES.indexOf(pay) >= 0 ? pay : PAY_STATUSES[0];
       })(q.payStatus),
       deliveryStatus: DELIVERY_STATUSES.indexOf(q.deliveryStatus) >= 0 ? q.deliveryStatus : DELIVERY_STATUSES[0],
+      /* Production state is set by hand. It is never inferred from a
+         production date, because a date passing does not mean the work was
+         done. */
+      productionStatus: normalizeProductionStatus(q.productionStatus),
       /* marks a draft that has not been recorded yet, so its number is derived
          at display time rather than fixed at creation */
       isDraft: q.isDraft === true,
@@ -1978,6 +2403,10 @@
       savedAt: typeof q.savedAt === "string" && q.savedAt ? q.savedAt : "",
       packing: nonNeg(q.packing),
       shipping: nonNeg(q.shipping),
+      /* The production schedule. One order can be made over several days when
+         its run is longer than a day holds, so this is a list of dated entries
+         rather than the single date a delivery is. */
+      production: normalizeProductionEntries(q.production),
       lines: Array.isArray(q.lines) ? q.lines.map(normalizeQuoteLine).filter(Boolean) : []
     };
   }
@@ -2053,27 +2482,32 @@
     if (!q) return false;
     return !!(String(q.contact || "").trim() || String(q.address || "").trim() || quoteSocialFilled(q));
   }
-  /* One row per social. An older quote stored a single socialHandle, which becomes the first row. */
+  /* One row per social. An older quote stored a single socialHandle, which becomes
+     the first row, and an even older row stored only a handle string with no
+     platform, which is the Facebook handle it was saved as. */
   function quoteSocialList(q) {
     var list = [];
+    var push = function (item) {
+      if (typeof item === "string") {
+        list.push({ platform: SOCIAL_PLATFORMS[0], handle: item });
+      } else if (item && typeof item === "object") {
+        var platform = SOCIAL_PLATFORMS.indexOf(item.platform) >= 0 ? item.platform : SOCIAL_PLATFORMS[0];
+        list.push({ platform: platform, handle: typeof item.handle === "string" ? item.handle : "" });
+      }
+    };
     if (q && Array.isArray(q.socials)) {
-      q.socials.forEach(function (s) { if (typeof s === "string") list.push(s); });
+      q.socials.forEach(push);
     } else if (q && typeof q.socialHandle === "string" && q.socialHandle) {
-      list.push(q.socialHandle);
+      list.push({ platform: SOCIAL_PLATFORMS[0], handle: q.socialHandle });
     }
-    if (!list.length) list.push("");
+    if (!list.length) list.push({ platform: SOCIAL_PLATFORMS[0], handle: "" });
     return list;
   }
   function quoteSocialFilled(q) {
     var list = quoteSocialList(q);
-    for (var i = 0; i < list.length; i++) if (String(list[i]).trim()) return true;
+    for (var i = 0; i < list.length; i++) if (String(list[i].handle).trim()) return true;
     return false;
   }
-  /* The link is derived from the handle. Spaces and a leading @ are not part of the path. */
-  function clientSocialHandle(raw) {
-    return String(raw || "").trim().replace(/^@+/, "").replace(/\s+/g, "");
-  }
-
   /* ---------------- customer orders ---------------- */
 
   /* A record is just a saved quote with a savedAt stamp; state.quotes holds them
@@ -2098,10 +2532,12 @@
   function recordFingerprint(q) {
     return JSON.stringify({
       buyer: q.buyer || "", contact: q.contact || "", address: q.address || "",
+      deliveryMode: q.deliveryMode || "",
       socialHandle: q.socialHandle || "", socials: quoteSocialList(q),
       notes: q.notes || "", date: q.date || "", deliveryDate: q.deliveryDate || "",
       orderStatus: q.orderStatus, payStatus: q.payStatus, deliveryStatus: q.deliveryStatus,
-      lines: (q.lines || []).map(function (l) { return [l.name, l.qty, l.unitPrice, l.discountPct]; }),
+      productionStatus: productionStatusOf(q),
+      lines: (q.lines || []).map(function (l) { return [l.name, l.qty, l.unitPrice, l.discountPct, quoteColorText(l)]; }),
       total: Math.round(quoteTotal(q) * 100) / 100
     });
   }
@@ -2159,6 +2595,12 @@
     inputs.printers = printersFromInputs(Object.assign({}, legacyMachine, {
       printers: Array.isArray(src.printers) ? src.printers : undefined
     }));
+    /* A saved production heads-up. Absent or unreadable becomes the shop
+       default, which is a normal upgrade from a record that predates it. */
+    var soonRaw = src.productionSoonDays;
+    var soonVal = typeof soonRaw === "number" ? soonRaw : parseFloat(soonRaw);
+    inputs.productionSoonDays = isFinite(soonVal) ? Math.min(60, Math.max(0, Math.round(soonVal))) : DEFAULT_SOON_DAYS;
+
     var firstPrinter = inputs.printers[0];
     inputs.watts = firstPrinter.watts;
     inputs.printerPrice = firstPrinter.purchasePrice;
@@ -2177,7 +2619,7 @@
     inputs.pricePerKg = spoolPerGram(inputs.filaments[0]) * 1000;
 
     var products;
-    var shopVersion = 3;
+    var shopVersion = 4;
     if (Array.isArray(raw.products)) {
       var migrated = migrateShopState(raw);
       shopVersion = migrated.version;
@@ -2216,6 +2658,9 @@
 
   var state;
   var storageWarning = "";
+  /* Set when a load upgrades a saved record. The upgraded dataset still has to
+     reach the shared copy, or another device keeps reading the old one. */
+  var bootNeedsPush = false;
   (function boot() {
     var rawText = readStored();
     if (rawText === null || rawText === undefined || rawText === "") {
@@ -2246,7 +2691,15 @@
     /* A silent upgrade (for example old Q-0001 or 00001 numbers becoming KM00001) is not
        corruption, so it rewrites storage without raising a warning. */
     var fresh = JSON.stringify(state);
-    if (fresh !== rawText) writeStored(fresh);
+    if (fresh !== rawText) {
+      writeStored(fresh);
+      /* The server still holds the older record, and every device reads that
+         one. A migrated product must reach it, or another machine keeps
+         showing the old placeholder until someone happens to edit a product.
+         This is a normal save of the upgraded dataset, so it goes through the
+         same push that a typed change uses. */
+      bootNeedsPush = true;
+    }
   })();
 
   /* ---------------- cross-device sync ---------------- */
@@ -2257,6 +2710,12 @@
   var SYNC = {
     codeKey: "kmlabs.sync.code",
     lockKey: "kmlabs.sync.lock",
+    /* Set whenever local state holds an edit the server has not accepted. It
+       lives in localStorage because the in-memory queue does not survive a
+       reload: a device locked out mid-save would otherwise come back, pull the
+       server's older copy, and silently replace the edit. */
+    dirtyKey: "kmlabs.sync.dirty",
+    dirty: false,
     code: "",
     online: false,        /* last server contact succeeded */
     tried: false,         /* a sync attempt has completed at least once */
@@ -2275,8 +2734,18 @@
 
   function syncInit() {
     try { SYNC.code = localStorage.getItem(SYNC.codeKey) || ""; } catch (e) { SYNC.code = ""; }
+    /* A reload while an edit was still unsaved must not start by pulling: the
+       reply would replace it. The flag survives reloads; the queue does not. */
+    SYNC.dirty = readDirty();
     renderSyncStatus();
-    if (SYNC.code) void syncPull({ force: true });
+    if (!SYNC.code) return;
+    if (SYNC.dirty) {
+      /* Send what is on this device first, and let that reply reconcile. */
+      SYNC.pending = true;
+      void flushPush();
+      return;
+    }
+    void syncPull({ force: true });
   }
 
   function applySyncCode(raw) {
@@ -2296,6 +2765,21 @@
     var h = { "content-type": "application/json" };
     if (SYNC.code) h["x-kmlabs-code"] = SYNC.code;
     return h;
+  }
+
+  /* Mark, or clear, the fact that this device is holding an edit the server has
+     not accepted. Written through to localStorage so it survives a reload while
+     the gate is up; that is the case where the old code lost data. */
+  function setDirty(on) {
+    SYNC.dirty = !!on;
+    try {
+      if (on) localStorage.setItem(SYNC.dirtyKey, "1");
+      else localStorage.removeItem(SYNC.dirtyKey);
+    } catch (e) { /* private mode: the in-memory flag still guards this session */ }
+  }
+
+  function readDirty() {
+    try { return localStorage.getItem(SYNC.dirtyKey) === "1"; } catch (e) { return false; }
   }
 
   function renderSyncStatus() {
@@ -2408,11 +2892,25 @@
     return !!(SYNC.pending || SYNC.pushing || editorFocused() || SYNC.editGen !== SYNC.ackedGen);
   }
 
-  function maybeApplyRemote() {
-    if (!SYNC.remoteDirty || localWriteBusy() || !SYNC.code) return;
-    void syncPull();
+  /* A device holding an edit the server never accepted must not pull. Adopting
+     the reply would replace its local copy with the server's older one, and
+     after a reload the in-memory counters are equal again, so localWriteBusy()
+     alone would not catch it. The durable dirty flag is what survives the
+     reload, so pullIsSafe() takes it into account. */
+  function holdingUnsavedWork() {
+    return !pullIsSafe({
+      dirty: SYNC.dirty,
+      pending: SYNC.pending,
+      pushing: SYNC.pushing,
+      editing: editorFocused(),
+      unacked: SYNC.editGen !== SYNC.ackedGen
+    });
   }
 
+  function maybeApplyRemote() {
+    if (!SYNC.remoteDirty || holdingUnsavedWork() || !SYNC.code) return;
+    void syncPull();
+  }
   async function syncPull(opts) {
     if (!SYNC.code) return false;
     opts = opts || {};
@@ -2421,9 +2919,10 @@
       var res = await fetch("/api/state", { headers: syncHeaders(), cache: "no-store" });
       SYNC.tried = true;
       if (!res.ok) {
-        SYNC.online = false;
-        SYNC.lastError = res.status === 401 ? "wrong access code" : "server error " + res.status;
-        renderSyncStatus();
+        /* A pull never overwrites local data: it returns nothing instead. The
+           classification still runs so an ended session sends the user back to
+           the gate rather than leaving a banner that says the wrong thing. */
+        handleSyncFailure(res.status);
         return false;
       }
       var data = await res.json();
@@ -2446,12 +2945,59 @@
       if (pendingDeletedIds.length) syncPush();
       return true;
     } catch (e) {
+      /* A pull that cannot reach the server changes nothing on screen. */
       SYNC.tried = true;
       SYNC.online = false;
-      SYNC.lastError = "offline";
+      SYNC.lastError = syncFailure(0, false).message;
       renderSyncStatus();
       return false;
     }
+  }
+
+  /* A failed sync is not one thing. A wrong code, an ended session, a busy
+     server, and a dropped connection all need different handling, and getting
+     it wrong loses the user's edits: the debounced push clears its queue before
+     the request leaves, so a failure that is not put back is a silent data loss.
+     syncFailure() decides; this applies the verdict in one place. */
+  function handleSyncFailure(status) {
+    var verdict = syncFailure(status, SYNC.editGen !== SYNC.ackedGen);
+    SYNC.tried = true;
+    SYNC.online = false;
+    SYNC.lastError = verdict.message;
+
+    if (verdict.keepsWrite) {
+      /* The server did not take this write, so remember it. The flag is written
+         through to localStorage: an unlock after a reload must still find it,
+         otherwise the pull on the next boot would replace the edit with the
+         server's older copy. */
+      setDirty(true);
+      SYNC.pending = true;
+    }
+
+    if (verdict.needsUnlock) {
+      /* No retry is scheduled here. The code is about to be cleared, and every
+         scheduled flush bails out without one; gateOpen() resumes from the
+         durable flag instead of relying on this timer. */
+      lockAfterExpiry();
+    } else if (verdict.keepsWrite && SYNC.code && !syncTimer) {
+      /* Still authenticated (offline, busy, server error), so retry shortly. */
+      syncTimer = setTimeout(function () { void flushPush(); }, 350);
+    }
+
+    renderSyncStatus();
+    return verdict;
+  }
+
+  /* The session ended while the page was open. Stop the pollers so they cannot
+     quietly pull the server's copy over the edits this device is holding, then
+     send the user back through the gate. The edit itself is already in
+     localStorage and is flagged dirty; the gate only asks for the code again. */
+  function lockAfterExpiry() {
+    refreshStop();
+    SYNC.code = "";
+    SYNC.remoteDirty = false;
+    gateError("The shop rejected this device. Unlock again so your changes can be saved.");
+    gateShow();
   }
 
   /* Pushes the whole dataset. Coalesced so a burst of edits sends one request,
@@ -2471,10 +3017,8 @@
     try {
       await sendState(false);
     } catch (e) {
-      SYNC.tried = true;
-      SYNC.online = false;
-      SYNC.lastError = "offline";
-      renderSyncStatus();
+      /* No response at all: keep the write queued so it retries. */
+      handleSyncFailure(0);
     } finally {
       SYNC.pushing = false;
       if (SYNC.pending) void flushPush();
@@ -2622,9 +3166,10 @@
     }
 
     if (!res.ok) {
-      SYNC.online = false;
-      SYNC.lastError = res.status === 401 ? "wrong access code" : "server error " + res.status;
-      renderSyncStatus();
+      /* A 401 here is not "wrong code on this device": that was settled at the
+         gate. Mid-session it means the session ended, and this write was never
+         saved, so the queue is put back by handleSyncFailure(). */
+      handleSyncFailure(res.status);
       return null;
     }
 
@@ -2641,9 +3186,14 @@
       absorbRemoteFilaments(data && data.state);
       absorbRemotePrinters(data && data.state);
       writeStored(JSON.stringify(state));
+      /* Newer keystrokes exist that this response does not contain, so the
+         device is still holding unsaved work. Their own save() already queued
+         the next push and the dirty flag stays set until that one lands. */
     } else {
       if (data && data.state) adoptServerState(data.state);
       SYNC.ackedGen = sentGen;
+      /* The server accepted exactly what is on screen, so nothing is unsaved. */
+      setDirty(false);
     }
 
     /* name the number the server chose, when it differs from what was on screen */
@@ -2659,6 +3209,8 @@
   function save() {
     SYNC.editGen++;
     writeStored(JSON.stringify(state));
+    /* Local state now differs from whatever the server last accepted. */
+    setDirty(true);
     syncPush();
   }
 
@@ -2705,13 +3257,20 @@
     SYNC.nextAutoAt = Date.now() + REFRESH_MS;
     try {
       var res = await fetch("/api/state/stamp", { headers: syncHeaders(), cache: "no-store" });
-      if (!res.ok) return false;
+      if (!res.ok) {
+        /* The poller is often the first thing to notice an ended session, so it
+           must act on it rather than quietly reporting "no change". A 401 here
+           is what sends the user back to the gate before they lose an edit. */
+        handleSyncFailure(res.status);
+        return false;
+      }
       var data = await res.json();
       if (typeof data.revision !== "number") return false;
       if (SYNC.revision === null || data.revision !== SYNC.revision) {
         /* A pull now would rebuild the field the user is typing in. Remember
-           that the server moved and apply it once the edit settles. */
-        if (localWriteBusy()) {
+           that the server moved and apply it once the edit settles. Unsaved
+           work blocks this for the same reason, including after a reload. */
+        if (holdingUnsavedWork()) {
           SYNC.remoteDirty = true;
           return false;
         }
@@ -3064,6 +3623,8 @@
       var el = inputEls[f.key];
       if (el) setIfIdle(el, state.inputs[f.key]);
     });
+    var soon = document.getElementById("prodSoonDays");
+    if (soon) setIfIdle(soon, state.inputs.productionSoonDays);
   }
 
   function ensureFilaments() {
@@ -3164,10 +3725,20 @@
     }
   }
 
-  function filamentRowHtml(fil, canRemove) {
+  /* A material is one chevron row plus, when opened, one full-width row holding
+     its palette. The chevron column comes first so opening a spool never shifts
+     the columns the other rows share. */
+  function filamentRowHtml(fil, canRemove, open) {
     var id = esc(fil.id);
-    return "<tr data-filament=\"" + id + "\">"
-      + "<td><input type=\"text\" id=\"fil-name-" + id + "\" data-filament-field=\"name\" aria-label=\"Name\" value=\"" + esc(fil.name) + "\" /></td>"
+    var count = Array.isArray(fil.colors) ? fil.colors.length : 0;
+    var row = "<tr data-filament=\"" + id + "\"" + (open ? " class=\"is-open\"" : "") + ">"
+      + "<td class=\"expand\">"
+      + "<button class=\"btn icon\" type=\"button\" data-color-toggle=\"" + id + "\""
+      + " aria-expanded=\"" + (open ? "true" : "false") + "\""
+      + " aria-label=\"" + (open ? "Hide" : "Show") + " colors for " + esc(fil.name) + "\">"
+      + "<span class=\"caret\" aria-hidden=\"true\"></span></button>"
+      + "</td>"
+      + "<td class=\"name\"><input type=\"text\" id=\"fil-name-" + id + "\" data-filament-field=\"name\" aria-label=\"Name\" value=\"" + esc(fil.name) + "\" /></td>"
       + "<td class=\"num\"><div class=\"ctl money\"><span class=\"pre\">₱</span>"
       + "<input type=\"number\" id=\"fil-price-" + id + "\" min=\"0\" step=\"1\" inputmode=\"decimal\" data-filament-field=\"spoolPrice\" aria-label=\"Spool price\" value=\"" + fil.spoolPrice + "\" /></div></td>"
       + "<td class=\"num\"><div class=\"ctl has-suf\">"
@@ -3179,6 +3750,43 @@
         ? "<button class=\"btn small danger\" type=\"button\" data-del-filament=\"" + id + "\">Remove</button>"
         : "")
       + "</td></tr>";
+    if (!open) return row;
+    return row + "<tr class=\"color-row\" data-color-row=\"" + id + "\"><td colspan=\"6\">"
+      + colorPanelHtml(fil)
+      + "</td></tr>";
+  }
+
+  /* The palette under one material: a circle per colour, then the add button.
+     Each circle reports its name and hex on hover, and carries a × to remove it. */
+  function colorPanelHtml(fil) {
+    var id = esc(fil.id);
+    var colors = Array.isArray(fil.colors) ? fil.colors : [];
+    var html = "<div class=\"color-panel\" data-color-panel=\"" + id + "\">";
+    if (!colors.length) {
+      html += "<span class=\"color-empty\">No colors yet.</span>";
+    } else {
+      colors.forEach(function (c) {
+        var label = esc(c.name) + " · " + esc(c.hex);
+        html += "<span class=\"swatch-wrap\">"
+          /* A span, not a button: a button cannot lay out a block-level tooltip
+             inside itself, and the tip would collapse to nothing. The role and
+             tabindex keep it reachable and announced. */
+          + "<span class=\"swatch pin-tip" + (c.inStock === false ? " is-out" : "") + "\""
+          + " role=\"button\" tabindex=\"0\""
+          + " data-color-id=\"" + esc(c.id) + "\" aria-label=\"" + label + "\""
+          + " aria-describedby=\"colorTip-" + esc(c.id) + "\">"
+          + "<span class=\"swatch-dot\" style=\"background:" + esc(c.hex) + "\"></span>"
+          + "<span class=\"sect-tip-box\" role=\"tooltip\" id=\"colorTip-" + esc(c.id) + "\">"
+          + esc(c.name) + " · " + esc(c.hex) + (c.inStock === false ? " · Out of stock" : "")
+          + "</span></span>"
+          + "<button class=\"swatch-del\" type=\"button\" data-color-del=\"" + esc(c.id) + "\""
+          + " aria-label=\"Remove " + esc(c.name) + "\">×</button>"
+          + "</span>";
+      });
+    }
+    html += "<button class=\"btn color-add\" type=\"button\" data-color-add=\"" + id + "\">+ Add color</button>";
+    html += "</div>";
+    return html;
   }
 
   function syncFilamentLibrary() {
@@ -3191,14 +3799,20 @@
     var scroll = $("#materialScroll");
     if (scroll) scroll.hidden = shown.length === 0;
     if (empty) empty.hidden = shown.length !== 0;
-    var sig = shown.map(function (f) { return f.id; }).join("|");
+    /* The signature has to cover the palettes and which panels are open, or a
+       colour change would leave the circles stale on screen. */
+    var sig = shown.map(function (f) {
+      return f.id + ":" + (isColorPanelOpen(f.id) ? "1" : "0") + ":" + colorSig(f.colors);
+    }).join("|");
     if (!shown.length) {
       host.innerHTML = "";
       host.setAttribute("data-ids", "");
     } else if (host.getAttribute("data-ids") !== sig) {
       var mem = captureFieldFocus(host);
       host.setAttribute("data-ids", sig);
-      host.innerHTML = shown.map(function (f) { return filamentRowHtml(f, list.length > 1); }).join("");
+      host.innerHTML = shown.map(function (f) {
+        return filamentRowHtml(f, list.length > 1, isColorPanelOpen(f.id));
+      }).join("");
       restoreFieldFocus(host, mem);
     }
     shown.forEach(function (fil) {
@@ -3226,6 +3840,9 @@
 
   function wireFilament() {
     var host = $("#filamentLibrary");
+    /* The palette swatches carry their name and hex in a tip, and the table
+       scrolls sideways, so they need the pinned treatment to stay visible. */
+    wirePinTips(host);
     host.addEventListener("input", function (ev) {
       var el = ev.target;
       if (!(el instanceof Element)) return;
@@ -3256,6 +3873,39 @@
     host.addEventListener("click", function (ev) {
       var t = ev.target;
       if (!(t instanceof Element)) return;
+
+      /* Opening and closing a material's palette. */
+      var toggle = t.closest("[data-color-toggle]");
+      if (toggle) {
+        var toggleId = toggle.getAttribute("data-color-toggle");
+        setColorPanelOpen(toggleId, !isColorPanelOpen(toggleId));
+        render();
+        return;
+      }
+      var addBtn = t.closest("[data-color-add]");
+      if (addBtn) {
+        openColorModal(addBtn.getAttribute("data-color-add"), null, addBtn);
+        return;
+      }
+      var delColor = t.closest("[data-color-del]");
+      if (delColor) {
+        var colorRow = delColor.closest("[data-color-panel]");
+        var delFilId = colorRow ? colorRow.getAttribute("data-color-panel") : "";
+        removeMaterialColor(delFilId, delColor.getAttribute("data-color-del"));
+        return;
+      }
+      /* A swatch is a span, which does not fire click on Enter or Space by
+         itself, so those keys open it the way a button would. */
+      var swatch = t.closest(".swatch[role=\"button\"]");
+      if (swatch && (ev.type === "click" || ev.key === "Enter" || ev.key === " ")) {
+        var swColor = swatch.getAttribute("data-color-id");
+        var swRow = swatch.closest("[data-color-panel]");
+        if (swRow && swColor) {
+          openColorModal(swRow.getAttribute("data-color-panel"), swColor, swatch);
+          return;
+        }
+      }
+
       var btn = t.closest("[data-del-filament]");
       if (!btn) return;
       var id = btn.getAttribute("data-del-filament");
@@ -3289,6 +3939,19 @@
           toast(fil.name + " removed");
         }
       });
+    });
+    /* The swatches are spans, so Enter and Space have to be handled explicitly
+       for keyboard users; a click event covers the pointer. */
+    host.addEventListener("keydown", function (ev) {
+      var el = ev.target;
+      if (!(el instanceof Element)) return;
+      var sw = el.closest(".swatch[role=\"button\"]");
+      if (!sw) return;
+      if (ev.key !== "Enter" && ev.key !== " ") return;
+      ev.preventDefault();
+      var row = sw.closest("[data-color-panel]");
+      if (!row) return;
+      openColorModal(row.getAttribute("data-color-panel"), sw.getAttribute("data-color-id"), sw);
     });
     var search = $("#materialSearch");
     if (search) {
@@ -3326,6 +3989,274 @@
       if (input) { input.focus(); input.select(); }
     });
     syncFilamentLibrary();
+  }
+
+  /* A material's palette panel is a reading convenience, so it is remembered per
+     device rather than synced: one machine opening a spool should not expand it
+     on another. */
+  var COLOR_PANELS_KEY = "kmlabs-material-colors-open";
+
+  function readColorPanelsOpen() {
+    try {
+      var raw = localStorage.getItem(COLOR_PANELS_KEY);
+      var parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch (e) { return {}; }
+  }
+
+  function writeColorPanelsOpen(map) {
+    try { localStorage.setItem(COLOR_PANELS_KEY, JSON.stringify(map)); } catch (e) { /* memory only */ }
+  }
+
+  var colorPanelsOpen = null;
+  function colorPanelMap() {
+    if (!colorPanelsOpen) colorPanelsOpen = readColorPanelsOpen();
+    return colorPanelsOpen;
+  }
+  function isColorPanelOpen(id) {
+    return !!colorPanelMap()[id];
+  }
+  function setColorPanelOpen(id, open) {
+    var map = colorPanelMap();
+    if (open) map[id] = true;
+    else delete map[id];
+    writeColorPanelsOpen(map);
+  }
+  /* What the circles show, as one comparable string. */
+  function colorSig(colors) {
+    if (!Array.isArray(colors) || !colors.length) return "-";
+    return colors.map(function (c) { return c.id + c.hex + (c.inStock === false ? "x" : "o") + c.name; }).join(",");
+  }
+
+  /* ---------------- material color modal ---------------- */
+
+  /* One modal serves adding and editing. Every way of choosing a colour — wheel,
+     hex, RGB, HSL, preset — writes through setColorModalHex, so the four always
+     agree and the preview is the single source of truth for what will be saved. */
+  var colorModal = { open: false, materialId: "", colorId: "", hex: "#000000", trigger: null };
+
+  var COLOR_PRESETS = [
+    "#000000", "#3f3f46", "#71717a", "#a1a1aa", "#d4d4d8", "#ffffff",
+    "#dc2626", "#ea580c", "#ca8a04", "#16a34a", "#0891b2", "#2563eb", "#7c3aed", "#db2777"
+  ];
+
+  function colorEls() {
+    if (colorEls.cache) return colorEls.cache;
+    var ids = ["colorOverlay", "colorCard", "colorTitle", "colorBigDot", "colorPreviewName",
+      "colorPreviewHex", "colorName", "colorPicker", "colorPickScreen", "colorHex",
+      "colorR", "colorG", "colorB", "colorH", "colorS", "colorL", "colorPresets",
+      "colorInStock", "colorErr", "colorCancel", "colorSave"];
+    var map = {};
+    ids.forEach(function (key) { map[key] = document.getElementById(key); });
+    colorEls.cache = map;
+    return map;
+  }
+
+  /* Writes one hex into every control at once. `source` names the field the user
+     is in, so its own text is left alone: rewriting the hex box on every
+     keystroke would fight a half-typed value. */
+  function setColorModalHex(hex, source) {
+    var els = colorEls();
+    var clean = normalizeHex(hex);
+    if (!clean) return false;
+    colorModal.hex = clean;
+    var rgb = hexToRgb(clean);
+    var hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
+    if (source !== "picker" && els.colorPicker) els.colorPicker.value = clean;
+    if (source !== "hex" && els.colorHex) els.colorHex.value = clean;
+    if (source !== "rgb") {
+      if (els.colorR) els.colorR.value = String(rgb.r);
+      if (els.colorG) els.colorG.value = String(rgb.g);
+      if (els.colorB) els.colorB.value = String(rgb.b);
+    }
+    if (source !== "hsl") {
+      if (els.colorH) els.colorH.value = String(Math.round(hsl.h));
+      if (els.colorS) els.colorS.value = String(Math.round(hsl.s));
+      if (els.colorL) els.colorL.value = String(Math.round(hsl.l));
+    }
+    if (els.colorBigDot) els.colorBigDot.style.background = clean;
+    if (els.colorPreviewHex) els.colorPreviewHex.textContent = clean;
+    if (els.colorErr) els.colorErr.textContent = "";
+    return true;
+  }
+
+  function setColorPreviewName() {
+    var els = colorEls();
+    if (!els.colorPreviewName) return;
+    var typed = els.colorName ? String(els.colorName.value || "").trim() : "";
+    els.colorPreviewName.textContent = typed || colorNameFor(colorModal.hex) || "Color";
+  }
+
+  function buildColorPresets() {
+    var els = colorEls();
+    if (!els.colorPresets || els.colorPresets.getAttribute("data-built") === "1") return;
+    els.colorPresets.setAttribute("data-built", "1");
+    els.colorPresets.innerHTML = COLOR_PRESETS.map(function (hex) {
+      return "<button class=\"swatch\" type=\"button\" data-color-preset=\"" + hex + "\""
+        + " aria-label=\"Use " + hex + "\"><span class=\"swatch-dot\" style=\"background:" + hex + "\"></span></button>";
+    }).join("");
+  }
+
+  function openColorModal(materialId, colorId, trigger) {
+    var els = colorEls();
+    if (!els.colorOverlay) return;
+    var fil = findFilament(materialId);
+    if (!fil) return;
+    if (!Array.isArray(fil.colors)) fil.colors = [];
+    var existing = null;
+    if (colorId) {
+      fil.colors.forEach(function (c) { if (c.id === colorId) existing = c; });
+      if (!existing) return;
+    }
+    colorModal.open = true;
+    colorModal.materialId = materialId;
+    colorModal.colorId = colorId || "";
+    colorModal.trigger = trigger || null;
+
+    if (els.colorTitle) els.colorTitle.textContent = existing ? "Edit color" : "Add color";
+    if (els.colorSave) els.colorSave.textContent = existing ? "Save color" : "Add color";
+    if (els.colorName) els.colorName.value = existing ? existing.name : "";
+    if (els.colorInStock) els.colorInStock.checked = existing ? existing.inStock !== false : true;
+    if (els.colorErr) els.colorErr.textContent = "";
+
+    buildColorPresets();
+    setColorModalHex(existing ? existing.hex : "#000000");
+    setColorPreviewName();
+
+    /* The eyedropper only exists in some browsers, so the button is shown only
+       where it would actually work. */
+    if (els.colorPickScreen) els.colorPickScreen.hidden = !(typeof window.EyeDropper === "function");
+
+    els.colorOverlay.hidden = false;
+    document.body.style.overflow = "hidden";
+    if (els.colorName) els.colorName.focus();
+  }
+
+  function closeColorModal() {
+    var els = colorEls();
+    if (!els.colorOverlay) return;
+    els.colorOverlay.hidden = true;
+    document.body.style.overflow = "";
+    colorModal.open = false;
+    var trigger = colorModal.trigger;
+    colorModal.trigger = null;
+    if (trigger && document.contains(trigger)) {
+      try { trigger.focus(); } catch (e) { /* trigger may be gone after a re-render */ }
+    }
+  }
+
+  function saveColorModal() {
+    var els = colorEls();
+    var fil = findFilament(colorModal.materialId);
+    if (!fil) { closeColorModal(); return; }
+    if (!Array.isArray(fil.colors)) fil.colors = [];
+
+    var hex = normalizeHex(colorModal.hex);
+    if (!hex) {
+      if (els.colorErr) els.colorErr.textContent = "That is not a valid HTML color code.";
+      return;
+    }
+    var typed = els.colorName ? String(els.colorName.value || "").trim() : "";
+    var name = typed || colorNameFor(hex);
+    var inStock = els.colorInStock ? els.colorInStock.checked : true;
+
+    if (colorModal.colorId) {
+      var found = null;
+      fil.colors.forEach(function (c) { if (c.id === colorModal.colorId) found = c; });
+      if (found) {
+        found.name = name;
+        found.hex = hex;
+        found.inStock = inStock;
+      }
+    } else {
+      fil.colors.push({ id: uid("col"), name: name, hex: hex, inStock: inStock });
+      /* A new colour is far more useful when its palette is already open. */
+      setColorPanelOpen(fil.id, true);
+    }
+    save();
+    render();
+    closeColorModal();
+    toast((colorModal.colorId ? "Color updated" : name + " added"));
+  }
+
+  function removeMaterialColor(materialId, colorId) {
+    var fil = findFilament(materialId);
+    if (!fil || !Array.isArray(fil.colors)) return;
+    fil.colors = fil.colors.filter(function (c) { return c.id !== colorId; });
+    save();
+    render();
+  }
+
+  function wireColorModal() {
+    var els = colorEls();
+    if (!els.colorOverlay) return;
+
+    els.colorPicker.addEventListener("input", function () {
+      setColorModalHex(els.colorPicker.value, "picker");
+      setColorPreviewName();
+    });
+    els.colorHex.addEventListener("input", function () {
+      /* Only commit a complete value, so a half-typed code does not repaint. */
+      if (normalizeHex(els.colorHex.value)) {
+        setColorModalHex(els.colorHex.value, "hex");
+        setColorPreviewName();
+      }
+    });
+    els.colorHex.addEventListener("blur", function () {
+      setColorModalHex(colorModal.hex);
+    });
+    [["colorR", "colorG", "colorB", "rgb"], ["colorH", "colorS", "colorL", "hsl"]].forEach(function (group) {
+      group.slice(0, 3).forEach(function (key) {
+        var el = els[key];
+        if (!el) return;
+        el.addEventListener("input", function () {
+          if (group[3] === "rgb") {
+            setColorModalHex(rgbToHex(els.colorR.value, els.colorG.value, els.colorB.value), "rgb");
+          } else {
+            var rgb = hslToRgb(els.colorH.value, els.colorS.value, els.colorL.value);
+            setColorModalHex(rgbToHex(rgb.r, rgb.g, rgb.b), "hsl");
+          }
+          setColorPreviewName();
+        });
+      });
+    });
+    els.colorName.addEventListener("input", setColorPreviewName);
+
+    els.colorPresets.addEventListener("click", function (ev) {
+      var btn = ev.target instanceof Element ? ev.target.closest("[data-color-preset]") : null;
+      if (!btn) return;
+      setColorModalHex(btn.getAttribute("data-color-preset"));
+      setColorPreviewName();
+    });
+
+    if (els.colorPickScreen) {
+      els.colorPickScreen.addEventListener("click", async function () {
+        try {
+          var picked = await new window.EyeDropper().open();
+          if (picked && picked.sRGBHex) {
+            setColorModalHex(picked.sRGBHex);
+            setColorPreviewName();
+          }
+        } catch (e) { /* the user dismissed the picker */ }
+      });
+    }
+
+    els.colorCancel.addEventListener("click", closeColorModal);
+    els.colorSave.addEventListener("click", saveColorModal);
+    els.colorOverlay.addEventListener("mousedown", function (ev) {
+      if (ev.target === els.colorOverlay) closeColorModal();
+    });
+    document.addEventListener("keydown", function (ev) {
+      if (!colorModal.open) return;
+      if (ev.key === "Escape") { ev.preventDefault(); closeColorModal(); }
+    });
+    els.colorCard.addEventListener("keydown", function (ev) {
+      if (ev.key !== "Enter") return;
+      /* Enter commits, unless the user is composing a multi-line value. */
+      if (ev.target && ev.target.tagName === "TEXTAREA") return;
+      ev.preventDefault();
+      saveColorModal();
+    });
   }
 
   function ensurePrinters() {
@@ -3597,7 +4528,7 @@
     return n;
   }
 
-  var ui = { search: "", open: {}, productSort: "az", materialSearch: "", materialSort: "name-asc", custSearch: "", custSort: "date-desc" };
+  var ui = { search: "", open: {}, productSort: "az", materialSearch: "", materialSort: "name-asc", custSearch: "", custSort: "date-desc", prodView: "waiting", prodSearch: "", prodSort: "delivery-asc" };
 
   function visibleProducts() {
     var q = ui.search.trim().toLowerCase();
@@ -3667,6 +4598,8 @@
   function statusTone(value, kind) {
     var v = String(value || "");
     if (v === "Fully Paid" || v === "Paid" || v === "Delivered" || v === "Quote Sent" || v === "Sent to buyer") return "on";
+    if (v === "Done") return "on";
+    if (v === "Started") return "mid";
     if (v === "DP paid" || v === "In transit") return "mid";
     return "off";
   }
@@ -3778,6 +4711,8 @@
         setIfIdle(fieldByAttr(root, "data-field", fid + ":name"), part.name);
         setIfIdle(fieldByAttr(root, "data-field", fid + ":minutes"), part.minutes);
         setIfIdle(fieldByAttr(root, "data-field", fid + ":basis"), measurementBasis(part));
+        setIfIdle(fieldByAttr(root, "data-field", fid + ":assemblyMin"), assemblyMinutesOf(part));
+        setIfIdle(fieldByAttr(root, "data-field", fid + ":assemblyBasis"), assemblyBasisOf(part));
       });
     });
   }
@@ -3970,7 +4905,7 @@
           html += "<div class=\"ctl money\"><span class=\"pre\">₱</span>"
             + "<input type=\"number\" min=\"0\" step=\"1\" data-field=\"other:" + esc(p.id) + ":" + esc(line.id) + ":amount\" value=\"" + line.amount + "\" aria-label=\"Other cost\" /></div>";
           html += canRemove
-            ? "<button class=\"btn icon danger\" type=\"button\" data-del-other=\"" + esc(p.id) + ":" + esc(line.id) + "\" aria-label=\"Remove other cost\">×</button>"
+            ? "<button class=\"btn icon btn-x danger\" type=\"button\" data-del-other=\"" + esc(p.id) + ":" + esc(line.id) + "\" aria-label=\"Remove other cost\">×</button>"
             : "<span></span>";
           html += "</div>";
         });
@@ -3983,14 +4918,14 @@
         + printerOptions(resolvePrinterId(p.printerId, printersFromInputs(state.inputs)))
         + "</select></div></div>";
 
-      html += "<p class=\"note\" style=\"margin:4px 0 10px\">Each line is one part. Material, grams, and the first basis are the filament. Minutes and the second basis are the print time. Per piece is for one finished piece, and the waste percentage is added. This batch is the slicer total for the run, including purge and support, so waste is not added again.</p>";
+      html += "<p class=\"note\" style=\"margin:4px 0 10px\">Each line is one part. Material, grams, and the first basis are the filament. Minutes and the second basis are the print time. The offset is the assembly and finishing hand work after the print: it books production time but never adds to the machine rate, because the product's labor already pays for it. Per piece is for one finished piece, and the waste percentage is added. This batch is the slicer total for the run, including purge and support, so waste is not added again.</p>";
       var reqs = Array.isArray(p.materialRequirements) ? p.materialRequirements : [];
       var parts = Array.isArray(p.parts) ? p.parts : [];
       var rowCount = Math.max(reqs.length, parts.length);
       var lastRow = rowCount - 1;
       html += "<div class=\"pair-sheet field-panel\">";
-      html += "<div class=\"pair-groups\"><span class=\"pair-own pair-own-mat\">Materials</span><span class=\"pair-own pair-own-time\">Print time</span></div>";
-      html += "<div class=\"pair-row pair-head\"><span>Label</span><span>Material</span><span>Grams</span><span>Basis</span><span>Minutes</span><span>Basis</span><span></span></div>";
+      html += "<div class=\"pair-groups\"><span class=\"pair-own pair-own-mat\">Materials</span><span class=\"pair-own pair-own-time\">Print time</span><span class=\"pair-own pair-own-assembly\">Assembly</span></div>";
+      html += "<div class=\"pair-row pair-head\"><span>Label</span><span>Material</span><span>Grams</span><span>Basis</span><span>Minutes</span><span>Basis</span><span>Offset</span><span>Basis</span><span></span></div>";
       for (var ri = 0; ri < rowCount; ri++) {
         var req = reqs[ri];
         var part = parts[ri];
@@ -4020,15 +4955,20 @@
           html += "<input type=\"number\" min=\"0\" step=\"1\" data-field=\"" + esc(fid) + ":minutes\" value=\"" + part.minutes + "\" aria-label=\"Minutes\" />"
             + "<select data-field=\"" + esc(fid) + ":basis\" aria-label=\"Time basis\">"
             + basisOptions(measurementBasis(part))
+            + "</select>"
+            + "<input type=\"number\" min=\"0\" step=\"1\" data-field=\"" + esc(fid) + ":assemblyMin\" value=\"" + assemblyMinutesOf(part) + "\" aria-label=\"Assembly minutes\" />"
+            + "<select data-field=\"" + esc(fid) + ":assemblyBasis\" aria-label=\"Assembly basis\">"
+            + basisOptions(assemblyBasisOf(part))
             + "</select>";
         } else {
-          html += "<span class=\"pair-gap\">—</span><span class=\"pair-gap\">—</span>";
+          html += "<span class=\"pair-gap\">—</span><span class=\"pair-gap\">—</span>"
+            + "<span class=\"pair-gap\">—</span><span class=\"pair-gap\">—</span>";
         }
         html += pairedMoveButtons(p.id, ri, lastRow);
         if (req) {
-          html += "<button class=\"btn icon danger\" type=\"button\" data-del-material=\"" + esc(p.id) + ":" + esc(req.id) + "\" aria-label=\"Delete line\" style=\"padding:5px 8px\">×</button>";
+          html += "<button class=\"btn icon btn-x danger\" type=\"button\" data-del-material=\"" + esc(p.id) + ":" + esc(req.id) + "\" aria-label=\"Delete line\">×</button>";
         } else if (part) {
-          html += "<button class=\"btn icon danger\" type=\"button\" data-del-part=\"" + esc(p.id) + ":" + esc(part.id) + "\" aria-label=\"Delete line\" style=\"padding:5px 8px\">×</button>";
+          html += "<button class=\"btn icon btn-x danger\" type=\"button\" data-del-part=\"" + esc(p.id) + ":" + esc(part.id) + "\" aria-label=\"Delete line\">×</button>";
         }
         html += "</span></div>";
       }
@@ -4178,6 +5118,8 @@
       name: name,
       grams: grams,
       minutes: minutes,
+      assemblyMin: DEFAULT_ASSEMBLY_MIN,
+      assemblyBasis: "per_unit",
       materialId: defaultMaterialId()
     };
   }
@@ -4422,6 +5364,7 @@
       if (!part) return;
       if (bits[3] === "name") mirrorPairedName(prod2, lineIndex(prod2.parts, part.id), el.value, el.closest("[data-product]"));
       if (bits[3] === "minutes") part.minutes = Math.max(0, num(el.value, 0));
+      if (bits[3] === "assemblyMin") part.assemblyMin = Math.max(0, num(el.value, 0));
     } else if (bits[0] === "other" && bits.length === 4) {
       var oprod2 = findProduct(bits[1]);
       if (!oprod2) return;
@@ -4476,6 +5419,17 @@
       var knownMaterial = filamentsFromInputs(state.inputs).some(function (f) { return f.id === el.value; });
       if (!knownMaterial) return;
       req.materialId = el.value;
+      save();
+      refreshProductNumbers(compute(state.inputs));
+      return;
+    }
+    if (bits[0] === "part" && bits[3] === "assemblyBasis") {
+      if (el.value !== "per_unit" && el.value !== "per_batch") return;
+      var aProd = findProduct(bits[1]);
+      if (!aProd) return;
+      var aPart = findPart(aProd, bits[2]);
+      if (!aPart) return;
+      aPart.assemblyBasis = el.value;
       save();
       refreshProductNumbers(compute(state.inputs));
       return;
@@ -4709,14 +5663,35 @@
 
   var qEls = {};
   function qInit() {
-    ["qBuyer","qNumberText","qDate","qDeliveryDate","qNotes","qPacking","qShipping","qLines","qGrand","qPreview","qLineCount","qSavedAt","qShowNumber","qShowProduction","qShowDiscount","qDeleteSaved","qOrderStatus","qPayStatus","qDeliveryStatus","qClientFold","qClientToggle","qClientBody","qContact","qAddress","qSocials","qAddSocial"]
+    ["qBuyer","qDeliveryMode","qNumberText","qDate","qDeliveryDate","qNotes","qPacking","qShipping","qLines","qGrand","qPreview","qLineCount","qSavedAt","qShowNumber","qShowProduction","qShowDiscount","qShowColors","qDeleteSaved","qOrderStatus","qPayStatus","qDeliveryStatus","qProductionStatus","qClientFold","qClientToggle","qClientBody","qContact","qAddress","qSocials","qAddSocial"]
       .forEach(function (id) { qEls[id] = document.getElementById(id); });
+    /* The blank first entry is a real choice: a quote with no mode chosen must
+       stay that way instead of silently claiming the first option. */
+    if (qEls.qDeliveryMode) {
+      qEls.qDeliveryMode.innerHTML = "<option value=\"\">Not set</option>"
+        + DELIVERY_MODES.map(function (m) {
+            return "<option value=\"" + esc(m) + "\">" + esc(m) + "</option>";
+          }).join("");
+    }
   }
 
   function quoteRows(q) {
     return (q.lines || []).map(function (l) {
-      return { name: l.name, qty: l.qty, unit: l.unitPrice, discount: l.discountPct, total: lineTotal(l), production: tightUnits(lineProduction(l)) };
+      return {
+        name: l.name, qty: l.qty, unit: l.unitPrice, discount: l.discountPct,
+        total: lineTotal(l), production: tightUnits(lineProduction(l)),
+        colors: quoteColorText(l)
+      };
     });
+  }
+
+  /* The colours of one line as the buyer sees them: the names, joined, so the
+     line survives being flattened into a PNG or pasted into a chat. */
+  function quoteColorText(l) {
+    var list = Array.isArray(l && l.colors) ? l.colors : [];
+    if (!list.length) return "";
+    return list.map(function (c) { return String(c.name || c.hex || "").trim(); })
+      .filter(Boolean).join(", ");
   }
 
   function formatQuoteDate(iso) {
@@ -4786,6 +5761,7 @@
   function renderQuoteEditor() {
     var q = ensureCurrentQuote();
     setIfIdle(qEls.qBuyer, q.buyer || "");
+    setIfIdle(qEls.qDeliveryMode, q.deliveryMode || "");
     setIfIdle(qEls.qContact, q.contact || "");
     setIfIdle(qEls.qAddress, q.address || "");
     syncClientPanel(q);
@@ -4804,9 +5780,13 @@
     if (qEls.qShowDiscount && document.activeElement !== qEls.qShowDiscount) {
       qEls.qShowDiscount.checked = q.showDiscount === true;
     }
+    if (qEls.qShowColors && document.activeElement !== qEls.qShowColors) {
+      qEls.qShowColors.checked = q.showColors === true;
+    }
     setIfIdle(qEls.qOrderStatus, q.orderStatus || ORDER_STATUSES[0]);
     setIfIdle(qEls.qPayStatus, q.payStatus || PAY_STATUSES[0]);
     setIfIdle(qEls.qDeliveryStatus, q.deliveryStatus || DELIVERY_STATUSES[0]);
+    setIfIdle(qEls.qProductionStatus, productionStatusOf(q));
     syncSaveQuoteButton();
     renderQuoteLines();
     renderQuoteSavedList();
@@ -4820,48 +5800,56 @@
     qEls.qNumberText.textContent = String(val || "");
   }
 
-  function socialUrl(raw) {
-    var handle = clientSocialHandle(raw);
-    return handle ? "https://facebook.com/user/" + encodeURIComponent(handle) : "";
+  function socialPlatformOptions(selected) {
+    return SOCIAL_PLATFORMS.map(function (p) {
+      return "<option" + (p === selected ? " selected" : "") + ">" + esc(p) + "</option>";
+    }).join("");
   }
 
-  function paintSocialLink(input) {
-    if (!input) return;
-    var row = input.closest(".social-pair");
-    if (!row) return;
-    var openBtn = row.querySelector("[data-social-open]");
-    if (openBtn) openBtn.disabled = !socialUrl(input.value);
-  }
-
-  function socialRowHtml(value, index, count) {
-    var href = socialUrl(value);
-    return "<div class=\"social-pair" + (count > 1 ? " has-remove" : "") + "\">"
-      + "<div class=\"social-link\">"
-      + "<span class=\"social-prefix\">facebook.com/user/</span>"
-      + "<input type=\"text\"" + (index === 0 ? " id=\"qSocial\"" : "")
-      + " data-social=\"" + index + "\" placeholder=\"…\" autocomplete=\"off\" aria-label=\"Social handle\" value=\"" + esc(value) + "\" />"
-      + "</div>"
-      + "<button class=\"btn social-open\" type=\"button\" data-social-open=\"" + index + "\""
-      + (href ? "" : " disabled") + ">Open</button>"
-      + (count > 1 ? "<button class=\"btn icon\" type=\"button\" data-social-del=\"" + index + "\" aria-label=\"Remove social\">×</button>" : "")
+  /* The heads sit in the same grid as the rows, so each label stays over the
+     field it names even when a third, remove column appears. */
+  function socialColsHtml(count) {
+    return "<div class=\"social-cols" + (count > 1 ? " has-remove" : "") + "\">"
+      + "<span>Handle/Name</span><span>Platform</span>"
+      + (count > 1 ? "<span></span>" : "")
       + "</div>";
   }
 
-  function readSocialInputs() {
+  function socialRowHtml(item, index, count) {
+    var handle = String(item && item.handle || "");
+    var platform = item && item.platform || SOCIAL_PLATFORMS[0];
+    return "<div class=\"social-pair" + (count > 1 ? " has-remove" : "") + "\">"
+      + "<input type=\"text\"" + (index === 0 ? " id=\"qSocial\"" : "")
+      + " data-social=\"" + index + "\" placeholder=\"…\" autocomplete=\"off\" aria-label=\"Social handle or name\" value=\"" + esc(handle) + "\" />"
+      + "<select class=\"social-platform\" data-social-platform=\"" + index + "\" aria-label=\"Social platform\">"
+      + socialPlatformOptions(platform)
+      + "</select>"
+      + (count > 1 ? "<button class=\"btn icon btn-x\" type=\"button\" data-social-del=\"" + index + "\" aria-label=\"Remove social\">×</button>" : "")
+      + "</div>";
+  }
+
+  function readSocialRows() {
     var root = qEls.qSocials;
-    var inputs = root ? root.querySelectorAll("[data-social]") : [];
-    if (!inputs.length) return quoteSocialList(ensureCurrentQuote());
+    var rows = root ? root.querySelectorAll(".social-pair") : [];
+    if (!rows.length) return quoteSocialList(ensureCurrentQuote());
     var list = [];
-    for (var i = 0; i < inputs.length; i++) list.push(inputs[i].value);
+    for (var i = 0; i < rows.length; i++) {
+      var handle = rows[i].querySelector("[data-social]");
+      var platform = rows[i].querySelector("[data-social-platform]");
+      list.push({
+        platform: platform && SOCIAL_PLATFORMS.indexOf(platform.value) >= 0 ? platform.value : SOCIAL_PLATFORMS[0],
+        handle: handle ? handle.value : ""
+      });
+    }
     return list;
   }
 
   function writeSocials(q, list) {
-    q.socials = list.length ? list : [""];
-    q.socialHandle = q.socials[0] || "";
+    q.socials = list.length ? list : [{ platform: SOCIAL_PLATFORMS[0], handle: "" }];
+    q.socialHandle = q.socials[0] ? q.socials[0].handle : "";
   }
 
-  /* Rebuilds when the row count changes. Typing only updates that row's link,
+  /* Rebuilds when the row count changes. Typing only updates that row's fields,
      so the caret stays put. */
   function renderSocials(q, opts) {
     opts = opts || {};
@@ -4871,15 +5859,16 @@
     var inputs = root.querySelectorAll("[data-social]");
     if (!opts.rebuild && inputs.length === list.length) {
       for (var i = 0; i < inputs.length; i++) {
-        setIfIdle(inputs[i], list[i]);
-        paintSocialLink(inputs[i]);
+        setIfIdle(inputs[i], list[i].handle);
+        setIfIdle(root.querySelector("[data-social-platform=\"" + i + "\"]"), list[i].platform);
       }
       return;
     }
     var active = document.activeElement;
     var activeIndex = active && active.getAttribute ? active.getAttribute("data-social") : null;
     var sel = active && typeof active.selectionStart === "number" ? active.selectionStart : null;
-    root.innerHTML = list.map(function (v, i) { return socialRowHtml(v, i, list.length); }).join("");
+    root.innerHTML = socialColsHtml(list.length)
+      + list.map(function (v, i) { return socialRowHtml(v, i, list.length); }).join("");
     var focusAt = opts.focus != null ? String(opts.focus) : activeIndex;
     if (focusAt != null) {
       var next = root.querySelector("[data-social=\"" + focusAt + "\"]");
@@ -4940,10 +5929,16 @@
 
   function quoteLineViewSignature(q) {
     var prods = state.products.map(function (p) { return p.id + "=" + p.name; }).join(",");
+    /* The palettes feed the colour pickers, so a colour added to a material has
+       to invalidate the line rows too, not just the Materials tab. */
+    var pals = state.inputs && Array.isArray(state.inputs.filaments)
+      ? state.inputs.filaments.map(function (f) { return f.id + "=" + colorSig(f.colors); }).join(",")
+      : "";
     var lines = (q.lines || []).map(function (l) {
-      return [l.id, l.productId || "", l.name || "", l.production || ""].join("\u001f");
+      return [l.id, l.productId || "", l.name || "", l.production || "",
+        colorSig(l.colors), isQuoteLineColorsOpen(l.id) ? "1" : "0"].join("\u001f");
     }).join("\u001e");
-    return prods + "\u0000" + lines;
+    return prods + "\u0000" + pals + "\u0000" + lines;
   }
 
   function patchQuoteLines(q) {
@@ -4965,6 +5960,146 @@
     qEls.qGrand.textContent = money(quoteTotal(q));
   }
 
+  /* The parts of a line's product, each with the material it prints in. This is
+     what the colour picker offers: only colours the product can actually be
+     made in, never the whole library. A custom line has no product, so it gets
+     no part rows. */
+  function lineColorParts(l) {
+    var p = l && l.productId ? findProduct(l.productId) : null;
+    if (!p) return [];
+    var reqs = Array.isArray(p.materialRequirements) ? p.materialRequirements : materialRequirementsFor(p);
+    var parts = Array.isArray(p.parts) ? p.parts : [];
+    var out = [];
+    var count = Math.max(reqs.length, parts.length);
+    for (var i = 0; i < count; i++) {
+      var req = reqs[i] || null;
+      var part = parts[i] || null;
+      var materialId = (req && req.materialId) || (part && part.materialId) || "";
+      if (!materialId) continue;
+      var label = (req && req.label) || (part && part.name) || ("Part " + (out.length + 1));
+      /* Two requirements can share a material; showing "Case" and "Curve" still
+         lets each take its own colour, which is the point of per-part rows. */
+      out.push({ key: (req && req.id) || (part && part.id) || ("p" + i), label: String(label), materialId: materialId });
+    }
+    return out;
+  }
+
+  /* What the line already has stored for one part, if anything. */
+  function lineColorFor(l, partKey) {
+    var list = Array.isArray(l && l.colors) ? l.colors : [];
+    for (var i = 0; i < list.length; i++) if (list[i].part === partKey) return list[i];
+    return null;
+  }
+
+  /* The collapsed summary: the colours this line has chosen, so an admin never
+     has to open the panel just to see them. */
+  function lineColorSummaryHtml(l) {
+    var list = Array.isArray(l.colors) ? l.colors : [];
+    if (!list.length) return "";
+    var html = "<span class=\"color-summary\">";
+    list.forEach(function (c) {
+      html += "<span class=\"color-chip" + (c.inStock === false ? " is-out" : "") + "\">"
+        + "<i style=\"background:" + esc(c.hex) + "\"></i>" + esc(c.name) + "</span>";
+    });
+    html += "</span>";
+    return html;
+  }
+
+  function lineColorPanelHtml(l) {
+    var parts = lineColorParts(l);
+    var open = isQuoteLineColorsOpen(l.id);
+    var html = "<div class=\"line-colors" + (open ? " is-open" : "") + "\" data-line-colors=\"" + esc(l.id) + "\">";
+    html += "<div class=\"line-colors-head\">"
+      + "<button class=\"line-colors-toggle\" type=\"button\" data-line-colors-toggle=\"" + esc(l.id) + "\""
+      + " aria-expanded=\"" + (open ? "true" : "false") + "\" aria-controls=\"line-colors-body-" + esc(l.id) + "\">"
+      + "<span class=\"caret\" aria-hidden=\"true\"></span>"
+      + "<span class=\"line-colors-lab\">Colors</span>"
+      + "</button>"
+      + lineColorSummaryHtml(l)
+      + "</div>";
+    if (!open) return html + "</div>";
+    html += "<div class=\"line-colors-body\" id=\"line-colors-body-" + esc(l.id) + "\">";
+    if (!parts.length) {
+      html += "<p class=\"color-empty\">Pick a product for this line to choose its colors.</p>";
+    } else {
+      parts.forEach(function (part) {
+        var chosen = lineColorFor(l, part.key);
+        var fil = findFilament(part.materialId);
+        var palette = fil && Array.isArray(fil.colors) ? fil.colors : [];
+        html += "<div class=\"line-color-row\" data-line-color-part=\"" + esc(part.key) + "\">"
+          + "<span class=\"line-color-part\">" + esc(part.label) + "</span>"
+          + "<span class=\"line-color-name\">" + (fil ? esc(fil.name) : "No material") + "</span>";
+        if (!palette.length) {
+          html += "<span class=\"color-empty-sm\">No colors on this material</span>";
+        } else {
+          html += "<span class=\"line-color-swatches\">";
+          palette.forEach(function (c) {
+            var on = chosen && chosen.colorId === c.id;
+            html += "<button class=\"swatch" + (c.inStock === false ? " is-out" : "") + (on ? " is-on" : "") + "\" type=\"button\""
+              + " data-line-color=\"" + esc(c.id) + "\""
+              + " data-line-color-line=\"" + esc(l.id) + "\""
+              + " data-line-color-part=\"" + esc(part.key) + "\""
+              + " data-line-color-material=\"" + esc(part.materialId) + "\""
+              + " aria-pressed=\"" + (on ? "true" : "false") + "\""
+              + " aria-label=\"" + esc(c.name) + " · " + esc(c.hex) + "\">"
+              + "<span class=\"swatch-dot\" style=\"background:" + esc(c.hex) + "\"></span>"
+              + "</button>";
+          });
+          if (chosen) {
+            html += "<button class=\"btn icon btn-x\" type=\"button\" data-line-color-clear=\"" + esc(l.id) + "\""
+              + " data-line-color-part=\"" + esc(part.key) + "\" aria-label=\"Clear color for " + esc(part.label) + "\">×</button>";
+          }
+          html += "</span>";
+        }
+        if (chosen) {
+          html += "<span class=\"line-color-picked\"><i style=\"background:" + esc(chosen.hex) + "\"></i>"
+            + esc(chosen.name) + "</span>";
+        }
+        html += "</div>";
+      });
+    }
+    html += "</div></div>";
+    return html;
+  }
+
+  /* Which line's colour panel is open is a per-device reading convenience, like
+     the material palettes. */
+  var QUOTE_COLOR_OPEN = {};
+  function isQuoteLineColorsOpen(id) { return !!QUOTE_COLOR_OPEN[id]; }
+  function setQuoteLineColorsOpen(id, open) {
+    if (open) QUOTE_COLOR_OPEN[id] = true;
+    else delete QUOTE_COLOR_OPEN[id];
+  }
+
+  /* Sets or clears one part's colour on a line. The palette entry is copied in,
+     not referenced, so a later rename cannot rewrite a saved order. */
+  function setLineColor(lineId, partKey, materialId, colorId) {
+    var q = ensureCurrentQuote();
+    var line = null;
+    (q.lines || []).forEach(function (l) { if (l.id === lineId) line = l; });
+    if (!line) return;
+    if (!Array.isArray(line.colors)) line.colors = [];
+    line.colors = line.colors.filter(function (c) { return c.part !== partKey; });
+    if (colorId) {
+      var fil = findFilament(materialId);
+      var picked = null;
+      if (fil && Array.isArray(fil.colors)) {
+        fil.colors.forEach(function (c) { if (c.id === colorId) picked = c; });
+      }
+      if (!picked) return;
+      line.colors.push({
+        part: partKey,
+        materialId: materialId,
+        colorId: picked.id,
+        name: picked.name,
+        hex: picked.hex
+      });
+    }
+    save();
+    renderQuoteLines();
+    renderQuotePreview();
+  }
+
   function renderQuoteLines() {
     var q = ensureCurrentQuote();
     var sig = quoteLineViewSignature(q);
@@ -4982,7 +6117,7 @@
       html += "<div class=\"litem-top\">";
       html += "<div class=\"field\"><label>Item</label><select data-qline=\"" + esc(l.id) + "\" data-lf=\"productId\" aria-label=\"Product for line " + (i + 1) + "\">"
         + "<option value=\"\">Custom item</option>" + opts + "</select></div>";
-      html += "<button class=\"btn icon danger\" type=\"button\" data-qdel=\"" + esc(l.id) + "\" aria-label=\"Remove line\">×</button>";
+      html += "<button class=\"btn icon btn-x danger\" type=\"button\" data-qdel=\"" + esc(l.id) + "\" aria-label=\"Remove line\">×</button>";
       html += "</div>";
       html += "<div class=\"litem-nums\">";
       html += "<div class=\"field\"><label>Qty</label><input type=\"number\" min=\"1\" step=\"1\" data-qline=\"" + esc(l.id) + "\" data-lf=\"qty\" value=\"" + l.qty + "\" aria-label=\"Quantity\" /></div>";
@@ -4994,6 +6129,7 @@
       html += "</div>";
       var made = lineProduction(l);
       if (made) html += "<div class=\"lprod\">" + esc(made) + "</div>";
+      html += lineColorPanelHtml(l);
       html += "</div>";
     });
     qEls.qLines.innerHTML = html;
@@ -5064,6 +6200,7 @@
     if (col.key === "name") {
       return "<td class=\"qname\"><span class=\"qname-title\">" + esc(row.name) + "</span>"
         + (q.showProduction === true && row.production ? "<span class=\"qprod\">" + esc(row.production) + "</span>" : "")
+        + (q.showColors === true && row.colors ? "<span class=\"qprod qcolors\">" + row.colors + "</span>" : "")
         + "</td>";
     }
     var text = "";
@@ -5259,7 +6396,13 @@
       var detail = [];
       if (q.showProduction === true && r.production) {
         qCanvasFont(pctx, "400", 14);
-        detail = wrapQuoteName(pctx, r.production, nameColW, 2);
+        detail = detail.concat(wrapQuoteName(pctx, r.production, nameColW, 2));
+      }
+      /* Colours are their own line under the item, so the image shows them even
+         though a canvas cannot carry the little swatch circles. */
+      if (q.showColors === true && r.colors) {
+        qCanvasFont(pctx, "400", 14);
+        detail = detail.concat(wrapQuoteName(pctx, r.colors, nameColW, 2));
       }
       var textH = Math.max(18, n * lineH + 2);
       var detailH = detail.length * 18;
@@ -5678,6 +6821,12 @@
       if (currentQuoteBuyer(ensureCurrentQuote())) clearBuyerNeeded();
       quoteTouch();
     });
+    /* A choice, not a keystroke, so it is stored and saved on change. */
+    qEls.qDeliveryMode.addEventListener("change", function () {
+      var mode = qEls.qDeliveryMode.value;
+      ensureCurrentQuote().deliveryMode = DELIVERY_MODES.indexOf(mode) >= 0 ? mode : "";
+      save();
+    });
     qEls.qContact.addEventListener("input", function () {
       ensureCurrentQuote().contact = qEls.qContact.value;
       save();
@@ -5690,14 +6839,20 @@
       var el = ev.target;
       if (!el || !el.hasAttribute("data-social")) return;
       var q = ensureCurrentQuote();
-      writeSocials(q, readSocialInputs());
-      paintSocialLink(el);
+      writeSocials(q, readSocialRows());
+      save();
+    });
+    qEls.qSocials.addEventListener("change", function (ev) {
+      var el = ev.target;
+      if (!el || !el.hasAttribute("data-social-platform")) return;
+      var q = ensureCurrentQuote();
+      writeSocials(q, readSocialRows());
       save();
     });
     qEls.qAddSocial.addEventListener("click", function () {
       var q = ensureCurrentQuote();
-      var list = readSocialInputs();
-      list.push("");
+      var list = readSocialRows();
+      list.push({ platform: SOCIAL_PLATFORMS[0], handle: "" });
       writeSocials(q, list);
       save();
       renderSocials(q, { rebuild: true, focus: list.length - 1 });
@@ -5705,22 +6860,13 @@
     qEls.qSocials.addEventListener("click", function (ev) {
       var t = ev.target;
       if (!(t instanceof Element)) return;
-      var openBtn = t.closest("[data-social-open]");
-      if (openBtn && !openBtn.disabled) {
-        var field = qEls.qSocials.querySelector("[data-social=\"" + openBtn.getAttribute("data-social-open") + "\"]");
-        var href = socialUrl(field && field.value);
-        if (!href) return;
-        var opened = window.open(href, "_blank", "noopener,noreferrer");
-        if (opened) opened.opener = null;
-        return;
-      }
       var del = t.closest("[data-social-del]");
       if (!del) return;
       var q = ensureCurrentQuote();
-      var list = readSocialInputs();
+      var list = readSocialRows();
       var at = Number(del.getAttribute("data-social-del"));
       list.splice(at, 1);
-      if (!list.length) list.push("");
+      if (!list.length) list.push({ platform: SOCIAL_PLATFORMS[0], handle: "" });
       writeSocials(q, list);
       save();
       renderSocials(q, { rebuild: true, focus: Math.min(at, list.length - 1) });
@@ -5778,14 +6924,23 @@
       q.showDiscount = qEls.qShowDiscount.checked;
       save(); renderQuotePreview();
     });
+    qEls.qShowColors.addEventListener("change", function () {
+      var q = ensureCurrentQuote();
+      q.showColors = qEls.qShowColors.checked;
+      save(); renderQuotePreview();
+    });
 
     /* statuses are edited on the quote, then persisted when the record is saved */
-    [["qOrderStatus", "orderStatus"], ["qPayStatus", "payStatus"], ["qDeliveryStatus", "deliveryStatus"]]
+    [["qOrderStatus", "orderStatus"], ["qPayStatus", "payStatus"], ["qDeliveryStatus", "deliveryStatus"], ["qProductionStatus", "productionStatus"]]
       .forEach(function (pair) {
+        if (!qEls[pair[0]]) return;
         qEls[pair[0]].addEventListener("change", function () {
           ensureCurrentQuote()[pair[1]] = qEls[pair[0]].value;
           save();
+          /* The table, the production line, and the day's load all read this
+             value, so they repaint with it. */
           renderQuotePreview();
+          renderCustomers();
         });
       });
 
@@ -5843,6 +6998,39 @@
     qEls.qLines.addEventListener("click", function (ev) {
       var t = ev.target;
       if (!(t instanceof Element)) return;
+
+      /* The colour panel: open/close, choose a swatch, or clear one part. */
+      var colorToggle = t.closest("[data-line-colors-toggle]");
+      if (colorToggle) {
+        var toggleId = colorToggle.getAttribute("data-line-colors-toggle");
+        setQuoteLineColorsOpen(toggleId, !isQuoteLineColorsOpen(toggleId));
+        renderQuoteLines();
+        return;
+      }
+      var pick = t.closest("[data-line-color]");
+      if (pick) {
+        var pickLine = pick.getAttribute("data-line-color-line");
+        var pickPart = pick.getAttribute("data-line-color-part");
+        var already = false;
+        (ensureCurrentQuote().lines || []).forEach(function (l) {
+          if (l.id !== pickLine) return;
+          var cur = lineColorFor(l, pickPart);
+          if (cur && cur.colorId === pick.getAttribute("data-line-color")) already = true;
+        });
+        setLineColor(
+          pickLine,
+          pickPart,
+          pick.getAttribute("data-line-color-material"),
+          already ? "" : pick.getAttribute("data-line-color")
+        );
+        return;
+      }
+      var clear = t.closest("[data-line-color-clear]");
+      if (clear) {
+        setLineColor(clear.getAttribute("data-line-color-clear"), clear.getAttribute("data-line-color-part"), "", "");
+        return;
+      }
+
       var del = t.closest("[data-qdel]");
       if (!del) return;
       var q = ensureCurrentQuote();
@@ -5989,12 +7177,14 @@
     q.orderStatus = ORDER_STATUSES[0];
     q.payStatus = PAY_STATUSES[0];
     q.deliveryStatus = DELIVERY_STATUSES[0];
+    q.productionStatus = normalizeProductionStatus("");
     (q.lines || []).forEach(function (l) { l.id = uid("l"); });
     if (qEls.qDate) qEls.qDate.value = q.date;
     if (qEls.qDeliveryDate) qEls.qDeliveryDate.value = "";
     if (qEls.qOrderStatus) qEls.qOrderStatus.value = ORDER_STATUSES[0];
     if (qEls.qPayStatus) qEls.qPayStatus.value = PAY_STATUSES[0];
     if (qEls.qDeliveryStatus) qEls.qDeliveryStatus.value = DELIVERY_STATUSES[0];
+    if (qEls.qProductionStatus) qEls.qProductionStatus.value = normalizeProductionStatus("");
     return saveQuote();
   }
 
@@ -6030,9 +7220,10 @@
     }
 
     q.buyer = qEls.qBuyer.value;
+    q.deliveryMode = DELIVERY_MODES.indexOf(qEls.qDeliveryMode.value) >= 0 ? qEls.qDeliveryMode.value : "";
     q.contact = qEls.qContact ? qEls.qContact.value : (q.contact || "");
     q.address = qEls.qAddress ? qEls.qAddress.value : (q.address || "");
-    writeSocials(q, readSocialInputs());
+    writeSocials(q, readSocialRows());
     q.date = qEls.qDate.value || q.date;
     q.deliveryDate = qEls.qDeliveryDate && /^\d{4}-\d{2}-\d{2}$/.test(qEls.qDeliveryDate.value)
       ? qEls.qDeliveryDate.value : "";
@@ -6040,9 +7231,11 @@
     q.showNumber = qEls.qShowNumber.checked;
     q.showProduction = qEls.qShowProduction.checked;
     q.showDiscount = !!(qEls.qShowDiscount && qEls.qShowDiscount.checked);
+    q.showColors = !!(qEls.qShowColors && qEls.qShowColors.checked);
     q.orderStatus = qEls.qOrderStatus.value || ORDER_STATUSES[0];
     q.payStatus = qEls.qPayStatus.value || PAY_STATUSES[0];
     q.deliveryStatus = qEls.qDeliveryStatus.value || DELIVERY_STATUSES[0];
+    q.productionStatus = normalizeProductionStatus(qEls.qProductionStatus && qEls.qProductionStatus.value);
 
     if (isUpdate) {
       /* keep the record's own number; it never changes on re-save */
@@ -6121,7 +7314,8 @@
         return String(q.buyer || "").toLowerCase().indexOf(term) >= 0
           || String(q.contact || "").toLowerCase().indexOf(term) >= 0
           || String(q.address || "").toLowerCase().indexOf(term) >= 0
-          || quoteSocialList(q).join("\n").toLowerCase().indexOf(term) >= 0
+          || String(q.deliveryMode || "").toLowerCase().indexOf(term) >= 0
+          || quoteSocialList(q).map(function (s) { return s.platform + "\n" + s.handle; }).join("\n").toLowerCase().indexOf(term) >= 0
           || String(q.socialHandle || "").toLowerCase().indexOf(term) >= 0
           || String(migrateQuoteNumber(q.number)).toLowerCase().indexOf(term) >= 0
           || String(q.number || "").toLowerCase().indexOf(term) >= 0;
@@ -6157,6 +7351,7 @@
     else if (key === "order") cmp = statusRank(ORDER_STATUSES, a.orderStatus) - statusRank(ORDER_STATUSES, b.orderStatus);
     else if (key === "pay") cmp = statusRank(PAY_STATUSES, a.payStatus) - statusRank(PAY_STATUSES, b.payStatus);
     else if (key === "delivery") cmp = statusRank(DELIVERY_STATUSES, a.deliveryStatus) - statusRank(DELIVERY_STATUSES, b.deliveryStatus);
+    else if (key === "production") cmp = statusRank(PRODUCTION_STATUSES, productionStatusOf(a)) - statusRank(PRODUCTION_STATUSES, productionStatusOf(b));
     else cmp = String(b.date || "").localeCompare(String(a.date || ""));
     if (cmp) return cmp * sign;
     return (quoteNumberValue(a.number) - quoteNumberValue(b.number)) * sign;
@@ -6179,6 +7374,523 @@
     }
   }
 
+  /* ---------------- production line ---------------- */
+
+  /* The production line answers one question: can a delivery date still be met?
+     An order is scheduled, not a product, because that is what the buyer waits
+     for. A run longer than a day is split across dates, so a quote holds a list
+     of dated entries rather than one date. */
+  var prodEls = {};
+
+  function capacityMinutes() {
+    var hours = Math.max(0.5, num(state.inputs.capacityHoursPerDay, 8));
+    return Math.round(hours * 60);
+  }
+
+  /* Orders still to be made: everything except what has already gone out, and
+     except work whose production run is finished. A Done order stays in
+     Customers with its history, but it is off the queue. */
+  function productionOrders() {
+    return productionEverything().filter(productionIsOpen);
+  }
+
+  /* Every order that has not been delivered, finished work included. */
+  function productionEverything() {
+    return state.quotes.filter(function (q) { return q && q.deliveryStatus !== "Delivered"; });
+  }
+
+  function productionNeed(q) {
+    var total = 0;
+    var estimated = false;
+    (q.lines || []).forEach(function (line) {
+      var product = line && line.productId ? findProduct(line.productId) : null;
+      var part = lineProductionMinutes(line, product);
+      total += part.minutes;
+      if (part.estimated && part.minutes > 0) estimated = true;
+    });
+    return { minutes: total, estimated: estimated };
+  }
+
+  /* What every other entry has already booked, keyed by date. The entry being
+     edited is left out so an order never counts against itself: moving a date
+     within the same order must not be refused by its own minutes. */
+  function productionDayLoad(quoteId, entryId) {
+    var orders = productionOrders().map(function (q) {
+      if (q.id !== quoteId) return q;
+      var kept = (q.production || []).filter(function (e) { return !e || e.id !== entryId; });
+      var copy = Object.assign({}, q);
+      copy.production = kept;
+      return copy;
+    });
+    return scheduleMinutesByDate(orders);
+  }
+
+  /* The days between today and the last usable date that are already booked to
+     capacity, named so the picker is not a guessing game. */
+  function productionFullDays(quoteId, entryId, lastUsable) {
+    var cap = capacityMinutes();
+    if (cap <= 0 || !isIsoDate(lastUsable)) return [];
+    var load = productionDayLoad(quoteId, entryId);
+    var out = [];
+    var day = todayISO();
+    for (var guard = 0; guard < 400; guard++) {
+      if (!day || daysBetweenIso(day, lastUsable) < 0) break;
+      if (productionDayFull(day, load, cap)) out.push(formatQuoteDate(day));
+      day = addDaysIso(day, 1);
+    }
+    return out;
+  }
+
+  /* The load and the daily capacity are passed in, so a render scans the whole
+     schedule once instead of once per row. */
+  function productionRow(q, load, cap) {
+    var need = productionNeed(q);
+    var latest = need.minutes > 0
+      ? latestStartFor(need.minutes, q.deliveryDate, load || {}, cap || capacityMinutes(), todayISO())
+      : "";
+    return { quote: q, need: need.minutes, estimated: need.estimated, latest: latest };
+  }
+
+  function productionVisible() {
+    var term = String(ui.prodSearch || "").trim().toLowerCase();
+    var view = ui.prodView || "waiting";
+    var load = scheduleMinutesByDate(productionOrders());
+    var cap = capacityMinutes();
+    /* All also lists work already marked Done. Without that, a status set by
+       mistake could only be undone from the Quotation tab. */
+    var source = view === "all" ? productionEverything() : productionOrders();
+    var rows = source.map(function (q) { return productionRow(q, load, cap); }).filter(function (row) {
+      var scheduled = quoteHasSchedule(row.quote);
+      if (view === "waiting" && scheduled) return false;
+      if (view === "scheduled" && !scheduled) return false;
+      if (!term) return true;
+      var q = row.quote;
+      return String(q.buyer || "").toLowerCase().indexOf(term) >= 0
+        || String(q.number || "").toLowerCase().indexOf(term) >= 0
+        || migrateQuoteNumber(q.number).toLowerCase().indexOf(term) >= 0;
+    });
+    rows.sort(compareProduction);
+    return rows;
+  }
+
+  function compareProduction(a, b) {
+    var text = String(ui.prodSort || "delivery-asc");
+    var cut = text.lastIndexOf("-");
+    var key = cut < 0 ? "delivery" : text.slice(0, cut);
+    var dir = cut < 0 ? "asc" : text.slice(cut + 1);
+    var sign = dir === "asc" ? 1 : -1;
+    var cmp = 0;
+    if (key === "buyer") cmp = String(a.quote.buyer || "").localeCompare(String(b.quote.buyer || ""), undefined, { sensitivity: "base" });
+    else if (key === "need") cmp = a.need - b.need;
+    else if (key === "latest") cmp = String(a.latest || "9999").localeCompare(String(b.latest || "9999"));
+    else {
+      /* An order with no delivery date cannot be planned, so it sinks to the
+         bottom of an ascending list instead of sorting first. */
+      cmp = String(a.quote.deliveryDate || "9999").localeCompare(String(b.quote.deliveryDate || "9999"));
+    }
+    if (cmp) return cmp * sign;
+    return quoteNumberValue(a.quote.number) - quoteNumberValue(b.quote.number);
+  }
+
+  function productionItemsHtml(q) {
+    var lines = q.lines || [];
+    if (!lines.length) return "<div class=\"pnone\">No items yet — quote this order first</div>";
+    var html = "<div class=\"pitems\">";
+    var anyEstimates = false;
+    lines.forEach(function (line) {
+      var product = line && line.productId ? findProduct(line.productId) : null;
+      var part = lineProductionMinutes(line, product);
+      if (part.estimated && part.minutes > 0) anyEstimates = true;
+      html += "<div class=\"pitem\"><span>" + esc(line.name || "Item") + " × " + Math.max(1, Math.round(num(line.qty, 1)))
+        + "</span><span class=\"ptime\">" + minutes(part.minutes) + "</span></div>";
+    });
+    html += "</div>";
+    if (anyEstimates) html += "<div class=\"prod-hint\">Some times come from the saved quote text because the product is gone.</div>";
+    return html;
+  }
+
+  function productionDatesHtml(q) {
+    var entries = Array.isArray(q.production) ? q.production : [];
+    var allocated = quoteScheduledMinutes(q);
+    var need = productionNeed(q).minutes;
+    var latest = q.deliveryDate ? addDaysIso(q.deliveryDate, -1) : "";
+    var html = "<div class=\"prod-dates\">";
+    if (!q.deliveryDate) {
+      html += "<span class=\"prod-hint\">Set a delivery date first.</span>";
+    } else {
+      if (!entries.length) {
+        html += "<span class=\"prod-hint\">Not scheduled</span>";
+      }
+      entries.forEach(function (e) {
+        var dated = isIsoDate(e.date);
+        var stale = dated && !productionDateAllowed(e.date, q.deliveryDate);
+        var full = dated && productionDayFull(e.date, productionDayLoad(q.id, e.id), capacityMinutes());
+        html += "<div class=\"prod-date-row\">"
+          + "<input type=\"date\" value=\"" + esc(dated ? e.date : "") + "\" max=\"" + esc(latest) + "\""
+          + (stale || full ? " class=\"is-stale\"" : "")
+          + " data-prod-date=\"" + esc(q.id) + ":" + esc(e.id) + "\" aria-label=\"Production date\""
+          + (stale ? " title=\"This date is on or after the delivery date\""
+            : (full ? " title=\"This day is already fully booked\"" : "")) + " />"
+          + "<input type=\"number\" class=\"pmins\" min=\"0\" step=\"5\" value=\"" + Math.round(num(e.minutes, 0)) + "\""
+          + " data-prod-mins=\"" + esc(q.id) + ":" + esc(e.id) + "\" aria-label=\"Minutes booked on this date\" />"
+          + "<span class=\"punit\">min</span>"
+          + "<button class=\"btn icon btn-x danger\" type=\"button\" data-prod-del=\"" + esc(q.id) + ":" + esc(e.id) + "\" aria-label=\"Remove this production date\">×</button>"
+          + "</div>";
+        if (!dated) {
+          var left = dayMinutesLeft(latest, productionDayLoad(q.id, e.id), capacityMinutes());
+          html += "<div class=\"prod-hint\">Pick a date before " + esc(formatQuoteDate(latest))
+            + (left > 0 ? " · " + minutes(left) + " left on the day before delivery" : "") + "</div>";
+        }
+      });
+      var openRow = entries.filter(function (e) { return !isIsoDate(e.date); })[0];
+      if (openRow) {
+        var fullDays = productionFullDays(q.id, openRow.id, latest);
+        if (fullDays.length) {
+          html += "<div class=\"prod-hint\">Full, not offered: " + esc(fullDays.slice(0, 3).join(", "))
+            + (fullDays.length > 3 ? " and " + (fullDays.length - 3) + " more" : "") + "</div>";
+        }
+      }
+      var anyStale = entries.some(function (e) { return isIsoDate(e.date) && !productionDateAllowed(e.date, q.deliveryDate); });
+      if (anyStale) {
+        html += "<div class=\"prod-meter over\">Move this date before " + esc(formatQuoteDate(latest)) + "</div>";
+      }
+      if (need > 0) {
+        html += "<div class=\"prod-meter" + (allocated > need ? " over" : "") + "\">"
+          + (allocated > need
+            ? "Over by " + minutes(allocated - need)
+            : "Booked " + minutes(allocated) + " of " + minutes(need))
+          + "</div>";
+      }
+      html += "<button class=\"btn small prod-add\" type=\"button\" data-prod-add=\"" + esc(q.id) + "\">Add date</button>";
+    }
+    html += "</div>";
+    return html;
+  }
+
+  /* Latest start is coloured when it demands action: today, or when there is no
+     day left at all. Between those, the shop's heads-up window decides whether
+     an approaching date earns amber; outside it the date is information, not a
+     warning. The window defaults to one day, so only the day before delivery
+     is flagged until the shop widens it.
+
+     The explanation lives on the coloured date itself rather than on the
+     heading above, because the date is what the reader is asking about. These
+     tips are pinned: the table scrolls sideways and would clip them. */
+  function prodTip(label, tip) {
+    return "<span class=\"prod-tip sect-tip pin-tip\" tabindex=\"0\">" + label
+      + "<span class=\"sect-tip-box\" role=\"tooltip\">" + esc(tip) + "</span></span>";
+  }
+
+  function productionLatestHtml(row) {
+    var q = row.quote;
+    if (!q.deliveryDate) return "<span class=\"prod-hint\">No delivery date</span>";
+    if (row.need <= 0) return "<span class=\"prod-hint\">—</span>";
+    if (!row.latest) {
+      return prodTip("<span class=\"prod-late\">Can't finish in time</span>",
+        "No day before the delivery date has room for this job.");
+    }
+    var daysLeft = daysBetweenIso(todayISO(), row.latest);
+    var tone = latestStartTone(daysLeft, state.inputs.productionSoonDays);
+    if (tone === "today") {
+      return prodTip("<span class=\"prod-soon\">Today at the latest</span>",
+        "Today is the last day to begin and still deliver on time.");
+    }
+    if (tone === "soon") {
+      return prodTip("<span class=\"prod-soon\">" + esc(formatQuoteDate(row.latest)) + "</span>",
+        "Within " + String(state.inputs.productionSoonDays) + " day" +
+        (Number(state.inputs.productionSoonDays) === 1 ? "" : "s") + " of the latest start.");
+    }
+    return "<span>" + esc(formatQuoteDate(row.latest)) + "</span>";
+  }
+
+  function syncProdSortHeaders() {
+    var mode = ui.prodSort || "delivery-asc";
+    var buttons = document.querySelectorAll("#prodTable .th-sort");
+    for (var i = 0; i < buttons.length; i++) {
+      var btn = buttons[i];
+      var key = btn.getAttribute("data-prod-sort");
+      var on = mode === key + "-asc" || mode === key + "-desc";
+      var desc = mode === key + "-desc";
+      btn.classList.toggle("is-on", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      var arrow = btn.querySelector(".th-arrow");
+      if (arrow) arrow.setAttribute("data-dir", on ? (desc ? "desc" : "asc") : "both");
+      var th = btn.closest("th");
+      if (th) th.setAttribute("aria-sort", on ? (desc ? "descending" : "ascending") : "none");
+    }
+  }
+
+  function renderProduction() {
+    if (!prodEls.body) return;
+    var all = productionOrders();
+    var scheduled = all.filter(quoteHasSchedule).length;
+    if (prodEls.waiting) prodEls.waiting.textContent = String(all.length - scheduled);
+    if (prodEls.scheduled) prodEls.scheduled.textContent = String(scheduled);
+    if (prodEls.load) {
+      var cap = capacityMinutes();
+      var load = scheduleMinutesByDate(all);
+      var total = 0;
+      var span = 0;
+      for (var d = 0; d < 7; d++) {
+        var day = addDaysIso(todayISO(), d);
+        var used = nonNeg(load[day]);
+        total += used;
+        if (used > 0) span += 1;
+      }
+      var capacity = cap * 7;
+      prodEls.load.textContent = hoursShort(total) + "h of " + hoursShort(capacity) + "h";
+      prodEls.load.className = "val refresh-val" + (total > capacity ? "" : " on");
+    }
+
+    syncProdSortHeaders();
+    var rows = productionVisible();
+    var view = ui.prodView || "waiting";
+    var hasAny = all.length > 0;
+    prodEls.empty.hidden = rows.length > 0;
+    prodEls.table.style.display = rows.length ? "" : "none";
+    if (!rows.length) {
+      if (!hasAny) {
+        prodEls.empty.innerHTML = "<div class=\"big\">Nothing to make yet</div>"
+          + "<div class=\"sub2\">Save a quote and it will appear here with the time it needs and its latest start date.</div>";
+      } else if (view === "waiting") {
+        prodEls.empty.innerHTML = "<div class=\"big\">Everything is scheduled</div>"
+          + "<div class=\"sub2\">Every order still to be made already has a production date.</div>";
+      } else {
+        prodEls.empty.innerHTML = "<div class=\"big\">Nothing here</div>"
+          + "<div class=\"sub2\">No order matches that view or search.</div>";
+      }
+      prodEls.body.innerHTML = "";
+      return;
+    }
+
+    var html = "";
+    rows.forEach(function (row) {
+      var q = row.quote;
+      html += "<tr data-prod-row=\"" + esc(q.id) + "\"" + (productionIsOpen(q) ? "" : " class=\"is-finished\"") + ">";
+      html += "<td><div class=\"pwho\">" + esc(q.buyer || "Unnamed customer") + "</div>"
+        + "<div class=\"pnum\">" + esc(migrateQuoteNumber(q.number)) + "</div>"
+        + productionItemsHtml(q)
+        + "<div class=\"pmeta\"><span class=\"stat st-order " + statusTone(q.orderStatus, "order") + "\">" + esc(q.orderStatus || ORDER_STATUSES[0]) + "</span>"
+        + "<span class=\"stat st-pay " + statusTone(q.payStatus, "pay") + "\">" + esc(q.payStatus || PAY_STATUSES[0]) + "</span>"
+        + "</div>"
+        + "<div class=\"prod-status\"><label class=\"prod-status-lab\" for=\"ps-" + esc(q.id) + "\">Production</label>"
+        + "<select class=\"prod-status-sel\" id=\"ps-" + esc(q.id) + "\" data-prod-status=\"" + esc(q.id) + "\" aria-label=\"Production status\">"
+        + PRODUCTION_STATUSES.map(function (st) {
+          return "<option value=\"" + esc(st) + "\"" + (productionStatusOf(q) === st ? " selected" : "") + ">" + esc(st) + "</option>";
+        }).join("")
+        + "</select></div></td>";
+      html += "<td>" + (q.deliveryDate ? esc(formatQuoteDate(q.deliveryDate)) : "<span class=\"prod-hint\">Not set</span>") + "</td>";
+      html += "<td class=\"num\">" + (row.need > 0 ? minutes(row.need) : "<span class=\"prod-hint\">—</span>")
+        + (row.estimated ? "<div class=\"prod-hint\">from quote text</div>" : "") + "</td>";
+      html += "<td>" + productionLatestHtml(row) + "</td>";
+      html += "<td>" + productionDatesHtml(q) + "</td>";
+      html += "</tr>";
+    });
+    prodEls.body.innerHTML = html;
+    /* A rebuild replaces the element a tip was pinned to, so drop any leftover. */
+    clearPinTip(prodEls.body);
+  }
+
+  /* Every change to a schedule goes through here so the rules and the shared
+     save are applied once. Two dates are refused: one on or after delivery,
+     because it leaves no time to ship, and one on a day already booked to
+     capacity, because the work cannot fit there. */
+  function setProductionDate(quoteId, entryId, value) {
+    var q = findRecord(quoteId);
+    if (!q) return false;
+    if (value && !isIsoDate(value)) return false;
+    if (!productionDateAllowed(value, q.deliveryDate)) {
+      toast("A production date must be before " + formatQuoteDate(q.deliveryDate));
+      return false;
+    }
+    if (!Array.isArray(q.production)) return false;
+    var entry = null;
+    for (var i = 0; i < q.production.length; i++) if (q.production[i].id === entryId) entry = q.production[i];
+    if (!entry) return false;
+    if (value && productionDayFull(value, productionDayLoad(q.id, entryId), capacityMinutes())) {
+      toast(formatQuoteDate(value) + " is already fully booked");
+      return false;
+    }
+    entry.date = value;
+    save();
+    renderProduction();
+    renderCalendar();
+    return true;
+  }
+
+  /* Add date adds a row with nothing picked yet. Choosing the date is the
+     point of the row, so it is never filled in from a guess: a date the shop
+     did not choose is worse than an empty one. The row still reserves the
+     remaining time, so the picker shows what is left to book. */
+  function addProductionDate(quoteId) {
+    var q = findRecord(quoteId);
+    if (!q) return;
+    if (!q.deliveryDate) {
+      toast("Set a delivery date on this order first");
+      return;
+    }
+    if (!Array.isArray(q.production)) q.production = [];
+    var need = productionNeed(q).minutes;
+    var allocated = quoteScheduledMinutes(q);
+    var remaining = Math.max(0, Math.round(need - allocated));
+    /* A row with no date books nothing, so it carries what is left as the
+       amount to place rather than taking it out of the day's room early. */
+    q.production.push({ id: uid("prod"), date: "", minutes: remaining });
+    save();
+    renderProduction();
+    var input = document.querySelector("[data-prod-date=\"" + q.id + ":" + q.production[q.production.length - 1].id + "\"]");
+    if (input) input.focus();
+  }
+
+  /* The production state is chosen, not derived. Marking an order Done takes it
+     off the queue and frees the day it was booked on. */
+  function setProductionStatus(quoteId, value) {
+    var q = findRecord(quoteId);
+    if (!q) return;
+    q.productionStatus = normalizeProductionStatus(value);
+    save();
+    renderCustomers();
+    renderQuote();
+  }
+
+  function setProductionMinutes(quoteId, entryId, value) {
+    var q = findRecord(quoteId);
+    if (!q || !Array.isArray(q.production)) return;
+    for (var i = 0; i < q.production.length; i++) {
+      if (q.production[i].id === entryId) {
+        q.production[i].minutes = nonNeg(value);
+        save();
+        renderProduction();
+        renderCalendar();
+        return;
+      }
+    }
+  }
+
+  function removeProductionDate(quoteId, entryId) {
+    var q = findRecord(quoteId);
+    if (!q || !Array.isArray(q.production)) return;
+    q.production = q.production.filter(function (e) { return e.id !== entryId; });
+    save();
+    renderProduction();
+    renderCalendar();
+  }
+
+  function wireProduction() {
+    prodEls.body = document.getElementById("prodBody");
+    prodEls.table = document.getElementById("prodTable");
+    /* The coloured latest-start dates carry pinned tips: the table scrolls, so
+       an ordinary tooltip would be clipped. */
+    wirePinTips(prodEls.body);
+    prodEls.empty = document.getElementById("prodEmpty");
+    prodEls.waiting = document.getElementById("prodWaiting");
+    prodEls.scheduled = document.getElementById("prodScheduled");
+    prodEls.load = document.getElementById("prodLoad");
+    var search = document.getElementById("prodSearch");
+    var seg = document.querySelector("#panel-production .seg");
+    var soonInput = document.getElementById("prodSoonDays");
+    if (!prodEls.body) return;
+
+    /* The heads-up window is a shop setting, so it is stored with the rest of
+       the record and reaches every device. */
+    prodEls.soonDays = soonInput;
+    if (soonInput) {
+      soonInput.value = String(state.inputs.productionSoonDays);
+      soonInput.addEventListener("change", function () {
+        var v = parseFloat(soonInput.value);
+        if (!isFinite(v)) v = DEFAULT_SOON_DAYS;
+        v = Math.min(60, Math.max(0, Math.round(v)));
+        state.inputs.productionSoonDays = v;
+        soonInput.value = String(v);
+        save();
+        renderProduction();
+      });
+    }
+
+    if (search) {
+      search.addEventListener("input", function (ev) {
+        ui.prodSearch = ev.target.value;
+        renderProduction();
+      });
+    }
+    if (seg) {
+      seg.addEventListener("click", function (ev) {
+        var t = ev.target;
+        if (!(t instanceof Element)) return;
+        var btn = t.closest("[data-prod-view]");
+        if (!btn) return;
+        ui.prodView = btn.getAttribute("data-prod-view");
+        var all = seg.querySelectorAll("[data-prod-view]");
+        for (var i = 0; i < all.length; i++) {
+          var on = all[i] === btn;
+          all[i].classList.toggle("is-on", on);
+          all[i].setAttribute("aria-pressed", on ? "true" : "false");
+        }
+        renderProduction();
+      });
+    }
+
+    prodEls.table.addEventListener("click", function (ev) {
+      var t = ev.target;
+      if (!(t instanceof Element)) return;
+      var sortBtn = t.closest(".th-sort");
+      if (sortBtn) {
+        var key = sortBtn.getAttribute("data-prod-sort");
+        var mode = ui.prodSort || "delivery-asc";
+        var cut = mode.lastIndexOf("-");
+        var curKey = cut < 0 ? "" : mode.slice(0, cut);
+        var curDir = cut < 0 ? "" : mode.slice(cut + 1);
+        var dir = curKey === key ? (curDir === "asc" ? "desc" : "asc") : (key === "need" ? "desc" : "asc");
+        ui.prodSort = key + "-" + dir;
+        renderProduction();
+        return;
+      }
+      var add = t.closest("[data-prod-add]");
+      if (add) { addProductionDate(add.getAttribute("data-prod-add")); return; }
+      var del = t.closest("[data-prod-del]");
+      if (del) {
+        var d = del.getAttribute("data-prod-del").split(":");
+        removeProductionDate(d[0], d[1]);
+        return;
+      }
+    });
+
+    /* A date change can be refused, and then the field still shows the value
+       that was rejected. Repaint puts the stored date back. */
+    prodEls.table.addEventListener("change", function (ev) {
+      var el = ev.target;
+      if (!el || !el.getAttribute) return;
+      var dateRef = el.getAttribute("data-prod-date");
+      if (dateRef) {
+        var parts = dateRef.split(":");
+        var accepted = setProductionDate(parts[0], parts[1], el.value);
+        /* A refused date leaves the rejected value in the box. Put the stored
+           one back so the field never shows a date the record does not have. */
+        if (accepted === false) {
+          var q = findRecord(parts[0]);
+          var stored = "";
+          if (q && Array.isArray(q.production)) {
+            for (var j = 0; j < q.production.length; j++) {
+              if (q.production[j].id === parts[1]) stored = q.production[j].date || "";
+            }
+          }
+          el.value = stored;
+        }
+        return;
+      }
+      var minsRef = el.getAttribute("data-prod-mins");
+      if (minsRef) {
+        var m = minsRef.split(":");
+        setProductionMinutes(m[0], m[1], el.value);
+        return;
+      }
+      var statusRef = el.getAttribute("data-prod-status");
+      if (statusRef) {
+        setProductionStatus(statusRef, el.value);
+      }
+    });
+  }
+
   /* ---------------- delivery calendar ---------------- */
 
   var CAL_MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
@@ -6195,6 +7907,22 @@
   }
   function calendarIso(year, month, day) {
     return year + "-" + String(month + 1).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+  }
+  function calendarDayProduction(iso) {
+    return productionOrders().filter(function (q) {
+      return (q.production || []).some(function (e) { return e && e.date === iso; });
+    }).sort(function (a, b) {
+      var byName = calendarBuyerLabel(a).localeCompare(calendarBuyerLabel(b), undefined, { sensitivity: "base" });
+      if (byName) return byName;
+      return quoteNumberValue(a.number) - quoteNumberValue(b.number);
+    });
+  }
+  function calendarProductionMinutes(q, iso) {
+    var total = 0;
+    (q.production || []).forEach(function (e) {
+      if (e && e.date === iso) total += nonNeg(e.minutes);
+    });
+    return total;
   }
   function calendarDayQuotes(iso) {
     return state.quotes.filter(function (q) { return q.deliveryDate === iso; }).sort(function (a, b) {
@@ -6222,7 +7950,19 @@
     renderCalendar();
   }
   function calendarSocialText(q) {
-    return quoteSocialList(q).map(function (s) { return String(s).trim(); }).filter(Boolean).join(", ");
+    return quoteSocialList(q).map(function (s) {
+      var handle = String(s.handle).trim();
+      if (!handle) return "";
+      return s.platform === SOCIAL_PLATFORMS[0] ? handle : s.platform + ": " + handle;
+    }).filter(Boolean).join(", ");
+  }
+  function calendarProductionText(q) {
+    var entries = Array.isArray(q.production) ? q.production.slice() : [];
+    if (!entries.length) return "";
+    entries.sort(function (a, b) { return String(a.date || "").localeCompare(String(b.date || "")); });
+    return entries.map(function (e) {
+      return esc(formatQuoteDate(e.date) || "—") + " · " + esc(minutes(nonNeg(e.minutes)));
+    }).join("<br>");
   }
   function calendarItemHtml(q) {
     var lines = (q.lines || []).map(function (l) {
@@ -6238,10 +7978,12 @@
     var rows = [
       ["Quote no.", esc(migrateQuoteNumber(q.number))],
       ["Delivery date", esc(formatQuoteDate(q.deliveryDate) || "—")],
+      ["Production dates", calendarProductionText(q) || "Not scheduled"],
       ["Quote date", esc(formatQuoteDate(q.date) || "—")],
       ["Contact", esc(String(q.contact || "").trim() || "—")],
       ["Address", esc(String(q.address || "").trim() || "—")],
       ["Social", esc(calendarSocialText(q) || "—")],
+      ["Delivery mode", esc(q.deliveryMode || "—")],
       ["Items", calendarItemHtml(q)],
       ["Grand total", esc(money(quoteTotal(q)))],
       ["Order", calendarStatusHtml(q.orderStatus, "order")],
@@ -6297,9 +8039,12 @@
     var label = CAL_MONTHS[calView.month] + " " + calView.year;
     calEls.title.textContent = label;
     calEls.grid.setAttribute("aria-label", label + " deliveries");
-    var keyParts = [calView.year, calView.month];
+    var load = scheduleMinutesByDate(productionOrders());
+    var cap = capacityMinutes();
+    var keyParts = [calView.year, calView.month, String(cap)];
     state.quotes.forEach(function (q) {
       keyParts.push(q.id, q.deliveryDate || "", q.buyer || "", migrateQuoteNumber(q.number));
+      (q.production || []).forEach(function (e) { keyParts.push(e.date || "", String(nonNeg(e.minutes))); });
     });
     var key = keyParts.join("\u0001");
     if (key !== calGridKey) {
@@ -6317,14 +8062,27 @@
         var inMonth = cell.getMonth() === calView.month;
         var iso = calendarIso(cell.getFullYear(), cell.getMonth(), cell.getDate());
         var quotes = calendarDayQuotes(iso);
-        html += "<div class=\"cal-day" + (inMonth ? "" : " is-out") + (iso === today ? " is-today" : "") + "\">";
+        var made = calendarDayProduction(iso);
+        var booked = nonNeg(load[iso]);
+        html += "<div class=\"cal-day" + (inMonth ? "" : " is-out") + (iso === today ? " is-today" : "")
+          + (booked > 0 && iso >= today && booked > cap ? " is-over" : "") + "\">";
         html += "<div class=\"cal-num\">" + cell.getDate() + "</div>";
+        made.forEach(function (q) {
+          var text = "⚙ " + calendarBuyerLabel(q);
+          html += "<button class=\"cal-event k-prod\" type=\"button\" data-cal-quote=\"" + esc(q.id) + "\""
+            + " title=\"" + esc("Production for " + calendarBuyerLabel(q) + " · " + minutes(calendarProductionMinutes(q, iso))) + "\">"
+            + esc(text) + "</button>";
+        });
         quotes.forEach(function (q) {
           var text = calendarEventLabel(q, quotes);
           html += "<button class=\"cal-event\" type=\"button\" data-cal-quote=\"" + esc(q.id) + "\""
             + " title=\"" + esc(text + " · " + formatQuoteDate(iso)) + "\">"
             + esc(text) + "</button>";
         });
+        if (booked > 0) {
+          html += "<div class=\"cal-load" + (iso >= today && booked > cap ? " over" : "") + "\">"
+            + minutes(booked) + " / " + minutes(cap) + "</div>";
+        }
         html += "</div>";
       }
       calEls.grid.innerHTML = html;
@@ -6387,8 +8145,72 @@
     });
   }
 
+  /* The quote number, coloured when that order is the one open in the Quotation
+     tab. The highlight is the whole explanation for the colour, so it carries a
+     tip: the number alone when the order is idle, and the number plus why it is
+     highlighted when it is the live draft. */
+  function quoteNumberMark(q, isEditing) {
+    var number = esc(migrateQuoteNumber(q.number));
+    if (!isEditing) return number;
+    return "<span class=\"qnum-mark sect-tip pin-tip\" tabindex=\"0\" aria-describedby=\"qEditingTip\">"
+      + number
+      + "<span class=\"sect-tip-box\" role=\"tooltip\" id=\"qEditingTip\">"
+      + "<span>This order is open in the Quotation tab.</span>"
+      + "<span>Edits here change the saved record when you save the quote.</span>"
+      + "</span></span>";
+  }
+
+  /* Shows a pinned tip at a spot measured from its text, flipping above it when
+     there is no room below. Fixed positioning is what keeps a scrolled table
+     from clipping it. */
+  function placePinTip(mark) {
+    if (!mark) return;
+    var box = mark.querySelector(".sect-tip-box");
+    if (!box) return;
+    /* Open and pinned before measuring: a hidden element has no box to read. */
+    box.classList.add("is-open", "is-placed");
+    var mb = mark.getBoundingClientRect();
+    var vw = window.innerWidth;
+    var vh = window.innerHeight;
+    var bw = box.offsetWidth;
+    var bh = box.offsetHeight;
+    var left = Math.min(Math.max(8, mb.left), Math.max(8, vw - bw - 8));
+    var below = mb.bottom + 6;
+    var top = below + bh <= vh - 8 ? below : Math.max(8, mb.top - bh - 6);
+    box.style.left = left + "px";
+    box.style.top = top + "px";
+  }
+
+  function clearPinTip(root) {
+    var box = (root || document).querySelector(".sect-tip-box.is-placed");
+    if (!box) return;
+    box.classList.remove("is-open", "is-placed");
+    box.style.left = "";
+    box.style.top = "";
+  }
+
+  /* Pointer and keyboard both go through the same pair, so a pinned box is
+     never left stranded on screen. */
+  function wirePinTips(root) {
+    if (!root) return;
+    root.addEventListener("mouseover", function (ev) {
+      var mark = ev.target instanceof Element ? ev.target.closest(".pin-tip") : null;
+      if (mark) placePinTip(mark);
+    });
+    root.addEventListener("mouseout", function (ev) {
+      var mark = ev.target instanceof Element ? ev.target.closest(".pin-tip") : null;
+      if (mark) clearPinTip(root);
+    });
+    root.addEventListener("focusin", function (ev) {
+      var mark = ev.target instanceof Element ? ev.target.closest(".pin-tip") : null;
+      if (mark) placePinTip(mark);
+    });
+    root.addEventListener("focusout", function () { clearPinTip(root); });
+  }
+
   function renderCustomers() {
     renderCalendar();
+    renderProduction();
     if (!cEls.custBody) return;
     var stats = recordStats();
     cEls.custCount.textContent = String(stats.count);
@@ -6417,7 +8239,7 @@
     rows.forEach(function (q) {
       var isEditing = q.id === editingId;
       html += "<tr data-record=\"" + esc(q.id) + "\">";
-      html += "<td class=\"qnum\">" + esc(migrateQuoteNumber(q.number)) + (isEditing ? " <span class=\"badge\" style=\"font-size:10px\">editing</span>" : "") + "</td>";
+      html += "<td class=\"qnum" + (isEditing ? " is-editing" : "") + "\">" + quoteNumberMark(q, isEditing) + "</td>";
       html += "<td class=\"buyer\">" + esc(q.buyer || "—") + "</td>";
       html += "<td class=\"col-date\">" + esc(formatQuoteDate(q.date)) + "</td>";
       html += "<td class=\"col-delivery\">" + esc(formatQuoteDate(q.deliveryDate) || "—") + "</td>";
@@ -6426,6 +8248,7 @@
       html += "<td class=\"col-status\"><span class=\"stat st-order " + statusTone(q.orderStatus, "order") + "\">" + esc(q.orderStatus || ORDER_STATUSES[0]) + "</span></td>";
       html += "<td class=\"col-status\"><span class=\"stat st-pay " + statusTone(q.payStatus, "pay") + "\">" + esc(q.payStatus || PAY_STATUSES[0]) + "</span></td>";
       html += "<td class=\"col-status\"><span class=\"stat st-del " + statusTone(q.deliveryStatus, "delivery") + "\">" + esc(q.deliveryStatus || DELIVERY_STATUSES[0]) + "</span></td>";
+      html += "<td class=\"col-status\"><span class=\"stat st-prod " + statusTone(productionStatusOf(q), "production") + "\">" + esc(productionStatusOf(q)) + "</span></td>";
       html += "<td class=\"acts\">"
         + "<button class=\"btn small\" type=\"button\" data-load-record=\"" + esc(q.id) + "\">Load</button>"
         + "<button class=\"btn small danger\" type=\"button\" data-del-record=\"" + esc(q.id) + "\">Delete</button>"
@@ -6433,9 +8256,11 @@
       html += "</tr>";
     });
     cEls.custBody.innerHTML = html;
+    clearPinTip(cEls.custBody);
   }
 
   function wireCustomers() {
+    wirePinTips(cEls.custBody);
     cEls.custSearch.addEventListener("input", function (ev) {
       ui.custSearch = ev.target.value;
       renderCustomers();
@@ -6736,7 +8561,20 @@
     if (gate) gate.hidden = true;
     if (root) root.hidden = false;
     gateError("");
+    var firstBoot = !appBooted;
     bootApp();
+    /* Unlocking after a session ended must not leave the user's last edit
+       sitting unsaved. The queue may be empty here (the lock cleared the code
+       that a scheduled retry needs), so the durable flag decides, not
+       SYNC.pending. On a first boot syncInit() has already done this, so only
+       a later unlock needs it. */
+    refreshSync();
+    if (firstBoot) return;
+    SYNC.dirty = readDirty();
+    if (SYNC.dirty) {
+      SYNC.pending = true;
+      void flushPush();
+    }
   }
 
   /* Ask the server whether this code is the real one. The response is the only
@@ -6839,6 +8677,10 @@
       gateBusy(false);
       if (result.ok) {
         try { localStorage.setItem(SYNC.codeKey, code); } catch (e) { /* memory only */ }
+        /* bootApp() only runs syncInit() the first time, so an unlock after a
+           session ended must restore the code here or every sync would be
+           skipped as "no code on this device". */
+        SYNC.code = code;
         gateOpen();
         return;
       }
@@ -6954,6 +8796,7 @@
   buildInputs();
   syncInputs();
   wireFilament();
+  wireColorModal();
   wirePrinter();
   wireCalcPanels();
   renderTabBar();
@@ -6970,8 +8813,15 @@
   }
   wireQuote();
   wireCustomers();
+  wireProduction();
   wireCalendar();
   rememberMissingProduction();
+  /* A migrated record is pushed once the rest of the app is wired, so the
+     shared copy is upgraded without waiting for a product edit. */
+  if (bootNeedsPush) {
+    bootNeedsPush = false;
+    save();
+  }
   renderQuote();
   renderCustomers();
   syncTopbarHeight();
@@ -7213,6 +9063,12 @@
       setCode: function (c) { applySyncCode(c); return !!SYNC.code; },
       pull: function () { return syncPull(); },
       push: function () { return flushPush(); },
+      /* Unsaved-work state, for verification. `dirty` is the durable flag that
+         survives a reload; `holding` is what blocks a pull from overwriting it. */
+      dirty: function () {
+        return { flag: SYNC.dirty, stored: readDirty(), pending: SYNC.pending,
+                 holding: holdingUnsavedWork() };
+      },
       bannerText: function () {
         var b = document.getElementById("syncBanner");
         return b ? b.textContent.trim() : "";

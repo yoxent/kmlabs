@@ -12,7 +12,7 @@ export const runtime = "nodejs";
    - An optional `baseRevision` guards against a stale full-state write
      overwriting a newer save; the client refetches and retries on a conflict. */
 export async function POST(request: Request) {
-  const denied = requireCode(request);
+  const denied = await requireCode(request);
   if (denied) return denied;
 
   let body: unknown;
