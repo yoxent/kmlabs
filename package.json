@@ -8,7 +8,7 @@
     "start": "node scripts/prebuild.mjs && next start",
     "dev": "node scripts/prebuild.mjs && next dev",
     "migrate": "node --env-file=.env.local scripts/migrate.mjs",
-    "test": "node --test tests/shop-model.test.mjs tests/public-order.test.mjs tests/rate-limit-policy.test.mjs tests/rate-limit.test.mjs tests/auth-gate.test.mjs tests/session.test.mjs"
+    "test": "node --test tests/shop-model.test.mjs tests/public-order.test.mjs tests/rate-limit-policy.test.mjs tests/rate-limit.test.mjs tests/auth-gate.test.mjs tests/session.test.mjs tests/edit-claim.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

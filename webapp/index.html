@@ -3293,10 +3293,14 @@
 
   /* ---------------- customers refresh ---------------- */
 
-  /* While the page is visible, ask for the revision stamp every 8s. The full
+  /* While the page is visible, ask for the revision stamp every 3s. The full
      shop record, including the material library, is pulled only when another
-     machine has saved a newer revision. */
-  var REFRESH_MS = 8000;
+     machine has saved a newer revision.
+
+     The read is a single indexed row, so a short interval is cheap; three
+     seconds is short enough that a colleague's change appears while you are
+     looking, and long enough that a shop of a few devices is not churning. */
+  var REFRESH_MS = 3000;
   var refreshTicks = 0;
   var refreshPulls = 0;
   var manualRefreshing = false;
@@ -3374,10 +3378,11 @@
   });
 
   /* Manual refresh: the same stamp-then-pull path the timer uses, so the button
-     cannot behave differently from the background check. A 4s cooldown after a
+     cannot behave differently from the background check. A short cooldown after a
      click stops a queue of requests from rapid presses; it does not affect the
-     8s background poll, which keeps its own schedule. */
-  var REFRESH_COOLDOWN_MS = 4000;
+     background poll, which keeps its own schedule. Kept below the poll interval so
+     a press never appears to do nothing while an automatic check is pending. */
+  var REFRESH_COOLDOWN_MS = 2000;
   var cooldownUntil = 0;
   var cooldownTimer = null;
 
@@ -3516,6 +3521,7 @@
     document.body.setAttribute("data-tab", active);
     /* Keep asking the shared database for a newer shop record on every tab. */
     if (typeof refreshSync === "function") refreshSync();
+    if (typeof presenceStart === "function" && state.current) presenceStart();
   }
 
   function setTab(id, opts) {
@@ -7375,8 +7381,88 @@
     renderQuote();
     setTab("quotation", { persist: true, focus: false });
     toast("Editing " + migrateQuoteNumber(found.number));
+    /* Warn, do not block. Another device editing this quote is worth knowing
+       before you spend ten minutes on it, but a hard lock would be worse than
+       the problem: a laptop that sleeps mid-edit would strand the order. */
+    void claimPresence(id);
     return JSON.parse(JSON.stringify(state.current));
   }
+
+  /* ---------------- who has this order open ---------------- */
+
+  /* One id per browser, made once. It names this device so another person can be
+     told "Ana has this order open" rather than "someone does". */
+  var DEVICE_KEY = "kmlabs.deviceId";
+  var deviceId = "";
+  (function readDeviceId() {
+    try {
+      deviceId = localStorage.getItem(DEVICE_KEY) || "";
+      if (!deviceId) {
+        deviceId = uid("d");
+        localStorage.setItem(DEVICE_KEY, deviceId);
+      }
+    } catch (e) { deviceId = uid("d"); }
+  })();
+
+  var presenceTimer = null;
+  var presenceRecordId = "";
+
+  /* What another person sees. A short label beats a raw id, so the saved buyer
+     name or the quote number identifies the order to someone at the next desk. */
+  function presenceLabel() {
+    var q = state.current;
+    if (!q) return "";
+    var buyer = String(q.buyer || "").trim();
+    return buyer || migrateQuoteNumber(q.number) || "";
+  }
+
+  /* Tell the server this device is on `recordId`, and say who else is. Retried
+     gently: presence is advisory, so a failure simply means no warning. */
+  async function claimPresence(recordId) {
+    if (!SYNC.code || !recordId) return;
+    presenceRecordId = recordId;
+    try {
+      var res = await fetch("/api/presence", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: syncHeaders(),
+        body: JSON.stringify({ recordId: recordId, deviceId: deviceId, label: presenceLabel() }),
+        cache: "no-store"
+      });
+      if (!res.ok) return;
+      var data = await res.json();
+      if (data && data.warning) toast(data.warning);
+    } catch (e) { /* advisory only */ }
+  }
+
+  /* Keep the claim fresh while the quote is open. Slower than the poll because the
+     claim only has to outlive the TTL, not match the tick. */
+  function presenceStart() {
+    presenceStop();
+    presenceTimer = setInterval(function () {
+      if (!state.current) return;
+      if (document.visibilityState !== "visible") return;
+      void claimPresence(state.current.id);
+    }, 15000);
+  }
+
+  function presenceStop() {
+    if (presenceTimer) { clearInterval(presenceTimer); presenceTimer = null; }
+  }
+
+  /* Release this device's claims. Sent on unload with keepalive so a closed tab
+     stops showing a warning immediately rather than waiting out the TTL. */
+  function presenceRelease() {
+    if (!SYNC.code || !deviceId) return;
+    try {
+      fetch("/api/presence?deviceId=" + encodeURIComponent(deviceId), {
+        method: "DELETE",
+        credentials: "same-origin",
+        keepalive: true
+      }).catch(function () { /* nothing useful to do during unload */ });
+    } catch (e) { /* best effort */ }
+  }
+  window.addEventListener("pagehide", presenceRelease);
 
   /* ---------------- customers UI ---------------- */
 
