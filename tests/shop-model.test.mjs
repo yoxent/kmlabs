@@ -59,6 +59,7 @@ import {
   productionDayFull,
   dayMinutesLeft,
   pullIsSafe,
+  mergeProducts,
 } from "../lib/shop-model.mjs";
 
 const ratesInput = {
@@ -1399,4 +1400,66 @@ test("a missing setting falls back to the default", () => {
 test("no start date at all is not a tone", () => {
   /* A job that cannot finish has no day left, so it is not "soon". */
   assert.equal(latestStartTone(NaN, 3), "done");
+});
+
+/* The product merge. A product missing from a save means one of two things and
+   the payload looks the same in both: the user deleted it, or this page was
+   loaded before it existed. Reading both as "delete" is what let a stale tab
+   erase a product added on another device, so only a named id is a deletion. */
+
+test("a product the saving page never heard of survives the save", () => {
+  const stored = [{ id: "a", name: "Callelily" }, { id: "zz", name: "ZZ Testing" }];
+  const incoming = [{ id: "a", name: "Callelily" }];
+  const out = mergeProducts(stored, incoming, []);
+  assert.deepEqual(out.map((p) => p.id), ["a", "zz"]);
+});
+
+test("a product named as deleted is actually removed", () => {
+  const stored = [{ id: "a", name: "A" }, { id: "b", name: "B" }];
+  const incoming = [{ id: "a", name: "A" }];
+  const out = mergeProducts(stored, incoming, ["b"]);
+  assert.deepEqual(out.map((p) => p.id), ["a"]);
+});
+
+test("a new product is kept, and the incoming order is respected", () => {
+  const stored = [{ id: "a" }, { id: "b" }];
+  const incoming = [{ id: "new" }, { id: "a" }, { id: "b" }];
+  const out = mergeProducts(stored, incoming, []);
+  assert.deepEqual(out.map((p) => p.id), ["new", "a", "b"]);
+});
+
+test("an edit to a known product is kept as sent, not reverted to the stored copy", () => {
+  const stored = [{ id: "a", name: "Old name" }];
+  const incoming = [{ id: "a", name: "New name" }];
+  const out = mergeProducts(stored, incoming, []);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].name, "New name");
+});
+
+test("deleting every product still empties the list when each is named", () => {
+  const stored = [{ id: "a" }, { id: "b" }];
+  const out = mergeProducts(stored, [], ["a", "b"]);
+  assert.deepEqual(out, []);
+});
+
+test("an empty save with nothing named deletes nothing", () => {
+  /* A page that has no products on screen for any reason must not wipe the
+     shop's catalogue. */
+  const stored = [{ id: "a" }, { id: "b" }];
+  const out = mergeProducts(stored, [], []);
+  assert.deepEqual(out.map((p) => p.id), ["a", "b"]);
+});
+
+test("products without an id are left alone rather than deduplicated", () => {
+  /* Ids are what the merge keys on. A malformed row must not be silently
+     dropped, and must not make the merge throw. */
+  const stored = [{ id: "a" }];
+  const incoming = [{ name: "no id" }, { id: "a" }];
+  const out = mergeProducts(stored, incoming, []);
+  assert.equal(out.length, 2);
+});
+
+test("a missing or non-array stored list is treated as nothing known", () => {
+  assert.deepEqual(mergeProducts(undefined, [{ id: "a" }], []).map((p) => p.id), ["a"]);
+  assert.deepEqual(mergeProducts(null, [{ id: "a" }], []).map((p) => p.id), ["a"]);
 });

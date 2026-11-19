@@ -2716,6 +2716,11 @@
        server's older copy, and silently replace the edit. */
     dirtyKey: "kmlabs.sync.dirty",
     dirty: false,
+    /* True when this device may talk to the shared copy. It used to mean "a code
+       is stored here"; the session now lives in an HttpOnly cookie, so this is
+       only ever set from the answer to a real request. Named for what it means so
+       no later reader assumes a secret is behind it. */
+    signedIn: false,
     code: "",
     online: false,        /* last server contact succeeded */
     tried: false,         /* a sync attempt has completed at least once */
@@ -2732,8 +2737,17 @@
   var syncEls = {};
   var syncTimer = null;
 
+  /* True once this device holds a session. The cookie itself is HttpOnly, so the
+     page can neither read nor store it; a reload finds out by asking the server
+     (see gateStart). */
+  var SESSION_MARK = "session";
+
   function syncInit() {
-    try { SYNC.code = localStorage.getItem(SYNC.codeKey) || ""; } catch (e) { SYNC.code = ""; }
+    /* An older build kept the access code here. A session replaced it, so any
+       leftover is removed rather than left on disk as a working secret. */
+    try {
+      if (localStorage.getItem(SYNC.codeKey)) localStorage.removeItem(SYNC.codeKey);
+    } catch (e) { /* private mode: nothing was stored anyway */ }
     /* A reload while an edit was still unsaved must not start by pulling: the
        reply would replace it. The flag survives reloads; the queue does not. */
     SYNC.dirty = readDirty();
@@ -2748,23 +2762,19 @@
     void syncPull({ force: true });
   }
 
-  function applySyncCode(raw) {
-    var code = String(raw || "").trim();
-    SYNC.code = code;
-    try {
-      if (code) localStorage.setItem(SYNC.codeKey, code);
-      else localStorage.removeItem(SYNC.codeKey);
-    } catch (e) { /* private mode: keep it in memory only */ }
-    if (syncEls.input) syncEls.input.value = code;
+  /* Sets whether this device may sync. There is no secret to write down: the
+     session is a cookie the browser holds for us. */
+  function applySyncCode(signedIn) {
+    SYNC.code = signedIn ? SESSION_MARK : "";
     renderSyncStatus();
-    if (code) void syncPull({ force: true });
+    if (SYNC.code) void syncPull({ force: true });
     else { SYNC.online = false; SYNC.lastError = ""; renderSyncStatus(); }
   }
 
   function syncHeaders() {
-    var h = { "content-type": "application/json" };
-    if (SYNC.code) h["x-kmlabs-code"] = SYNC.code;
-    return h;
+    /* The session travels in the cookie, so no credential is put in a header any
+       more. `credentials: same-origin` on each fetch is what sends it. */
+    return { "content-type": "application/json" };
   }
 
   /* Mark, or clear, the fact that this device is holding an edit the server has
@@ -2828,6 +2838,45 @@
     } catch (e) { pendingDeletedIds = []; }
   })();
 
+  /* A product the person actually deleted. The server re-imposes any product a
+     save merely omits, because a page loaded before that product existed cannot
+     tell "gone" from "never seen it". Naming the id is what makes the deletion
+     real, so the same queued-and-acknowledged pattern as quotes is used. */
+  var DELETED_PRODUCTS_KEY = "kmlabs.deletedProductIds";
+  var pendingDeletedProductIds = [];
+  (function loadPendingProductDeletes() {
+    try {
+      var raw = localStorage.getItem(DELETED_PRODUCTS_KEY);
+      var list = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(list)) return;
+      pendingDeletedProductIds = list.filter(function (id) { return typeof id === "string" && id; });
+    } catch (e) { pendingDeletedProductIds = []; }
+  })();
+
+  function persistPendingProductDeletes() {
+    try {
+      if (!pendingDeletedProductIds.length) localStorage.removeItem(DELETED_PRODUCTS_KEY);
+      else localStorage.setItem(DELETED_PRODUCTS_KEY, JSON.stringify(pendingDeletedProductIds));
+    } catch (e) { /* private mode: the in-memory list still covers this page */ }
+  }
+
+  function rememberDeletedProduct(id) {
+    if (!id || pendingDeletedProductIds.indexOf(id) >= 0) return;
+    pendingDeletedProductIds.push(id);
+    persistPendingProductDeletes();
+  }
+
+  /* Drop ids the server no longer has. Ids it still has stay queued. */
+  function ackDeletedProducts(remote) {
+    if (!pendingDeletedProductIds.length || !remote) return;
+    var present = {};
+    (remote.products || []).forEach(function (p) { if (p && p.id) present[p.id] = true; });
+    var next = pendingDeletedProductIds.filter(function (id) { return present[id]; });
+    if (next.length === pendingDeletedProductIds.length) return;
+    pendingDeletedProductIds = next;
+    persistPendingProductDeletes();
+  }
+
   function persistPendingDeletes() {
     try {
       if (!pendingDeletedIds.length) localStorage.removeItem(DELETED_IDS_KEY);
@@ -2858,10 +2907,18 @@
     persistPendingDeletes();
   }
 
+  function stripPendingProductDeletes(products) {
+    if (!pendingDeletedProductIds.length || !Array.isArray(products)) return products;
+    return products.filter(function (p) { return !p || pendingDeletedProductIds.indexOf(p.id) < 0; });
+  }
+
   function adoptServerState(remote) {
     if (!remote) return false;
     var incoming = normalizeState(remote).state;
     incoming.quotes = stripPendingDeletes(incoming.quotes);
+    /* A product deleted here but still present on the server must not come back
+       on the next pull while its delete is still queued. */
+    incoming.products = stripPendingProductDeletes(incoming.products);
     var localDraft = state && state.current ? cloneQuote(state.current) : null;
     var localRec = localDraft ? cloneQuote(quoteIn(state.quotes, localDraft.id)) : null;
     var remoteRec = localDraft ? cloneQuote(quoteIn(incoming.quotes, localDraft.id)) : null;
@@ -2916,7 +2973,7 @@
     opts = opts || {};
     var genAtStart = SYNC.editGen;
     try {
-      var res = await fetch("/api/state", { headers: syncHeaders(), cache: "no-store" });
+      var res = await fetch("/api/state", { headers: syncHeaders(), credentials: "same-origin", cache: "no-store" });
       SYNC.tried = true;
       if (!res.ok) {
         /* A pull never overwrites local data: it returns nothing instead. The
@@ -3036,9 +3093,12 @@
     try {
       fetch("/api/state/write", {
         method: "POST",
+        credentials: "same-origin",
         headers: syncHeaders(),
         body: JSON.stringify(Object.assign({}, state, pendingDeletedIds.length
-          ? { deletedQuoteIds: pendingDeletedIds.slice() } : {})),
+          ? { deletedQuoteIds: pendingDeletedIds.slice() } : {},
+          pendingDeletedProductIds.length
+          ? { deletedProductIds: pendingDeletedProductIds.slice() } : {})),
         keepalive: true
       }).catch(function () { /* nothing useful to do during unload */ });
     } catch (e) { /* best effort */ }
@@ -3114,10 +3174,13 @@
     var sentGen = SYNC.editGen;
     var res = await fetch("/api/state/write", {
       method: "POST",
+      credentials: "same-origin",
       headers: syncHeaders(),
       body: JSON.stringify(Object.assign({}, state, {
         baseRevision: SYNC.revision === null ? 0 : SYNC.revision
-      }, pendingDeletedIds.length ? { deletedQuoteIds: pendingDeletedIds.slice() } : {})),
+      }, pendingDeletedIds.length ? { deletedQuoteIds: pendingDeletedIds.slice() } : {},
+        pendingDeletedProductIds.length
+          ? { deletedProductIds: pendingDeletedProductIds.slice() } : {})),
       cache: "no-store"
     });
     SYNC.tried = true;
@@ -3131,7 +3194,7 @@
       var mineProducts = state.products;
       var mineInputs = state.inputs;
       var dirty = SYNC.editGen !== sentGen || editorFocused();
-      var fresh = await fetch("/api/state", { headers: syncHeaders(), cache: "no-store" })
+      var fresh = await fetch("/api/state", { headers: syncHeaders(), credentials: "same-origin", cache: "no-store" })
         .then(function (r) { return r.ok ? r.json() : null; })
         .catch(function () { return null; });
       if (fresh && fresh.state) {
@@ -3152,8 +3215,21 @@
         if (ours) state.current = normalizeQuote(JSON.parse(JSON.stringify(ours)));
       }
       /* The rejected write, plus anything typed since, is still the user's.
-         A conflict must not throw those keystrokes away. */
+         A conflict must not throw those keystrokes away. Products the server has
+         and this page never saw are kept too, so the retry does not drop them
+         from the screen: the server re-imposes them anyway, and hiding them here
+         would make them look deleted until the reply arrived. */
       if (dirty) {
+        if (Array.isArray(mineProducts)) {
+          var seenProd = {};
+          mineProducts.forEach(function (p) { if (p && p.id) seenProd[p.id] = true; });
+          var adopted = Array.isArray(state.products) ? state.products : [];
+          adopted.forEach(function (p) {
+            if (p && p.id && !seenProd[p.id] && pendingDeletedProductIds.indexOf(p.id) < 0) {
+              mineProducts.push(p);
+            }
+          });
+        }
         state.products = mineProducts;
         state.inputs = mineInputs;
         state.current = mineCurrent;
@@ -3175,6 +3251,7 @@
 
     var data = await res.json();
     ackDeletedQuotes(data && data.state);
+    ackDeletedProducts(data && data.state);
     SYNC.online = true;
     SYNC.lastError = "";
     SYNC.lastSyncAt = stamp();
@@ -3256,7 +3333,7 @@
     refreshTicks++;
     SYNC.nextAutoAt = Date.now() + REFRESH_MS;
     try {
-      var res = await fetch("/api/state/stamp", { headers: syncHeaders(), cache: "no-store" });
+      var res = await fetch("/api/state/stamp", { headers: syncHeaders(), credentials: "same-origin", cache: "no-store" });
       if (!res.ok) {
         /* The poller is often the first thing to notice an ended session, so it
            must act on it rather than quietly reporting "no change". A 401 here
@@ -5304,6 +5381,9 @@
         onConfirm: function () {
           state.products = state.products.filter(function (x) { return x.id !== id; });
           delete ui.open[id];
+          /* Name the id so the server treats this as a real deletion rather than
+             a page that simply never heard of the product. */
+          rememberDeletedProduct(id);
           save(); render();
           toast("Product deleted");
         }
@@ -8579,19 +8659,45 @@
 
   /* Ask the server whether this code is the real one. The response is the only
      thing that decides; there is no client-side copy of the code to compare to. */
+  /* The code is sent once, to the endpoint that trades it for a session cookie.
+     The reply may be a success (the browser now holds the cookie) or a refusal
+     with a reason. Nothing about the code is kept on this device. */
   async function gateCheck(code) {
     try {
-      var res = await fetch("/api/state", {
+      var res = await fetch("/api/session", {
+        method: "POST",
         headers: { "x-kmlabs-code": code },
+        credentials: "same-origin",
         cache: "no-store"
       });
       if (res.status === 401) return { ok: false, reason: "wrong" };
-      if (res.status === 503) return { ok: false, reason: "not_configured" };
+      if (res.status === 503) {
+        /* 503 covers two very different problems: no code set on the server, and
+           the session store being unreachable. Saying "not configured" for the
+           second is a lie that sends you looking for a setting that is fine. */
+        var body = {};
+        try { body = await res.json(); } catch (e) { body = {}; }
+        return { ok: false, reason: body.error === "not_configured" ? "not_configured" : "storage" };
+      }
+      if (res.status === 429) return { ok: false, reason: "rate_limited" };
+      if (res.status === 403) return { ok: false, reason: "server" };
       if (!res.ok) return { ok: false, reason: "server" };
       return { ok: true };
     } catch (e) {
       return { ok: false, reason: "offline" };
     }
+  }
+
+  /* Whether this device already holds a working session. The cookie is HttpOnly,
+     so the only way to ask is to make a request: a stamp read is the cheapest. */
+  async function sessionAlive() {
+    try {
+      var res = await fetch("/api/state/stamp", {
+        credentials: "same-origin",
+        cache: "no-store"
+      });
+      return res.ok;
+    } catch (e) { return false; }
   }
 
   function orderError(msg) {
@@ -8676,11 +8782,10 @@
       var result = await gateCheck(code);
       gateBusy(false);
       if (result.ok) {
-        try { localStorage.setItem(SYNC.codeKey, code); } catch (e) { /* memory only */ }
-        /* bootApp() only runs syncInit() the first time, so an unlock after a
-           session ended must restore the code here or every sync would be
-           skipped as "no code on this device". */
-        SYNC.code = code;
+        /* The session lives in an HttpOnly cookie now, so there is no code to
+           keep here. Anything an older build left behind is cleared. */
+        try { localStorage.removeItem(SYNC.codeKey); } catch (e) { /* ignore */ }
+        SYNC.code = SESSION_MARK;
         gateOpen();
         return;
       }
@@ -8688,6 +8793,12 @@
         gateError("Can't reach the server. Check your connection and try again.");
       } else if (result.reason === "not_configured") {
         gateError("The app isn't configured yet. Ask your team admin to set the access code.");
+      } else if (result.reason === "storage") {
+        /* The code was probably right; the session could not be saved. This is a
+           server-side problem, so retrying is worth saying. */
+        gateError("The server couldn't start a session. Try again in a moment.");
+      } else if (result.reason === "rate_limited") {
+        gateError("Too many wrong codes from this connection. Wait a minute and try again.");
       } else if (result.reason === "server") {
         gateError("The server had a problem. Try again in a moment.");
       } else {
@@ -8696,31 +8807,28 @@
     });
   }
 
-  /* A code already stored on this device is re-checked with the server before the
-     app opens, so later visits go straight in but a revoked code locks it again. */
+  /* A session this device already holds opens the app without asking for the code
+     again. The cookie cannot be read by script, so the only way to know is to ask
+     the server; a revoked or expired session simply says no and the gate appears. */
   async function gateStart() {
     orderWire();
     gateWire();
-    var stored = "";
-    try { stored = localStorage.getItem(SYNC.codeKey) || ""; } catch (e) { stored = ""; }
-    if (!stored) { storeShow(); return; }
+    /* A code kept by an older build is a working secret on disk. Remove it: the
+       session replaced it, and leaving it would defeat the point. */
+    try { localStorage.removeItem(SYNC.codeKey); } catch (e) { /* ignore */ }
+
     gateBusy(true);
-    var result = await gateCheck(stored);
+    var alive = await sessionAlive();
     gateBusy(false);
-    if (result.ok) {
+    if (alive) {
+      SYNC.code = SESSION_MARK;
       gateOpen();
       return;
     }
-    if (result.reason === "offline") {
-      /* Offline with a previously accepted code: stay locked rather than expose
-         local data the server cannot confirm. The gate explains why. */
-      gateShow();
-      gateError("Can't reach the server to confirm this device. Try again when you're online.");
-      return;
-    }
-    try { localStorage.removeItem(SYNC.codeKey); } catch (e) { /* ignore */ }
-    gateShow();
-    if (result.reason === "wrong") gateError("This device's saved code is no longer valid. Enter the code again.");
+
+    /* No session. Whether that is a first visit or an expired one, the front
+       door is the order form; the gate is one click away. */
+    storeShow();
   }
 
   var appBooted = false;
@@ -8735,9 +8843,9 @@
         appVisible: !!root && !root.hidden,
         booted: appBooted,
         error: (document.getElementById("gateError") || {}).textContent || "",
-        hasStoredCode: (function () {
-          try { return !!localStorage.getItem(SYNC.codeKey); } catch (e) { return false; }
-        })()
+        /* No code is stored any more; whether this device holds a session is a
+           question only the server can answer. */
+        hasStoredCode: !!SYNC.code
       };
     },
     submit: function (code) {
@@ -9060,7 +9168,19 @@
         return { code: !!SYNC.code, online: SYNC.online, tried: SYNC.tried,
                  error: SYNC.lastError, lastSyncAt: SYNC.lastSyncAt };
       },
+      /* Marks this device as signed in for the page's own purposes. It does not
+         create a session; only POST /api/session can do that. */
       setCode: function (c) { applySyncCode(c); return !!SYNC.code; },
+      /* End the session for real: the row is deleted, so the cookie is dead even
+         if it was copied. Used by the sign-out control and by the tests. */
+      signOut: async function () {
+        try {
+          await fetch("/api/session", { method: "DELETE", credentials: "same-origin", cache: "no-store" });
+        } catch (e) { /* the cookie is cleared on the next successful call */ }
+        applySyncCode(false);
+        return !SYNC.code;
+      },
+      sessionAlive: function () { return sessionAlive(); },
       pull: function () { return syncPull(); },
       push: function () { return flushPush(); },
       /* Unsaved-work state, for verification. `dirty` is the durable flag that
