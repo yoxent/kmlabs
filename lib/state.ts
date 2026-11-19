@@ -1,5 +1,5 @@
 import { sql, transaction } from "./db";
-import { lowestFreeQuoteNumber, mergeProducts, mergeQuoteRecords, mergeSharedAssembly, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters } from "./shop-model.mjs";
+import { lowestFreeQuoteNumber, mergeProducts, mergeQuoteRecords, mergeSharedAssembly, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeTombstones } from "./shop-model.mjs";
 import { formatQuoteCode, isCompleted, normalizeNumber, numberValue, PLACEHOLDER, type QuoteRecord } from "./record";
 
 export const ROW_ID = "shared";
@@ -22,6 +22,12 @@ export type AppState = {
   products?: unknown[];
   quotes?: QuoteRecord[];
   current?: unknown;
+  /* Ids that were deliberately deleted, kept forever. A save cannot resurrect a
+     deleted product because the id is permanently refused, no matter how stale
+     the page sending it is. Server-owned: the client's copy is ignored entirely,
+     or a page that never saw the deletion could drop the tombstone and bring the
+     product back. */
+  deletedProductIds?: string[];
   [key: string]: unknown;
 };
 
@@ -51,7 +57,11 @@ export async function writeState(
      metadata, not part of the dataset. An id in deletedQuoteIds is an explicit
      Customers-tab delete; an id in deletedProductIds is an explicit Products-tab
      delete. A product missing from the payload but named in neither is one this
-     page has never heard of, and must not be erased. */
+     page has never heard of, and must not be erased.
+
+     `deletedProductIds` as stored in the dataset is a different thing: the
+     server's permanent tombstone list. The client's copy is dropped here and
+     rebuilt below from what is already stored plus this request's deletions. */
   const clean: AppState = { ...incoming };
   const deletedQuoteIds = deletedIdsFrom(clean, "deletedQuoteIds");
   const deletedProductIds = deletedIdsFrom(clean, "deletedProductIds");
@@ -151,13 +161,19 @@ export async function writeState(
     });
 
     const merged: AppState = { ...clean, quotes: numbered };
-    /* A product this page never heard of must not be erased by its save. Only an
-       id named in deletedProductIds is a deletion, mirroring how a completed
-       order survives unless the write says otherwise. */
+    /* A deleted product stays deleted. The tombstone list is the server's own
+       record, so it is carried forward from what is stored and extended by this
+       write; the client's copy is discarded so a stale page cannot drop one and
+       revive the product on its next save. */
+    const tombstones = mergeTombstones(current?.state.deletedProductIds, deletedProductIds);
+    merged.deletedProductIds = tombstones;
+    /* A product this page never heard of must not be erased by its save, and one
+       deleted here must not come back from a page that still has it. */
     merged.products = mergeProducts(
       current?.state.products,
       merged.products,
       deletedProductIds,
+      tombstones,
     );
     /* Materials and printers live in this same shared record. A save from a
        page that has not learned a library yet must not erase rows another

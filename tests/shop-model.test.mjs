@@ -60,6 +60,7 @@ import {
   dayMinutesLeft,
   pullIsSafe,
   mergeProducts,
+  mergeTombstones,
 } from "../lib/shop-model.mjs";
 
 const ratesInput = {
@@ -1462,4 +1463,58 @@ test("products without an id are left alone rather than deduplicated", () => {
 test("a missing or non-array stored list is treated as nothing known", () => {
   assert.deepEqual(mergeProducts(undefined, [{ id: "a" }], []).map((p) => p.id), ["a"]);
   assert.deepEqual(mergeProducts(null, [{ id: "a" }], []).map((p) => p.id), ["a"]);
+});
+
+/* Deletion has to be remembered. Without a permanent record, a page loaded
+   before a delete still carries the product in its own list and sends it back on
+   its next save for something else entirely; from the server that is
+   indistinguishable from a product nobody ever deleted. This is the case the
+   first version of this fix missed, and it is the one that let a deleted product
+   reappear. */
+
+test("a stale page cannot resurrect a deleted product", () => {
+  /* Device A deleted zz. Device B, loaded before that, saves an unrelated edit
+     and sends its own list which still contains zz. */
+  const serverAfterDelete = [{ id: "a" }];
+  const staleSave = [{ id: "a" }, { id: "zz" }];
+  const out = mergeProducts(serverAfterDelete, staleSave, [], ["zz"]);
+  assert.deepEqual(out.map((p) => p.id), ["a"]);
+});
+
+test("a deletion is refused before the tombstone is even stored", () => {
+  /* The reply to the deleting request itself must not show the product back. */
+  const stored = [{ id: "a" }, { id: "zz" }];
+  const out = mergeProducts(stored, stored, ["zz"], []);
+  assert.deepEqual(out.map((p) => p.id), ["a"]);
+});
+
+test("tombstones only ever grow", () => {
+  /* A page that never saw the delete sends a shorter list; honouring it would
+     drop the tombstone and revive the product on the next save. */
+  const merged = mergeTombstones(["zz", "old"], ["another"]);
+  assert.deepEqual(merged.sort(), ["another", "old", "zz"]);
+});
+
+test("a tombstone list is not duplicated or filled with junk", () => {
+  const merged = mergeTombstones(["zz"], ["zz", "", null, 42, "ok"]);
+  assert.deepEqual(merged, ["zz", "ok"]);
+});
+
+test("merging with no tombstones still re-imposes unknown products", () => {
+  /* The earlier protection must keep working: an id nobody deleted is restored. */
+  const out = mergeProducts([{ id: "a" }, { id: "b" }], [{ id: "a" }], [], []);
+  assert.deepEqual(out.map((p) => p.id), ["a", "b"]);
+});
+
+test("a deleted product stays deleted across consecutive saves", () => {
+  /* First the delete, then an unrelated stale save, then another. */
+  const tombstones = mergeTombstones([], ["zz"]);
+  const afterDelete = mergeProducts([{ id: "a" }, { id: "zz" }], [], ["zz"], tombstones);
+  assert.deepEqual(afterDelete.map((p) => p.id), ["a"]);
+
+  const stale = mergeProducts(afterDelete, [{ id: "a" }, { id: "zz" }], [], tombstones);
+  assert.deepEqual(stale.map((p) => p.id), ["a"]);
+
+  const again = mergeProducts(stale, [{ id: "a" }, { id: "zz" }], [], tombstones);
+  assert.deepEqual(again.map((p) => p.id), ["a"]);
 });
