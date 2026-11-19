@@ -1,5 +1,5 @@
 import { sql, transaction } from "./db";
-import { lowestFreeQuoteNumber, mergeQuoteRecords, mergeSharedAssembly, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters } from "./shop-model.mjs";
+import { lowestFreeQuoteNumber, mergeProducts, mergeQuoteRecords, mergeSharedAssembly, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters } from "./shop-model.mjs";
 import { formatQuoteCode, isCompleted, normalizeNumber, numberValue, PLACEHOLDER, type QuoteRecord } from "./record";
 
 export const ROW_ID = "shared";
@@ -47,12 +47,17 @@ export async function writeState(
   incoming: AppState,
   expectedRevision: number,
 ): Promise<WriteResult> {
-  /* `baseRevision` and `deletedQuoteIds` are transport metadata, not part of
-     the dataset. An id in deletedQuoteIds is an explicit Customers-tab delete. */
+  /* `baseRevision`, `deletedQuoteIds`, and `deletedProductIds` are transport
+     metadata, not part of the dataset. An id in deletedQuoteIds is an explicit
+     Customers-tab delete; an id in deletedProductIds is an explicit Products-tab
+     delete. A product missing from the payload but named in neither is one this
+     page has never heard of, and must not be erased. */
   const clean: AppState = { ...incoming };
-  const deletedQuoteIds = deletedIdsFrom(clean);
+  const deletedQuoteIds = deletedIdsFrom(clean, "deletedQuoteIds");
+  const deletedProductIds = deletedIdsFrom(clean, "deletedProductIds");
   delete (clean as Record<string, unknown>).baseRevision;
   delete (clean as Record<string, unknown>).deletedQuoteIds;
+  delete (clean as Record<string, unknown>).deletedProductIds;
 
   return transaction(async (run) => {
     const cur = await run<{ payload: AppState; revision: string | number }>(
@@ -146,6 +151,14 @@ export async function writeState(
     });
 
     const merged: AppState = { ...clean, quotes: numbered };
+    /* A product this page never heard of must not be erased by its save. Only an
+       id named in deletedProductIds is a deletion, mirroring how a completed
+       order survives unless the write says otherwise. */
+    merged.products = mergeProducts(
+      current?.state.products,
+      merged.products,
+      deletedProductIds,
+    );
     /* Materials and printers live in this same shared record. A save from a
        page that has not learned a library yet must not erase rows another
        machine added. Scalar settings get the same protection first: a page
@@ -196,8 +209,8 @@ export async function writeState(
   });
 }
 
-function deletedIdsFrom(clean: AppState): string[] {
-  const raw = (clean as { deletedQuoteIds?: unknown }).deletedQuoteIds;
+function deletedIdsFrom(clean: AppState, field: string): string[] {
+  const raw = (clean as Record<string, unknown>)[field];
   if (!Array.isArray(raw)) return [];
   return raw.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 80);
 }
@@ -219,6 +232,17 @@ export function validateState(body: unknown): { ok: true; state: AppState } | { 
     for (const id of deleted) {
       if (typeof id !== "string" || id.length === 0 || id.length > 80) {
         return { ok: false, message: "deletedQuoteIds must be a list of ids." };
+      }
+    }
+  }
+  const deletedProducts = (s as { deletedProductIds?: unknown }).deletedProductIds;
+  if (deletedProducts !== undefined) {
+    if (!Array.isArray(deletedProducts) || deletedProducts.length > 2000) {
+      return { ok: false, message: "deletedProductIds must be a list of ids." };
+    }
+    for (const id of deletedProducts) {
+      if (typeof id !== "string" || id.length === 0 || id.length > 80) {
+        return { ok: false, message: "deletedProductIds must be a list of ids." };
       }
     }
   }
