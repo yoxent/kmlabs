@@ -99,7 +99,9 @@
   }
   .store-brand{display:flex;align-items:center;gap:10px;min-width:0}
   .store-brand h1{margin:0;font-size:16px;font-weight:680;letter-spacing:-.01em;color:var(--ink)}
-  .store-main{flex:1;display:flex;justify-content:center;padding:28px 16px 48px}
+  /* flex-start keeps the card the height of what it holds. Stretching it made
+     the short "order received" panel as tall as the viewport. */
+  .store-main{flex:1;display:flex;justify-content:center;align-items:flex-start;padding:28px 16px 48px}
   .store-card{width:min(440px,100%)}
   .store-card h2{margin:0;font-size:18px;font-weight:680;letter-spacing:-.01em;color:var(--ink)}
   .store-lead{margin:6px 0 18px;font-size:13px;color:var(--km-muted)}
@@ -109,6 +111,11 @@
     border:1px solid var(--field-line);border-radius:var(--radius-lg);background:var(--field);
   }
   .store-done{margin:0 0 14px;font-size:14px;line-height:1.45;color:var(--ink)}
+  /* The heading and the lead belong to the form. Once the order is in, the card
+     is a receipt: what was received, what happens next, and the way back. */
+  #orderIntro[hidden]{display:none}
+  .store-done-note{margin:0 0 18px;font-size:13px;line-height:1.45;color:var(--km-muted)}
+  .store-done-acts{display:flex;justify-content:center}
   #orderDone[hidden],#orderForm[hidden]{display:none}
   .order-items-wrap{margin-top:16px}
   .order-items-head{font-size:12px;font-weight:550;color:var(--km-muted);margin-bottom:8px}
@@ -127,16 +134,26 @@
   .order-item-acts{display:flex;gap:4px;flex:none}
   .order-modal .field{margin-top:12px}
   .order-modal .field:first-child{margin-top:0}
+  /* Product and quantity answer one question — what, and how many — so they
+     share a line instead of spending a whole row each. */
+  .order-modal-row{display:flex;gap:10px;align-items:flex-start}
+  .order-modal .order-modal-row .field{margin-top:0}
+  .order-modal-row .field:first-child{flex:1 1 auto;min-width:0}
+  .order-modal-row .order-qty{flex:0 0 6.2rem}
   .order-modal-part{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
   .order-modal-part:first-of-type{border-top:0;padding-top:0}
   .order-modal-part-lab{font-size:12px;font-weight:600;color:var(--ink);margin-bottom:6px}
-  .order-swatches{display:flex;flex-wrap:wrap;gap:8px}
-  .order-swatch{
-    display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--line);
-    border-radius:var(--radius-md);background:var(--field);cursor:pointer;font-size:12px;color:var(--ink);
+  /* Same rule as a part block: a line above Notes so it reads as after the parts,
+     not as another part. */
+  .order-modal-notes{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+  /* A material can carry a dozen colours, and two parts would put two dozen
+     swatches in this dialog. The button reports the colour this part is set to
+     and opens the palette, so the row stays one line however long the list is. */
+  .order-modal .order-color-pick{
+    display:flex;width:100%;max-width:100%;margin-left:0;justify-content:flex-start;
+    padding:6px 10px 6px 6px;font-size:12.5px;border-radius:var(--radius-md);
   }
-  .order-swatch input{accent-color:var(--km-accent)}
-  .order-swatch i{width:14px;height:14px;border-radius:50%;border:1px solid var(--line);flex:none}
+  .order-modal .order-color-pick-txt{flex:1 1 auto}
   .gate-card{
     width:min(400px,100%);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-2xl);
     box-shadow:var(--shadow-pop);padding:26px 24px 22px;
@@ -1859,8 +1876,10 @@
   </header>
   <div class="store-main">
     <div class="gate-card store-card">
-      <h2>Place an order</h2>
-      <p class="store-lead">Tell us who you are and the date you need the item.</p>
+      <div id="orderIntro">
+        <h2>Place an order</h2>
+        <p class="store-lead">Tell us who you are and the date you need the item.</p>
+      </div>
       <form id="orderForm" autocomplete="on">
         <div class="field">
           <label for="orderName">Name <span class="req">*</span></label>
@@ -1897,7 +1916,10 @@
       </form>
       <div id="orderDone" hidden>
         <p class="store-done" id="orderDoneText"></p>
-        <button class="btn" type="button" id="orderAnother">Place another order</button>
+        <p class="store-done-note">Our team will contact you to confirm your order.</p>
+        <div class="store-done-acts">
+          <button class="btn" type="button" id="orderAnother">Place another order</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1909,15 +1931,36 @@
   <div class="modal-card order-modal" id="orderItemCard" role="dialog" aria-modal="true"
        aria-labelledby="orderItemTitle" tabindex="-1">
     <h2 class="modal-title" id="orderItemTitle">Add order</h2>
-    <div class="field">
-      <label for="orderModalProduct">Product <span class="req">*</span></label>
-      <select id="orderModalProduct"></select>
+    <div class="order-modal-row">
+      <div class="field">
+        <label for="orderModalProduct">Product <span class="req">*</span></label>
+        <select id="orderModalProduct"></select>
+      </div>
+      <div class="field order-qty">
+        <label for="orderModalQty">Quantity <span class="req">*</span></label>
+        <input type="number" id="orderModalQty" min="1" step="1" value="1" />
+      </div>
     </div>
     <div id="orderModalBody"></div>
     <p class="gate-error" id="orderModalError" role="alert"></p>
     <div class="modal-actions">
       <button class="btn" type="button" id="orderModalCancel">Cancel</button>
       <button class="btn blue" type="button" id="orderModalAdd">Add Order</button>
+    </div>
+  </div>
+</div>
+
+<!-- The colours one part of an order line may be printed in. The item dialog
+     can hold several parts, and a material can hold dozens of colours, so each
+     part keeps a single button that opens the palette here. -->
+<div class="modal-overlay" id="orderColorOverlay" hidden>
+  <div class="modal-card line-color-modal" id="orderColorCard" role="dialog" aria-modal="true"
+       aria-labelledby="orderColorTitle" tabindex="-1">
+    <h2 class="modal-title" id="orderColorTitle">Pick Color</h2>
+    <p class="line-color-sub" id="orderColorSub"></p>
+    <div class="line-color-opts" id="orderColorOpts" role="group" aria-labelledby="orderColorTitle"></div>
+    <div class="modal-actions">
+      <button class="btn" type="button" id="orderColorDone">Done</button>
     </div>
   </div>
 </div>
@@ -12217,6 +12260,7 @@
   }
 
   function closeOrderModal() {
+    if (orderColorModal.open) closeOrderColorModal();
     var overlay = document.getElementById("orderItemOverlay");
     if (overlay) overlay.hidden = true;
     orderModalEditKey = "";
@@ -12236,6 +12280,34 @@
     if (selectedId) sel.value = selectedId;
   }
 
+  /* Colours picked in the item dialog, keyed by part id. The palette opens in
+     its own dialog, so the choice has to live somewhere that outlives that
+     dialog's markup; the item body only redraws the one button. */
+  var orderModalColors = {};
+
+  function setOrderModalQty(value) {
+    var input = document.getElementById("orderModalQty");
+    if (input) input.value = String(Math.max(1, Math.round(Number(value) || 1)));
+  }
+
+  /* One part's colour as a single button: the dot and name of the colour it is
+     set to, or a prompt when nothing is chosen yet. */
+  function orderColorButtonHtml(part) {
+    var chosenId = orderModalColors[part.id] || "";
+    var picked = null;
+    (part.colors || []).forEach(function (c) { if (c.id === chosenId) picked = c; });
+    var label = picked ? picked.name : "Pick Color";
+    return "<button class=\"line-color-pick order-color-pick" + (picked ? "" : " is-empty") + "\" type=\"button\""
+      + " data-order-color-open=\"" + esc(part.id) + "\""
+      + " aria-haspopup=\"dialog\""
+      + " aria-label=\"" + esc("Color for " + part.name + ": " + label) + "\">"
+      + "<span class=\"swatch-dot" + (picked ? "" : " is-empty") + "\""
+      + " style=\"" + (picked ? "background:" + esc(picked.hex) : "") + "\" aria-hidden=\"true\"></span>"
+      + "<span class=\"line-color-pick-txt order-color-pick-txt\">" + esc(label) + "</span>"
+      + "<span class=\"caret\" aria-hidden=\"true\"></span>"
+      + "</button>";
+  }
+
   function renderOrderModalBody(productId, draft) {
     var body = document.getElementById("orderModalBody");
     if (!body) return;
@@ -12245,36 +12317,27 @@
       return;
     }
     draft = draft || {};
-    var colorMap = {};
-    (draft.colors || []).forEach(function (c) { if (c && c.partId) colorMap[c.partId] = c.colorId; });
+    orderModalColors = {};
+    (draft.colors || []).forEach(function (c) {
+      if (c && c.partId) orderModalColors[c.partId] = c.colorId || "";
+    });
     var printMap = {};
     (draft.printTexts || []).forEach(function (t) { if (t && t.partId) printMap[t.partId] = t.text || ""; });
-    var html = "<div class=\"field\"><label for=\"orderModalQty\">Quantity <span class=\"req\">*</span></label>"
-      + "<input type=\"number\" id=\"orderModalQty\" min=\"1\" step=\"1\" value=\""
-      + esc(String(Math.max(1, Math.round(Number(draft.qty) || 1)))) + "\" /></div>";
+    if (draft.qty) setOrderModalQty(draft.qty);
+    var html = "";
     (product.parts || []).forEach(function (part) {
       html += "<div class=\"order-modal-part\">";
       html += "<div class=\"order-modal-part-lab\">" + esc(part.name) + "</div>";
-      if (part.colors && part.colors.length) {
-        html += "<div class=\"order-swatches\" role=\"radiogroup\" aria-label=\"Color for " + esc(part.name) + "\">";
-        part.colors.forEach(function (c) {
-          var checked = colorMap[part.id] === c.id ? " checked" : "";
-          html += "<label class=\"order-swatch\">"
-            + "<input type=\"radio\" name=\"orderColor-" + esc(part.id) + "\" value=\"" + esc(c.id) + "\"" + checked + " />"
-            + "<i style=\"background:" + esc(c.hex) + "\" aria-hidden=\"true\"></i>"
-            + "<span>" + esc(c.name) + "</span></label>";
-        });
-        html += "</div>";
-      }
+      if (part.colors && part.colors.length) html += orderColorButtonHtml(part);
       if (part.isPrintText) {
-        html += "<div class=\"field\"><label for=\"orderPrint-" + esc(part.id) + "\">Print text <span class=\"req\">*</span></label>"
+        html += "<div class=\"field\"><label for=\"orderPrint-" + esc(part.id) + "\">Printed Text <span class=\"req\">*</span></label>"
           + "<textarea id=\"orderPrint-" + esc(part.id) + "\" rows=\"2\" maxlength=\"200\" data-order-print=\""
           + esc(part.id) + "\" placeholder=\"Text printed on " + esc(part.name) + "\">"
           + esc(printMap[part.id] || "") + "</textarea></div>";
       }
       html += "</div>";
     });
-    html += "<div class=\"field\"><label for=\"orderModalNotes\">Notes (optional)</label>"
+    html += "<div class=\"field order-modal-notes\"><label for=\"orderModalNotes\">Notes (optional)</label>"
       + "<textarea id=\"orderModalNotes\" rows=\"2\" maxlength=\"400\" placeholder=\"Notes for this product\">"
       + esc(draft.notes || "") + "</textarea></div>";
     body.innerHTML = html;
@@ -12289,8 +12352,7 @@
     if (product) {
       (product.parts || []).forEach(function (part) {
         if (part.colors && part.colors.length) {
-          var picked = document.querySelector("input[name=\"orderColor-" + part.id + "\"]:checked");
-          colors.push({ partId: part.id, colorId: picked ? picked.value : "" });
+          colors.push({ partId: part.id, colorId: orderModalColors[part.id] || "" });
         }
         if (part.isPrintText) {
           var area = document.querySelector("[data-order-print=\"" + part.id + "\"]");
@@ -12300,6 +12362,144 @@
     }
     var notes = String((document.getElementById("orderModalNotes") || {}).value || "");
     return { productId: productId, qty: qty, colors: colors, printTexts: printTexts, notes: notes };
+  }
+
+  /* ---------------- order item colour picker ---------------- */
+
+  /* Picking is the commit: the palette closes on the choice and the item
+     dialog's button reports the new colour. */
+  var orderColorModal = { open: false, partId: "" };
+
+  function orderColorEls() {
+    if (orderColorEls.cache) return orderColorEls.cache;
+    var ids = ["orderColorOverlay", "orderColorCard", "orderColorTitle", "orderColorSub",
+      "orderColorOpts", "orderColorDone"];
+    var map = {};
+    ids.forEach(function (key) { map[key] = document.getElementById(key); });
+    orderColorEls.cache = map;
+    return map;
+  }
+
+  /* The part the palette was opened for, resolved from the product currently
+     selected: changing the product while the palette is open leaves nothing to
+     colour, and this returns null rather than a stale part. */
+  function orderColorModalPart() {
+    var product = findCatalogProduct(String((document.getElementById("orderModalProduct") || {}).value || ""));
+    if (!product) return null;
+    var parts = product.parts || [];
+    for (var i = 0; i < parts.length; i++) {
+      if (parts[i].id === orderColorModal.partId) return parts[i];
+    }
+    return null;
+  }
+
+  function orderColorTriggerFor(partId) {
+    var body = document.getElementById("orderModalBody");
+    if (!body || !partId) return null;
+    return body.querySelector("[data-order-color-open=\"" + partId + "\"]");
+  }
+
+  function renderOrderColorModal() {
+    var els = orderColorEls();
+    var part = orderColorModalPart();
+    if (!els.orderColorOpts || !part) return;
+    var chosenId = orderModalColors[part.id] || "";
+    var palette = part.colors || [];
+    if (els.orderColorTitle) els.orderColorTitle.textContent = "Pick Color";
+    if (els.orderColorSub) {
+      els.orderColorSub.textContent = part.name + " · "
+        + palette.length + (palette.length === 1 ? " color" : " colors");
+    }
+    els.orderColorOpts.innerHTML = palette.map(function (c) {
+      var on = chosenId === c.id;
+      return "<button class=\"line-color-opt\" type=\"button\""
+        + " data-order-color-opt=\"" + esc(c.id) + "\""
+        + " aria-pressed=\"" + (on ? "true" : "false") + "\">"
+        + "<span class=\"swatch-dot\" style=\"background:" + esc(c.hex) + "\" aria-hidden=\"true\"></span>"
+        + "<span class=\"line-color-opt-name\">" + esc(c.name) + "</span>"
+        + "</button>";
+    }).join("");
+  }
+
+  function openOrderColorModal(partId) {
+    var els = orderColorEls();
+    if (!els.orderColorOverlay) return;
+    orderColorModal.partId = partId;
+    if (!orderColorModalPart()) return;
+    orderColorModal.open = true;
+    renderOrderColorModal();
+    els.orderColorOverlay.hidden = false;
+  }
+
+  function closeOrderColorModal() {
+    var els = orderColorEls();
+    if (!els.orderColorOverlay || !orderColorModal.open) return;
+    var partId = orderColorModal.partId;
+    els.orderColorOverlay.hidden = true;
+    orderColorModal.open = false;
+    orderColorModal.partId = "";
+    var again = orderColorTriggerFor(partId);
+    if (again) {
+      try { again.focus(); } catch (e) { /* the item dialog may be closing */ }
+    }
+  }
+
+  function chooseOrderColor(colorId) {
+    var part = orderColorModalPart();
+    if (!part) { closeOrderColorModal(); return; }
+    var partId = part.id;
+    orderModalColors[partId] = colorId || "";
+    /* Redraw only this part's button: the rest of the item dialog may hold
+       text the user has typed and has not committed yet. The button sits inside
+       the part block, so replace against its own parent — not orderModalBody. */
+    var trigger = orderColorTriggerFor(partId);
+    if (trigger && trigger.parentNode) {
+      var holder = document.createElement("div");
+      holder.innerHTML = orderColorButtonHtml(part);
+      if (holder.firstChild) trigger.parentNode.replaceChild(holder.firstChild, trigger);
+    }
+    closeOrderColorModal();
+  }
+
+  function orderColorTrapTab(ev) {
+    var els = orderColorEls();
+    if (!els.orderColorCard) return;
+    var items = Array.prototype.filter.call(
+      els.orderColorCard.querySelectorAll("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])"),
+      function (el) { return !el.disabled && el.offsetParent !== null; }
+    );
+    if (!items.length) { ev.preventDefault(); els.orderColorCard.focus(); return; }
+    var first = items[0], last = items[items.length - 1];
+    var active = document.activeElement;
+    if (ev.shiftKey) {
+      if (active === first || !els.orderColorCard.contains(active)) {
+        ev.preventDefault(); last.focus();
+      }
+    } else if (active === last || !els.orderColorCard.contains(active)) {
+      ev.preventDefault(); first.focus();
+    }
+  }
+
+  function wireOrderColorModal() {
+    var els = orderColorEls();
+    if (!els.orderColorOverlay) return;
+    if (els.orderColorOpts) {
+      els.orderColorOpts.addEventListener("click", function (ev) {
+        var t = ev.target;
+        if (!(t instanceof Element)) return;
+        var opt = t.closest("[data-order-color-opt]");
+        if (opt) chooseOrderColor(opt.getAttribute("data-order-color-opt"));
+      });
+    }
+    if (els.orderColorDone) els.orderColorDone.addEventListener("click", closeOrderColorModal);
+    els.orderColorOverlay.addEventListener("mousedown", function (ev) {
+      if (ev.target === els.orderColorOverlay) closeOrderColorModal();
+    });
+    document.addEventListener("keydown", function (ev) {
+      if (!orderColorModal.open) return;
+      if (ev.key === "Escape") { ev.preventDefault(); closeOrderColorModal(); return; }
+      if (ev.key === "Tab") orderColorTrapTab(ev);
+    });
   }
 
   function validateOrderDraft(draft) {
@@ -12351,6 +12551,7 @@
     var title = document.getElementById("orderItemTitle");
     if (title) title.textContent = draft ? "Edit order" : "Add order";
     fillOrderModalProducts(draft ? draft.productId : "");
+    setOrderModalQty(draft ? draft.qty : 1);
     renderOrderModalBody(draft ? draft.productId : "", draft || {});
     var overlay = document.getElementById("orderItemOverlay");
     if (overlay) overlay.hidden = false;
@@ -12420,6 +12621,16 @@
       renderOrderModalBody(modalProduct.value, { qty: 1, colors: [], printTexts: [], notes: "" });
       orderModalError("");
     });
+    /* The body is rebuilt on every product change, so one listener on the
+       container covers every part's Pick Color button. */
+    var modalBody = document.getElementById("orderModalBody");
+    if (modalBody) modalBody.addEventListener("click", function (ev) {
+      var t = ev.target;
+      if (!(t instanceof Element)) return;
+      var open = t.closest("[data-order-color-open]");
+      if (open) openOrderColorModal(open.getAttribute("data-order-color-open"));
+    });
+    wireOrderColorModal();
     if (modalCancel) modalCancel.addEventListener("click", closeOrderModal);
     if (modalOverlay) modalOverlay.addEventListener("mousedown", function (ev) {
       if (ev.target === modalOverlay) closeOrderModal();
@@ -12511,6 +12722,8 @@
           return;
         }
         form.hidden = true;
+        var intro = document.getElementById("orderIntro");
+        if (intro) intro.hidden = true;
         var textEl = document.getElementById("orderDoneText");
         if (textEl) textEl.textContent = "Order received. Your quote number is " + (data.number || "saved") + ".";
         if (done) done.hidden = false;
@@ -12524,7 +12737,11 @@
     if (another) another.addEventListener("click", function () {
       if (form) { form.reset(); form.hidden = false; }
       if (done) done.hidden = true;
+      var intro = document.getElementById("orderIntro");
+      if (intro) intro.hidden = false;
       orderCart = [];
+      orderModalColors = {};
+      setOrderModalQty(1);
       orderCatalogLoaded = false;
       renderOrderCart();
       orderError("");

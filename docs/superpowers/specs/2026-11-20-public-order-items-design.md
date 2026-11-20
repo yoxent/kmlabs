@@ -135,16 +135,17 @@ Validation:
 
 **Add Order modal:**
 
-1. Product dropdown (catalog only); changing product refreshes the body.  
-2. Quantity.  
-3. Color control per part (required when in-stock colors exist).  
-4. Print text per `isPrintText` part (required).  
-5. Notes (optional).  
-6. **Add Order** / Cancel.  
+1. Product dropdown and Quantity share one row (catalog only); changing product refreshes the body.  
+2. Per part with in-stock colors: a **Pick Color** button that opens a palette popup (same grid pattern as Quotation’s line colour dialog). Choosing a color commits and closes the popup.  
+3. **Printed Text** per `isPrintText` part (required).  
+4. Notes (optional), separated from the parts by a horizontal rule.  
+5. **Add Order** / Cancel.  
 
 Pencil reopens the same modal for that cart row. Multiple Add Order confirmations append (or replace when editing). Cart is not persisted server-side until Send.
 
-The dialog is a sibling of the order screen, not a child of `#appRoot`. `#appRoot` is hidden while the form is showing, so a dialog inside it opened with no visible result.
+The item dialog and the colour popup are siblings of the order screen, not children of `#appRoot`. `#appRoot` is hidden while the form is showing, so a dialog inside it opened with no visible result.
+
+**After Send:** the form heading and lead are hidden. The card shows “Order received. Your quote number is …”, then “Our team will contact you to confirm your order.”, then a centered **Place another order** button. The card sizes to that content rather than stretching to the form’s height.
 
 ### Quotation
 
