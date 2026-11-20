@@ -116,8 +116,8 @@ Validation:
 
 ### Products
 
-- `isPrintText` checkbox beside each part.
-- Existing `showInOrderForm` on the product remains the catalog gate.
+- `isPrintText` checkbox beside each part, labelled “Print text” in the same dotted-tip style as Round price. Its tip is pinned to the viewport because the parts row scrolls sideways and would clip an ordinary tip.
+- Existing `showInOrderForm` on the product remains the catalog gate; its tip opens back over the label so the card edge does not clip it.
 
 ### Public order form (top → bottom)
 
@@ -143,6 +143,8 @@ Validation:
 6. **Add Order** / Cancel.  
 
 Pencil reopens the same modal for that cart row. Multiple Add Order confirmations append (or replace when editing). Cart is not persisted server-side until Send.
+
+The dialog is a sibling of the order screen, not a child of `#appRoot`. `#appRoot` is hidden while the form is showing, so a dialog inside it opened with no visible result.
 
 ### Quotation
 

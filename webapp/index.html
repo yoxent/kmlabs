@@ -441,6 +441,9 @@
   .prod-meta .cost{color:var(--ink);font-weight:600}
   .prod-meta .price{color:var(--accent-ink);font-weight:700}
   .prod-meta .sect-tip.tip-end .sect-tip-box{left:auto;right:0}
+  /* Show on order form sits against the card's right edge. Open the tip back
+     over the label, the same way the header price does, so the card does not clip it. */
+  .prod-top .sect-tip.tip-end .sect-tip-box{left:auto;right:0}
   .caret{width:0;height:0;flex:none;margin-right:2px;border-left:5px solid var(--muted-foreground);border-top:4px solid transparent;border-bottom:4px solid transparent;transition:transform .15s ease}
   .prod.open .caret{transform:rotate(90deg)}
   .prod-b{border-top:1px solid var(--border);padding:14px;display:none;background:var(--card)}
@@ -459,19 +462,18 @@
      and minutes plus the second basis are the print time. */
   .pair-sheet{margin-top:4px;overflow-x:auto}
   .pair-groups,.pair-row{
-    display:grid;grid-template-columns:minmax(7rem,1.2fr) minmax(6.2rem,1fr) 4.4rem minmax(6.2rem,.72fr) 4.4rem minmax(6.2rem,.72fr) 4.2rem minmax(6.2rem,.72fr) 4.6rem 5.2rem;
-    gap:8px;align-items:center;min-width:1020px;
+    display:grid;grid-template-columns:minmax(7rem,1.2fr) minmax(6.2rem,1fr) 4.4rem minmax(6.2rem,.72fr) 4.4rem minmax(6.2rem,.72fr) 4.2rem minmax(6.2rem,.72fr) 7.6rem 5.2rem;
+    gap:8px;align-items:center;min-width:1070px;
   }
   .pair-actions{display:flex;align-items:center;justify-content:flex-end;gap:4px}
   .pair-print{
-    display:flex;align-items:center;justify-content:center;min-height:32px;
+    display:flex;align-items:center;min-height:39px;
   }
+  /* Same muted dotted label as Round price, tall enough to sit with the inputs. */
   .pair-print .check-inline{
-    gap:0;justify-content:center;
-    text-decoration:none;cursor:pointer;
+    font-size:11px;line-height:1.5;color:var(--km-muted);min-height:39px;
   }
   .pair-print .sect-tip.tip-end .sect-tip-box{left:auto;right:0}
-  .pair-head > span:nth-child(9){text-align:center}
   .pair-own{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted-2);font-weight:600;padding:0 0 4px;border-bottom:1px solid var(--line)}
   .pair-own-mat{grid-column:2 / span 3}
   .pair-own-time{grid-column:5 / span 2}
@@ -771,13 +773,14 @@
   /* Same round mark as the quote preview toggles. */
   .check-dot{font-size:13px;color:var(--ink-2)}
   .check-dot input{
-    width:16px;height:16px;border-width:1px;border-radius:50%;
-    box-sizing:border-box;display:inline-grid;place-items:center;
+    width:16px;height:16px;padding:0;border-width:1px;border-radius:50%;
+    box-sizing:border-box;
   }
   .check-dot input:checked{background:var(--field);border-color:var(--km-accent)}
+  /* 16px ring, 1px border, 8px dot: 3px inset centers it. Grid centering sat low. */
   .check-dot input:checked::after{
-    left:auto;top:auto;width:8px;height:8px;border:0;border-radius:50%;
-    background:var(--km-accent);transform:none;position:static;
+    left:3px;top:3px;width:8px;height:8px;border:0;border-radius:50%;
+    background:var(--km-accent);transform:none;
   }
   /* read-only value shown where an input used to be: never editable */
   .ro-field{
@@ -1900,6 +1903,25 @@
   </div>
 </div>
 
+<!-- The item dialog belongs to the public form, so it is a sibling of the
+     order screen rather than a child of #appRoot, which stays hidden here. -->
+<div class="modal-overlay" id="orderItemOverlay" hidden>
+  <div class="modal-card order-modal" id="orderItemCard" role="dialog" aria-modal="true"
+       aria-labelledby="orderItemTitle" tabindex="-1">
+    <h2 class="modal-title" id="orderItemTitle">Add order</h2>
+    <div class="field">
+      <label for="orderModalProduct">Product <span class="req">*</span></label>
+      <select id="orderModalProduct"></select>
+    </div>
+    <div id="orderModalBody"></div>
+    <p class="gate-error" id="orderModalError" role="alert"></p>
+    <div class="modal-actions">
+      <button class="btn" type="button" id="orderModalCancel">Cancel</button>
+      <button class="btn blue" type="button" id="orderModalAdd">Add Order</button>
+    </div>
+  </div>
+</div>
+
 <div class="gate" id="gate" hidden>
   <div class="gate-top">
     <button class="btn ghost" type="button" id="gateBack">Back</button>
@@ -2476,23 +2498,6 @@
       <button class="btn blue" type="button" id="confirmAlt" hidden>New quote</button>
       <button class="btn" type="button" id="confirmCancel">Cancel</button>
       <button class="btn danger" type="button" id="confirmOk">Delete</button>
-    </div>
-  </div>
-</div>
-
-<div class="modal-overlay" id="orderItemOverlay" hidden>
-  <div class="modal-card order-modal" id="orderItemCard" role="dialog" aria-modal="true"
-       aria-labelledby="orderItemTitle" tabindex="-1">
-    <h2 class="modal-title" id="orderItemTitle">Add order</h2>
-    <div class="field">
-      <label for="orderModalProduct">Product <span class="req">*</span></label>
-      <select id="orderModalProduct"></select>
-    </div>
-    <div id="orderModalBody"></div>
-    <p class="gate-error" id="orderModalError" role="alert"></p>
-    <div class="modal-actions">
-      <button class="btn" type="button" id="orderModalCancel">Cancel</button>
-      <button class="btn blue" type="button" id="orderModalAdd">Add Order</button>
     </div>
   </div>
 </div>
@@ -5773,8 +5778,8 @@
     if (parts[index]) setIfIdle(fieldByAttr(card, "data-field", "part:" + product.id + ":" + parts[index].id + ":name"), value);
   }
 
-  function fieldTip(label, tip, end) {
-    return "<span class=\"sect-tip" + (end ? " tip-end" : "") + "\">" + label
+  function fieldTip(label, tip, end, extra) {
+    return "<span class=\"sect-tip" + (end ? " tip-end" : "") + (extra ? " " + extra : "") + "\">" + label
       + "<span class=\"sect-tip-box\" aria-hidden=\"true\"><span>" + esc(tip) + "</span></span></span>";
   }
 
@@ -5959,12 +5964,12 @@
         }
         if (part) {
           html += "<span class=\"pair-print\">"
-            + "<label class=\"check-inline check-dot sect-tip tip-end\" for=\"pit-" + esc(part.id) + "\">"
+            + "<label class=\"check-inline check-dot\" for=\"pit-" + esc(part.id) + "\">"
             + "<input type=\"checkbox\" id=\"pit-" + esc(part.id) + "\" data-field=\"part:"
             + esc(p.id) + ":" + esc(part.id) + ":isPrintText\""
             + (part.isPrintText ? " checked" : "")
-            + " aria-label=\"Print text\" />"
-            + "<span class=\"sect-tip-box\" aria-hidden=\"true\"><span>Buyer and quotation can enter the words printed on this part.</span></span>"
+            + " />"
+            + fieldTip("Print text", "When checked, this part asks for the words printed on it, on the quotation and the public order form. Leave it off for a part with no printed text.", true, "pin-tip")
             + "</label></span>";
         } else {
           html += "<span class=\"pair-gap\">—</span>";
@@ -6188,6 +6193,9 @@
   }
 
   var plist = $("#plist");
+  /* Print text sits in a sideways-scrolling row, which clips an ordinary tip.
+     Pinning draws it on the viewport, lined up with the label. */
+  wirePinTips(plist);
 
   plist.addEventListener("click", function (ev) {
     var t = ev.target;
@@ -11642,10 +11650,15 @@
     var vh = window.innerHeight;
     var bw = box.offsetWidth;
     var bh = box.offsetHeight;
-    var left = Math.min(Math.max(8, mb.left), Math.max(8, vw - bw - 8));
-    var below = mb.bottom + 6;
-    var top = below + bh <= vh - 8 ? below : Math.max(8, mb.top - bh - 6);
+    /* A tip-end label sits on the right, so the box lines up with that edge
+       and grows back over the row, the same way Round price does. */
+    var alignRight = mark.classList.contains("tip-end");
+    var left = alignRight ? mb.right - bw : mb.left;
+    left = Math.min(Math.max(8, left), Math.max(8, vw - bw - 8));
+    var below = mb.bottom + 8;
+    var top = below + bh <= vh - 8 ? below : Math.max(8, mb.top - bh - 8);
     box.style.left = left + "px";
+    box.style.right = "auto";
     box.style.top = top + "px";
   }
 
@@ -11654,6 +11667,7 @@
     if (!box) return;
     box.classList.remove("is-open", "is-placed");
     box.style.left = "";
+    box.style.right = "";
     box.style.top = "";
   }
 
