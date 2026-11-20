@@ -710,6 +710,29 @@ test("a line discount stays between nothing off and the whole line", () => {
   assert.equal(quoteLineTotal({ qty: 4, unitPrice: 25, discountPct: 12.5 }), 87.5);
 });
 
+test("a rush fee is an order charge between packing and shipping, not on the line", () => {
+  assert.equal(quoteLineTotal({ qty: 2, unitPrice: 100, discountPct: 10 }), 180);
+  assert.equal(quoteLineTotal({ qty: 1, unitPrice: 50 }), 50);
+  const quote = {
+    lines: [{ qty: 1, unitPrice: 40 }],
+    packing: 5,
+    rushFee: 10,
+    shipping: 3,
+  };
+  assert.equal(quoteGrandTotal(quote), 58);
+  assert.deepEqual(quoteChargeLines(quote), [
+    { label: "Packing", amount: 5 },
+    { label: "Rush fee", amount: 10 },
+    { label: "Shipping", amount: 3 },
+  ]);
+  assert.equal(quoteGrandTotal({ lines: quote.lines, packing: 5, rushFee: 0, shipping: 3 }), 48);
+  assert.deepEqual(quoteChargeLines({ lines: quote.lines, packing: 5, rushFee: 0, shipping: 3 }), [
+    { label: "Packing", amount: 5 },
+    { label: "Shipping", amount: 3 },
+  ]);
+  assert.equal(quoteGrandTotal({ lines: [{ qty: 1, unitPrice: 10 }], rushFee: -4 }), 10);
+});
+
 test("blank and negative packing and shipping count as zero", () => {
   const quote = { lines: [{ qty: 1, unitPrice: 10 }], packing: "", shipping: -4 };
   assert.equal(quoteGrandTotal(quote), 10);
@@ -1234,6 +1257,20 @@ test("a value the page did send is kept over the stored one", () => {
   const incoming = [{ id: "p1", parts: [{ id: "t1", assemblyMin: 0 }] }];
   const out = mergeSharedAssembly(incoming, stored, 4, 4);
   assert.equal(out.products[0].parts[0].assemblyMin, 0);
+});
+
+test("a save from a page without isPrintText does not clear a stored mark", () => {
+  const stored = [{ id: "p1", parts: [{ id: "t1", minutes: 30, isPrintText: true }] }];
+  const incoming = [{ id: "p1", parts: [{ id: "t1", minutes: 30 }] }];
+  const out = mergeSharedAssembly(incoming, stored, 4, 4);
+  assert.equal(out.products[0].parts[0].isPrintText, true);
+});
+
+test("an explicit isPrintText false is kept over a stored true", () => {
+  const stored = [{ id: "p1", parts: [{ id: "t1", isPrintText: true }] }];
+  const incoming = [{ id: "p1", parts: [{ id: "t1", isPrintText: false }] }];
+  const out = mergeSharedAssembly(incoming, stored, 4, 4);
+  assert.equal(out.products[0].parts[0].isPrintText, false);
 });
 
 test("a part the record has never seen is left as sent", () => {

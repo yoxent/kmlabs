@@ -24,7 +24,7 @@ function tooManyOrders(key: string): boolean {
 }
 
 /* Accept one order from the public form. The reply is only the new quote
-   number. The shop record is never returned. */
+   number. The shop record is never returned. Lines are built from shop state. */
 export async function POST(request: Request) {
   if (configuredCode() === "") {
     return Response.json(
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
   let body: unknown;
   try {
     const text = await request.text();
-    if (text.length > 4000) {
+    if (text.length > 100000) {
       return Response.json({ message: "That order is too large." }, { status: 400, headers: noStore });
     }
     body = JSON.parse(text);
@@ -44,22 +44,6 @@ export async function POST(request: Request) {
     return Response.json({ message: "The order could not be read." }, { status: 400, headers: noStore });
   }
 
-  const built = buildPublicOrder(
-    body,
-    manilaToday(new Date()),
-    "q" + randomBytes(8).toString("hex"),
-    new Date().toISOString(),
-  );
-  if (!built.ok) {
-    return Response.json({ message: built.message }, { status: 400, headers: noStore });
-  }
-  /* The builder only omits the quote when it reports a problem, which the check
-     above has already returned. This keeps that guarantee explicit for the
-     compiler, since the module is plain JavaScript. */
-  const quote = built.quote;
-  if (!quote) {
-    return Response.json({ message: "The order could not be read." }, { status: 400, headers: noStore });
-  }
   if (tooManyOrders(clientKey(request))) {
     return Response.json(
       { message: "Too many orders from this connection. Try again in a few minutes." },
@@ -67,10 +51,22 @@ export async function POST(request: Request) {
     );
   }
 
+  const today = manilaToday(new Date());
+  const quoteId = "q" + randomBytes(8).toString("hex");
+  const savedAt = new Date().toISOString();
+
   for (let attempt = 0; attempt < 5; attempt++) {
     const current = await readState();
     const revision = current?.revision ?? 0;
     const state: AppState = current?.state ?? {};
+    const built = buildPublicOrder(body, today, quoteId, savedAt, state);
+    if (!built.ok) {
+      return Response.json({ message: built.message }, { status: 400, headers: noStore });
+    }
+    const quote = built.quote;
+    if (!quote) {
+      return Response.json({ message: "The order could not be read." }, { status: 400, headers: noStore });
+    }
     const quotes = Array.isArray(state.quotes) ? state.quotes.slice() : [];
     if (quotes.length >= 5000) {
       return Response.json(

@@ -104,8 +104,39 @@
   .store-card h2{margin:0;font-size:18px;font-weight:680;letter-spacing:-.01em;color:var(--ink)}
   .store-lead{margin:6px 0 18px;font-size:13px;color:var(--km-muted)}
   .store-card .field+.field{margin-top:12px}
+  .store-card select{
+    width:100%;font:inherit;font-size:15px;padding:10px 12px;color:var(--ink);
+    border:1px solid var(--field-line);border-radius:var(--radius-lg);background:var(--field);
+  }
   .store-done{margin:0 0 14px;font-size:14px;line-height:1.45;color:var(--ink)}
   #orderDone[hidden],#orderForm[hidden]{display:none}
+  .order-items-wrap{margin-top:16px}
+  .order-items-head{font-size:12px;font-weight:550;color:var(--km-muted);margin-bottom:8px}
+  .order-item-list{list-style:none;margin:0 0 10px;padding:0;display:flex;flex-direction:column;gap:8px}
+  .order-item-list:empty::before{
+    content:"No items yet. Add at least one product.";
+    display:block;font-size:13px;color:var(--km-muted);padding:10px 0;
+  }
+  .order-item{
+    display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
+    padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface-2);
+  }
+  .order-item-main{min-width:0;flex:1}
+  .order-item-name{font-size:14px;font-weight:600;color:var(--ink)}
+  .order-item-meta{margin-top:3px;font-size:12px;color:var(--km-muted);line-height:1.4}
+  .order-item-acts{display:flex;gap:4px;flex:none}
+  .order-modal .field{margin-top:12px}
+  .order-modal .field:first-child{margin-top:0}
+  .order-modal-part{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+  .order-modal-part:first-of-type{border-top:0;padding-top:0}
+  .order-modal-part-lab{font-size:12px;font-weight:600;color:var(--ink);margin-bottom:6px}
+  .order-swatches{display:flex;flex-wrap:wrap;gap:8px}
+  .order-swatch{
+    display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--line);
+    border-radius:var(--radius-md);background:var(--field);cursor:pointer;font-size:12px;color:var(--ink);
+  }
+  .order-swatch input{accent-color:var(--km-accent)}
+  .order-swatch i{width:14px;height:14px;border-radius:50%;border:1px solid var(--line);flex:none}
   .gate-card{
     width:min(400px,100%);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-2xl);
     box-shadow:var(--shadow-pop);padding:26px 24px 22px;
@@ -403,8 +434,9 @@
   .prod-h:hover{background:var(--surface-2)}
   .prod-name{font-weight:600;font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .prod-name.is-duplicate{color:var(--destructive)}
-  .prod-actions{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px}
+  .prod-actions{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
   .prod-actions .btn{justify-content:center}
+  .prod-top > .field:last-child{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end}
   .prod-meta{display:flex;gap:14px;margin-left:auto;align-items:center;font-size:12.5px;color:var(--km-muted);font-variant-numeric:tabular-nums}
   .prod-meta .cost{color:var(--ink);font-weight:600}
   .prod-meta .price{color:var(--accent-ink);font-weight:700}
@@ -427,9 +459,19 @@
      and minutes plus the second basis are the print time. */
   .pair-sheet{margin-top:4px;overflow-x:auto}
   .pair-groups,.pair-row{
-    display:grid;grid-template-columns:minmax(7rem,1.2fr) minmax(6.2rem,1fr) 4.4rem minmax(6.2rem,.72fr) 4.4rem minmax(6.2rem,.72fr) 4.2rem minmax(6.2rem,.72fr) 6rem;
-    gap:8px;align-items:center;min-width:900px;
+    display:grid;grid-template-columns:minmax(7rem,1.2fr) minmax(6.2rem,1fr) 4.4rem minmax(6.2rem,.72fr) 4.4rem minmax(6.2rem,.72fr) 4.2rem minmax(6.2rem,.72fr) 4.6rem 5.2rem;
+    gap:8px;align-items:center;min-width:1020px;
   }
+  .pair-actions{display:flex;align-items:center;justify-content:flex-end;gap:4px}
+  .pair-print{
+    display:flex;align-items:center;justify-content:center;min-height:32px;
+  }
+  .pair-print .check-inline{
+    gap:0;justify-content:center;
+    text-decoration:none;cursor:pointer;
+  }
+  .pair-print .sect-tip.tip-end .sect-tip-box{left:auto;right:0}
+  .pair-head > span:nth-child(9){text-align:center}
   .pair-own{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted-2);font-weight:600;padding:0 0 4px;border-bottom:1px solid var(--line)}
   .pair-own-mat{grid-column:2 / span 3}
   .pair-own-time{grid-column:5 / span 2}
@@ -549,22 +591,33 @@
     display:flex;flex-direction:column;gap:8px;
     padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface);
   }
-  /* The × sits beside the select, not beside the label. The field becomes a
-     pass-through so its label and select take part in the row's grid directly:
-     the label keeps row one, the select and the × share row two, and centring
-     row two puts the × on the select's exact centre line without depending on
-     the control's height. */
-  .litem-top{
-    display:grid;grid-template-columns:minmax(0,1fr) auto;
-    grid-template-rows:auto auto;column-gap:8px;row-gap:5px;align-items:end;
+  /* Collapsed lines keep only the name and the remove control, so a long quote
+     stays scannable. The body holds the product picker and the rest of the row. */
+  .litem-head{
+    display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;
   }
-  .litem-top > .field{display:contents}
-  .litem-top > .field > label{grid-column:1;grid-row:1}
-  .litem-top > .field > select{grid-column:1;grid-row:2}
-  .litem-top [data-qdel]{grid-column:2;grid-row:2;align-self:center;justify-self:end}
+  .litem-toggle{
+    appearance:none;border:0;background:transparent;color:inherit;font:inherit;
+    display:flex;align-items:center;gap:10px;min-width:0;padding:0;cursor:pointer;text-align:left;
+  }
+  .litem-toggle:hover .litem-name{color:var(--ink)}
+  .litem-toggle:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+  .litem-toggle .chev{
+    width:7px;height:7px;flex:none;color:var(--muted-2);
+    border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;
+    transform:translateY(-1px) rotate(45deg);
+  }
+  .litem.is-collapsed .litem-toggle .chev{transform:translateY(1px) rotate(-45deg)}
+  .litem-name{
+    min-width:0;font-size:14px;font-weight:600;color:var(--ink-2);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .litem-body{display:flex;flex-direction:column;gap:8px}
+  .litem.is-collapsed .litem-body{display:none}
+  .litem-top{display:block}
   .litem-nums{
     display:grid;
-    grid-template-columns:minmax(4.25rem,0.7fr) minmax(6.5rem,1.15fr) minmax(5.75rem,0.95fr) minmax(6.25rem,1fr);
+    grid-template-columns:minmax(3.6rem,0.62fr) minmax(5.25rem,1fr) minmax(4.75rem,0.85fr) minmax(5.5rem,0.95fr);
     gap:8px;align-items:end;
   }
   .litem [data-qdel]{justify-self:end}
@@ -642,7 +695,8 @@
      control to open: an unbounded list would push the item name off the paper.
      Two lines is what the exported PNG draws, so clamping here keeps the two
      halves of the same document in agreement. */
-  .qpaper table.qtable td.qname .qcolors{
+  .qpaper table.qtable td.qname .qcolors,
+  .qpaper table.qtable td.qname .qprint{
     display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
   }
   .qpaper table.qtable th.r,.qpaper table.qtable td.r{padding-left:12px}
@@ -716,11 +770,14 @@
   .check-inline input:disabled{cursor:default;opacity:.5}
   /* Same round mark as the quote preview toggles. */
   .check-dot{font-size:13px;color:var(--ink-2)}
-  .check-dot input{width:16px;height:16px;border-width:1px;border-radius:50%}
+  .check-dot input{
+    width:16px;height:16px;border-width:1px;border-radius:50%;
+    box-sizing:border-box;display:inline-grid;place-items:center;
+  }
   .check-dot input:checked{background:var(--field);border-color:var(--km-accent)}
   .check-dot input:checked::after{
-    left:3px;top:3px;width:8px;height:8px;border:0;border-radius:50%;
-    background:var(--km-accent);transform:none;
+    left:auto;top:auto;width:8px;height:8px;border:0;border-radius:50%;
+    background:var(--km-accent);transform:none;position:static;
   }
   /* read-only value shown where an input used to be: never editable */
   .ro-field{
@@ -1714,6 +1771,7 @@
     .tabbar{gap:2px}
     .tabbtn{padding:8px 2px;font-size:11px}
     .litem-nums{grid-template-columns:1fr 1fr}
+    .litem-nums > .field:last-child{grid-column:1 / -1}
     .qpaper{padding:20px 16px}
     /* The colour row has no room for three facts on one line down here. The
        material drops under the part name, and the button takes the width it
@@ -1807,15 +1865,29 @@
         </div>
         <div class="field">
           <label for="orderContact">Contact number <span class="req">*</span></label>
-          <input type="tel" id="orderContact" name="contact" autocomplete="tel" inputmode="tel" required maxlength="40" placeholder="09xx xxx xxxx" />
+          <input type="tel" id="orderContact" name="contact" autocomplete="tel" inputmode="numeric" pattern="[0-9]*" required maxlength="11" placeholder="09xxxxxxxxx" title="11-digit number" />
         </div>
         <div class="field">
           <label for="orderAddress">Address <span class="req">*</span></label>
           <textarea id="orderAddress" name="address" autocomplete="street-address" required maxlength="400" rows="3" placeholder="Street, barangay, city"></textarea>
         </div>
         <div class="field">
+          <label for="orderDeliveryMode">Delivery mode <span class="req">*</span></label>
+          <select id="orderDeliveryMode" name="deliveryMode" required>
+            <option value="">Select…</option>
+            <option value="Courier">Courier</option>
+            <option value="Grab">Grab</option>
+            <option value="Lalamove">Lalamove</option>
+          </select>
+        </div>
+        <div class="field">
           <label for="orderNeeded">Date needed <span class="req">*</span></label>
           <input type="date" id="orderNeeded" name="neededBy" required />
+        </div>
+        <div id="orderItemsWrap" class="order-items-wrap">
+          <div class="order-items-head">Your items</div>
+          <ul id="orderItemList" class="order-item-list"></ul>
+          <button class="btn" type="button" id="orderAddItem">Add item</button>
         </div>
         <p class="gate-error" id="orderError" role="alert"></p>
         <button class="btn blue gate-btn" id="orderSubmit" type="submit">Send order</button>
@@ -2156,11 +2228,17 @@
               <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
                 <button class="btn" id="btnAddLine" type="button">Add line</button>
               </div>
-              <div class="grid-2" style="margin-top:12px">
+              <div class="grid-3" style="margin-top:12px">
                 <div class="field">
                   <label for="qPacking">Packing</label>
                   <div class="ctl money"><span class="pre">₱</span>
                     <input type="number" id="qPacking" min="0" step="1" inputmode="decimal" value="0" />
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="qRushFee">Rush fee</label>
+                  <div class="ctl money"><span class="pre">₱</span>
+                    <input type="number" id="qRushFee" min="0" step="1" inputmode="decimal" value="0" />
                   </div>
                 </div>
                 <div class="field">
@@ -2211,6 +2289,10 @@
               <input type="checkbox" id="qShowColors" />
               <span>Show colors</span>
             </label>
+            <label class="check-inline" for="qShowPrint">
+              <input type="checkbox" id="qShowPrint" />
+              <span>Show print text</span>
+            </label>
           </div>
           <p class="note" id="qFootNote">The preview is exactly what the image contains. Copy image pastes the PNG straight into Messenger or a chat.</p>
         </div>
@@ -2234,7 +2316,7 @@
             <span>Line cost = unit cost × quantity.</span>
             <span>Unit cost = (material + machine + labor + failure) ÷ pieces that succeeded + design + hardware + finishing + packaging + other.</span>
             <span>Material is grams × ₱ per gram. Machine is print hours × the printer's hourly rate. Failure is that percentage of material, machine, and labor, and only when every planned piece succeeded.</span>
-            <span>A custom item has no recipe, so it adds ₱0. Packing, shipping, and the line discount are not part of this cost.</span>
+            <span>A custom item has no recipe, so it adds ₱0. Packing, rush fee, shipping, and the line discount are not part of this cost.</span>
           </span></div>
           <div class="val" id="custCost">₱0.00</div>
         </div>
@@ -2394,6 +2476,23 @@
       <button class="btn blue" type="button" id="confirmAlt" hidden>New quote</button>
       <button class="btn" type="button" id="confirmCancel">Cancel</button>
       <button class="btn danger" type="button" id="confirmOk">Delete</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="orderItemOverlay" hidden>
+  <div class="modal-card order-modal" id="orderItemCard" role="dialog" aria-modal="true"
+       aria-labelledby="orderItemTitle" tabindex="-1">
+    <h2 class="modal-title" id="orderItemTitle">Add order</h2>
+    <div class="field">
+      <label for="orderModalProduct">Product <span class="req">*</span></label>
+      <select id="orderModalProduct"></select>
+    </div>
+    <div id="orderModalBody"></div>
+    <p class="gate-error" id="orderModalError" role="alert"></p>
+    <div class="modal-actions">
+      <button class="btn" type="button" id="orderModalCancel">Cancel</button>
+      <button class="btn blue" type="button" id="orderModalAdd">Add Order</button>
     </div>
   </div>
 </div>
@@ -2775,7 +2874,10 @@
          starts at zero and a part that needs hand work is given its own
          minutes. */
       assemblyMin: assemblyMinutesOf(p),
-      assemblyBasis: assemblyBasisOf(p)
+      assemblyBasis: assemblyBasisOf(p),
+      /* Shape vs text: when true, Quotation and the public order form ask for
+         the words printed on this part. */
+      isPrintText: !!(p && p.isPrintText === true)
     };
   }
 
@@ -2839,6 +2941,8 @@
       other: otherCostSum(otherCosts),
       packaging: nonNeg(p.packaging),
       roundPrice: p.roundPrice === true,
+      /* Off until the shop opts a product into the public order form. */
+      showInOrderForm: p.showInOrderForm === true,
       printerId: resolvePrinterId(p.printerId, printers),
       parts: Array.isArray(p.parts) ? p.parts.map(function (part) { return normalizePart(part, filaments); }) : [],
       materialRequirements: materialRequirementsFrom(p, filaments)
@@ -2977,14 +3081,41 @@
          one empty set by default, so without this the removal would be undone by
          the next render. Only stored when true, so ordinary lines stay lean. */
       colorsCleared: l.colorsCleared === true,
-      /* The words actually printed on this piece. One string per line. Absent
-         until the shop adds it, so a line with no print text stays unchanged. */
+      /* Per-part print words. Prefer this over the legacy single printText. */
+      printTexts: normalizePrintTexts(l.printTexts),
+      /* Legacy single string. Kept for migration when printTexts is empty. */
       printText: typeof l.printText === "string" ? l.printText : undefined,
+      /* Buyer note for this product line only. */
+      notes: typeof l.notes === "string" ? l.notes : "",
       /* A quantity the shop asked for and the line could not give, kept so the
          allocation line can explain the refusal after the re-render that follows
          it. Cleared as soon as a value that fits is entered. */
       qtyOverflow: normalizeQtyOverflow(l.qtyOverflow)
     };
+  }
+  /* Keep in step with lib/quote-print.mjs. */
+  function normalizePrintTexts(raw) {
+    if (!Array.isArray(raw)) return [];
+    var out = [];
+    raw.forEach(function (row) {
+      if (!row || typeof row !== "object") return;
+      var text = String(row.text == null ? "" : row.text).replace(/\r\n/g, "\n").trim();
+      if (!text) return;
+      var part = typeof row.part === "string" ? row.part.trim() : "";
+      out.push({ part: part, text: text });
+    });
+    return out;
+  }
+  function migrateLegacyPrintText(line, productParts) {
+    if (!line || typeof line.printText !== "string") return undefined;
+    var text = String(line.printText).replace(/\r\n/g, "\n").trim();
+    if (!text) return undefined;
+    var flagged = (productParts || []).filter(function (p) { return p && p.isPrintText === true; });
+    if (flagged.length === 1) {
+      var name = typeof flagged[0].name === "string" ? flagged[0].name.trim() : "";
+      return [{ part: name, text: text }];
+    }
+    return [{ part: "", text: text }];
   }
   /* Only the four numbers matter, and only when they describe a real refusal.
      Anything malformed is dropped rather than trusted, so a corrupt record cannot
@@ -3037,6 +3168,14 @@
   function normalizeQuote(q) {
     if (!q || typeof q !== "object") return null;
     var socials = quoteSocialList(q);
+    /* Rush fee used to sit on each line. Lift any leftover line amounts onto
+       the quote once, then drop them from the lines so a later normalize cannot
+       add them again. */
+    var rawLines = Array.isArray(q.lines) ? q.lines : [];
+    var legacyRush = 0;
+    rawLines.forEach(function (l) {
+      if (l && typeof l === "object") legacyRush += Math.max(0, num(l.rushFee, 0));
+    });
     return {
       id: typeof q.id === "string" && q.id ? q.id : uid("q"),
       /* A blank number stays blank. Inventing KM00001 here is what let a new
@@ -3060,9 +3199,10 @@
       showNumber: q.showNumber === false ? false : true,
       showProduction: q.showProduction === true,
       showDiscount: q.showDiscount === true,
-      /* The buyer only sees colours when the shop asks for it, so the default is
-         off and an absent key reads as off. */
+      /* The buyer only sees colours or printed words when the shop asks for
+         them, so each default is off and an absent key reads as off. */
       showColors: q.showColors === true,
+      showPrint: q.showPrint === true,
       /* order/payment/delivery tracking, stored with the record.
          "Sent to buyer" is the previous name of "Quote Sent". */
       orderStatus: (function (order) {
@@ -3091,12 +3231,15 @@
       /* when the record was recorded, used for newest-first ordering */
       savedAt: typeof q.savedAt === "string" && q.savedAt ? q.savedAt : "",
       packing: nonNeg(q.packing),
+      /* Order-level rush fee, shown with packing and shipping. Older quotes that
+         stored a fee on each line contribute those amounts here once. */
+      rushFee: nonNeg(q.rushFee) + legacyRush,
       shipping: nonNeg(q.shipping),
       /* The production schedule. One order can be made over several days when
          its run is longer than a day holds, so this is a list of dated entries
          rather than the single date a delivery is. */
       production: normalizeProductionEntries(q.production),
-      lines: Array.isArray(q.lines) ? q.lines.map(normalizeQuoteLine).filter(Boolean) : []
+      lines: rawLines.map(normalizeQuoteLine).filter(Boolean)
     };
   }
   /* A draft has no number of its own until it is saved; the number shown is
@@ -3228,6 +3371,7 @@
       productionStatus: productionStatusOf(q),
       completedPrints: normalizeCompletedPrints(q.completedPrints).slice().sort(),
       isTest: q.isTest === true,
+      rushFee: Math.max(0, num(q.rushFee, 0)),
       lines: (q.lines || []).map(function (l) { return [l.name, l.qty, l.unitPrice, l.discountPct, quoteColorText(l), l.printText || ""]; }),
       total: Math.round(quoteTotal(q) * 100) / 100
     });
@@ -5526,6 +5670,14 @@
       setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":batchQuantity"), p.batchQuantity);
       setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":successfulQuantity"), p.successfulQuantity);
       setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":printerId"), resolvePrinterId(p.printerId, printersFromInputs(state.inputs)));
+      var showOrder = fieldByAttr(root, "data-field", "product:" + p.id + ":showInOrderForm");
+      if (showOrder && document.activeElement !== showOrder) showOrder.checked = p.showInOrderForm === true;
+      var roundEl = fieldByAttr(root, "data-field", "product:" + p.id + ":roundPrice");
+      if (roundEl && document.activeElement !== roundEl) roundEl.checked = p.roundPrice === true;
+      (p.parts || []).forEach(function (part) {
+        var pit = fieldByAttr(root, "data-field", "part:" + p.id + ":" + part.id + ":isPrintText");
+        if (pit && document.activeElement !== pit) pit.checked = part.isPrintText === true;
+      });
       ["design", "hardware", "finishing", "packaging"].forEach(function (key) {
         setIfIdle(fieldByAttr(root, "data-field", "product:" + p.id + ":" + key), p[key]);
       });
@@ -5629,7 +5781,8 @@
   function pairedMoveButtons(productId, index, last) {
     return "<span class=\"reorder\">"
       + "<button class=\"btn icon\" type=\"button\" data-move-material=\"" + esc(productId) + ":" + index + ":-1\" aria-label=\"Move line up\"" + (index === 0 ? " disabled" : "") + ">↑</button>"
-      + "<button class=\"btn icon\" type=\"button\" data-move-material=\"" + esc(productId) + ":" + index + ":1\" aria-label=\"Move line down\"" + (index === last ? " disabled" : "") + ">↓</button>";
+      + "<button class=\"btn icon\" type=\"button\" data-move-material=\"" + esc(productId) + ":" + index + ":1\" aria-label=\"Move line down\"" + (index === last ? " disabled" : "") + ">↓</button>"
+      + "</span>";
   }
 
   function renderProducts(c) {
@@ -5678,7 +5831,12 @@
       html += "<div class=\"field\"><label for=\"pn-" + esc(p.id) + "\">Product name</label><div class=\"ctl\">"
         + "<input type=\"text\" id=\"pn-" + esc(p.id) + "\" data-field=\"product:" + esc(p.id) + ":name\" value=\"" + esc(p.name) + "\" aria-describedby=\"pnh-" + esc(p.id) + "\" /></div>"
         + "<p class=\"attn\" id=\"pnh-" + esc(p.id) + "\">Another product already uses this name.</p></div>";
-      html += "<div class=\"field\"><div class=\"prod-actions\">"
+      html += "<div class=\"field\"><label class=\"check-inline check-dot\" for=\"pof-" + esc(p.id) + "\">"
+        + "<input type=\"checkbox\" id=\"pof-" + esc(p.id) + "\" data-field=\"product:" + esc(p.id) + ":showInOrderForm\""
+        + (p.showInOrderForm ? " checked" : "") + " />"
+        + fieldTip("Show on order form", "When checked, this product can be offered on the public order form. Leave it off to keep it shop-only.", true)
+        + "</label>"
+        + "<div class=\"prod-actions\">"
         + "<button class=\"btn small\" type=\"button\" data-dup-product=\"" + esc(p.id) + "\">Duplicate</button>"
         + "<button class=\"btn small\" type=\"button\" data-quote=\"" + esc(p.id) + "\">Copy quote</button>"
         + "<button class=\"btn small danger\" type=\"button\" data-del-product=\"" + esc(p.id) + "\">Delete</button>"
@@ -5760,7 +5918,7 @@
       var lastRow = rowCount - 1;
       html += "<div class=\"pair-sheet field-panel\">";
       html += "<div class=\"pair-groups\"><span class=\"pair-own pair-own-mat\">Materials</span><span class=\"pair-own pair-own-time\">Print time</span><span class=\"pair-own pair-own-assembly\">Assembly</span></div>";
-      html += "<div class=\"pair-row pair-head\"><span>Label</span><span>Material</span><span>Grams</span><span>Basis</span><span>Minutes</span><span>Basis</span><span>Offset</span><span>Basis</span><span></span></div>";
+      html += "<div class=\"pair-row pair-head\"><span>Label</span><span>Material</span><span>Grams</span><span>Basis</span><span>Minutes</span><span>Basis</span><span>Offset</span><span>Basis</span><span>Print</span><span></span></div>";
       for (var ri = 0; ri < rowCount; ri++) {
         var req = reqs[ri];
         var part = parts[ri];
@@ -5799,6 +5957,19 @@
           html += "<span class=\"pair-gap\">—</span><span class=\"pair-gap\">—</span>"
             + "<span class=\"pair-gap\">—</span><span class=\"pair-gap\">—</span>";
         }
+        if (part) {
+          html += "<span class=\"pair-print\">"
+            + "<label class=\"check-inline check-dot sect-tip tip-end\" for=\"pit-" + esc(part.id) + "\">"
+            + "<input type=\"checkbox\" id=\"pit-" + esc(part.id) + "\" data-field=\"part:"
+            + esc(p.id) + ":" + esc(part.id) + ":isPrintText\""
+            + (part.isPrintText ? " checked" : "")
+            + " aria-label=\"Print text\" />"
+            + "<span class=\"sect-tip-box\" aria-hidden=\"true\"><span>Buyer and quotation can enter the words printed on this part.</span></span>"
+            + "</label></span>";
+        } else {
+          html += "<span class=\"pair-gap\">—</span>";
+        }
+        html += "<span class=\"pair-actions\">";
         html += pairedMoveButtons(p.id, ri, lastRow);
         if (req) {
           html += "<button class=\"btn icon btn-x danger\" type=\"button\" data-del-material=\"" + esc(p.id) + ":" + esc(req.id) + "\" aria-label=\"Delete line\">×</button>";
@@ -5955,9 +6126,19 @@
     (draft.lines || []).forEach(function (line) { if (line && line.id) byId[line.id] = line; });
     var changed = false;
     (record.lines || []).forEach(function (line) {
-      if (!line || typeof line.printText === "string") return;
+      if (!line) return;
       var from = byId[line.id];
-      if (!from || typeof from.printText !== "string") return;
+      if (!from) return;
+      if (Array.isArray(from.printTexts) && from.printTexts.length) {
+        if (!Array.isArray(line.printTexts) || !line.printTexts.length) {
+          line.printTexts = normalizePrintTexts(from.printTexts);
+          delete line.printText;
+          changed = true;
+        }
+        return;
+      }
+      if (typeof line.printText === "string") return;
+      if (typeof from.printText !== "string") return;
       line.printText = from.printText;
       changed = true;
     });
@@ -5990,7 +6171,8 @@
       minutes: minutes,
       assemblyMin: DEFAULT_ASSEMBLY_MIN,
       assemblyBasis: "per_unit",
-      materialId: defaultMaterialId()
+      materialId: defaultMaterialId(),
+      isPrintText: false
     };
   }
 
@@ -6171,6 +6353,7 @@
           + (counts.length ? " and its " + counts.join(" and ") : "")
           + "?",
         confirmLabel: "Delete product",
+        confirmText: "DELETE",
         onConfirm: function () {
           state.products = state.products.filter(function (x) { return x.id !== id; });
           delete ui.open[id];
@@ -6263,6 +6446,22 @@
       rprod.roundPrice = !!el.checked;
       save();
       refreshProductNumbers(compute(state.inputs));
+      return;
+    }
+    if (bits[0] === "product" && bits[2] === "showInOrderForm") {
+      var ofProd = findProduct(bits[1]);
+      if (!ofProd) return;
+      ofProd.showInOrderForm = !!el.checked;
+      save();
+      return;
+    }
+    if (bits[0] === "part" && bits[3] === "isPrintText") {
+      var pitProd = findProduct(bits[1]);
+      if (!pitProd) return;
+      var pitPart = findPart(pitProd, bits[2]);
+      if (!pitPart) return;
+      pitPart.isPrintText = !!el.checked;
+      save();
       return;
     }
     if (bits[0] === "product" && bits[2] === "laborBasis") {
@@ -6418,6 +6617,7 @@
         return { id: uid("o"), name: line.name, amount: line.amount };
       }),
       roundPrice: source.roundPrice === true,
+      showInOrderForm: source.showInOrderForm === true,
       printerId: resolvePrinterId(source.printerId, printersFromInputs(state.inputs)),
       parts: (source.parts || []).map(function (part) {
         return {
@@ -6426,7 +6626,10 @@
           grams: part.grams,
           minutes: part.minutes,
           materialId: part.materialId,
-          durationBasis: measurementBasis(part)
+          durationBasis: measurementBasis(part),
+          assemblyMin: assemblyMinutesOf(part),
+          assemblyBasis: assemblyBasisOf(part),
+          isPrintText: part.isPrintText === true
         };
       }),
       materialRequirements: reqs.map(function (req) {
@@ -6458,6 +6661,7 @@
     var p = {
       id: uid("p"), name: "_New product",
       laborCost: 22, laborBasis: "per_unit", roundPrice: true,
+      showInOrderForm: false,
       printerId: resolvePrinterId("", printersFromInputs(state.inputs)),
       design: 0, hardware: 0, finishing: 0, packaging: 0, other: 0,
       otherCosts: [blankOtherCost()],
@@ -6536,7 +6740,7 @@
 
   var qEls = {};
   function qInit() {
-    ["qBuyer","qDeliveryMode","qNumberText","qDate","qDeliveryDate","qNotes","qPacking","qShipping","qLines","qGrand","qPreview","qLineCount","qSavedAt","qShowNumber","qShowProduction","qShowDiscount","qShowColors","qIsTest","qDeleteSaved","qOrderStatus","qPayStatus","qDeliveryStatus","qProductionStatus","qClientFold","qClientToggle","qClientBody","qContact","qAddress","qSocials","qAddSocial"]
+    ["qBuyer","qDeliveryMode","qNumberText","qDate","qDeliveryDate","qNotes","qPacking","qRushFee","qShipping","qLines","qGrand","qPreview","qLineCount","qSavedAt","qShowNumber","qShowProduction","qShowDiscount","qShowColors","qShowPrint","qIsTest","qDeleteSaved","qOrderStatus","qPayStatus","qDeliveryStatus","qProductionStatus","qClientFold","qClientToggle","qClientBody","qContact","qAddress","qSocials","qAddSocial"]
       .forEach(function (id) { qEls[id] = document.getElementById(id); });
     /* The blank first entry is a real choice: a quote with no mode chosen must
        stay that way instead of silently claiming the first option. */
@@ -6553,7 +6757,7 @@
       return {
         name: l.name, qty: l.qty, unit: l.unitPrice, discount: l.discountPct,
         total: lineTotal(l), production: tightUnits(lineProduction(l)),
-        colors: quoteColorText(l)
+        colors: quoteColorText(l), printText: linePrintShown(l)
       };
     });
   }
@@ -6668,6 +6872,7 @@
     setIfIdle(qEls.qDeliveryDate, q.deliveryDate || "");
     setIfIdle(qEls.qNotes, q.notes || "");
     setIfIdle(qEls.qPacking, q.packing || 0);
+    setIfIdle(qEls.qRushFee, q.rushFee || 0);
     setIfIdle(qEls.qShipping, q.shipping || 0);
     if (qEls.qShowNumber && document.activeElement !== qEls.qShowNumber) {
       qEls.qShowNumber.checked = q.showNumber !== false;
@@ -6680,6 +6885,9 @@
     }
     if (qEls.qShowColors && document.activeElement !== qEls.qShowColors) {
       qEls.qShowColors.checked = q.showColors === true;
+    }
+    if (qEls.qShowPrint && document.activeElement !== qEls.qShowPrint) {
+      qEls.qShowPrint.checked = q.showPrint === true;
     }
     if (qEls.qIsTest && document.activeElement !== qEls.qIsTest) {
       qEls.qIsTest.checked = q.isTest === true;
@@ -6845,12 +7053,15 @@
          without it the error message would not appear until something else
          happened to repaint the line. */
       var over = l.qtyOverflow ? [l.qtyOverflow.wanted, l.qtyOverflow.allowed, l.qtyOverflow.total].join(",") : "";
+      var prints = (Array.isArray(l.printTexts) ? l.printTexts : []).map(function (row) {
+        return (row && row.part || "") + "=" + (row && row.text || "");
+      }).join(",");
       return [l.id, l.productId || "", l.name || "", lineProduction(l),
         l.qty, colorSig(l.colors), isQuoteLineColorsOpen(l.id) ? "1" : "0",
         over, colorwaySig(sets),
-        typeof l.printText === "string" ? "1" : "0",
+        prints || (typeof l.printText === "string" ? "legacy:" + l.printText : ""),
         isLinePrintOpen(l.id) ? "1" : "0",
-        String(l.printText || "").trim() ? "1" : "0"].join("\u001f");
+        String(l.notes || "")].join("\u001f");
     }).join("\u001e");
     return prods + "\u0000" + pals + "\u0000" + lines;
   }
@@ -6882,6 +7093,11 @@
       }
       var lt = row.querySelector(".lt");
       if (lt) lt.textContent = money(lineTotal(l));
+      var nameEl = row.querySelector(".litem-name");
+      if (nameEl) nameEl.textContent = l.name || "Item";
+      row.classList.toggle("is-collapsed", !isLineItemOpen(l.id));
+      var foldBtn = row.querySelector("[data-litem-toggle]");
+      if (foldBtn) foldBtn.setAttribute("aria-expanded", isLineItemOpen(l.id) ? "true" : "false");
     });
     qEls.qLineCount.textContent = q.lines.length + (q.lines.length === 1 ? " line" : " lines");
     qEls.qGrand.textContent = money(quoteTotal(q));
@@ -7318,21 +7534,58 @@
     return html;
   }
 
-  /* The words printed on this piece. Same collapsed row as colours: a caret,
-     the label, and the text itself when there is any. One string per line, so
-     the add button leaves once that string exists. */
+  /* Print text is driven by product parts with isPrintText. There is no free
+     "+ Add text" — only flagged parts get a field. */
   var LINE_PRINT_OPEN = {};
   function isLinePrintOpen(id) { return !!LINE_PRINT_OPEN[id]; }
   function setLinePrintOpen(id, open) {
     if (open) LINE_PRINT_OPEN[id] = true;
     else delete LINE_PRINT_OPEN[id];
   }
-  function lineHasPrintSlot(l) {
-    return !!(l && typeof l.printText === "string");
+  function printTextPartsForLine(l) {
+    var product = l && l.productId ? findProduct(l.productId) : null;
+    var parts = product && Array.isArray(product.parts) ? product.parts : [];
+    return parts.filter(function (part) { return part && part.isPrintText === true; });
+  }
+  function ensureLinePrintTexts(l) {
+    if (!l) return [];
+    if (!Array.isArray(l.printTexts)) l.printTexts = [];
+    if (l.printTexts.length) return l.printTexts;
+    var parts = printTextPartsForLine(l);
+    var migrated = migrateLegacyPrintText(l, parts);
+    if (migrated && migrated.length) {
+      l.printTexts = migrated;
+      return l.printTexts;
+    }
+    return l.printTexts;
+  }
+  function printTextForPart(l, partName) {
+    var list = ensureLinePrintTexts(l);
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].part === partName) return String(list[i].text || "");
+    }
+    return "";
+  }
+  function setPrintTextForPart(l, partName, text) {
+    if (!l) return;
+    if (!Array.isArray(l.printTexts)) l.printTexts = [];
+    var next = String(text || "");
+    var found = false;
+    l.printTexts = l.printTexts.map(function (row) {
+      if (!row || row.part !== partName) return row;
+      found = true;
+      return { part: partName, text: next };
+    }).filter(function (row) {
+      return row && String(row.text || "").trim();
+    });
+    if (!found && next.trim()) l.printTexts.push({ part: partName, text: next });
+    delete l.printText;
   }
   function linePrintPanelHtml(l) {
-    var raw = lineHasPrintSlot(l) ? l.printText : "";
-    var text = String(raw).trim();
+    var flagged = printTextPartsForLine(l);
+    if (!flagged.length) return "";
+    ensureLinePrintTexts(l);
+    var summary = linePrintShown(l);
     var open = isLinePrintOpen(l.id);
     var html = "<div class=\"line-colors line-print" + (open ? " is-open" : "") + "\" data-line-print=\"" + esc(l.id) + "\">";
     html += "<div class=\"line-colors-head\">"
@@ -7341,62 +7594,33 @@
       + "<span class=\"caret\" aria-hidden=\"true\"></span>"
       + "<span class=\"line-colors-lab\">Print text</span>"
       + "</button>";
-    if (text) {
-      html += "<span class=\"color-summary print-summary\" title=\"" + esc(text) + "\">"
-        + "<span class=\"colorway-text\">" + esc(text) + "</span></span>";
-    }
-    if (!lineHasPrintSlot(l)) {
-      html += "<button class=\"btn small colorway-add\" type=\"button\" data-line-print-add=\"" + esc(l.id) + "\""
-        + " aria-label=\"Add the text printed on this item\">+ Add text</button>";
+    if (summary) {
+      html += "<span class=\"color-summary print-summary\" title=\"" + esc(summary) + "\">"
+        + "<span class=\"colorway-text\">" + esc(summary) + "</span></span>";
     }
     html += "</div>";
     if (!open) return html + "</div>";
     html += "<div class=\"line-colors-body\" id=\"line-print-body-" + esc(l.id) + "\">";
-    if (!lineHasPrintSlot(l)) {
-      html += "<p class=\"color-empty\">The words printed on this item. One text per line.</p>";
-    } else {
+    flagged.forEach(function (part) {
+      var name = typeof part.name === "string" && part.name.trim() ? part.name.trim() : "Part";
+      var val = printTextForPart(l, name);
       html += "<div class=\"line-print-row\">"
-        + "<textarea class=\"line-print-input\" rows=\"2\" data-qline=\"" + esc(l.id) + "\" data-lf=\"printText\""
-        + " aria-label=\"Text printed on this item\" placeholder=\"Text printed on this item\">"
-        + esc(l.printText) + "</textarea>"
-        + "<button class=\"btn icon btn-x danger\" type=\"button\" data-line-print-del=\"" + esc(l.id) + "\""
-        + " aria-label=\"Remove print text\">×</button>"
+        + "<label class=\"line-print-part\" for=\"pt-" + esc(l.id) + "-" + esc(part.id) + "\">" + esc(name) + "</label>"
+        + "<textarea class=\"line-print-input\" rows=\"2\" id=\"pt-" + esc(l.id) + "-" + esc(part.id) + "\""
+        + " data-qline=\"" + esc(l.id) + "\" data-lf=\"printTextPart\" data-part=\"" + esc(name) + "\""
+        + " aria-label=\"Print text for " + esc(name) + "\" placeholder=\"Text printed on " + esc(name) + "\">"
+        + esc(val) + "</textarea>"
         + "</div>";
-    }
+    });
     html += "</div></div>";
     return html;
   }
-
-  function addLinePrint(lineId) {
-    var line = null;
-    (ensureCurrentQuote().lines || []).forEach(function (l) { if (l.id === lineId) line = l; });
-    if (!line || lineHasPrintSlot(line)) return;
-    line.printText = "";
-    setLinePrintOpen(lineId, true);
-    save();
-    renderQuoteLines();
-    var field = fieldByAttr(qEls.qLines, "data-lf", "printText");
-    /* fieldByAttr returns the first match. A quote can have several lines, so
-       find the one that belongs to this line. */
-    if (qEls.qLines) {
-      var nodes = qEls.qLines.querySelectorAll("[data-lf=\"printText\"]");
-      for (var i = 0; i < nodes.length; i++) {
-        if (nodes[i].getAttribute("data-qline") === lineId) field = nodes[i];
-      }
-    }
-    if (field) {
-      try { field.focus(); } catch (e) { /* the row may have been removed */ }
-    }
-  }
-
-  function removeLinePrint(lineId) {
-    var line = null;
-    (ensureCurrentQuote().lines || []).forEach(function (l) { if (l.id === lineId) line = l; });
-    if (!line) return;
-    delete line.printText;
-    setLinePrintOpen(lineId, false);
-    save();
-    renderQuoteLines();
+  function lineNotesHtml(l) {
+    return "<div class=\"field line-notes\">"
+      + "<label for=\"ln-" + esc(l.id) + "\">Notes (optional)</label>"
+      + "<textarea id=\"ln-" + esc(l.id) + "\" rows=\"2\" data-qline=\"" + esc(l.id) + "\" data-lf=\"notes\""
+      + " placeholder=\"Notes for this product\">" + esc(l.notes || "") + "</textarea>"
+      + "</div>";
   }
 
   /* Which line's colour panel is open is a per-device reading convenience, like
@@ -7871,6 +8095,15 @@
     });
   }
 
+  /* Line items start collapsed so a long quote stays short. Opening one is a
+     per-device choice and is not stored on the quote. */
+  var LINE_ITEM_OPEN = {};
+  function isLineItemOpen(id) { return !!LINE_ITEM_OPEN[id]; }
+  function setLineItemOpen(id, open) {
+    if (open) LINE_ITEM_OPEN[id] = true;
+    else delete LINE_ITEM_OPEN[id];
+  }
+
   function renderQuoteLines() {
     var q = ensureCurrentQuote();
     var sig = quoteLineViewSignature(q);
@@ -7884,11 +8117,19 @@
     }).join("");
     var html = "";
     q.lines.forEach(function (l, i) {
-      html += "<div class=\"litem\" data-line=\"" + esc(l.id) + "\">";
+      var open = isLineItemOpen(l.id);
+      html += "<div class=\"litem" + (open ? "" : " is-collapsed") + "\" data-line=\"" + esc(l.id) + "\">";
+      html += "<div class=\"litem-head\">";
+      html += "<button class=\"litem-toggle\" type=\"button\" data-litem-toggle=\"" + esc(l.id) + "\" aria-expanded=\""
+        + (open ? "true" : "false") + "\" aria-controls=\"litem-body-" + esc(l.id) + "\">"
+        + "<span class=\"chev\" aria-hidden=\"true\"></span>"
+        + "<span class=\"litem-name\">" + esc(l.name || "Item") + "</span></button>";
+      html += "<button class=\"btn icon btn-x danger\" type=\"button\" data-qdel=\"" + esc(l.id) + "\" aria-label=\"Remove line\">×</button>";
+      html += "</div>";
+      html += "<div class=\"litem-body\" id=\"litem-body-" + esc(l.id) + "\">";
       html += "<div class=\"litem-top\">";
       html += "<div class=\"field\"><label>Item</label><select data-qline=\"" + esc(l.id) + "\" data-lf=\"productId\" aria-label=\"Product for line " + (i + 1) + "\">"
         + "<option value=\"\">Custom item</option>" + opts + "</select></div>";
-      html += "<button class=\"btn icon btn-x danger\" type=\"button\" data-qdel=\"" + esc(l.id) + "\" aria-label=\"Remove line\">×</button>";
       html += "</div>";
       html += "<div class=\"litem-nums\">";
       /* The line's quantity is the order, so it stays editable even when it is
@@ -7908,7 +8149,8 @@
       if (made) html += "<div class=\"lprod\">" + esc(made) + "</div>";
       html += lineColorPanelHtml(l);
       html += linePrintPanelHtml(l);
-      html += "</div>";
+      html += lineNotesHtml(l);
+      html += "</div></div>";
     });
     qEls.qLines.innerHTML = html;
     qEls.qLines.setAttribute("data-line-sig", sig);
@@ -7967,13 +8209,17 @@
   ];
   var Q_GUTTER = 0.03;
 
-  /* Discount is off until the preview asks for it. The freed width, including
-     the gutter that column no longer needs, goes to the item name. */
+  /* Discount is a column only when the preview asks for it. Width a hidden
+     column no longer needs, including its gutter, goes to the item name.
+     Rush fee is an order charge with packing and shipping, not a line column. */
   function quoteColumns(showDiscount) {
-    if (showDiscount) return Q_COLS;
+    var cols = Q_COLS.map(function (c) {
+      return { key: c.key, label: c.label, align: c.align, frac: c.frac };
+    });
+    if (showDiscount) return cols;
     var extra = Q_GUTTER;
-    Q_COLS.forEach(function (c) { if (c.key === "discount") extra += c.frac; });
-    return Q_COLS.filter(function (c) { return c.key !== "discount"; }).map(function (c) {
+    cols.forEach(function (c) { if (c.key === "discount") extra += c.frac; });
+    return cols.filter(function (c) { return c.key !== "discount"; }).map(function (c) {
       if (c.key !== "name") return c;
       return { key: c.key, label: c.label, align: c.align, frac: c.frac + extra };
     });
@@ -7983,6 +8229,7 @@
       return "<td class=\"qname\"><span class=\"qname-title\">" + esc(row.name) + "</span>"
         + (q.showProduction === true && row.production ? "<span class=\"qprod\">" + esc(row.production) + "</span>" : "")
         + (q.showColors === true && row.colors ? "<span class=\"qprod qcolors\">" + esc(row.colors) + "</span>" : "")
+        + (q.showPrint === true && row.printText ? "<span class=\"qprod qprint\">" + esc(row.printText) + "</span>" : "")
         + "</td>";
     }
     var text = "";
@@ -8185,6 +8432,10 @@
       if (q.showColors === true && r.colors) {
         qCanvasFont(pctx, "400", 14);
         detail = detail.concat(wrapQuoteName(pctx, r.colors, nameColW, 2));
+      }
+      if (q.showPrint === true && r.printText) {
+        qCanvasFont(pctx, "400", 14);
+        detail = detail.concat(wrapQuoteName(pctx, r.printText, nameColW, 2));
       }
       var textH = Math.max(18, n * lineH + 2);
       var detailH = detail.length * 18;
@@ -8684,9 +8935,13 @@
       quoteTouch();
     }
     qEls.qPacking.addEventListener("input", function () { readQuoteCharge(qEls.qPacking, "packing"); });
+    qEls.qRushFee.addEventListener("input", function () { readQuoteCharge(qEls.qRushFee, "rushFee"); });
     qEls.qShipping.addEventListener("input", function () { readQuoteCharge(qEls.qShipping, "shipping"); });
     qEls.qPacking.addEventListener("blur", function () {
       qEls.qPacking.value = String(ensureCurrentQuote().packing || 0);
+    });
+    qEls.qRushFee.addEventListener("blur", function () {
+      qEls.qRushFee.value = String(ensureCurrentQuote().rushFee || 0);
     });
     qEls.qShipping.addEventListener("blur", function () {
       qEls.qShipping.value = String(ensureCurrentQuote().shipping || 0);
@@ -8709,6 +8964,11 @@
     qEls.qShowColors.addEventListener("change", function () {
       var q = ensureCurrentQuote();
       q.showColors = qEls.qShowColors.checked;
+      save(); renderQuotePreview();
+    });
+    qEls.qShowPrint.addEventListener("change", function () {
+      var q = ensureCurrentQuote();
+      q.showPrint = qEls.qShowPrint.checked;
       save(); renderQuotePreview();
     });
     if (qEls.qIsTest) {
@@ -8757,17 +9017,27 @@
       q.lines.forEach(function (l) { if (l.id === el.dataset.qline) line = l; });
       if (!line) return;
       var f = el.dataset.lf;
-      if (f === "printText") {
-        var hadText = String(line.printText || "").trim();
-        line.printText = String(el.value || "");
-        var nowText = line.printText.trim();
+      if (f === "notes") {
+        line.notes = String(el.value || "");
+        save();
+        return;
+      }
+      if (f === "printTextPart") {
+        var partName = el.getAttribute("data-part") || "";
+        var hadText = linePrintShown(line);
+        setPrintTextForPart(line, partName, el.value || "");
+        var nowText = linePrintShown(line);
         var printed = findRecord(q.id);
         if (printed) {
           (printed.lines || []).forEach(function (saved) {
-            if (saved && saved.id === line.id) saved.printText = line.printText;
+            if (saved && saved.id === line.id) {
+              saved.printTexts = normalizePrintTexts(line.printTexts);
+              delete saved.printText;
+            }
           });
         }
         save();
+        renderQuotePreview();
         /* The summary appears and disappears with the first and last character.
            In between, rewriting the row would throw the caret away. */
         if (!hadText !== !nowText) {
@@ -8851,12 +9121,27 @@
          both are cleared rather than carried onto the new item. */
       line.colors = [];
       delete line.colorways;
+      line.printTexts = [];
+      delete line.printText;
       save(); renderQuoteLines(); renderQuotePreview(); renderQuoteSavedList();
     });
 
     qEls.qLines.addEventListener("click", function (ev) {
       var t = ev.target;
       if (!(t instanceof Element)) return;
+
+      var itemToggle = t.closest("[data-litem-toggle]");
+      if (itemToggle) {
+        var itemId = itemToggle.getAttribute("data-litem-toggle");
+        setLineItemOpen(itemId, !isLineItemOpen(itemId));
+        var itemRow = itemToggle.closest(".litem");
+        if (itemRow) {
+          var open = isLineItemOpen(itemId);
+          itemRow.classList.toggle("is-collapsed", !open);
+          itemToggle.setAttribute("aria-expanded", open ? "true" : "false");
+        }
+        return;
+      }
 
       /* The colour panel: open/close, or open one part's colour dialog. */
       var printToggle = t.closest("[data-line-print-toggle]");
@@ -8866,17 +9151,6 @@
         renderQuoteLines();
         return;
       }
-      var printAdd = t.closest("[data-line-print-add]");
-      if (printAdd) {
-        addLinePrint(printAdd.getAttribute("data-line-print-add"));
-        return;
-      }
-      var printDel = t.closest("[data-line-print-del]");
-      if (printDel) {
-        removeLinePrint(printDel.getAttribute("data-line-print-del"));
-        return;
-      }
-
       var colorToggle = t.closest("[data-line-colors-toggle]");
       if (colorToggle) {
         var toggleId = colorToggle.getAttribute("data-line-colors-toggle");
@@ -8920,7 +9194,7 @@
     document.getElementById("btnAddLine").addEventListener("click", function () {
       var q = ensureCurrentQuote();
       var first = state.products[0];
-      q.lines.push(normalizeQuoteLine({
+      var added = normalizeQuoteLine({
         id: uid("l"),
         productId: first ? first.id : "",
         materialIds: first ? materialIdsFor(first) : [],
@@ -8928,7 +9202,9 @@
         qty: 1,
         unitPrice: first ? suggestedUnitPrice(first.id) : 0,
         production: first ? productionSummary(first) : ""
-      }));
+      });
+      q.lines.push(added);
+      setLineItemOpen(added.id, true);
       quoteTouch();
     });
 
@@ -9112,6 +9388,7 @@
     q.showProduction = qEls.qShowProduction.checked;
     q.showDiscount = !!(qEls.qShowDiscount && qEls.qShowDiscount.checked);
     q.showColors = !!(qEls.qShowColors && qEls.qShowColors.checked);
+    q.showPrint = !!(qEls.qShowPrint && qEls.qShowPrint.checked);
     q.isTest = !!(qEls.qIsTest && qEls.qIsTest.checked);
     q.orderStatus = qEls.qOrderStatus.value || ORDER_STATUSES[0];
     q.payStatus = qEls.qPayStatus.value || PAY_STATUSES[0];
@@ -10014,7 +10291,14 @@
   /* The words on this line, trimmed. Blank and missing both mean there is
      nothing to print, so the production card stays quiet. */
   function linePrintShown(line) {
-    return line && typeof line.printText === "string" ? line.printText.trim() : "";
+    if (!line) return "";
+    var list = Array.isArray(line.printTexts) ? line.printTexts : [];
+    if (list.length) {
+      return list.map(function (row) {
+        return row && String(row.text || "").trim();
+      }).filter(Boolean).join(" / ");
+    }
+    return typeof line.printText === "string" ? line.printText.trim() : "";
   }
   function productionPrintHtml(text, done) {
     if (!text) return "";
@@ -11826,9 +12110,239 @@
     if (el) el.textContent = msg || "";
   }
 
+  /* A person's name: letters (any language), spaces, and the punctuation real
+     names use. Digits are stripped as they are typed. Repeated spaces collapse
+     to one; a single space, including one at the end while typing the next
+     word, is kept. Ends are trimmed when the field is left or the form is
+     sent. Keep this in step with lib/public-order.mjs. */
+  function orderNameChars(value) {
+    return String(value || "").replace(/[^\p{L}\s.'’\-]/gu, "").replace(/\s{2,}/g, " ");
+  }
+  function orderNameReady(value) {
+    return /^[\p{L}][\p{L}\s.'’\-]*$/u.test(value);
+  }
+  function orderContactDigits(value) {
+    return String(value || "").replace(/\D/g, "").slice(0, 11);
+  }
+  function orderFilterInput(input, clean) {
+    var raw = input.value;
+    var next = clean(raw);
+    if (next === raw) return;
+    var start = input.selectionStart;
+    var head = clean(raw.slice(0, start == null ? raw.length : start));
+    input.value = next;
+    try { input.setSelectionRange(head.length, head.length); } catch (e) { /* ignore */ }
+  }
+
   function orderBusy(busy) {
     var btn = document.getElementById("orderSubmit");
     if (btn) { btn.disabled = !!busy; btn.textContent = busy ? "Sending…" : "Send order"; }
+  }
+
+  /* Public order cart: items stay in the browser until Send builds the quote. */
+  var orderCatalog = [];
+  var orderCatalogLoaded = false;
+  var orderCart = [];
+  var orderModalEditKey = "";
+
+  function orderModalError(msg) {
+    var el = document.getElementById("orderModalError");
+    if (el) el.textContent = msg || "";
+  }
+
+  async function loadOrderCatalog() {
+    if (orderCatalogLoaded) return orderCatalog;
+    try {
+      var res = await fetch("/api/orders/catalog", { cache: "no-store" });
+      var data = {};
+      try { data = await res.json(); } catch (e) { data = {}; }
+      if (!res.ok) throw new Error(data.message || "catalog");
+      orderCatalog = Array.isArray(data.products) ? data.products : [];
+      orderCatalogLoaded = true;
+      return orderCatalog;
+    } catch (e) {
+      orderCatalog = [];
+      orderCatalogLoaded = false;
+      throw e;
+    }
+  }
+
+  function findCatalogProduct(id) {
+    for (var i = 0; i < orderCatalog.length; i++) {
+      if (orderCatalog[i] && orderCatalog[i].id === id) return orderCatalog[i];
+    }
+    return null;
+  }
+
+  function renderOrderCart() {
+    var list = document.getElementById("orderItemList");
+    if (!list) return;
+    var html = "";
+    orderCart.forEach(function (row) {
+      var product = findCatalogProduct(row.productId);
+      var name = product ? product.name : "Product";
+      var bits = ["×" + row.qty];
+      (row.colors || []).forEach(function (c) {
+        if (c && c.colorId) bits.push("color");
+      });
+      (row.printTexts || []).forEach(function (t) {
+        if (t && String(t.text || "").trim()) bits.push("\"" + String(t.text).trim().slice(0, 24) + "\"");
+      });
+      if (row.notes && String(row.notes).trim()) bits.push("note");
+      html += "<li class=\"order-item\" data-order-key=\"" + esc(row.key) + "\">"
+        + "<div class=\"order-item-main\">"
+        + "<div class=\"order-item-name\">" + esc(name) + "</div>"
+        + "<div class=\"order-item-meta\">" + esc(bits.join(" · ")) + "</div>"
+        + "</div>"
+        + "<div class=\"order-item-acts\">"
+        + "<button class=\"btn icon\" type=\"button\" data-order-edit=\"" + esc(row.key) + "\" aria-label=\"Edit item\">✎</button>"
+        + "<button class=\"btn icon btn-x danger\" type=\"button\" data-order-remove=\"" + esc(row.key) + "\" aria-label=\"Remove item\">×</button>"
+        + "</div></li>";
+    });
+    list.innerHTML = html;
+  }
+
+  function closeOrderModal() {
+    var overlay = document.getElementById("orderItemOverlay");
+    if (overlay) overlay.hidden = true;
+    orderModalEditKey = "";
+    orderModalError("");
+    document.body.style.overflow = "";
+  }
+
+  function fillOrderModalProducts(selectedId) {
+    var sel = document.getElementById("orderModalProduct");
+    if (!sel) return;
+    var html = "<option value=\"\">Select a product…</option>";
+    orderCatalog.forEach(function (p) {
+      html += "<option value=\"" + esc(p.id) + "\"" + (p.id === selectedId ? " selected" : "") + ">"
+        + esc(p.name) + "</option>";
+    });
+    sel.innerHTML = html;
+    if (selectedId) sel.value = selectedId;
+  }
+
+  function renderOrderModalBody(productId, draft) {
+    var body = document.getElementById("orderModalBody");
+    if (!body) return;
+    var product = findCatalogProduct(productId);
+    if (!product) {
+      body.innerHTML = "<p class=\"store-lead\">Choose a product to continue.</p>";
+      return;
+    }
+    draft = draft || {};
+    var colorMap = {};
+    (draft.colors || []).forEach(function (c) { if (c && c.partId) colorMap[c.partId] = c.colorId; });
+    var printMap = {};
+    (draft.printTexts || []).forEach(function (t) { if (t && t.partId) printMap[t.partId] = t.text || ""; });
+    var html = "<div class=\"field\"><label for=\"orderModalQty\">Quantity <span class=\"req\">*</span></label>"
+      + "<input type=\"number\" id=\"orderModalQty\" min=\"1\" step=\"1\" value=\""
+      + esc(String(Math.max(1, Math.round(Number(draft.qty) || 1)))) + "\" /></div>";
+    (product.parts || []).forEach(function (part) {
+      html += "<div class=\"order-modal-part\">";
+      html += "<div class=\"order-modal-part-lab\">" + esc(part.name) + "</div>";
+      if (part.colors && part.colors.length) {
+        html += "<div class=\"order-swatches\" role=\"radiogroup\" aria-label=\"Color for " + esc(part.name) + "\">";
+        part.colors.forEach(function (c) {
+          var checked = colorMap[part.id] === c.id ? " checked" : "";
+          html += "<label class=\"order-swatch\">"
+            + "<input type=\"radio\" name=\"orderColor-" + esc(part.id) + "\" value=\"" + esc(c.id) + "\"" + checked + " />"
+            + "<i style=\"background:" + esc(c.hex) + "\" aria-hidden=\"true\"></i>"
+            + "<span>" + esc(c.name) + "</span></label>";
+        });
+        html += "</div>";
+      }
+      if (part.isPrintText) {
+        html += "<div class=\"field\"><label for=\"orderPrint-" + esc(part.id) + "\">Print text <span class=\"req\">*</span></label>"
+          + "<textarea id=\"orderPrint-" + esc(part.id) + "\" rows=\"2\" maxlength=\"200\" data-order-print=\""
+          + esc(part.id) + "\" placeholder=\"Text printed on " + esc(part.name) + "\">"
+          + esc(printMap[part.id] || "") + "</textarea></div>";
+      }
+      html += "</div>";
+    });
+    html += "<div class=\"field\"><label for=\"orderModalNotes\">Notes (optional)</label>"
+      + "<textarea id=\"orderModalNotes\" rows=\"2\" maxlength=\"400\" placeholder=\"Notes for this product\">"
+      + esc(draft.notes || "") + "</textarea></div>";
+    body.innerHTML = html;
+  }
+
+  function readOrderModalDraft() {
+    var productId = String((document.getElementById("orderModalProduct") || {}).value || "");
+    var product = findCatalogProduct(productId);
+    var qty = Math.max(1, Math.round(Number((document.getElementById("orderModalQty") || {}).value) || 1));
+    var colors = [];
+    var printTexts = [];
+    if (product) {
+      (product.parts || []).forEach(function (part) {
+        if (part.colors && part.colors.length) {
+          var picked = document.querySelector("input[name=\"orderColor-" + part.id + "\"]:checked");
+          colors.push({ partId: part.id, colorId: picked ? picked.value : "" });
+        }
+        if (part.isPrintText) {
+          var area = document.querySelector("[data-order-print=\"" + part.id + "\"]");
+          printTexts.push({ partId: part.id, text: area ? String(area.value || "") : "" });
+        }
+      });
+    }
+    var notes = String((document.getElementById("orderModalNotes") || {}).value || "");
+    return { productId: productId, qty: qty, colors: colors, printTexts: printTexts, notes: notes };
+  }
+
+  function validateOrderDraft(draft) {
+    var product = findCatalogProduct(draft.productId);
+    if (!product) return "Choose a product.";
+    if (!(draft.qty >= 1)) return "Enter a quantity of at least 1.";
+    var parts = product.parts || [];
+    for (var i = 0; i < parts.length; i++) {
+      var part = parts[i];
+      if (part.colors && part.colors.length) {
+        var color = null;
+        for (var c = 0; c < draft.colors.length; c++) {
+          if (draft.colors[c].partId === part.id) color = draft.colors[c];
+        }
+        if (!color || !color.colorId) return "Choose a color for " + part.name + ".";
+      }
+      if (part.isPrintText) {
+        var print = null;
+        for (var t = 0; t < draft.printTexts.length; t++) {
+          if (draft.printTexts[t].partId === part.id) print = draft.printTexts[t];
+        }
+        if (!print || !String(print.text || "").trim()) {
+          return "Enter the print text for " + part.name + ".";
+        }
+      }
+    }
+    return "";
+  }
+
+  async function openOrderModal(editKey) {
+    orderModalError("");
+    try {
+      await loadOrderCatalog();
+    } catch (e) {
+      orderError("Couldn't load products. Try again.");
+      return;
+    }
+    if (!orderCatalog.length) {
+      orderError("No products are available to order yet.");
+      return;
+    }
+    orderModalEditKey = editKey || "";
+    var draft = null;
+    if (editKey) {
+      for (var i = 0; i < orderCart.length; i++) {
+        if (orderCart[i].key === editKey) draft = orderCart[i];
+      }
+    }
+    var title = document.getElementById("orderItemTitle");
+    if (title) title.textContent = draft ? "Edit order" : "Add order";
+    fillOrderModalProducts(draft ? draft.productId : "");
+    renderOrderModalBody(draft ? draft.productId : "", draft || {});
+    var overlay = document.getElementById("orderItemOverlay");
+    if (overlay) overlay.hidden = false;
+    document.body.style.overflow = "hidden";
+    var sel = document.getElementById("orderModalProduct");
+    if (sel) sel.focus();
   }
 
   /* The public form creates one pending quote. The date needed is the delivery date. */
@@ -11839,22 +12353,117 @@
     var form = document.getElementById("orderForm");
     var done = document.getElementById("orderDone");
     var another = document.getElementById("orderAnother");
+    var addItem = document.getElementById("orderAddItem");
+    var itemList = document.getElementById("orderItemList");
+    var modalProduct = document.getElementById("orderModalProduct");
+    var modalCancel = document.getElementById("orderModalCancel");
+    var modalAdd = document.getElementById("orderModalAdd");
+    var modalOverlay = document.getElementById("orderItemOverlay");
     if (login) login.addEventListener("click", function () { gateError(""); gateShow(); });
     if (back) back.addEventListener("click", function () { gateError(""); storeShow(); });
-    /* Leaves the shop for the public order form. The shop keeps everything it
-       already rendered, so a returning visitor finds the same tab and inputs. */
     if (storeBack) storeBack.addEventListener("click", function () {
       gateError("");
       storeShow();
     });
+    var nameInput = document.getElementById("orderName");
+    var contactInput = document.getElementById("orderContact");
+    if (nameInput) {
+      var cleanName = function () { orderFilterInput(nameInput, orderNameChars); };
+      nameInput.addEventListener("input", function (ev) {
+        if (ev.isComposing) return;
+        cleanName();
+      });
+      nameInput.addEventListener("compositionend", cleanName);
+      nameInput.addEventListener("blur", function () {
+        nameInput.value = orderNameChars(nameInput.value).trim();
+      });
+    }
+    if (contactInput) {
+      var cleanContact = function () { orderFilterInput(contactInput, orderContactDigits); };
+      contactInput.addEventListener("input", function (ev) {
+        if (ev.isComposing) return;
+        cleanContact();
+      });
+      contactInput.addEventListener("compositionend", cleanContact);
+    }
+    if (addItem) addItem.addEventListener("click", function () { void openOrderModal(""); });
+    if (itemList) itemList.addEventListener("click", function (ev) {
+      var t = ev.target;
+      if (!(t instanceof Element)) return;
+      var edit = t.closest("[data-order-edit]");
+      if (edit) {
+        void openOrderModal(edit.getAttribute("data-order-edit"));
+        return;
+      }
+      var remove = t.closest("[data-order-remove]");
+      if (remove) {
+        var key = remove.getAttribute("data-order-remove");
+        orderCart = orderCart.filter(function (row) { return row.key !== key; });
+        renderOrderCart();
+      }
+    });
+    if (modalProduct) modalProduct.addEventListener("change", function () {
+      renderOrderModalBody(modalProduct.value, { qty: 1, colors: [], printTexts: [], notes: "" });
+      orderModalError("");
+    });
+    if (modalCancel) modalCancel.addEventListener("click", closeOrderModal);
+    if (modalOverlay) modalOverlay.addEventListener("mousedown", function (ev) {
+      if (ev.target === modalOverlay) closeOrderModal();
+    });
+    if (modalAdd) modalAdd.addEventListener("click", function () {
+      var draft = readOrderModalDraft();
+      var err = validateOrderDraft(draft);
+      if (err) { orderModalError(err); return; }
+      if (orderModalEditKey) {
+        orderCart = orderCart.map(function (row) {
+          if (row.key !== orderModalEditKey) return row;
+          return {
+            key: row.key,
+            productId: draft.productId,
+            qty: draft.qty,
+            colors: draft.colors,
+            printTexts: draft.printTexts,
+            notes: draft.notes
+          };
+        });
+      } else {
+        orderCart.push({
+          key: "oi" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+          productId: draft.productId,
+          qty: draft.qty,
+          colors: draft.colors,
+          printTexts: draft.printTexts,
+          notes: draft.notes
+        });
+      }
+      renderOrderCart();
+      closeOrderModal();
+      orderError("");
+    });
+    renderOrderCart();
     if (form) form.addEventListener("submit", async function (ev) {
       ev.preventDefault();
-      var name = String((document.getElementById("orderName") || {}).value || "").trim();
-      var contact = String((document.getElementById("orderContact") || {}).value || "").trim();
+      if (nameInput) nameInput.value = orderNameChars(nameInput.value).trim();
+      if (contactInput) contactInput.value = orderContactDigits(contactInput.value);
+      var name = nameInput ? nameInput.value : "";
+      var contact = contactInput ? contactInput.value : "";
       var address = String((document.getElementById("orderAddress") || {}).value || "").trim();
+      var deliveryMode = String((document.getElementById("orderDeliveryMode") || {}).value || "").trim();
       var neededBy = String((document.getElementById("orderNeeded") || {}).value || "").trim();
-      if (!name || !contact || !address || !neededBy) {
-        orderError("Name, contact number, address, and the date you need the item are required.");
+      if (!name || !contact || !address || !deliveryMode || !neededBy) {
+        orderError("Name, contact number, address, delivery mode, and the date you need the item are required.");
+        return;
+      }
+      if (!orderNameReady(name)) {
+        orderError("Use letters in your name. Numbers are not part of a name.");
+        return;
+      }
+      if (!/^\d{11}$/.test(contact)) {
+        orderError("Enter an 11-digit contact number.");
+        return;
+      }
+      if (!orderCart.length) {
+        orderError("Add at least one product.");
         return;
       }
       orderBusy(true);
@@ -11863,7 +12472,22 @@
         var res = await fetch("/api/orders", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ name: name, contact: contact, address: address, neededBy: neededBy })
+          body: JSON.stringify({
+            name: name,
+            contact: contact,
+            address: address,
+            deliveryMode: deliveryMode,
+            neededBy: neededBy,
+            items: orderCart.map(function (row) {
+              return {
+                productId: row.productId,
+                qty: row.qty,
+                colors: row.colors,
+                printTexts: row.printTexts,
+                notes: row.notes
+              };
+            })
+          })
         });
         var data = {};
         try { data = await res.json(); } catch (e) { data = {}; }
@@ -11873,9 +12497,11 @@
           return;
         }
         form.hidden = true;
-        var text = document.getElementById("orderDoneText");
-        if (text) text.textContent = "Order received. Your quote number is " + (data.number || "saved") + ".";
+        var textEl = document.getElementById("orderDoneText");
+        if (textEl) textEl.textContent = "Order received. Your quote number is " + (data.number || "saved") + ".";
         if (done) done.hidden = false;
+        orderCart = [];
+        renderOrderCart();
       } catch (e) {
         orderBusy(false);
         orderError("Can't reach the server. Check your connection and try again.");
@@ -11884,6 +12510,9 @@
     if (another) another.addEventListener("click", function () {
       if (form) { form.reset(); form.hidden = false; }
       if (done) done.hidden = true;
+      orderCart = [];
+      orderCatalogLoaded = false;
+      renderOrderCart();
       orderError("");
       var name = document.getElementById("orderName");
       if (name) name.focus();
@@ -12085,11 +12714,13 @@
         var p = findProduct(productId);
         if (!p) return null;
         var q = ensureCurrentQuote();
-        q.lines.push(normalizeQuoteLine({
+        var added = normalizeQuoteLine({
           id: uid("l"), productId: p.id, materialIds: materialIdsFor(p), name: p.name,
           qty: qty === undefined ? 1 : qty, unitPrice: suggestedUnitPrice(p.id),
           production: productionSummary(p)
-        }));
+        });
+        q.lines.push(added);
+        setLineItemOpen(added.id, true);
         save(); renderQuote();
         return JSON.parse(JSON.stringify(q.lines[q.lines.length - 1]));
       },
