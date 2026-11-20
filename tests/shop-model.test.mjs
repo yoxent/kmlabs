@@ -18,6 +18,7 @@ import {
   clampColorwayQty,
   colorwayAllocation,
   missingPartLabels,
+  alignLineColorParts,
   quoteIssues,
   absorbRemainderIntoLastWay,
   colorwayIsComplete,
@@ -81,6 +82,7 @@ import {
   deliveryDateRefusal,
   latestOfDates,
   mergeSharedAssembly,
+  mergeShowInOrderForm,
   productionDayFull,
   dayMinutesLeft,
   pullIsSafe,
@@ -1273,6 +1275,49 @@ test("an explicit isPrintText false is kept over a stored true", () => {
   assert.equal(out.products[0].parts[0].isPrintText, false);
 });
 
+test("a save that did not read Show on order form cannot clear it", () => {
+  const stored = [{ id: "p1", name: "Case", showInOrderForm: true }];
+  const omitted = mergeShowInOrderForm([{ id: "p1", name: "Case" }], stored);
+  assert.equal(omitted[0].showInOrderForm, true);
+  const stale = mergeShowInOrderForm(
+    [{ id: "p1", name: "Case", showInOrderForm: false }],
+    stored,
+  );
+  assert.equal(stale[0].showInOrderForm, true);
+  assert.equal(Object.prototype.hasOwnProperty.call(stale[0], "showInOrderFormBase"), false);
+});
+
+test("Show on order form changes only from the value the page read", () => {
+  const stored = [{ id: "p1", showInOrderForm: false }];
+  const turnedOn = mergeShowInOrderForm(
+    [{ id: "p1", showInOrderForm: true, showInOrderFormBase: false }],
+    stored,
+  );
+  assert.equal(turnedOn[0].showInOrderForm, true);
+
+  const nowOn = [{ id: "p1", showInOrderForm: true }];
+  const turnedOff = mergeShowInOrderForm(
+    [{ id: "p1", showInOrderForm: false, showInOrderFormBase: true }],
+    nowOn,
+  );
+  assert.equal(turnedOff[0].showInOrderForm, false);
+
+  const behind = mergeShowInOrderForm(
+    [{ id: "p1", showInOrderForm: false, showInOrderFormBase: false }],
+    nowOn,
+  );
+  assert.equal(behind[0].showInOrderForm, true);
+});
+
+test("a new product keeps the Show on order form value it was created with", () => {
+  const out = mergeShowInOrderForm(
+    [{ id: "p2", showInOrderForm: true, showInOrderFormBase: false }],
+    [{ id: "p1", showInOrderForm: false }],
+  );
+  assert.equal(out[0].showInOrderForm, true);
+  assert.equal(Object.prototype.hasOwnProperty.call(out[0], "showInOrderFormBase"), false);
+});
+
 test("a part the record has never seen is left as sent", () => {
   const stored = [{ id: "p1", parts: [{ id: "t1", assemblyMin: 12 }] }];
   const incoming = [{ id: "p1", parts: [{ id: "t1", assemblyMin: 12 }, { id: "t2", assemblyMin: 3 }] }];
@@ -1668,6 +1713,31 @@ test("a deleted product stays deleted across consecutive saves", () => {
 /* ---------------- quote line colorways ---------------- */
 
 const CASE_AND_CURVE = [{ key: "case", label: "Case" }, { key: "curve", label: "Curve" }];
+
+test("a colour saved under a part name is read as that part's key", () => {
+  const line = {
+    colors: [{ part: "Case", hex: "#111111", name: "Black", colorId: "c1", materialId: "pla" }],
+    colorways: [{
+      id: "cw",
+      qty: 20,
+      colors: [
+        { part: "Case", hex: "#111111", name: "Black", colorId: "c1", materialId: "pla" },
+        { part: "Dome Text", hex: "#222222", name: "Gold", colorId: "c2", materialId: "pla" },
+      ],
+    }],
+  };
+  const parts = [
+    { key: "req-case", label: "Case", printPart: { name: "Case" } },
+    { key: "req-dome", label: "Dome Text", printPart: { name: "Dome Text" } },
+  ];
+  assert.deepEqual(missingPartLabels(line.colorways[0], parts), ["Case", "Dome Text"]);
+  alignLineColorParts(line, parts);
+  assert.equal(line.colors[0].part, "req-case");
+  assert.deepEqual(line.colorways[0].colors.map((c) => c.part), ["req-case", "req-dome"]);
+  assert.deepEqual(missingPartLabels(line.colorways[0], parts), []);
+  alignLineColorParts(line, parts);
+  assert.deepEqual(line.colorways[0].colors.map((c) => c.part), ["req-case", "req-dome"]);
+});
 
 test("a colorway keeps one colour per part plus its own quantity", () => {
   const way = normalizeColorway({

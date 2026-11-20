@@ -69,12 +69,16 @@ trusting the payload:
   `mergeSharedPrinters`)
 - assembly offsets are backfilled for pages built before they existed
   (`mergeSharedAssembly`)
+- Show on order form changes only from the value the page read
+  (`mergeShowInOrderForm`). A save that omits it, or that still has an older
+  value, leaves the stored tick alone
 
 The tombstone list is **server-owned**: the client's copy is discarded and rebuilt
 as a union of what is stored plus this request's deletions. A client that drops a
 tombstone would otherwise revive the product on its next save.
 
-**Known gap:** within a *single* record, a shared scalar is still last-write-wins.
+**Known gap:** within a *single* record, a shared scalar is still last-write-wins,
+except Show on order form, which changes only from the value the page read.
 Two people changing the same rate at once lose one value with no warning. See
 `docs/deferred-edit-conflicts.md` before changing this area.
 

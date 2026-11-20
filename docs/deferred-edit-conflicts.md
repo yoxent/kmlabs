@@ -27,6 +27,10 @@ is in `lib/state.ts` (`writeState`) and `webapp/index.html` (`sendState`).
 - a scalar setting a page has never heard of is not erased (`mergeSharedInputs`)
 - material and printer libraries only grow (`mergeSharedFilaments`,
   `mergeSharedPrinters`)
+- Show on order form changes only from the value the page read
+  (`mergeShowInOrderForm`). A save that omits the flag, or that still has an
+  older value, leaves the stored tick alone. That is one field, not a general
+  per-field version.
 
 **Presence** (`app/api/presence`, `lib/edit-claim.mjs`) is separate and is only a
 warning. It tells the next person who has an order open. It does not arbitrate
@@ -35,7 +39,7 @@ anything and it never blocks.
 ## The gap
 
 Merging works at **whole-record** and **whole-key** granularity. Within one
-record, the last save wins outright:
+record, the last save wins outright, except Show on order form:
 
 - two devices both change `wastePct` → the later save's value stands, with no
   warning to either person

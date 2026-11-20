@@ -1,5 +1,5 @@
 import { sql, transaction } from "./db";
-import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteRecords, mergeSharedAssembly, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";
+import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteRecords, mergeSharedAssembly, mergeShowInOrderForm, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";
 import { isCompleted, type QuoteRecord } from "./record";
 
 export const ROW_ID = "shared";
@@ -179,6 +179,14 @@ export async function writeState(
       );
       merged.products = shared.products;
       merged.version = shared.version;
+    }
+    /* Show on order form is compared with the value this page says it read.
+       A save that is behind keeps the stored answer instead of clearing it. */
+    if (Array.isArray(merged.products)) {
+      merged.products = mergeShowInOrderForm(
+        merged.products,
+        current?.state.products as Record<string, unknown>[] | undefined,
+      );
     }
     /* `current` is each device's own draft, so it is not part of the shared
        dataset and must never be stored where another device could adopt it. */

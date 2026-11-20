@@ -865,6 +865,22 @@
     .social-pair,.social-cols{grid-template-columns:minmax(0,1fr) 7rem}
     .social-pair.has-remove,.social-cols.has-remove{grid-template-columns:minmax(0,1fr) 7rem 28px}
   }
+  /* The order card's fields are larger than the quotation's. Social rows keep
+     the quotation control size so the handle and the platform stay one grid. */
+  .store-card .social-pair input,
+  .store-card .social-pair select{
+    font-size:14px;padding:8px 10px;border-radius:var(--radius-md);
+  }
+  .store-card .social-pair select{
+    padding-right:32px;
+    background-color:var(--field);
+    background-image:
+      linear-gradient(45deg, transparent 50%, currentColor 50%),
+      linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position:calc(100% - 16px) calc(50% - 1px), calc(100% - 11px) calc(50% - 1px);
+    background-size:5px 5px, 5px 5px;
+    background-repeat:no-repeat;
+  }
   .switch{display:flex;align-items:center;gap:9px;margin-top:14px;cursor:pointer;user-select:none;width:fit-content}
   .switch input{position:absolute;opacity:0;width:0;height:0}
   .switch-track{
@@ -1892,6 +1908,13 @@
         <div class="field">
           <label for="orderAddress">Address <span class="req">*</span></label>
           <textarea id="orderAddress" name="address" autocomplete="street-address" required maxlength="400" rows="3" placeholder="Street, barangay, city"></textarea>
+        </div>
+        <div class="field" id="orderSocialField">
+          <div class="social-head">
+            <label for="orderSocial">Social</label>
+            <button class="btn icon social-add" type="button" id="orderAddSocial" aria-label="Add social">+</button>
+          </div>
+          <div class="social-rows" id="orderSocials"></div>
         </div>
         <div class="field">
           <label for="orderDeliveryMode">Delivery mode <span class="req">*</span></label>
@@ -3550,6 +3573,10 @@
 
   var state;
   var storageWarning = "";
+  /* The Show on order form value last read from the shared record, by product
+     id. A save reports this so a page that is behind cannot clear a tick it
+     never saw. */
+  var orderFormBase = {};
   /* Set when a load upgrades a saved record. The upgraded dataset still has to
      reach the shared copy, or another device keeps reading the old one. */
   var bootNeedsPush = false;
@@ -3594,6 +3621,7 @@
       bootNeedsPush = true;
     }
   })();
+  rememberOrderFormBase(state && state.products);
 
   /* ---------------- cross-device sync ---------------- */
 
@@ -3818,6 +3846,7 @@
     incoming.current = draftAfterAdopt(localDraft, localRec, remoteRec);
     incoming.tab = tabAfterSync(state && state.tab, incoming.tab, tabExists);
     state = incoming;
+    rememberOrderFormBase(state.products);
     var movedNumbers = rehomeTestQuoteNumbers();
     rememberMissingProduction();
     writeStored(JSON.stringify(state));
@@ -3990,7 +4019,9 @@
         method: "POST",
         credentials: "same-origin",
         headers: syncHeaders(),
-        body: JSON.stringify(Object.assign({}, state, pendingDeletedIds.length
+        body: JSON.stringify(Object.assign({}, state, {
+          products: productsForWrite(state.products)
+        }, pendingDeletedIds.length
           ? { deletedQuoteIds: pendingDeletedIds.slice() } : {},
           pendingDeletedProductIds.length
           ? { deletedProductIds: pendingDeletedProductIds.slice() } : {})),
@@ -4064,13 +4095,56 @@
 
   /* One place that performs the write and handles the conflict retry, shared by
      the debounced push and the awaitable one. */
+  function rememberOrderFormBase(products) {
+    (products || []).forEach(function (p) {
+      if (p && p.id) orderFormBase[p.id] = p.showInOrderForm === true;
+    });
+  }
+
+  /* Copies products for a write and attaches the value this page read. The
+     copy is only for the request: the base is not part of the product. */
+  function productsForWrite(products) {
+    return (products || []).map(function (p) {
+      if (!p || !p.id) return p;
+      var base = Object.prototype.hasOwnProperty.call(orderFormBase, p.id)
+        ? orderFormBase[p.id] === true
+        : p.showInOrderForm === true;
+      return Object.assign({}, p, { showInOrderFormBase: base });
+    });
+  }
+
+  /* The server may keep a Show on order form value this page did not have.
+     Take that answer unless the box was toggled again while the request was
+     already in flight. */
+  function absorbOrderFormFlags(remote, sentProducts) {
+    var sent = {};
+    (sentProducts || []).forEach(function (p) {
+      if (p && p.id) sent[p.id] = p.showInOrderForm === true;
+    });
+    var remoteById = {};
+    ((remote && remote.products) || []).forEach(function (p) {
+      if (p && p.id) remoteById[p.id] = p.showInOrderForm === true;
+    });
+    var changed = false;
+    (state.products || []).forEach(function (p) {
+      if (!p || !p.id || !Object.prototype.hasOwnProperty.call(remoteById, p.id)) return;
+      if (Object.prototype.hasOwnProperty.call(sent, p.id) && (p.showInOrderForm === true) !== sent[p.id]) return;
+      if ((p.showInOrderForm === true) !== remoteById[p.id]) changed = true;
+      p.showInOrderForm = remoteById[p.id];
+      orderFormBase[p.id] = remoteById[p.id];
+    });
+    return changed;
+  }
+
   async function sendState(retried) {
     var sentGen = SYNC.editGen;
+    var sentProducts = productsForWrite(state.products);
     var res = await fetch("/api/state/write", {
       method: "POST",
       credentials: "same-origin",
       headers: syncHeaders(),
       body: JSON.stringify(Object.assign({}, state, {
+        products: sentProducts,
         baseRevision: SYNC.revision === null ? 0 : SYNC.revision
       }, pendingDeletedIds.length ? { deletedQuoteIds: pendingDeletedIds.slice() } : {},
         pendingDeletedProductIds.length
@@ -4087,6 +4161,14 @@
       var mineCurrent = state.current;
       var mineProducts = state.products;
       var mineInputs = state.inputs;
+      var toggledOrderForm = {};
+      (mineProducts || []).forEach(function (p) {
+        if (!p || !p.id) return;
+        var base = Object.prototype.hasOwnProperty.call(orderFormBase, p.id)
+          ? orderFormBase[p.id] === true
+          : p.showInOrderForm === true;
+        if ((p.showInOrderForm === true) !== base) toggledOrderForm[p.id] = p.showInOrderForm === true;
+      });
       var dirty = SYNC.editGen !== sentGen || editorFocused();
       var fresh = await fetch("/api/state", { headers: syncHeaders(), credentials: "same-origin", cache: "no-store" })
         .then(function (r) { return r.ok ? r.json() : null; })
@@ -4118,10 +4200,17 @@
           var seenProd = {};
           mineProducts.forEach(function (p) { if (p && p.id) seenProd[p.id] = true; });
           var adopted = Array.isArray(state.products) ? state.products : [];
+          var serverOrderForm = {};
           adopted.forEach(function (p) {
+            if (p && p.id) serverOrderForm[p.id] = p.showInOrderForm === true;
             if (p && p.id && !seenProd[p.id] && pendingDeletedProductIds.indexOf(p.id) < 0) {
               mineProducts.push(p);
             }
+          });
+          mineProducts.forEach(function (p) {
+            if (!p || !p.id || !Object.prototype.hasOwnProperty.call(serverOrderForm, p.id)) return;
+            if (Object.prototype.hasOwnProperty.call(toggledOrderForm, p.id)) p.showInOrderForm = toggledOrderForm[p.id];
+            else p.showInOrderForm = serverOrderForm[p.id];
           });
         }
         state.products = mineProducts;
@@ -4156,6 +4245,7 @@
       applyServerNumbers(data);
       absorbRemoteFilaments(data && data.state);
       absorbRemotePrinters(data && data.state);
+      if (absorbOrderFormFlags(data && data.state, sentProducts)) render();
       writeStored(JSON.stringify(state));
       /* Newer keystrokes exist that this response does not contain, so the
          device is still holding unsaved work. Their own save() already queued
@@ -7180,6 +7270,9 @@
         printPart: part || null
       });
     }
+    /* Orders already saved under the part name are rewritten onto these keys
+       before any picker or warning reads them. */
+    alignLineColorParts(l, out);
     return out;
   }
 
@@ -12167,6 +12260,54 @@
     if (el) el.textContent = msg || "";
   }
 
+  var ORDER_SOCIAL_MAX = 8;
+
+  function readOrderSocials() {
+    var root = document.getElementById("orderSocials");
+    var rows = root ? root.querySelectorAll(".social-pair") : [];
+    var list = [];
+    for (var i = 0; i < rows.length; i++) {
+      var handle = rows[i].querySelector("[data-order-social]");
+      var platform = rows[i].querySelector("[data-order-social-platform]");
+      list.push({
+        platform: platform && SOCIAL_PLATFORMS.indexOf(platform.value) >= 0 ? platform.value : SOCIAL_PLATFORMS[0],
+        handle: handle ? handle.value : ""
+      });
+    }
+    if (!list.length) list.push({ platform: SOCIAL_PLATFORMS[0], handle: "" });
+    return list;
+  }
+
+  function orderSocialRowHtml(item, index, count) {
+    var handle = String(item && item.handle || "");
+    var platform = item && item.platform || SOCIAL_PLATFORMS[0];
+    return "<div class=\"social-pair" + (count > 1 ? " has-remove" : "") + "\">"
+      + "<input type=\"text\"" + (index === 0 ? " id=\"orderSocial\"" : "")
+      + " data-order-social=\"" + index + "\" placeholder=\"…\" autocomplete=\"off\" maxlength=\"80\""
+      + " aria-label=\"Social handle or name\" value=\"" + esc(handle) + "\" />"
+      + "<select class=\"social-platform\" data-order-social-platform=\"" + index + "\" aria-label=\"Social platform\">"
+      + socialPlatformOptions(platform)
+      + "</select>"
+      + (count > 1
+        ? "<button class=\"btn icon btn-x\" type=\"button\" data-order-social-del=\"" + index + "\" aria-label=\"Remove social\">×</button>"
+        : "")
+      + "</div>";
+  }
+
+  function renderOrderSocials(list, focusAt) {
+    var root = document.getElementById("orderSocials");
+    if (!root) return;
+    if (!Array.isArray(list) || !list.length) list = [{ platform: SOCIAL_PLATFORMS[0], handle: "" }];
+    root.innerHTML = socialColsHtml(list.length)
+      + list.map(function (item, i) { return orderSocialRowHtml(item, i, list.length); }).join("");
+    var add = document.getElementById("orderAddSocial");
+    if (add) add.hidden = list.length >= ORDER_SOCIAL_MAX;
+    if (focusAt != null) {
+      var next = root.querySelector("[data-order-social=\"" + focusAt + "\"]");
+      if (next) next.focus();
+    }
+  }
+
   /* A person's name: letters (any language), spaces, and the punctuation real
      names use. Digits are stripped as they are typed. Repeated spaces collapse
      to one; a single space, including one at the end while typing the next
@@ -12208,7 +12349,6 @@
   }
 
   async function loadOrderCatalog() {
-    if (orderCatalogLoaded) return orderCatalog;
     try {
       var res = await fetch("/api/orders/catalog", { cache: "no-store" });
       var data = {};
@@ -12550,6 +12690,8 @@
     }
     var title = document.getElementById("orderItemTitle");
     if (title) title.textContent = draft ? "Edit order" : "Add order";
+    var addBtn = document.getElementById("orderModalAdd");
+    if (addBtn) addBtn.textContent = draft ? "Update Order" : "Add Order";
     fillOrderModalProducts(draft ? draft.productId : "");
     setOrderModalQty(draft ? draft.qty : 1);
     renderOrderModalBody(draft ? draft.productId : "", draft || {});
@@ -12601,6 +12743,26 @@
       });
       contactInput.addEventListener("compositionend", cleanContact);
     }
+    renderOrderSocials([{ platform: SOCIAL_PLATFORMS[0], handle: "" }]);
+    var addSocial = document.getElementById("orderAddSocial");
+    var socialRoot = document.getElementById("orderSocials");
+    if (addSocial) addSocial.addEventListener("click", function () {
+      var list = readOrderSocials();
+      if (list.length >= ORDER_SOCIAL_MAX) return;
+      list.push({ platform: SOCIAL_PLATFORMS[0], handle: "" });
+      renderOrderSocials(list, list.length - 1);
+    });
+    if (socialRoot) socialRoot.addEventListener("click", function (ev) {
+      var t = ev.target;
+      if (!(t instanceof Element)) return;
+      var del = t.closest("[data-order-social-del]");
+      if (!del) return;
+      var list = readOrderSocials();
+      var at = Number(del.getAttribute("data-order-social-del"));
+      list.splice(at, 1);
+      if (!list.length) list.push({ platform: SOCIAL_PLATFORMS[0], handle: "" });
+      renderOrderSocials(list, Math.min(at, list.length - 1));
+    });
     if (addItem) addItem.addEventListener("click", function () { void openOrderModal(""); });
     if (itemList) itemList.addEventListener("click", function (ev) {
       var t = ev.target;
@@ -12618,7 +12780,10 @@
       }
     });
     if (modalProduct) modalProduct.addEventListener("change", function () {
-      renderOrderModalBody(modalProduct.value, { qty: 1, colors: [], printTexts: [], notes: "" });
+      /* Quantity belongs to the order, not the product. Colours, print text,
+         and notes are per product, so those start over. */
+      var keptQty = Math.max(1, Math.round(Number((document.getElementById("orderModalQty") || {}).value) || 1));
+      renderOrderModalBody(modalProduct.value, { qty: keptQty, colors: [], printTexts: [], notes: "" });
       orderModalError("");
     });
     /* The body is rebuilt on every product change, so one listener on the
@@ -12703,6 +12868,9 @@
             address: address,
             deliveryMode: deliveryMode,
             neededBy: neededBy,
+            socials: readOrderSocials().map(function (row) {
+              return { platform: row.platform, handle: String(row.handle || "").trim() };
+            }),
             items: orderCart.map(function (row) {
               return {
                 productId: row.productId,
@@ -12736,6 +12904,7 @@
     });
     if (another) another.addEventListener("click", function () {
       if (form) { form.reset(); form.hidden = false; }
+      renderOrderSocials([{ platform: SOCIAL_PLATFORMS[0], handle: "" }]);
       if (done) done.hidden = true;
       var intro = document.getElementById("orderIntro");
       if (intro) intro.hidden = false;

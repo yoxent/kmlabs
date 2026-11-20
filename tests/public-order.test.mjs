@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildPublicOrder } from "../lib/public-order.mjs";
+import { materialRequirementsFor, missingPartLabels } from "../lib/shop-model.mjs";
 
 const today = "2026-11-19";
 
@@ -148,4 +149,75 @@ test("rejects hidden product and missing print text", () => {
 
 test("rejects empty items", () => {
   assert.equal(order({ items: [] }).ok, false);
+});
+
+test("order colors use the quotation part key, not the part name", () => {
+  const built = order();
+  assert.equal(built.ok, true);
+  const line = built.quote.lines[0];
+  const parts = materialRequirementsFor(shop.products[0]).map((req) => ({
+    key: req.id,
+    label: req.label,
+  }));
+  assert.deepEqual(line.colorways[0].colors.map((c) => c.part), ["m1", "m2"]);
+  assert.deepEqual(line.colors.map((c) => c.part), ["m1", "m2"]);
+  assert.equal(line.colorways[0].qty, 2);
+  assert.deepEqual(missingPartLabels(line.colorways[0], parts), []);
+});
+
+test("order colors follow a material requirement id when the product has one", () => {
+  const keyed = JSON.parse(JSON.stringify(shop));
+  keyed.products[0].parts[0].name = "Case";
+  keyed.products[0].parts[1].name = "Dome Text";
+  keyed.products[0].materialRequirements = [
+    { id: "req-case", label: "Case", materialId: "pla", grams: 5 },
+    { id: "req-dome", label: "Dome Text", materialId: "pla", grams: 5 },
+  ];
+  const built = order({
+    items: [{
+      productId: "p1",
+      qty: 20,
+      colors: [
+        { partId: "t1", colorId: "c1" },
+        { partId: "t2", colorId: "c1" },
+      ],
+      printTexts: [{ partId: "t2", text: "KM" }],
+    }],
+  }, keyed);
+  assert.equal(built.ok, true);
+  const way = built.quote.lines[0].colorways[0];
+  assert.equal(way.qty, 20);
+  assert.deepEqual(way.colors.map((c) => c.part), ["req-case", "req-dome"]);
+  assert.deepEqual(missingPartLabels(way, [
+    { key: "req-case", label: "Case" },
+    { key: "req-dome", label: "Dome Text" },
+  ]), []);
+  assert.deepEqual(built.quote.lines[0].printTexts, [{ part: "Dome Text", text: "KM" }]);
+});
+
+test("socials from the order are stored with their platforms", () => {
+  const built = order({
+    socials: [
+      { platform: "Instagram", handle: "  kmlabs  " },
+      { platform: "Threads", handle: "km" },
+    ],
+  });
+  assert.equal(built.ok, true);
+  assert.deepEqual(built.quote.socials, [
+    { platform: "Instagram", handle: "kmlabs" },
+    { platform: "Threads", handle: "km" },
+  ]);
+  assert.equal(built.quote.socialHandle, "kmlabs");
+});
+
+test("a missing social list stays one empty Facebook row", () => {
+  const built = order();
+  assert.deepEqual(built.quote.socials, [{ platform: "Facebook", handle: "" }]);
+  assert.equal(built.quote.socialHandle, "");
+});
+
+test("an unknown social platform is refused", () => {
+  const built = order({ socials: [{ platform: "TikTok", handle: "km" }] });
+  assert.equal(built.ok, false);
+  assert.match(built.message, /platform/);
 });
