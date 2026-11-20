@@ -1,6 +1,6 @@
 import { sql, transaction } from "./db";
-import { lowestFreeQuoteNumber, mergeProducts, mergeQuoteRecords, mergeSharedAssembly, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeTombstones } from "./shop-model.mjs";
-import { formatQuoteCode, isCompleted, normalizeNumber, numberValue, PLACEHOLDER, type QuoteRecord } from "./record";
+import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteRecords, mergeSharedAssembly, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";
+import { isCompleted, type QuoteRecord } from "./record";
 
 export const ROW_ID = "shared";
 
@@ -93,37 +93,14 @@ export async function writeState(
 
     /* Completed orders are re-imposed unless this write explicitly deletes them. */
     const list = mergeQuoteRecords(existingQuotes, clean.quotes ?? [], deletedQuoteIds) as QuoteRecord[];
-    const before = new Map<string, string>();
-    list.forEach((r) => before.set(String(r.id ?? ""), String(r.number ?? "")));
 
-    /* Assign numbers: existing records keep theirs (so editing and migration never
-       renumber), a legacy number nobody else holds is preserved, and a genuinely
-       new record with no number (or a duplicate) gets the lowest free code. */
-    const claimedCount = new Map<string, number>();
-    list.forEach((rec) => {
-      const n = normalizeNumber(rec.number);
-      if (n) claimedCount.set(n, (claimedCount.get(n) ?? 0) + 1);
-    });
-
-    const needs: number[] = [];
-    const numbered = list.map((rec, index) => {
-      const id = String(rec.id ?? "");
-      const prior = existingById.get(id);
-      if (prior && numberValue(prior.number) > 0) {
-        return { ...rec, number: normalizeNumber(prior.number) };
-      }
-      const claimed = normalizeNumber(rec.number);
-      const takeFromCounter = claimed === ""
-        || PLACEHOLDER.has(claimed)
-        || (claimedCount.get(claimed) ?? 0) > 1;
-      if (takeFromCounter) {
-        needs.push(index);
-        return { ...rec, number: "" };
-      }
-      return { ...rec, number: claimed };
-    });
-
-    if (needs.length) {
+    /* Real quotes keep KM numbers. Test quotes keep KT numbers. A test quote
+       that still has a KM number is moved onto the next free KT number, which
+       gives that KM number back to a real order. */
+    const needsLock = quotesNeedNumberLock(list, existingById);
+    const reservedReal: number[] = [];
+    const reservedTest: number[] = [];
+    if (needsLock) {
       /* The row lock makes concurrent allocations queue rather than interleave.
          Re-read after the lock so a quote saved while this one waited is visible. */
       await run("select next_value from quote_counter where id = $1 for update", [ROW_ID]);
@@ -132,33 +109,35 @@ export async function writeState(
         [ROW_ID],
       );
       const freshQuotes = fresh[0]?.payload?.quotes ?? existingQuotes;
-      const taken: number[] = [];
-      for (const q of numbered) {
-        const v = numberValue(q.number);
-        if (v > 0) taken.push(v);
-      }
+      const incomingIds = new Set(list.map((q) => String(q?.id ?? "")));
       for (const q of freshQuotes) {
-        const v = numberValue(q.number);
-        if (v > 0) taken.push(v);
+        if (!q || incomingIds.has(String(q.id ?? ""))) continue;
+        if (q.isTest === true) {
+          const t = testQuoteNumberOf(q);
+          if (t > 0) reservedTest.push(t);
+        } else if (!isTestQuoteCode(q.number)) {
+          const v = quoteNumberOf(q);
+          if (v > 0) reservedReal.push(v);
+        }
       }
-      needs.forEach((idx) => {
-        const n = lowestFreeQuoteNumber(taken);
-        taken.push(n);
-        numbered[idx] = { ...numbered[idx]!, number: formatQuoteCode(n) };
-      });
-      await run(
-        "update quote_counter set next_value = $1 where id = $2",
-        [lowestFreeQuoteNumber(taken), ROW_ID],
-      );
     }
 
-    const renumbered: { id: string; number: string }[] = [];
-    numbered.forEach((rec) => {
-      const id = String(rec.id ?? "");
-      const was = before.get(id) ?? "";
-      const now = String(rec.number ?? "");
-      if (now !== was) renumbered.push({ id, number: normalizeNumber(now) });
-    });
+    const assigned = assignQuoteNumbers(list, existingById, reservedReal, reservedTest);
+    const numbered = assigned.quotes as QuoteRecord[];
+    const renumbered = assigned.renumbered;
+
+    if (needsLock) {
+      const takenReal: number[] = reservedReal.slice();
+      for (const q of numbered) {
+        if (q.isTest === true) continue;
+        const v = quoteNumberOf(q);
+        if (v > 0) takenReal.push(v);
+      }
+      await run(
+        "update quote_counter set next_value = $1 where id = $2",
+        [lowestFreeQuoteNumber(takenReal), ROW_ID],
+      );
+    }
 
     const merged: AppState = { ...clean, quotes: numbered };
     /* A deleted product stays deleted. The tombstone list is the server's own

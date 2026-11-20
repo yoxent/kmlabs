@@ -35,6 +35,7 @@ import {
   quoteGrandTotal,
   quoteLineCost,
   quoteProfitSummary,
+  quotesForCustomerBook,
   quoteLineTotal,
   quoteChargeLines,
   migrateShopState,
@@ -43,6 +44,11 @@ import {
   draftAfterAdopt,
   lowestFreeQuoteNumber,
   quoteNumberOf,
+  quoteNumberRank,
+  testQuoteNumberOf,
+  isTestQuoteCode,
+  formatTestQuoteCode,
+  assignQuoteNumbers,
   quotesByNumber,
   mergeQuoteRecords,
   syncFailure,
@@ -1361,6 +1367,14 @@ test("a started run still holds its place", () => {
   assert.equal(load["2026-11-20"], 300);
 });
 
+test("a test quote does not fill the hours allotted to a day", () => {
+  const load = scheduleMinutesByDate([
+    { production: [{ date: "2026-11-26", minutes: 200 }] },
+    { isTest: true, production: [{ date: "2026-11-26", minutes: 540 }] },
+  ]);
+  assert.equal(load["2026-11-26"], 200);
+});
+
 /* ---------------- material colors ---------------- */
 
 test("a hex code is accepted in the forms a person types", () => {
@@ -1824,6 +1838,29 @@ test("no quotes summarises to zero rather than NaN", () => {
   assert.deepEqual(sum, { count: 0, value: 0, cost: 0, profit: 0, uncosted: 0 });
 });
 
+test("a test quote stays out of the customer book", () => {
+  const book = quotesForCustomerBook([
+    { id: "a" },
+    { id: "b", isTest: true, lines: [{ qty: 1, unitPrice: 900 }] },
+    { id: "c", isTest: false },
+    null,
+  ]);
+  assert.deepEqual(book.map((q) => q.id), ["a", "c"]);
+  const sum = quoteProfitSummary(book.concat([]), () => null, RATES2);
+  const withTest = quoteProfitSummary(
+    quotesForCustomerBook([
+      { id: "a", lines: [{ qty: 2, unitPrice: 100 }], packing: 0, shipping: 0 },
+      { id: "b", isTest: true, lines: [{ qty: 1, unitPrice: 900 }] },
+    ]),
+    () => null,
+    RATES2,
+  );
+  assert.equal(sum.count, 2);
+  assert.equal(withTest.count, 1);
+  assert.equal(withTest.value, 200);
+  assert.equal(withTest.cost, 0);
+});
+
 /* ---------------- saved quotes listed by number ---------------- */
 
 test("a quote number reads through its code, not its digits as text", () => {
@@ -1838,6 +1875,123 @@ test("older code forms still give a number", () => {
   assert.equal(quoteNumberOf({ number: "0007" }), 7);
   assert.equal(quoteNumberOf({ number: "4" }), 4);
   assert.equal(quoteNumberOf({ number: "km00012" }), 12);
+});
+
+test("a test code is not a real quote number", () => {
+  assert.equal(quoteNumberOf({ number: "KT00001" }), 0);
+  assert.equal(testQuoteNumberOf({ number: "KT00001" }), 1);
+  assert.equal(testQuoteNumberOf("kt00012"), 12);
+  assert.equal(isTestQuoteCode("KT00007"), true);
+  assert.equal(isTestQuoteCode("KM00007"), false);
+  assert.equal(formatTestQuoteCode(3), "KT00003");
+});
+
+test("an existing test quote leaves the real number sequence", () => {
+  const existing = new Map([
+    ["real", { id: "real", number: "KM00001", isTest: false }],
+    ["test", { id: "test", number: "KM00007", isTest: true }],
+  ]);
+  const list = [
+    { id: "real", number: "KM00001", isTest: false },
+    { id: "test", number: "KM00007", isTest: true },
+    { id: "next", number: "", isTest: false },
+  ];
+  const assigned = assignQuoteNumbers(list, existing, [], []);
+  const byId = Object.fromEntries(assigned.quotes.map((q) => [q.id, q.number]));
+  assert.equal(byId.real, "KM00001");
+  assert.equal(byId.test, "KT00001");
+  assert.equal(byId.next, "KM00002");
+});
+
+test("a second test quote takes the next KT number", () => {
+  const existing = new Map([
+    ["a", { id: "a", number: "KT00001", isTest: true }],
+  ]);
+  const assigned = assignQuoteNumbers([
+    { id: "a", number: "KT00001", isTest: true },
+    { id: "b", number: "", isTest: true },
+  ], existing, [], []);
+  const byId = Object.fromEntries(assigned.quotes.map((q) => [q.id, q.number]));
+  assert.equal(byId.a, "KT00001");
+  assert.equal(byId.b, "KT00002");
+});
+
+test("a new test quote listed ahead of an existing one does not take its number", () => {
+  const existing = new Map([
+    ["a", { id: "a", number: "KT00001", isTest: true, savedAt: "2026-11-01T00:00:00.000Z" }],
+  ]);
+  const assigned = assignQuoteNumbers([
+    { id: "b", number: "KM00001", isTest: true },
+    { id: "a", number: "KT00001", isTest: true, savedAt: "2026-11-01T00:00:00.000Z" },
+  ], existing, [], []);
+  const byId = Object.fromEntries(assigned.quotes.map((q) => [q.id, q.number]));
+  assert.equal(byId.a, "KT00001");
+  assert.equal(byId.b, "KT00002");
+  assert.deepEqual(assigned.renumbered.map((r) => r.id), ["b"]);
+});
+
+test("a new quote that asks for an existing test number is the one that moves", () => {
+  const existing = new Map([
+    ["a", { id: "a", number: "KT00001", isTest: true, savedAt: "2026-11-01T00:00:00.000Z" }],
+  ]);
+  const assigned = assignQuoteNumbers([
+    { id: "b", number: "KT00001", isTest: true },
+    { id: "a", number: "KT00001", isTest: true, savedAt: "2026-11-01T00:00:00.000Z" },
+  ], existing, [], []);
+  const byId = Object.fromEntries(assigned.quotes.map((q) => [q.id, q.number]));
+  assert.equal(byId.a, "KT00001");
+  assert.equal(byId.b, "KT00002");
+});
+
+test("two saved quotes wearing the same test number keep it on the older one", () => {
+  const existing = new Map([
+    ["old", { id: "old", number: "KT00001", isTest: true }],
+    ["copy", { id: "copy", number: "KT00001", isTest: true }],
+  ]);
+  const assigned = assignQuoteNumbers([
+    { id: "copy", number: "KT00001", isTest: true, savedAt: "2026-11-20T05:00:00.000Z" },
+    { id: "old", number: "KT00001", isTest: true, savedAt: "2026-11-01T00:00:00.000Z" },
+  ], existing, [], []);
+  const byId = Object.fromEntries(assigned.quotes.map((q) => [q.id, q.number]));
+  assert.equal(byId.old, "KT00001");
+  assert.equal(byId.copy, "KT00002");
+});
+
+test("a new real quote listed first does not take an existing number", () => {
+  const existing = new Map([
+    ["a", { id: "a", number: "KM00001", isTest: false }],
+  ]);
+  const assigned = assignQuoteNumbers([
+    { id: "b", number: "", isTest: false },
+    { id: "a", number: "KM00001", isTest: false },
+  ], existing, [], []);
+  const byId = Object.fromEntries(assigned.quotes.map((q) => [q.id, q.number]));
+  assert.equal(byId.a, "KM00001");
+  assert.equal(byId.b, "KM00002");
+});
+
+test("turning a test quote back into a real order gives it a free KM number", () => {
+  const existing = new Map([
+    ["a", { id: "a", number: "KT00001", isTest: true }],
+    ["real", { id: "real", number: "KM00001", isTest: false }],
+  ]);
+  const assigned = assignQuoteNumbers([
+    { id: "real", number: "KM00001", isTest: false },
+    { id: "a", number: "KT00001", isTest: false },
+  ], existing, [], []);
+  const byId = Object.fromEntries(assigned.quotes.map((q) => [q.id, q.number]));
+  assert.equal(byId.real, "KM00001");
+  assert.equal(byId.a, "KM00002");
+});
+
+test("saved quotes list real numbers before test numbers", () => {
+  const list = [
+    { id: "t", number: "KT00001", isTest: true },
+    { id: "b", number: "KM00002" },
+    { id: "a", number: "KM00001" },
+  ];
+  assert.deepEqual(quotesByNumber(list).map((q) => q.number), ["KM00001", "KM00002", "KT00001"]);
+  assert.ok(quoteNumberRank({ number: "KT00001" }) > quoteNumberRank({ number: "KM00009" }));
 });
 
 test("a record with no usable number reads as zero", () => {

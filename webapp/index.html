@@ -870,7 +870,13 @@
      clipped, so the box can hang below it. */
   .cust-stat .lab.sect-tip{display:block;cursor:help}
   .cust-stat .lab.sect-tip:focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:3px}
-  .cust-stat .lab .sect-tip-box{text-transform:none;letter-spacing:0;font-weight:500}
+  .cust-stat .lab .sect-tip-box{text-transform:none;letter-spacing:0;font-weight:500;max-width:min(420px,70vw)}
+  .cust-summary .sect-tip.tip-end .sect-tip-box{left:auto;right:0}
+  .test-tag{
+    display:inline-flex;align-items:center;margin-left:6px;padding:1px 6px;
+    border-radius:999px;font-size:10px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;
+    color:var(--km-muted);background:var(--surface-2);border:1px solid var(--line);vertical-align:1px;
+  }
   /* When the last pull happened is housekeeping, not a headline: it sits with
      the Refresh button that causes it, at the size of a footnote. */
   .sync-note{
@@ -1127,6 +1133,16 @@
     font-weight:650;color:var(--km-muted);
   }
   .colorway-add{padding:3px 9px;font-size:11px}
+  .line-print .colorway-add{margin-left:auto}
+  .line-print-row{display:flex;align-items:flex-start;gap:8px}
+  .line-print-input{flex:1 1 auto;min-width:0;min-height:58px;font-size:13px}
+  .line-print-row .btn.icon.btn-x{margin-top:4px}
+  .line-print .print-summary{flex:1 1 auto;min-width:0}
+  .line-print .print-summary .colorway-text{max-width:none}
+  .line-print .color-empty{margin:0;font-size:12.5px;color:var(--km-muted)}
+  .quote-test{margin-top:12px;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+  .quote-test .check-inline{font-size:13px;color:var(--ink-2)}
+  .quote-test .note{margin:0}
   .line-colors-foot{margin-top:8px}
   .colorways-foot{margin-top:2px;display:flex}
   .colorway{
@@ -1291,6 +1307,63 @@
   .prod-board .pitem, table.prod .pitem{font-size:12px;color:var(--ink-2);display:flex;flex-direction:column;align-items:stretch;gap:2px}
   .pitem-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0}
   .pitem-head > span:first-child{min-width:0}
+  /* The words printed on this line. One text per line, so it sits with that line
+     and not inside each colour combination. */
+  .pitem-print{display:flex;align-items:baseline;gap:8px;min-width:0;font-size:12px;color:var(--ink-2);line-height:1.35}
+  .pitem-print-lab{
+    flex:none;font-size:11px;letter-spacing:.06em;text-transform:uppercase;font-weight:650;color:var(--km-muted);
+  }
+  .pitem-print-val{min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+  .prod-line{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin-top:6px}
+  .prod-line + .prod-line{margin-top:8px}
+  .prod-color-panel{
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-xl);
+    box-shadow:var(--shadow);overflow:hidden;
+  }
+  .prod-color-panel + .prod-color-panel{margin-top:10px}
+  .prod-color-panel > summary{
+    list-style:none;cursor:pointer;
+    display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+    padding:12px 16px;background:var(--surface-2);
+  }
+  .prod-color-panel > summary::-webkit-details-marker{display:none}
+  .prod-color-panel > summary::marker{content:""}
+  .prod-color-panel[open] > summary{border-bottom:1px solid var(--line)}
+  .prod-color-panel > summary:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
+  .prod-color-panel > summary .caret{margin:0}
+  .prod-color-panel[open] > summary .caret{transform:rotate(90deg)}
+  .prod-color-panel > summary .prod-color-bit{display:inline-flex;align-items:center;gap:8px;min-width:0;font-size:15px;font-weight:680;letter-spacing:-.01em;color:var(--ink)}
+  .prod-color-panel > summary .colorway-dots i{width:14px;height:14px}
+  .prod-color-panel-meta{font-size:12px;font-weight:500;color:var(--km-muted)}
+  .prod-color-panel > summary .prod-mat-total{margin-left:auto}
+  .prod-color-run{display:flex;align-items:flex-start;gap:10px;padding:10px 16px 12px;border-top:1px solid var(--line-2)}
+  .prod-color-run:first-of-type{border-top:0}
+  .prod-run-check{flex:none;display:flex;align-items:center;min-height:22px}
+  .prod-run-check input{width:16px;height:16px;margin:0;accent-color:var(--primary)}
+  .prod-color-run-main{min-width:0;flex:1}
+  .prod-color-run .prod-colors-row{font-size:13.5px;font-weight:650;color:var(--ink)}
+  .prod-color-run .prod-part-lab{flex:none}
+  .prod-color-run .pitem-print{margin-top:4px}
+  .prod-color-run.is-done .prod-color-run-main{opacity:.55}
+  .prod-color-run.is-done .prod-part-lab,
+  .prod-color-run.is-done .colorway-x,
+  .prod-color-run.is-done .pitem-print-val,
+  .prod-color-run.is-done .prod-run-owners{text-decoration:line-through}
+  /* The same finished print, seen from the customer card or the material group.
+     Only the part that was checked is struck; the rest of the order stays open. */
+  .prod-color-bit.is-done{opacity:.55}
+  .prod-color-bit.is-done .colorway-text{text-decoration:line-through}
+  .colorway-dots i.is-done{opacity:.45}
+  .prod-colors-row.is-done .colorway-x{text-decoration:line-through;opacity:.55}
+  .pitem.is-done .pitem-head > span:first-child{text-decoration:line-through;opacity:.55}
+  .pitem-print.is-done{opacity:.55}
+  .pitem-print.is-done .pitem-print-lab,
+  .pitem-print.is-done .pitem-print-val{text-decoration:line-through}
+  .prod-owner.is-done .pwho,
+  .prod-owner.is-done .pnum{text-decoration:line-through;opacity:.6}
+  .prod-color-panel.is-done > summary .prod-color-bit{opacity:.6}
+  .prod-color-panel.is-done > summary .colorway-text{text-decoration:line-through}
+  .prod-run-owners{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:3px;font-size:11.5px;color:var(--km-muted)}
   .prod-board .pitem .ptime, table.prod .pitem .ptime{color:var(--km-muted);font-variant-numeric:tabular-nums;white-space:nowrap;flex:none}
   /* The colour names sit on their own line, closed until asked for, so they
      never share the product row with the time. */
@@ -1318,6 +1391,10 @@
   .prod-colors-row .colorway-dots{flex:none}
   .prod-colors-row .colorway-text{flex:0 1 auto;min-width:0;max-width:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .prod-colors-row .colorway-x{flex:none}
+  /* An open row is one swatch beside its colour name, then the next colour, then
+     the quantity. The part name stays off this line. */
+  .prod-colors-row .prod-color-bit{display:inline-flex;align-items:center;gap:4px;min-width:0}
+  .prod-colors-row .prod-color-sep{flex:none;color:var(--km-muted)}
   .prod-board .pmeta, table.prod .pmeta{margin-top:6px;display:flex;gap:4px;flex-wrap:wrap}
   .prod-board .pnone, table.prod .pnone{font-size:12px;color:var(--km-muted);font-style:italic}
   .prod-dates{display:flex;flex-direction:column;gap:6px;min-width:13rem}
@@ -1339,9 +1416,10 @@
   /* Finished work stays readable in All but recedes, so the open queue is what
      the eye lands on. */
   table.prod tr.is-finished td{opacity:.62}
-  /* Two shapes of the same queue. By customer is a card per order, paid work
-     first. By material is a spool, then the products that share it, so a run
-     can be counted before the printer is changed. */
+  /* Three shapes of the same queue. By Customer is a card per order, paid work
+     first. By Product is a spool, then the products that share it. By Color
+     is that same spool, then the pieces of one colour, so a run can be counted
+     before the printer is changed. */
   #prodSearch{flex:1 0 220px}
   .prod-card{
     display:grid;grid-template-columns:minmax(0,1.3fr) minmax(16rem,.8fr);gap:8px 22px;
@@ -1434,6 +1512,8 @@
      says how much of the day that used. */
   .cal-event.k-prod{background:color-mix(in oklch, var(--amber) 22%, var(--surface))}
   .cal-event.k-prod:hover{background:color-mix(in oklch, var(--amber) 34%, var(--surface))}
+  .cal-event.k-prod.is-done{opacity:.6}
+  .cal-event.k-prod.is-done .cal-name{text-decoration:line-through}
   /* Payment is a stripe and a mark, kept apart from the chip colour so a
      production day stays amber and a delivery stays blue. Paid work is the one
      the shop makes first, so its mark is the strongest. */
@@ -1956,6 +2036,13 @@
                   </div>
                 </div>
               </div>
+              <div class="quote-test">
+                <label class="check-inline" for="qIsTest">
+                  <input type="checkbox" id="qIsTest" />
+                  <span>Test quote</span>
+                </label>
+                <p class="note">Numbered KT00001, apart from real quotes. Left out of recorded orders, total value, manufacturing cost, and profit.</p>
+              </div>
 
               <div class="grid-3" style="margin-top:12px">
                 <div class="field">
@@ -2143,15 +2230,18 @@
         </div>
         <div class="cust-stat">
           <div class="lab sect-tip tip-end" tabindex="0">Total manufacturing cost<span class="sect-tip-box" role="tooltip">
-            Cost of the products on these orders at today's material and rate settings.
-            A line has no cost of its own, so changing a spool price changes this figure.
+            <span>Sum of each line's cost to make, at today's material prices and shop rates. Test quotes are left out.</span>
+            <span>Line cost = unit cost × quantity.</span>
+            <span>Unit cost = (material + machine + labor + failure) ÷ pieces that succeeded + design + hardware + finishing + packaging + other.</span>
+            <span>Material is grams × ₱ per gram. Machine is print hours × the printer's hourly rate. Failure is that percentage of material, machine, and labor, and only when every planned piece succeeded.</span>
+            <span>A custom item has no recipe, so it adds ₱0. Packing, shipping, and the line discount are not part of this cost.</span>
           </span></div>
           <div class="val" id="custCost">₱0.00</div>
         </div>
         <div class="cust-stat">
           <div class="lab sect-tip tip-end" tabindex="0">Total profit<span class="sect-tip-box" role="tooltip">
-            Total value minus total manufacturing cost. Items with no product behind them
-            have no cost to subtract, so their full price counts as profit.
+            <span>Total value minus total manufacturing cost. Test quotes are left out of both.</span>
+            <span>Items with no product behind them have no cost to subtract, so their full price counts as profit.</span>
           </span></div>
           <div class="val profit-val" id="custProfit">₱0.00</div>
         </div>
@@ -2218,12 +2308,13 @@
       <div class="products-head">
         <div>
           <h2>Production line</h2>
-          <p>By customer, paid work is listed first so an unpaid order does not jump the queue. By material, the same product is gathered under the spool it prints with, with a piece count, so a run can be printed together instead of swapping back. The customer is named in both views.</p>
+          <p>By Color, each colour is a panel. Open it for the parts and the words printed in that colour. The customer is named on the row. By Customer, paid work is listed first so an unpaid order does not jump the queue. By Product, the same product is gathered under the spool it prints with.</p>
         </div>
         <div class="toolbar">
           <div class="seg" id="prodGroup" role="group" aria-label="Group the production line">
-            <button class="btn small seg-btn is-on" type="button" data-prod-group="owner" aria-pressed="true">By customer</button>
-            <button class="btn small seg-btn" type="button" data-prod-group="material" aria-pressed="false">By material</button>
+            <button class="btn small seg-btn" type="button" data-prod-group="color" aria-pressed="false">By Color</button>
+            <button class="btn small seg-btn is-on" type="button" data-prod-group="owner" aria-pressed="true">By Customer</button>
+            <button class="btn small seg-btn" type="button" data-prod-group="material" aria-pressed="false">By Product</button>
           </div>
           <div class="seg" id="prodFilter" role="group" aria-label="Which orders to show">
             <button class="btn small seg-btn is-on" type="button" data-prod-view="waiting" aria-pressed="true">Waiting</button>
@@ -2783,25 +2874,74 @@
 
   /* Each line keeps its own price copy, so repricing a product never rewrites an
      old quote. Saved quotes are snapshots: editing the live quote is separate. */
-  /* A quote code is KM plus a 5-digit zero-padded string. The next code is the
-     lowest number not already on a saved quote, so a gap is filled before the
-     sequence grows. */
+  /* A real quote code is KM plus five digits. A test quote is KT plus five
+     digits, so a practice order never takes a real number. The next code in
+     either series is the lowest number not already saved there. */
   function quoteNumberValue(s) {
-    var m = /^(?:KM|Q-)?(\d+)$/i.exec(String(s == null ? "" : s).trim());
-    return m ? parseInt(m[1], 10) : 0;
+    return quoteNumberOf({ number: s });
   }
   function formatQuoteNumber(n) {
     return "KM" + String(Math.max(1, Math.round(num(n, 1)))).padStart(5, "0");
   }
-  /* Migrates any older form (Q-0001, 0001, 4) to KM plus five digits. */
+  /* Migrates an older real form (Q-0001, 0001, 4) to KM plus five digits, and
+     leaves a test code on the KT series. */
   function migrateQuoteNumber(s) {
+    if (isTestQuoteCode(s)) return formatTestQuoteCode(testQuoteNumberOf(s));
     var v = quoteNumberValue(s);
     return formatQuoteNumber(v > 0 ? v : 1);
   }
-  /* No records -> KM00001. KM00001 and KM00007 -> KM00002. */
+  /* The next free number in one series. `exceptId` is the quote being moved,
+     so its old number is not counted. */
+  function nextSeriesNumber(test, exceptId) {
+    var values = [];
+    (state.quotes || []).forEach(function (q) {
+      if (!q || q.id === exceptId) return;
+      if ((q.isTest === true) !== !!test) return;
+      var n = test ? testQuoteNumberOf(q.number) : quoteNumberValue(q.number);
+      if (n > 0) values.push(n);
+    });
+    var n = lowestFreeQuoteNumber(values);
+    return test ? formatTestQuoteCode(n) : formatQuoteNumber(n);
+  }
   function nextQuoteNumber() {
-    var values = state.quotes.map(function (q) { return quoteNumberValue(q.number); });
-    return formatQuoteNumber(lowestFreeQuoteNumber(values));
+    return nextSeriesNumber(false);
+  }
+  /* A test quote that still has a KM number, or a real quote that still has a
+     KT number, moves onto the next free code in its own series. Two quotes
+     wearing the same code keep it on the older record. */
+  function rehomeTestQuoteNumbers() {
+    var changed = false;
+    var seen = { real: {}, test: {} };
+    var ordered = (state.quotes || []).filter(Boolean).slice().sort(function (a, b) {
+      var as = String(a.savedAt || "");
+      var bs = String(b.savedAt || "");
+      if (as !== bs) {
+        if (!as) return -1;
+        if (!bs) return 1;
+        return as < bs ? -1 : 1;
+      }
+      return String(a.id || "").localeCompare(String(b.id || ""));
+    });
+    ordered.forEach(function (q) {
+      var test = q.isTest === true;
+      var onTest = isTestQuoteCode(q.number);
+      var next = "";
+      if (test && onTest) {
+        next = formatTestQuoteCode(testQuoteNumberOf(q.number));
+      } else if (!test && !onTest && quoteNumberValue(q.number) > 0) {
+        next = formatQuoteNumber(quoteNumberValue(q.number));
+      } else {
+        next = nextSeriesNumber(test, q.id);
+      }
+      var bucket = test ? seen.test : seen.real;
+      if (next && bucket[next]) next = nextSeriesNumber(test, q.id);
+      if (next) bucket[next] = true;
+      if (next === String(q.number || "")) return;
+      q.number = next;
+      if (state.current && state.current.id === q.id) state.current.number = next;
+      changed = true;
+    });
+    return changed;
   }
   function todayISO() {
     var d = new Date();
@@ -2837,6 +2977,9 @@
          one empty set by default, so without this the removal would be undone by
          the next render. Only stored when true, so ordinary lines stay lean. */
       colorsCleared: l.colorsCleared === true,
+      /* The words actually printed on this piece. One string per line. Absent
+         until the shop adds it, so a line with no print text stays unchanged. */
+      printText: typeof l.printText === "string" ? l.printText : undefined,
       /* A quantity the shop asked for and the line could not give, kept so the
          allocation line can explain the refusal after the re-render that follows
          it. Cleared as soon as a value that fits is entered. */
@@ -2877,12 +3020,32 @@
     });
     return out;
   }
+  /* One finished print on the By color board. Keys are opaque strings built
+     from the part, colour, material, and printed words, so two runs that look
+     alike only merge when they really are the same job. */
+  function normalizeCompletedPrints(raw) {
+    if (!Array.isArray(raw)) return [];
+    var seen = {};
+    var out = [];
+    raw.forEach(function (key) {
+      if (typeof key !== "string" || !key || seen[key]) return;
+      seen[key] = true;
+      out.push(key);
+    });
+    return out;
+  }
   function normalizeQuote(q) {
     if (!q || typeof q !== "object") return null;
     var socials = quoteSocialList(q);
     return {
       id: typeof q.id === "string" && q.id ? q.id : uid("q"),
-      number: migrateQuoteNumber(q.number),
+      /* A blank number stays blank. Inventing KM00001 here is what let a new
+         test quote collide with a real code and then steal KT00001. */
+      number: (function () {
+        var raw = String(q.number == null ? "" : q.number).trim();
+        if (!raw || raw === "0" || raw === "00000" || raw === "KM00000" || raw === "KT00000") return "";
+        return migrateQuoteNumber(raw);
+      })(),
       date: /^\d{4}-\d{2}-\d{2}$/.test(String(q.date || "")) ? q.date : todayISO(),
       deliveryDate: /^\d{4}-\d{2}-\d{2}$/.test(String(q.deliveryDate || "")) ? q.deliveryDate : "",
       buyer: typeof q.buyer === "string" ? q.buyer : "",
@@ -2916,9 +3079,15 @@
          production date, because a date passing does not mean the work was
          done. */
       productionStatus: normalizeProductionStatus(q.productionStatus),
+      /* Prints marked finished on the By color board. Each key is one part of
+         one colour with one text. Absent or empty means nothing is finished. */
+      completedPrints: normalizeCompletedPrints(q.completedPrints),
       /* marks a draft that has not been recorded yet, so its number is derived
          at display time rather than fixed at creation */
       isDraft: q.isDraft === true,
+      /* Practice quotes stay in the saved list but are left out of the customer
+         totals. Absent means a real order. */
+      isTest: q.isTest === true,
       /* when the record was recorded, used for newest-first ordering */
       savedAt: typeof q.savedAt === "string" && q.savedAt ? q.savedAt : "",
       packing: nonNeg(q.packing),
@@ -2947,7 +3116,7 @@
   /* The number to display for a quote: its own once recorded, else the next. */
   function quoteDisplayNumber(q) {
     if (!q) return nextQuoteNumber();
-    if (q.isDraft || !findRecord(q.id)) return nextQuoteNumber();
+    if (q.isDraft || !findRecord(q.id)) return nextSeriesNumber(q.isTest === true);
     return migrateQuoteNumber(q.number);
   }
   /* The live quote being edited; created on demand so old saves upgrade cleanly. */
@@ -3057,7 +3226,9 @@
       notes: q.notes || "", date: q.date || "", deliveryDate: q.deliveryDate || "",
       orderStatus: q.orderStatus, payStatus: q.payStatus, deliveryStatus: q.deliveryStatus,
       productionStatus: productionStatusOf(q),
-      lines: (q.lines || []).map(function (l) { return [l.name, l.qty, l.unitPrice, l.discountPct, quoteColorText(l)]; }),
+      completedPrints: normalizeCompletedPrints(q.completedPrints).slice().sort(),
+      isTest: q.isTest === true,
+      lines: (q.lines || []).map(function (l) { return [l.name, l.qty, l.unitPrice, l.discountPct, quoteColorText(l), l.printText || ""]; }),
       total: Math.round(quoteTotal(q) * 100) / 100
     });
   }
@@ -3067,18 +3238,19 @@
     return n;
   }
   function recordStats() {
-    var count = state.quotes.length;
+    var quotes = quotesForCustomerBook(state.quotes);
     var total = 0;
-    state.quotes.forEach(function (q) { total += quoteTotal(q); });
-    return { count: count, total: total };
+    quotes.forEach(function (q) { total += quoteTotal(q); });
+    return { count: quotes.length, total: total };
   }
 
   /* The money side of the Customers tab: value, what those orders cost to make
      at the current recipes and rates, and the difference. Cost is recomputed
      rather than stored, because a quote line records its selling price but not
-     what it cost. The summary labels it as today's cost for that reason. */
+     what it cost. The summary labels it as today's cost for that reason.
+     Test quotes are saved records, but they are not part of this book. */
   function recordProfitStats() {
-    return quoteProfitSummary(state.quotes, findProduct, compute(state.inputs));
+    return quoteProfitSummary(quotesForCustomerBook(state.quotes), findProduct, compute(state.inputs));
   }
   function nextRecordNumber() {
     return nextQuoteNumber();
@@ -3211,6 +3383,7 @@
     }
     var norm = normalizeState(parsed);
     state = norm.state;
+    rehomeTestQuoteNumbers();
     if (norm.replaced) {
       storageWarning = "Saved data was incomplete or malformed. The readable parts were kept and missing values were filled from defaults.";
       writeStored(JSON.stringify(state));
@@ -3453,6 +3626,7 @@
     incoming.current = draftAfterAdopt(localDraft, localRec, remoteRec);
     incoming.tab = tabAfterSync(state && state.tab, incoming.tab, tabExists);
     state = incoming;
+    var movedNumbers = rehomeTestQuoteNumbers();
     rememberMissingProduction();
     writeStored(JSON.stringify(state));
     syncInputs();
@@ -3461,6 +3635,7 @@
     renderQuote();
     renderCustomers();
     render();
+    if (movedNumbers) save();
     return true;
   }
 
@@ -3659,9 +3834,8 @@
     (state.quotes || []).forEach(function (q) {
       if (q && byId[q.id] != null) q.number = byId[q.id];
     });
-    if (state.current && byId[state.current.id] != null) {
-      var cur = String(state.current.number == null ? "" : state.current.number).trim();
-      if (cur === "" || cur === "0" || cur === "00000") state.current.number = byId[state.current.id];
+    if (state.current && byId[state.current.id]) {
+      state.current.number = byId[state.current.id];
     }
     if (qEls.qNumberText) setQuoteNumberDisplay(quoteDisplayNumber(ensureCurrentQuote()));
   }
@@ -5714,33 +5888,49 @@
     return { grams: grams, minutes: totalMinutes };
   }
 
-  /* What a quote shows for one product: the materials and time it takes to make,
-     separate from the selling price the calculator produced. */
+  /* What a quote shows for one product: each part, with its own spool, grams,
+     and print time. A case and a curved text that share a spool stay two
+     lines, so the quotation names the curved text instead of folding it into
+     one material total. */
   function productionSummary(product) {
     if (!product) return "";
     var share = pieceShare(product);
     var reqs = Array.isArray(product.materialRequirements)
       ? product.materialRequirements
       : materialRequirementsFor(product);
-    var gramsByName = {};
-    var order = [];
-    reqs.forEach(function (req) {
-      var name = materialName(req.materialId);
-      var g = scaledMeasure(req, req.grams, share);
-      if (!gramsByName[name]) { gramsByName[name] = 0; order.push(name); }
-      gramsByName[name] += g;
-    });
-    var totalMinutes = 0;
-    (product.parts || []).forEach(function (part) { totalMinutes += scaledMeasure(part, part.minutes, share); });
-    if (!order.length && totalMinutes === 0) return "";
-    if (!order.length) return quoteMinutes(totalMinutes);
-    return order.map(function (name) { return name + " " + quoteGrams(gramsByName[name]); }).join(", ")
-      + " · " + quoteMinutes(totalMinutes);
+    var parts = Array.isArray(product.parts) ? product.parts : [];
+    var count = Math.max(reqs.length, parts.length);
+    var bits = [];
+    for (var i = 0; i < count; i++) {
+      var req = reqs[i] || null;
+      var part = parts[i] || null;
+      var label = req && typeof req.label === "string" && req.label.trim()
+        ? req.label.trim()
+        : (part && typeof part.name === "string" ? part.name.trim() : "");
+      var grams = req ? scaledMeasure(req, req.grams, share) : 0;
+      var mins = part ? scaledMeasure(part, part.minutes, share) : 0;
+      var matId = (req && req.materialId) || (part && part.materialId) || "";
+      var mat = matId ? materialName(matId) : "";
+      var gramBit = "";
+      if (mat || grams) gramBit = ((mat ? mat + " " : "") + (grams ? quoteGrams(grams) : "")).trim();
+      var bit = label && gramBit ? label + " " + gramBit : (label || gramBit);
+      if (mins) bit = bit ? bit + " · " + quoteMinutes(mins) : quoteMinutes(mins);
+      if (bit) bits.push(bit);
+    }
+    return bits.join(", ");
   }
 
-  /* The line keeps the production text from when the product was chosen.
-     A later edit to the product does not rewrite this quote. */
+  /* While the product is still in the catalog, the line shows every part as it
+     is made now. The stored sentence is only the record for a product that has
+     since been removed. */
   function lineProduction(line) {
+    if (line && line.productId) {
+      var product = findProduct(line.productId);
+      if (product) {
+        var live = productionSummary(product);
+        if (live) return live;
+      }
+    }
     if (line && typeof line.production === "string") return line.production;
     return "";
   }
@@ -5757,10 +5947,29 @@
     });
     return changed;
   }
+  /* The production board reads the saved order. Words typed on the open draft
+     have to be copied onto that order, or a part run never sees them. */
+  function rememberLinePrint(record, draft) {
+    if (!record || !draft || record === draft) return false;
+    var byId = {};
+    (draft.lines || []).forEach(function (line) { if (line && line.id) byId[line.id] = line; });
+    var changed = false;
+    (record.lines || []).forEach(function (line) {
+      if (!line || typeof line.printText === "string") return;
+      var from = byId[line.id];
+      if (!from || typeof from.printText !== "string") return;
+      line.printText = from.printText;
+      changed = true;
+    });
+    return changed;
+  }
   function rememberMissingProduction() {
     var changed = false;
     if (state.current && rememberLineProduction(state.current)) changed = true;
     (state.quotes || []).forEach(function (q) { if (rememberLineProduction(q)) changed = true; });
+    var draft = state.current;
+    var record = draft ? findRecord(draft.id) : null;
+    if (record && rememberLinePrint(record, draft)) changed = true;
     if (changed) save();
   }
 
@@ -6327,7 +6536,7 @@
 
   var qEls = {};
   function qInit() {
-    ["qBuyer","qDeliveryMode","qNumberText","qDate","qDeliveryDate","qNotes","qPacking","qShipping","qLines","qGrand","qPreview","qLineCount","qSavedAt","qShowNumber","qShowProduction","qShowDiscount","qShowColors","qDeleteSaved","qOrderStatus","qPayStatus","qDeliveryStatus","qProductionStatus","qClientFold","qClientToggle","qClientBody","qContact","qAddress","qSocials","qAddSocial"]
+    ["qBuyer","qDeliveryMode","qNumberText","qDate","qDeliveryDate","qNotes","qPacking","qShipping","qLines","qGrand","qPreview","qLineCount","qSavedAt","qShowNumber","qShowProduction","qShowDiscount","qShowColors","qIsTest","qDeleteSaved","qOrderStatus","qPayStatus","qDeliveryStatus","qProductionStatus","qClientFold","qClientToggle","qClientBody","qContact","qAddress","qSocials","qAddSocial"]
       .forEach(function (id) { qEls[id] = document.getElementById(id); });
     /* The blank first entry is a real choice: a quote with no mode chosen must
        stay that way instead of silently claiming the first option. */
@@ -6471,6 +6680,9 @@
     }
     if (qEls.qShowColors && document.activeElement !== qEls.qShowColors) {
       qEls.qShowColors.checked = q.showColors === true;
+    }
+    if (qEls.qIsTest && document.activeElement !== qEls.qIsTest) {
+      qEls.qIsTest.checked = q.isTest === true;
     }
     setIfIdle(qEls.qOrderStatus, q.orderStatus || ORDER_STATUSES[0]);
     setIfIdle(qEls.qPayStatus, q.payStatus || PAY_STATUSES[0]);
@@ -6633,9 +6845,12 @@
          without it the error message would not appear until something else
          happened to repaint the line. */
       var over = l.qtyOverflow ? [l.qtyOverflow.wanted, l.qtyOverflow.allowed, l.qtyOverflow.total].join(",") : "";
-      return [l.id, l.productId || "", l.name || "", l.production || "",
+      return [l.id, l.productId || "", l.name || "", lineProduction(l),
         l.qty, colorSig(l.colors), isQuoteLineColorsOpen(l.id) ? "1" : "0",
-        over, colorwaySig(sets)].join("\u001f");
+        over, colorwaySig(sets),
+        typeof l.printText === "string" ? "1" : "0",
+        isLinePrintOpen(l.id) ? "1" : "0",
+        String(l.printText || "").trim() ? "1" : "0"].join("\u001f");
     }).join("\u001e");
     return prods + "\u0000" + pals + "\u0000" + lines;
   }
@@ -6691,7 +6906,12 @@
       var label = (req && req.label) || (part && part.name) || ("Part " + (out.length + 1));
       /* Two requirements can share a material; showing "Case" and "Curve" still
          lets each take its own colour, which is the point of per-part rows. */
-      out.push({ key: (req && req.id) || (part && part.id) || ("p" + i), label: String(label), materialId: materialId });
+      out.push({
+        key: (req && req.id) || (part && part.id) || ("p" + i),
+        label: String(label),
+        materialId: materialId,
+        printPart: part || null
+      });
     }
     return out;
   }
@@ -7096,6 +7316,87 @@
     }
     html += "</div></div>";
     return html;
+  }
+
+  /* The words printed on this piece. Same collapsed row as colours: a caret,
+     the label, and the text itself when there is any. One string per line, so
+     the add button leaves once that string exists. */
+  var LINE_PRINT_OPEN = {};
+  function isLinePrintOpen(id) { return !!LINE_PRINT_OPEN[id]; }
+  function setLinePrintOpen(id, open) {
+    if (open) LINE_PRINT_OPEN[id] = true;
+    else delete LINE_PRINT_OPEN[id];
+  }
+  function lineHasPrintSlot(l) {
+    return !!(l && typeof l.printText === "string");
+  }
+  function linePrintPanelHtml(l) {
+    var raw = lineHasPrintSlot(l) ? l.printText : "";
+    var text = String(raw).trim();
+    var open = isLinePrintOpen(l.id);
+    var html = "<div class=\"line-colors line-print" + (open ? " is-open" : "") + "\" data-line-print=\"" + esc(l.id) + "\">";
+    html += "<div class=\"line-colors-head\">"
+      + "<button class=\"line-colors-toggle\" type=\"button\" data-line-print-toggle=\"" + esc(l.id) + "\""
+      + " aria-expanded=\"" + (open ? "true" : "false") + "\" aria-controls=\"line-print-body-" + esc(l.id) + "\">"
+      + "<span class=\"caret\" aria-hidden=\"true\"></span>"
+      + "<span class=\"line-colors-lab\">Print text</span>"
+      + "</button>";
+    if (text) {
+      html += "<span class=\"color-summary print-summary\" title=\"" + esc(text) + "\">"
+        + "<span class=\"colorway-text\">" + esc(text) + "</span></span>";
+    }
+    if (!lineHasPrintSlot(l)) {
+      html += "<button class=\"btn small colorway-add\" type=\"button\" data-line-print-add=\"" + esc(l.id) + "\""
+        + " aria-label=\"Add the text printed on this item\">+ Add text</button>";
+    }
+    html += "</div>";
+    if (!open) return html + "</div>";
+    html += "<div class=\"line-colors-body\" id=\"line-print-body-" + esc(l.id) + "\">";
+    if (!lineHasPrintSlot(l)) {
+      html += "<p class=\"color-empty\">The words printed on this item. One text per line.</p>";
+    } else {
+      html += "<div class=\"line-print-row\">"
+        + "<textarea class=\"line-print-input\" rows=\"2\" data-qline=\"" + esc(l.id) + "\" data-lf=\"printText\""
+        + " aria-label=\"Text printed on this item\" placeholder=\"Text printed on this item\">"
+        + esc(l.printText) + "</textarea>"
+        + "<button class=\"btn icon btn-x danger\" type=\"button\" data-line-print-del=\"" + esc(l.id) + "\""
+        + " aria-label=\"Remove print text\">×</button>"
+        + "</div>";
+    }
+    html += "</div></div>";
+    return html;
+  }
+
+  function addLinePrint(lineId) {
+    var line = null;
+    (ensureCurrentQuote().lines || []).forEach(function (l) { if (l.id === lineId) line = l; });
+    if (!line || lineHasPrintSlot(line)) return;
+    line.printText = "";
+    setLinePrintOpen(lineId, true);
+    save();
+    renderQuoteLines();
+    var field = fieldByAttr(qEls.qLines, "data-lf", "printText");
+    /* fieldByAttr returns the first match. A quote can have several lines, so
+       find the one that belongs to this line. */
+    if (qEls.qLines) {
+      var nodes = qEls.qLines.querySelectorAll("[data-lf=\"printText\"]");
+      for (var i = 0; i < nodes.length; i++) {
+        if (nodes[i].getAttribute("data-qline") === lineId) field = nodes[i];
+      }
+    }
+    if (field) {
+      try { field.focus(); } catch (e) { /* the row may have been removed */ }
+    }
+  }
+
+  function removeLinePrint(lineId) {
+    var line = null;
+    (ensureCurrentQuote().lines || []).forEach(function (l) { if (l.id === lineId) line = l; });
+    if (!line) return;
+    delete line.printText;
+    setLinePrintOpen(lineId, false);
+    save();
+    renderQuoteLines();
   }
 
   /* Which line's colour panel is open is a per-device reading convenience, like
@@ -7606,6 +7907,7 @@
       var made = lineProduction(l);
       if (made) html += "<div class=\"lprod\">" + esc(made) + "</div>";
       html += lineColorPanelHtml(l);
+      html += linePrintPanelHtml(l);
       html += "</div>";
     });
     qEls.qLines.innerHTML = html;
@@ -7628,7 +7930,8 @@
        this order belongs to the dropdown alone. */
     quotesByNumber(state.quotes).forEach(function (s) {
       opts += "<option value=\"" + esc(s.id) + "\"" + (s.id === q.id ? " selected" : "") + ">"
-        + esc(migrateQuoteNumber(s.number)) + " · " + esc(s.buyer || "no buyer") + " · " + money(quoteTotal(s)) + "</option>";
+        + esc(migrateQuoteNumber(s.number)) + " · " + esc(s.buyer || "no buyer") + " · " + money(quoteTotal(s))
+        + (s.isTest === true ? " · Test" : "") + "</option>";
     });
     if (document.activeElement !== qEls.qSavedAt) {
       qEls.qSavedAt.innerHTML = opts;
@@ -8408,6 +8711,29 @@
       q.showColors = qEls.qShowColors.checked;
       save(); renderQuotePreview();
     });
+    if (qEls.qIsTest) {
+      qEls.qIsTest.addEventListener("change", function () {
+        var q = ensureCurrentQuote();
+        q.isTest = qEls.qIsTest.checked === true;
+        /* The totals read the saved record, not the draft. Flip the flag there
+           too so the customer book moves without a separate save. A quote that
+           has never been saved has nothing in that book yet. The number moves
+           with the flag: a test quote takes the next KT number and gives its
+           KM number back. */
+        var rec = findRecord(q.id);
+        if (rec) {
+          rec.isTest = q.isTest;
+          rec.number = nextSeriesNumber(q.isTest, rec.id);
+          q.number = rec.number;
+        }
+        save();
+        renderQuote();
+        renderCustomers();
+        renderQuoteSavedList();
+        renderProduction();
+        renderCalendar();
+      });
+    }
 
     /* statuses are edited on the quote, then persisted when the record is saved */
     [["qOrderStatus", "orderStatus"], ["qPayStatus", "payStatus"], ["qDeliveryStatus", "deliveryStatus"], ["qProductionStatus", "productionStatus"]]
@@ -8431,6 +8757,32 @@
       q.lines.forEach(function (l) { if (l.id === el.dataset.qline) line = l; });
       if (!line) return;
       var f = el.dataset.lf;
+      if (f === "printText") {
+        var hadText = String(line.printText || "").trim();
+        line.printText = String(el.value || "");
+        var nowText = line.printText.trim();
+        var printed = findRecord(q.id);
+        if (printed) {
+          (printed.lines || []).forEach(function (saved) {
+            if (saved && saved.id === line.id) saved.printText = line.printText;
+          });
+        }
+        save();
+        /* The summary appears and disappears with the first and last character.
+           In between, rewriting the row would throw the caret away. */
+        if (!hadText !== !nowText) {
+          renderQuoteLines();
+          return;
+        }
+        var printRow = el.closest(".litem");
+        var summary = printRow ? printRow.querySelector(".print-summary") : null;
+        if (summary) {
+          summary.title = nowText;
+          var summaryText = summary.querySelector(".colorway-text");
+          if (summaryText) summaryText.textContent = nowText;
+        }
+        return;
+      }
       if (f === "qty") {
         line.qty = Math.max(1, Math.round(num(el.value, 1)));
         /* Lowering the order below what the ways already hold would leave more
@@ -8507,6 +8859,24 @@
       if (!(t instanceof Element)) return;
 
       /* The colour panel: open/close, or open one part's colour dialog. */
+      var printToggle = t.closest("[data-line-print-toggle]");
+      if (printToggle) {
+        var printId = printToggle.getAttribute("data-line-print-toggle");
+        setLinePrintOpen(printId, !isLinePrintOpen(printId));
+        renderQuoteLines();
+        return;
+      }
+      var printAdd = t.closest("[data-line-print-add]");
+      if (printAdd) {
+        addLinePrint(printAdd.getAttribute("data-line-print-add"));
+        return;
+      }
+      var printDel = t.closest("[data-line-print-del]");
+      if (printDel) {
+        removeLinePrint(printDel.getAttribute("data-line-print-del"));
+        return;
+      }
+
       var colorToggle = t.closest("[data-line-colors-toggle]");
       if (colorToggle) {
         var toggleId = colorToggle.getAttribute("data-line-colors-toggle");
@@ -8687,6 +9057,7 @@
     q.payStatus = PAY_STATUSES[0];
     q.deliveryStatus = DELIVERY_STATUSES[0];
     q.productionStatus = normalizeProductionStatus("");
+    q.completedPrints = [];
     (q.lines || []).forEach(function (l) { l.id = uid("l"); });
     if (qEls.qDate) qEls.qDate.value = q.date;
     if (qEls.qDeliveryDate) qEls.qDeliveryDate.value = "";
@@ -8741,6 +9112,7 @@
     q.showProduction = qEls.qShowProduction.checked;
     q.showDiscount = !!(qEls.qShowDiscount && qEls.qShowDiscount.checked);
     q.showColors = !!(qEls.qShowColors && qEls.qShowColors.checked);
+    q.isTest = !!(qEls.qIsTest && qEls.qIsTest.checked);
     q.orderStatus = qEls.qOrderStatus.value || ORDER_STATUSES[0];
     q.payStatus = qEls.qPayStatus.value || PAY_STATUSES[0];
     q.deliveryStatus = qEls.qDeliveryStatus.value || DELIVERY_STATUSES[0];
@@ -8750,9 +9122,10 @@
       /* keep the record's own number; it never changes on re-save */
       q.number = migrateQuoteNumber(existing.number);
     } else {
-      /* A new record's number is the server's to assign: send a placeholder so
-         two devices saving at once cannot pick the same number locally. */
-      q.number = "";
+      /* The next free code in this quote's own series. A copy of a test quote
+         must not be sent out as KM00001, or it comes back wearing the original's
+         KT number and the original is the one that moves. */
+      q.number = nextSeriesNumber(q.isTest === true);
     }
 
     var snapshot = normalizeQuote(JSON.parse(JSON.stringify(q)));
@@ -8931,7 +9304,7 @@
     var dir = cut < 0 ? "desc" : text.slice(cut + 1);
     var sign = dir === "asc" ? 1 : -1;
     var cmp = 0;
-    if (key === "number") cmp = quoteNumberValue(a.number) - quoteNumberValue(b.number);
+    if (key === "number") cmp = quoteNumberRank(a) - quoteNumberRank(b);
     else if (key === "buyer") cmp = String(a.buyer || "").localeCompare(String(b.buyer || ""), undefined, { sensitivity: "base" });
     else if (key === "date") cmp = String(a.date || "").localeCompare(String(b.date || "")) || String(a.savedAt || "").localeCompare(String(b.savedAt || ""));
     else if (key === "deliveryDate") cmp = String(a.deliveryDate || "").localeCompare(String(b.deliveryDate || ""));
@@ -8943,7 +9316,7 @@
     else if (key === "production") cmp = statusRank(PRODUCTION_STATUSES, productionStatusOf(a)) - statusRank(PRODUCTION_STATUSES, productionStatusOf(b));
     else cmp = String(b.date || "").localeCompare(String(a.date || ""));
     if (cmp) return cmp * sign;
-    return (quoteNumberValue(a.number) - quoteNumberValue(b.number)) * sign;
+    return (quoteNumberRank(a) - quoteNumberRank(b)) * sign;
   }
 
   function syncCustSortHeaders() {
@@ -9078,7 +9451,7 @@
       cmp = String(a.quote.deliveryDate || "9999").localeCompare(String(b.quote.deliveryDate || "9999"));
     }
     if (cmp) return cmp * sign;
-    return quoteNumberValue(a.quote.number) - quoteNumberValue(b.quote.number);
+    return quoteNumberRank(a.quote) - quoteNumberRank(b.quote);
   }
 
   /* The spool ids on a product, and only the ones a part actually names. A part
@@ -9104,6 +9477,12 @@
     for (var i = 0; i < lines.length; i++) {
       var line = lines[i];
       if (String(line && line.name || "").toLowerCase().indexOf(term) >= 0) return true;
+      if (linePrintShown(line).toLowerCase().indexOf(term) >= 0) return true;
+      var pieces = lineColorPieces(line);
+      for (var p = 0; p < pieces.length; p++) {
+        if (String(pieces[p].part || "").toLowerCase().indexOf(term) >= 0) return true;
+        if (String(pieces[p].name || "").toLowerCase().indexOf(term) >= 0) return true;
+      }
       var shares = lineMaterialShares(line);
       for (var j = 0; j < shares.length; j++) {
         if (String(shares[j].name || "").toLowerCase().indexOf(term) >= 0) return true;
@@ -9271,7 +9650,10 @@
           /* Built from the same parts as the customer card: who and what is owed,
              the three production figures, the status, and the dates in the open.
              The piece count is this order's share of the product. */
-          return "<div class=\"prod-owner " + calendarPayClass(q) + "\">"
+          var ownerDone = (owner.lines || []).length > 0 && owner.lines.every(function (line) {
+            return linePrintsDone(q, line);
+          });
+          return "<div class=\"prod-owner " + calendarPayClass(q) + (ownerDone ? " is-done" : "") + "\">"
             + "<div class=\"prod-owner-id\">"
             + "<div class=\"prod-card-top\"><div>"
             + "<div class=\"pwho\">" + esc(q.buyer || "Unnamed customer") + "</div>"
@@ -9280,7 +9662,7 @@
             + "</div>"
             + "<span class=\"stat " + statusTone(q.payStatus, "pay") + "\">" + esc(calendarPayLabel(q)) + "</span>"
             + "</div>"
-            + (owner.lines || []).map(function (line) { return productionColorHtml(q, line); }).join("")
+            + productionGroupedLinesHtml(q, owner.lines)
             + "</div>"
             + "<div class=\"prod-owner-meta\">"
             + "<span><span class=\"prod-k\">Pieces</span>× " + owner.qty + "</span>"
@@ -9297,12 +9679,245 @@
     }).join("");
   }
 
-  function lineColorHtml(l) {
+  /* The words on a line belong to the part that is printed with them. A part
+     named as text keeps the words, and the case beside it does not. When no
+     part is named that way, every part keeps the words so they are not lost. */
+  function lineTextOnPart(parts, text) {
+    var marked = {};
+    if (!text) return marked;
+    var named = false;
+    (parts || []).forEach(function (part) {
+      if (/text/i.test(String(part && part.label || ""))) {
+        marked[part.key] = true;
+        named = true;
+      }
+    });
+    if (!named) (parts || []).forEach(function (part) { marked[part.key] = true; });
+    return marked;
+  }
+
+  /* One print: a single part, its colour, and the words on that part. A colour
+     way splits into one print per part, so a case and a curved text are two
+     runs rather than one combined colour. */
+  function lineColorPieces(line) {
+    var parts = lineColorParts(line);
+    var text = linePrintShown(line);
+    var onPart = lineTextOnPart(parts, text);
+    var lineQty = Math.max(1, Math.round(num(line && line.qty, 1)));
+    function one(part, qty, chosen) {
+      var hex = chosen && chosen.hex ? chosen.hex : "";
+      return {
+        qty: qty,
+        text: onPart[part.key] ? text : "",
+        part: part.label || "",
+        materialId: part.materialId || "",
+        hex: hex,
+        name: hex ? (chosen.name || hex) : "",
+        printPart: part.printPart || null
+      };
+    }
+    var ways = colorwaySetsFor(line, parts).sets.filter(function (way) {
+      return Math.max(0, Math.round(num(way && way.qty, 0))) > 0;
+    });
+    if (ways.length && parts.length) {
+      var fromWays = [];
+      ways.forEach(function (way) {
+        var qty = Math.max(0, Math.round(num(way.qty, 0)));
+        parts.forEach(function (part) {
+          fromWays.push(one(part, qty, findColorwayColor(way, part.key)));
+        });
+      });
+      return fromWays;
+    }
+    if (parts.length) {
+      return parts.map(function (part) {
+        return one(part, lineQty, lineColorFor(line, part.key));
+      });
+    }
+    return lineMaterialShares(line).map(function (share) {
+      return {
+        qty: lineQty,
+        text: text,
+        part: "",
+        materialId: share.id || "",
+        hex: "",
+        name: "",
+        printPart: null
+      };
+    });
+  }
+
+  /* A panel the reader has closed. A refresh rebuilds the board, and this puts
+     it back. Panels start open, so only a close is remembered. */
+  var PROD_COLOR_PANEL_CLOSED = {};
+
+  function partRunMinutes(line, piece) {
+    var printPart = piece && piece.printPart;
+    if (!printPart) return 0;
+    var product = line && line.productId ? findProduct(line.productId) : null;
+    var share = product ? productionPieceShare(product) : 0;
+    return (scaledPrintTime(printPart, share) + scaledAssemblyTime(printPart, share)) * piece.qty;
+  }
+
+  /* By color is one panel per colour. The same part with different words is a
+     separate row inside that panel, and a case stays apart from a curved text
+     even when both are this colour. The customer is only a count. */
+  function productionColorRunHtml(rows) {
+    var colors = {};
+    function materialNameFor(mid, share) {
+      if (share && share.name) return share.name;
+      if (!mid || mid === "unlisted") return "Unlisted material";
+      var fil = findFilament(mid);
+      return fil && String(fil.name || "").trim() ? String(fil.name).trim() : "Removed material";
+    }
+    rows.forEach(function (row) {
+      var q = row.quote;
+      (q.lines || []).forEach(function (line) {
+        var shareById = {};
+        lineMaterialShares(line).forEach(function (share) { shareById[share.id || "unlisted"] = share; });
+        lineColorPieces(line).forEach(function (piece) {
+          if (!piece.qty) return;
+          var mid = piece.materialId || "unlisted";
+          var share = shareById[mid] || null;
+          var colorName = piece.hex ? (piece.name || piece.hex) : "";
+          var colorKey = (piece.hex || "") + "\t" + colorName + "\n" + mid;
+          if (!colors[colorKey]) {
+            colors[colorKey] = {
+              key: colorKey,
+              hex: piece.hex || "",
+              name: colorName,
+              material: materialNameFor(mid, share),
+              qty: 0,
+              minutes: 0,
+              runs: {}
+            };
+          }
+          var panel = colors[colorKey];
+          var sig = (piece.part || "") + "\n" + (piece.text || "");
+          if (!panel.runs[sig]) {
+            panel.runs[sig] = {
+              part: piece.part || "",
+              text: piece.text || "",
+              printKey: piecePrintKey(piece),
+              qty: 0,
+              owners: {}
+            };
+          }
+          var run = panel.runs[sig];
+          run.qty += piece.qty;
+          panel.qty += piece.qty;
+          panel.minutes += partRunMinutes(line, piece);
+          if (!run.owners[q.id]) run.owners[q.id] = { quote: q, qty: 0 };
+          run.owners[q.id].qty += piece.qty;
+        });
+      });
+    });
+    var list = Object.keys(colors).map(function (key) { return colors[key]; });
+    list.sort(function (a, b) {
+      if (!a.hex && b.hex) return 1;
+      if (a.hex && !b.hex) return -1;
+      if (b.qty !== a.qty) return b.qty - a.qty;
+      var byName = a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+      if (byName) return byName;
+      return a.material.localeCompare(b.material, undefined, { sensitivity: "base" });
+    });
+    if (!list.length) return "";
+    return list.map(function (panel) {
+      var runs = Object.keys(panel.runs).map(function (key) { return panel.runs[key]; });
+      runs.sort(function (a, b) {
+        if (b.qty !== a.qty) return b.qty - a.qty;
+        var ap = a.part || "";
+        var bp = b.part || "";
+        if (!ap && bp) return 1;
+        if (ap && !bp) return -1;
+        var byPart = ap.localeCompare(bp, undefined, { sensitivity: "base" });
+        if (byPart) return byPart;
+        return String(a.text || "").localeCompare(String(b.text || ""), undefined, { sensitivity: "base" });
+      });
+      var swatch = panel.hex
+        ? "<i style=\"background:" + esc(panel.hex) + "\"></i>"
+        : "<i class=\"is-empty\"></i>";
+      var title = panel.name || "No color";
+      var pieces = panel.qty === 1 ? "1 piece" : panel.qty + " pieces";
+      var meta = esc(panel.material) + " · " + runs.length + (runs.length === 1 ? " run" : " runs")
+        + " · " + (panel.minutes > 0 ? minutes(panel.minutes) : "time unknown");
+      var panelDone = runs.length > 0;
+      var body = runs.map(function (run) {
+        var owners = Object.keys(run.owners).map(function (id) { return run.owners[id]; });
+        owners.sort(function (a, b) {
+          if (b.qty !== a.qty) return b.qty - a.qty;
+          return String(a.quote.buyer || "").localeCompare(String(b.quote.buyer || ""), undefined, { sensitivity: "base" });
+        });
+        var who = owners.map(function (owner) {
+          return "<span>" + esc(owner.quote.buyer || "Unnamed customer") + " × " + owner.qty + "</span>";
+        }).join("");
+        var finished = owners.length > 0 && owners.every(function (owner) {
+          return quoteHasPrint(owner.quote, run.printKey);
+        });
+        if (!finished) panelDone = false;
+        var label = run.part || (run.text ? "Text" : "Piece");
+        var ownerIds = owners.map(function (owner) { return owner.quote.id; }).join(",");
+        return "<div class=\"prod-color-run" + (finished ? " is-done" : "") + "\">"
+          + "<label class=\"prod-run-check\">"
+          + "<input type=\"checkbox\" data-prod-print=\"" + esc(run.printKey) + "\""
+          + " data-prod-print-owners=\"" + esc(ownerIds) + "\""
+          + (finished ? " checked" : "")
+          + " aria-label=\"Mark " + esc(label) + " print complete\">"
+          + "</label>"
+          + "<div class=\"prod-color-run-main\">"
+          + "<div class=\"prod-colors-row\"><span class=\"prod-part-lab\">" + esc(label) + "</span>"
+          + "<span class=\"colorway-x\">×" + esc(String(run.qty)) + "</span></div>"
+          + productionPrintHtml(run.text)
+          + (who ? "<div class=\"prod-run-owners\">" + who + "</div>" : "")
+          + "</div></div>";
+      }).join("");
+      var open = PROD_COLOR_PANEL_CLOSED[panel.key] ? "" : " open";
+      return "<details class=\"prod-color-panel" + (panelDone ? " is-done" : "") + "\"" + open + " data-prod-color=\"" + esc(panel.key) + "\">"
+        + "<summary>"
+        + "<span class=\"caret\" aria-hidden=\"true\"></span>"
+        + "<span class=\"prod-color-bit\"><span class=\"colorway-dots\">" + swatch + "</span>"
+        + "<span class=\"colorway-text\">" + esc(title) + "</span></span>"
+        + "<span class=\"prod-color-panel-meta\">" + meta + "</span>"
+        + "<span class=\"prod-mat-total\">" + pieces + "</span>"
+        + "</summary>"
+        + body
+        + "</details>";
+    }).join("");
+  }
+
+  /* A finished print is the same job the By color checkbox stores. These views
+     do not have their own check, so they only show the strike. */
+  function partPrintDone(q, line, part, chosen) {
+    if (!q) return false;
+    var hex = chosen && chosen.hex ? chosen.hex : "";
+    var label = part && part.label || "";
+    var pieces = lineColorPieces(line).filter(function (p) {
+      return p.qty && (p.part || "") === label && (p.hex || "") === hex;
+    });
+    return pieces.length > 0 && pieces.every(function (p) {
+      return quoteHasPrint(q, piecePrintKey(p));
+    });
+  }
+  function linePrintsDone(q, line) {
+    if (!q) return false;
+    var pieces = lineColorPieces(line).filter(function (p) { return p.qty; });
+    return pieces.length > 0 && pieces.every(function (p) {
+      return quoteHasPrint(q, piecePrintKey(p));
+    });
+  }
+  function lineTextDone(q, line) {
+    if (!q) return false;
+    var pieces = lineColorPieces(line).filter(function (p) { return p.qty && p.text; });
+    return pieces.length > 0 && pieces.every(function (p) {
+      return quoteHasPrint(q, piecePrintKey(p));
+    });
+  }
+  function lineColorHtml(q, l) {
     if (!quoteColorText(l)) return "";
-    var entries = productionColorEntries(l);
+    var entries = productionColorEntries(q, l);
     if (!entries.length) return "";
     return "<div class=\"cal-colors\">" + entries.map(function (entry) {
-      return "<div class=\"prod-colors-row\">" + entry.row + "</div>";
+      return "<div class=\"prod-colors-row" + (entry.done ? " is-done" : "") + "\">" + entry.row + "</div>";
     }).join("") + "</div>";
   }
 
@@ -9313,7 +9928,7 @@
   /* One entry per combination that is actually being made: the dots for the
      closed line, and the names for the open one. A single-part line keeps its
      plain colours, which are not stored as combinations. */
-  function productionColorEntries(line) {
+  function productionColorEntries(q, line) {
     var parts = lineColorParts(line);
     var ways = colorwaySetsFor(line, parts).sets.filter(function (way) {
       return colorwaySummaryHtml(way, parts);
@@ -9321,14 +9936,35 @@
     if (ways.length) {
       return ways.map(function (way) {
         var dots = "";
+        var bits = [];
+        var named = 0;
+        var namedDone = 0;
         parts.forEach(function (part) {
           var chosen = findColorwayColor(way, part.key);
           var hex = chosen && chosen.hex ? chosen.hex : "";
-          dots += "<i" + (hex ? " style=\"background:" + esc(hex) + "\"" : " class=\"is-empty\"") + "></i>";
+          var done = partPrintDone(q, line, part, chosen);
+          var swatchClass = (hex ? "" : "is-empty") + (done ? " is-done" : "");
+          dots += "<i" + (hex ? " style=\"background:" + esc(hex) + "\"" : "")
+            + (swatchClass ? " class=\"" + swatchClass.trim() + "\"" : "") + "></i>";
+          if (!hex) return;
+          named += 1;
+          if (done) namedDone += 1;
+          bits.push("<span class=\"prod-color-bit" + (done ? " is-done" : "") + "\">"
+            + "<span class=\"colorway-dots\"><i style=\"background:" + esc(hex) + "\""
+            + (done ? " class=\"is-done\"" : "") + "></i></span>"
+            + "<span class=\"colorway-text\">" + esc(chosen.name || hex) + "</span>"
+            + "</span>");
         });
+        var qty = Math.max(0, Math.round(num(way && way.qty, 0)));
+        var done = named > 0 && namedDone === named;
+        var row = bits.length
+          ? bits.join("<span class=\"prod-color-sep\">·</span>")
+            + "<span class=\"colorway-x\">×" + esc(String(qty)) + "</span>"
+          : colorwaySummaryHtml(way, parts);
         return {
           dots: "<span class=\"colorway-dots\">" + dots + "</span>",
-          row: colorwaySummaryHtml(way, parts)
+          row: row,
+          done: done
         };
       });
     }
@@ -9337,14 +9973,26 @@
     return (Array.isArray(line.colors) ? line.colors : []).filter(function (color) {
       return color && color.hex && (!color.part || valid[color.part]);
     }).map(function (color) {
-      var dot = "<span class=\"colorway-dots\"><i style=\"background:" + esc(color.hex) + "\"></i></span>";
-      return { dots: dot, row: dot + "<span class=\"colorway-text\">" + esc(color.name || "") + "</span>" };
+      var pieces = q ? lineColorPieces(line).filter(function (p) {
+        return p.qty && (p.hex || "") === color.hex;
+      }) : [];
+      var done = pieces.length > 0 && pieces.every(function (p) {
+        return quoteHasPrint(q, piecePrintKey(p));
+      });
+      var mark = done ? " class=\"is-done\"" : "";
+      var dot = "<span class=\"colorway-dots\"><i style=\"background:" + esc(color.hex) + "\"" + mark + "></i></span>";
+      return {
+        dots: dot,
+        row: "<span class=\"prod-color-bit" + (done ? " is-done" : "") + "\">" + dot
+          + "<span class=\"colorway-text\">" + esc(color.name || "") + "</span></span>",
+        done: done
+      };
     });
   }
 
   function productionColorHtml(q, line) {
     if (!quoteColorText(line)) return "";
-    var entries = productionColorEntries(line);
+    var entries = productionColorEntries(q, line);
     if (!entries.length) return "";
     var key = String(q && q.id || "") + ":" + String(line && (line.id || line.name) || "");
     var shown = entries.slice(0, 4);
@@ -9354,13 +10002,48 @@
     }).join("");
     if (extra > 0) marks += "<span class=\"color-more\">+" + extra + "</span>";
     var rows = entries.map(function (entry) {
-      return "<div class=\"prod-colors-row\">" + entry.row + "</div>";
+      return "<div class=\"prod-colors-row" + (entry.done ? " is-done" : "") + "\">" + entry.row + "</div>";
     }).join("");
     return "<details class=\"prod-colors\"" + (PROD_COLOR_OPEN[key] ? " open" : "")
       + " data-prod-colors=\"" + esc(key) + "\">"
       + "<summary><span class=\"caret\" aria-hidden=\"true\"></span>"
       + "<span>Colors</span><span class=\"prod-colors-marks\">" + marks + "</span></summary>"
       + "<div class=\"prod-colors-list\">" + rows + "</div></details>";
+  }
+
+  /* The words on this line, trimmed. Blank and missing both mean there is
+     nothing to print, so the production card stays quiet. */
+  function linePrintShown(line) {
+    return line && typeof line.printText === "string" ? line.printText.trim() : "";
+  }
+  function productionPrintHtml(text, done) {
+    if (!text) return "";
+    return "<div class=\"pitem-print" + (done ? " is-done" : "") + "\"><span class=\"pitem-print-lab\">Text</span>"
+      + "<span class=\"pitem-print-val\">" + esc(text) + "</span></div>";
+  }
+  /* Lines already gathered under one product. The same printed words are one
+     group, with each line's colours under that text. A different text, or a
+     line with no text, stays its own group so the words are never borrowed
+     from another line. */
+  function productionGroupedLinesHtml(q, lines) {
+    var groups = [];
+    var byText = {};
+    (lines || []).forEach(function (line) {
+      var text = linePrintShown(line);
+      var key = text || "\u0000" + String(line && line.id || groups.length);
+      if (!byText[key]) {
+        byText[key] = { text: text, lines: [] };
+        groups.push(byText[key]);
+      }
+      byText[key].lines.push(line);
+    });
+    return groups.map(function (group) {
+      var body = group.lines.map(function (line) { return productionColorHtml(q, line); }).join("");
+      var textDone = !!group.text && group.lines.every(function (line) { return lineTextDone(q, line); });
+      var text = productionPrintHtml(group.text, textDone);
+      if (!text && !body) return "";
+      return "<div class=\"prod-line\">" + text + body + "</div>";
+    }).join("");
   }
 
   function productionItemsHtml(q) {
@@ -9372,8 +10055,10 @@
       var product = line && line.productId ? findProduct(line.productId) : null;
       var part = lineProductionMinutes(line, product);
       if (part.estimated && part.minutes > 0) anyEstimates = true;
-      html += "<div class=\"pitem\"><div class=\"pitem-head\"><span>" + esc(line.name || "Item") + " × " + Math.max(1, Math.round(num(line.qty, 1)))
+      var finished = linePrintsDone(q, line);
+      html += "<div class=\"pitem" + (finished ? " is-done" : "") + "\"><div class=\"pitem-head\"><span>" + esc(line.name || "Item") + " × " + Math.max(1, Math.round(num(line.qty, 1)))
         + "</span><span class=\"ptime\">" + minutes(part.minutes) + "</span></div>"
+        + productionPrintHtml(linePrintShown(line), lineTextDone(q, line))
         + productionColorHtml(q, line) + "</div>";
     });
     html += "</div>";
@@ -9518,7 +10203,7 @@
 
     var rows = productionVisible();
     var view = ui.prodView || "waiting";
-    var group = ui.prodGroup === "material" ? "material" : "owner";
+    var group = ui.prodGroup === "material" || ui.prodGroup === "color" ? ui.prodGroup : "owner";
     var hasAny = all.length > 0;
     prodEls.empty.hidden = rows.length > 0;
     prodEls.board.style.display = rows.length ? "" : "none";
@@ -9537,7 +10222,9 @@
       return;
     }
 
-    prodEls.board.innerHTML = group === "material" ? productionMaterialHtml(rows) : productionOwnerHtml(rows);
+    prodEls.board.innerHTML = group === "material"
+      ? productionMaterialHtml(rows)
+      : (group === "color" ? productionColorRunHtml(rows) : productionOwnerHtml(rows));
     /* A rebuild replaces the element a tip was pinned to, so drop any leftover. */
     clearPinTip(prodEls.board);
   }
@@ -9723,7 +10410,76 @@
     var q = findRecord(quoteId);
     if (!q) return;
     q.productionStatus = normalizeProductionStatus(value);
+    if (state.current && state.current.id === q.id && state.current !== q) {
+      state.current.productionStatus = q.productionStatus;
+    }
     save();
+    renderCustomers();
+    renderQuote();
+  }
+
+  /* The same identity the By color row uses, so a checked box and "every print
+     for this customer" are talking about the same job. */
+  function piecePrintKey(piece) {
+    var colorName = piece && piece.hex ? (piece.name || piece.hex) : "";
+    return [
+      piece && piece.part || "",
+      piece && piece.hex || "",
+      colorName,
+      piece && piece.materialId || "unlisted",
+      piece && piece.text || ""
+    ].join("\u001f");
+  }
+  function quotePrintKeys(q) {
+    var seen = {};
+    var keys = [];
+    (q && q.lines || []).forEach(function (line) {
+      lineColorPieces(line).forEach(function (piece) {
+        if (!piece.qty) return;
+        var key = piecePrintKey(piece);
+        if (seen[key]) return;
+        seen[key] = true;
+        keys.push(key);
+      });
+    });
+    return keys;
+  }
+  function quoteHasPrint(q, key) {
+    return !!key && normalizeCompletedPrints(q && q.completedPrints).indexOf(key) >= 0;
+  }
+  /* One checked print starts the order. Every print for that order finishes it.
+     Unchecking a finished order puts it back to Started, so the calendar chip
+     and the queue both come back. */
+  function applyPrintCompletion(q) {
+    var keys = quotePrintKeys(q);
+    var done = {};
+    normalizeCompletedPrints(q.completedPrints).forEach(function (k) { done[k] = true; });
+    var all = keys.length > 0 && keys.every(function (k) { return done[k]; });
+    var any = keys.some(function (k) { return done[k]; });
+    var status = productionStatusOf(q);
+    if (all) q.productionStatus = "Done";
+    else if (status === "Done") q.productionStatus = "Started";
+    else if (any && status === "Pending") q.productionStatus = "Started";
+  }
+  function setProductionPrint(key, ownerIds, checked) {
+    if (!key) return;
+    (ownerIds || []).forEach(function (id) {
+      var q = findRecord(id);
+      if (!q) return;
+      var list = normalizeCompletedPrints(q.completedPrints);
+      var at = list.indexOf(key);
+      if (checked && at < 0) list.push(key);
+      if (!checked && at >= 0) list.splice(at, 1);
+      q.completedPrints = list;
+      applyPrintCompletion(q);
+      if (state.current && state.current.id === q.id && state.current !== q) {
+        state.current.completedPrints = list.slice();
+        state.current.productionStatus = q.productionStatus;
+      }
+    });
+    save();
+    renderProduction();
+    renderCalendar();
     renderCustomers();
     renderQuote();
   }
@@ -9812,7 +10568,8 @@
         if (!(t instanceof Element)) return;
         var btn = t.closest("[data-prod-group]");
         if (!btn) return;
-        ui.prodGroup = btn.getAttribute("data-prod-group") === "material" ? "material" : "owner";
+        var next = btn.getAttribute("data-prod-group");
+        ui.prodGroup = next === "material" || next === "color" ? next : "owner";
         var all = group.querySelectorAll("[data-prod-group]");
         for (var i = 0; i < all.length; i++) {
           var on = all[i] === btn;
@@ -9827,7 +10584,15 @@
        is remembered before the next rebuild replaces the element. */
     prodEls.board.addEventListener("toggle", function (ev) {
       var node = ev.target;
-      if (!(node instanceof Element) || !node.classList.contains("prod-colors")) return;
+      if (!(node instanceof Element)) return;
+      if (node.classList.contains("prod-color-panel")) {
+        var panelKey = node.getAttribute("data-prod-color");
+        if (!panelKey) return;
+        if (node.open) delete PROD_COLOR_PANEL_CLOSED[panelKey];
+        else PROD_COLOR_PANEL_CLOSED[panelKey] = true;
+        return;
+      }
+      if (!node.classList.contains("prod-colors")) return;
       var key = node.getAttribute("data-prod-colors");
       if (!key) return;
       if (node.open) PROD_COLOR_OPEN[key] = true;
@@ -9864,6 +10629,11 @@
     prodEls.board.addEventListener("change", function (ev) {
       var el = ev.target;
       if (!el || !el.getAttribute) return;
+      if (el.hasAttribute("data-prod-print")) {
+        var owners = el.getAttribute("data-prod-print-owners") || "";
+        setProductionPrint(el.getAttribute("data-prod-print"), owners ? owners.split(",") : [], !!el.checked);
+        return;
+      }
       var dateRef = el.getAttribute("data-prod-date");
       if (dateRef) {
         var parts = dateRef.split(":");
@@ -9933,10 +10703,14 @@
     if (byPay) return byPay;
     var byName = calendarBuyerLabel(a).localeCompare(calendarBuyerLabel(b), undefined, { sensitivity: "base" });
     if (byName) return byName;
-    return quoteNumberValue(a.number) - quoteNumberValue(b.number);
+    return quoteNumberRank(a) - quoteNumberRank(b);
   }
   function calendarDayProduction(iso) {
-    return productionOrders().filter(function (q) {
+    return productionEverything().filter(function (q) {
+      /* A finished order stays on its day once its prints were checked off, so
+         the chip can be struck through. Older Done orders with no checks stay
+         off the grid, the same as before. */
+      if (!productionIsOpen(q) && !normalizeCompletedPrints(q.completedPrints).length) return false;
       return (q.production || []).some(function (e) { return e && e.date === iso; });
     }).sort(calendarCompare);
   }
@@ -9961,7 +10735,8 @@
   function calendarEventButton(q, kind, iso, text, title) {
     var rank = calendarPayRank(q);
     var mark = rank >= 2 ? "✓" : (rank === 1 ? "½" : "");
-    return "<div class=\"cal-event" + (kind === "production" ? " k-prod" : "") + " " + calendarPayClass(q) + "\""
+    var finished = kind === "production" && productionStatusOf(q) === "Done";
+    return "<div class=\"cal-event" + (kind === "production" ? " k-prod" : "") + (finished ? " is-done" : "") + " " + calendarPayClass(q) + "\""
       + " data-cal-quote=\"" + esc(q.id) + "\""
       + " data-cal-kind=\"" + kind + "\" data-cal-date=\"" + esc(iso) + "\""
       + " title=\"" + esc(title) + "\">"
@@ -10011,7 +10786,7 @@
       var head = "<div class=\"cal-item-name\"><span>" + esc(l.name) + "</span><span class=\"cal-item-qty\">× " + qty + "</span></div>";
       /* A line with no colours chosen contributes nothing here, so the details
          stay the product and the count. */
-      var colors = lineColorHtml(l);
+      var colors = lineColorHtml(q, l);
       return "<div class=\"cal-item\">" + head + colors + "</div>";
     }).join("");
   }
@@ -10156,7 +10931,7 @@
     var cap = capacityMinutes();
     var keyParts = [calView.year, calView.month, String(cap)];
     state.quotes.forEach(function (q) {
-      keyParts.push(q.id, q.deliveryDate || "", q.buyer || "", migrateQuoteNumber(q.number), q.payStatus || "");
+      keyParts.push(q.id, q.deliveryDate || "", q.buyer || "", migrateQuoteNumber(q.number), q.payStatus || "", q.isTest === true ? "1" : "0", productionStatusOf(q), normalizeCompletedPrints(q.completedPrints).join("\u001e"));
       (q.production || []).forEach(function (e) { keyParts.push(e.date || "", String(nonNeg(e.minutes))); });
     });
     var key = keyParts.join("\u0001");
@@ -10665,7 +11440,8 @@
       html += "<tr data-record=\"" + esc(q.id) + "\"" + (issues.length ? " class=\"has-issues\"" : "") + ">";
       html += "<td class=\"flag\">" + quoteIssueMark(q, issues) + "</td>";
       html += "<td class=\"qnum" + (isEditing ? " is-editing" : "") + "\">" + quoteNumberMark(q, isEditing) + "</td>";
-      html += "<td class=\"buyer\">" + esc(q.buyer || "—") + "</td>";
+      html += "<td class=\"buyer\">" + esc(q.buyer || "—")
+        + (q.isTest === true ? "<span class=\"test-tag\">Test</span>" : "") + "</td>";
       html += "<td class=\"col-date\">" + esc(formatQuoteDate(q.date)) + "</td>";
       html += "<td class=\"col-delivery\">" + esc(formatQuoteDate(q.deliveryDate) || "—") + "</td>";
       html += "<td class=\"num\">" + recordItemCount(q) + "</td>";
