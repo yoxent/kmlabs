@@ -1057,6 +1057,15 @@
   .pin-tip:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
   table.cust .qnum-mark.sect-tip:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
   table.cust .buyer{font-weight:550;color:var(--ink-2);overflow-wrap:anywhere;min-width:110px}
+  /* Social is icon-only and stays narrow so Buyer and Quote date keep their room. */
+  table.cust .col-social{width:1%;padding-left:8px;padding-right:8px;text-align:center;white-space:nowrap}
+  table.cust .social-icons{display:inline-flex;align-items:center;justify-content:center;gap:5px}
+  table.cust .social-icon{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:15px;height:15px;color:var(--ink-2);
+  }
+  table.cust .social-icon svg{width:100%;height:100%;display:block}
+  table.cust .social-empty{color:var(--muted-2)}
   table.cust .acts{text-align:right;white-space:nowrap}
   table.cust .acts .btn+.btn{margin-left:6px}
   /* Materials is a catalog table. The name keeps a readable width and the row
@@ -2437,6 +2446,7 @@
                 <th class="flag" aria-label="Needs attention"></th>
                 <th><button class="th-sort" type="button" data-cust-sort="number" aria-label="Sort by quote number"><span>Quote no.</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
                 <th><button class="th-sort" type="button" data-cust-sort="buyer" aria-label="Sort by buyer"><span>Buyer</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
+                <th class="col-social" aria-label="Social platform"></th>
                 <th class="col-date"><button class="th-sort" type="button" data-cust-sort="date" aria-label="Sort by quote date"><span>Quote date</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
                 <th class="col-delivery"><button class="th-sort" type="button" data-cust-sort="deliveryDate" aria-label="Sort by delivery date"><span>Delivery date</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
                 <th class="num"><button class="th-sort" type="button" data-cust-sort="items" aria-label="Sort by items"><span>Items</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
@@ -3410,6 +3420,48 @@
     var list = quoteSocialList(q);
     for (var i = 0; i < list.length; i++) if (String(list[i].handle).trim()) return true;
     return false;
+  }
+  /* Small monochrome marks for the customers table. Text would not fit in the
+     column, so each platform is an icon sized to the cell. */
+  function socialPlatformIconSvg(platform) {
+    var common = " viewBox=\"0 0 24 24\" aria-hidden=\"true\"";
+    if (platform === "Instagram") {
+      return "<svg" + common + " fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\""
+        + " stroke-linecap=\"round\" stroke-linejoin=\"round\">"
+        + "<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"5\"/>"
+        + "<circle cx=\"12\" cy=\"12\" r=\"4\"/>"
+        + "<circle cx=\"17.5\" cy=\"6.5\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/></svg>";
+    }
+    if (platform === "Threads") {
+      return "<svg" + common + " fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\""
+        + " stroke-linecap=\"round\" stroke-linejoin=\"round\">"
+        + "<path d=\"M15.7 7.4A5.2 5.2 0 0 0 12 6.2c-3.2 0-5.8 2.4-5.8 5.8S8.8 17.8 12 17.8c2.7 0 4.6-1.5 4.6-3.8 0-2.1-1.5-3.3-3.5-3.3-1.3 0-2.3.6-2.7 1.5\"/>"
+        + "<path d=\"M9.8 11.8c.5 2.8 2.3 4.3 4.7 4.3\"/></svg>";
+    }
+    if (platform === "Personal") {
+      return "<svg" + common + " fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\""
+        + " stroke-linecap=\"round\" stroke-linejoin=\"round\">"
+        + "<circle cx=\"12\" cy=\"8\" r=\"3.5\"/>"
+        + "<path d=\"M5 19.5c1.6-3.2 4-4.8 7-4.8s5.4 1.6 7 4.8\"/></svg>";
+    }
+    /* Facebook is the default mark for any other / legacy platform name. */
+    return "<svg" + common + " fill=\"currentColor\">"
+      + "<path d=\"M14.5 22v-8.2h2.8l.4-3.3h-3.2V8.4c0-.9.3-1.6 1.6-1.6H18V3.1C17.4 3 16.3 2.9 15 2.9c-2.8 0-4.7 1.7-4.7 4.9v2.7H7.5v3.3h2.8V22h4.2z\"/></svg>";
+  }
+  function customerSocialCell(q) {
+    var seen = {};
+    var icons = [];
+    quoteSocialList(q).forEach(function (s) {
+      var handle = String(s.handle || "").trim();
+      if (!handle) return;
+      var platform = SOCIAL_PLATFORMS.indexOf(s.platform) >= 0 ? s.platform : SOCIAL_PLATFORMS[0];
+      if (seen[platform]) return;
+      seen[platform] = true;
+      icons.push("<span class=\"social-icon\" title=\"" + esc(platform + ": " + handle) + "\""
+        + " aria-label=\"" + esc(platform) + "\">" + socialPlatformIconSvg(platform) + "</span>");
+    });
+    if (!icons.length) return "<span class=\"social-empty\">-</span>";
+    return "<span class=\"social-icons\">" + icons.join("") + "</span>";
   }
   /* ---------------- customer orders ---------------- */
 
@@ -11876,6 +11928,7 @@
       html += "<td class=\"qnum" + (isEditing ? " is-editing" : "") + "\">" + quoteNumberMark(q, isEditing) + "</td>";
       html += "<td class=\"buyer\">" + esc(q.buyer || "—")
         + (q.isTest === true ? "<span class=\"test-tag\">Test</span>" : "") + "</td>";
+      html += "<td class=\"col-social\">" + customerSocialCell(q) + "</td>";
       html += "<td class=\"col-date\">" + esc(formatQuoteDate(q.date)) + "</td>";
       html += "<td class=\"col-delivery\">" + esc(formatQuoteDate(q.deliveryDate) || "—") + "</td>";
       html += "<td class=\"num\">" + recordItemCount(q) + "</td>";
