@@ -610,11 +610,16 @@
     display:flex;flex-direction:column;gap:8px;
     padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface);
   }
-  /* Collapsed lines keep only the name and the remove control, so a long quote
-     stays scannable. The body holds the product picker and the rest of the row. */
+  /* Collapsed lines keep index, name, qty, and a color/print peek so a long
+     quote stays scannable. The body holds the product picker and the rest. */
   .litem-head{
-    display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;
+    display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:start;
   }
+  .litem-index{
+    min-width:1.25rem;padding-top:2px;font-size:12px;font-weight:600;color:var(--km-muted);
+    font-variant-numeric:tabular-nums;text-align:right;line-height:1.4;
+  }
+  .litem-main{min-width:0;display:flex;flex-direction:column;gap:4px}
   .litem-toggle{
     appearance:none;border:0;background:transparent;color:inherit;font:inherit;
     display:flex;align-items:center;gap:10px;min-width:0;padding:0;cursor:pointer;text-align:left;
@@ -629,6 +634,19 @@
   .litem.is-collapsed .litem-toggle .chev{transform:translateY(1px) rotate(-45deg)}
   .litem-name{
     min-width:0;font-size:14px;font-weight:600;color:var(--ink-2);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .litem-qty{
+    flex:none;margin-left:auto;font-size:12px;font-weight:600;color:var(--km-muted);
+    font-variant-numeric:tabular-nums;white-space:nowrap;
+  }
+  .litem-peek{
+    display:flex;flex-direction:column;gap:4px;padding-left:17px;
+    min-width:0;
+  }
+  .litem:not(.is-collapsed) .litem-peek{display:none}
+  .litem-peek .litem-peek-print{
+    font-size:12px;line-height:1.35;color:var(--km-muted);
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   }
   .litem-body{display:flex;flex-direction:column;gap:8px}
@@ -7032,9 +7050,9 @@
             return "<th" + (c.align === "right" ? " class=\"r\"" : "") + ">" + esc(c.label) + "</th>";
           }).join("")
         + "</tr></thead><tbody>";
-      rows.forEach(function (r) {
+      rows.forEach(function (r, ri) {
         html += "<tr>";
-        cols.forEach(function (c) { html += quotePreviewCell(c, r, q); });
+        cols.forEach(function (c) { html += quotePreviewCell(c, r, q, ri); });
         html += "</tr>";
       });
       html += "</tbody></table>";
@@ -7288,6 +7306,15 @@
       if (lt) lt.textContent = money(lineTotal(l));
       var nameEl = row.querySelector(".litem-name");
       if (nameEl) nameEl.textContent = l.name || "Item";
+      var idxEl = row.querySelector(".litem-index");
+      if (idxEl) {
+        var idx = (q.lines || []).findIndex(function (x) { return x.id === l.id; });
+        if (idx >= 0) idxEl.textContent = String(idx + 1);
+      }
+      var qtyEl = row.querySelector(".litem-qty");
+      if (qtyEl) qtyEl.textContent = "×" + String(Math.max(0, Math.round(num(l.qty, 0))));
+      var peekEl = row.querySelector(".litem-peek");
+      if (peekEl) peekEl.innerHTML = lineItemPeekHtml(l);
       row.classList.toggle("is-collapsed", !isLineItemOpen(l.id));
       var foldBtn = row.querySelector("[data-litem-toggle]");
       if (foldBtn) foldBtn.setAttribute("aria-expanded", isLineItemOpen(l.id) ? "true" : "false");
@@ -7683,6 +7710,21 @@
         + "\">+" + hidden + "</span>";
     }
     html += "</span>";
+    return html;
+  }
+
+  /* Collapsed line card: colors + print text without opening the body. Same
+     helpers the Colors / Print panel heads use, so the peek never disagrees
+     with the open panels. */
+  function lineItemPeekHtml(l) {
+    var parts = lineColorParts(l);
+    var grouped = parts.length > 1;
+    var html = "";
+    html += grouped ? colorwayChipsHtml(l, parts) : lineColorSummaryHtml(l);
+    var print = linePrintShown(l);
+    if (print) {
+      html += "<span class=\"litem-peek-print\" title=\"" + esc(print) + "\">" + esc(print) + "</span>";
+    }
     return html;
   }
 
@@ -8316,10 +8358,16 @@
       var open = isLineItemOpen(l.id);
       html += "<div class=\"litem" + (open ? "" : " is-collapsed") + "\" data-line=\"" + esc(l.id) + "\">";
       html += "<div class=\"litem-head\">";
+      html += "<span class=\"litem-index\" aria-hidden=\"true\">" + (i + 1) + "</span>";
+      html += "<div class=\"litem-main\">";
       html += "<button class=\"litem-toggle\" type=\"button\" data-litem-toggle=\"" + esc(l.id) + "\" aria-expanded=\""
         + (open ? "true" : "false") + "\" aria-controls=\"litem-body-" + esc(l.id) + "\">"
         + "<span class=\"chev\" aria-hidden=\"true\"></span>"
-        + "<span class=\"litem-name\">" + esc(l.name || "Item") + "</span></button>";
+        + "<span class=\"litem-name\">" + esc(l.name || "Item") + "</span>"
+        + "<span class=\"litem-qty\">×" + esc(String(Math.max(0, Math.round(num(l.qty, 0))))) + "</span>"
+        + "</button>";
+      html += "<div class=\"litem-peek\">" + lineItemPeekHtml(l) + "</div>";
+      html += "</div>";
       html += "<button class=\"btn icon btn-x danger\" type=\"button\" data-qdel=\"" + esc(l.id) + "\" aria-label=\"Remove line\">×</button>";
       html += "</div>";
       html += "<div class=\"litem-body\" id=\"litem-body-" + esc(l.id) + "\">";
@@ -8397,7 +8445,8 @@
      preview agree. Amount columns are wide enough for the widest realistic
      value and are separated by a real gutter, so text can never collide. */
   var Q_COLS = [
-    { key: "name",     label: "Item",       frac: 0.28, align: "left"  },
+    { key: "index",    label: "#",          frac: 0.05, align: "right" },
+    { key: "name",     label: "Item",       frac: 0.23, align: "left"  },
     { key: "qty",      label: "Qty",        frac: 0.08, align: "right" },
     { key: "unit",     label: "Unit price", frac: 0.18, align: "right" },
     { key: "discount", label: "Discount",   frac: 0.16, align: "right" },
@@ -8420,7 +8469,10 @@
       return { key: c.key, label: c.label, align: c.align, frac: c.frac + extra };
     });
   }
-  function quotePreviewCell(col, row, q) {
+  function quotePreviewCell(col, row, q, rowIndex) {
+    if (col.key === "index") {
+      return "<td class=\"r\">" + esc(String(rowIndex + 1)) + "</td>";
+    }
     if (col.key === "name") {
       return "<td class=\"qname\"><span class=\"qname-title\">" + esc(row.name) + "</span>"
         + (q.showProduction === true && row.production ? "<span class=\"qprod\">" + esc(row.production) + "</span>" : "")
@@ -8805,6 +8857,7 @@
         ctx.textAlign = "right";
         qCanvasFont(ctx, "400", 19);
         ctx.fillStyle = "#334155";
+        if (colOf.index) ctx.fillText(String(ri + 1), x0 + colOf.index.right, y);
         ctx.fillText(nf(r.qty, 0), x0 + colOf.qty.right, y);
         ctx.fillText(money(r.unit), x0 + colOf.unit.right, y);
         if (colOf.discount) ctx.fillText(lineDiscountText(r.discount), x0 + colOf.discount.right, y);
