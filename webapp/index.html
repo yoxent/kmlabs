@@ -1051,6 +1051,11 @@
      without reading twenty numbers. Kept faint enough not to fight the status
      pills beside it. */
   table.cust tr.has-issues td{background:color-mix(in oklch, var(--amber) 4%, transparent)}
+  /* Quote sent, paid in full, delivered, and production done: the transaction
+     is finished. The row stays in the book and recedes, so open work is what
+     the eye lands on. Hover brings it back for reading and for the actions. */
+  table.cust tr.is-settled{opacity:.68}
+  table.cust tbody tr.is-settled:hover{opacity:.92}
   table.cust tr:last-child td{border-bottom:0}
   table.cust tbody tr:hover{background:var(--surface-2)}
   table.cust .num{text-align:right;white-space:nowrap}
@@ -2462,7 +2467,7 @@
       <div class="products-head">
         <div>
           <h2>Customer orders</h2>
-          <p>Every saved quotation, newest first. Load one to reopen it in the Quotation tab.</p>
+          <p>Every saved quotation, earliest quote date first. Load one to reopen it in the Quotation tab.</p>
         </div>
         <div class="toolbar">
           <span class="sync-note" id="custUpdated" aria-live="polite"></span>
@@ -3517,6 +3522,11 @@
   function isCompleted(q) {
     if (!q) return false;
     return (q.orderStatus === "Quote Sent" || q.orderStatus === "Sent to buyer") && (q.payStatus === "Fully Paid" || q.payStatus === "Paid") && q.deliveryStatus === "Delivered";
+  }
+  /* Quote sent, paid, delivered, and production done. The order has been through
+     the whole process, so unfinished-work warnings no longer belong on it. */
+  function isSettled(q) {
+    return isCompleted(q) && productionStatusOf(q) === "Done";
   }
   function completedRecords() {
     return state.quotes.filter(isCompleted);
@@ -4584,11 +4594,12 @@
 
   /* How many saved orders still have something unfinished. The search box can
      hide rows, but a flag that is only filtered out of view is still a flag, so
-     this counts the whole book. */
+     this counts the whole book. A finished order is not unfinished work. */
   function flaggedCustomerCount() {
     var n = 0;
     var quotes = (state && state.quotes) || [];
     for (var i = 0; i < quotes.length; i++) {
+      if (isSettled(quotes[i])) continue;
       if (quoteIssues(quotes[i], function (line) { return lineColorParts(line); }).length) n++;
     }
     return n;
@@ -5735,7 +5746,7 @@
     return n;
   }
 
-  var ui = { search: "", open: {}, productSort: "az", materialSearch: "", materialSort: "name-asc", custSearch: "", custSort: "date-desc", prodView: "waiting", prodGroup: "owner", prodShowCompleted: true, prodSearch: "", prodSort: "delivery-asc" };
+  var ui = { search: "", open: {}, productSort: "az", materialSearch: "", materialSort: "name-asc", custSearch: "", custSort: "date-asc", prodView: "waiting", prodGroup: "owner", prodShowCompleted: true, prodSearch: "", prodSort: "delivery-asc" };
 
   function visibleProducts() {
     var q = ui.search.trim().toLowerCase();
@@ -9829,13 +9840,14 @@
           || String(q.number || "").toLowerCase().indexOf(term) >= 0;
       });
     }
-    list.sort(function (a, b) { return compareCustomers(a, b, ui.custSort || "date-desc"); });
+    list.sort(function (a, b) { return compareCustomers(a, b, ui.custSort || "date-asc"); });
     return list;
   }
 
-  /* First click uses a natural direction. A second click on the same column flips it. */
+  /* First click uses a natural direction. A second click on the same column flips it.
+     Quote date opens on the earliest date, which is also how the list starts. */
   function defaultCustSortDir(key) {
-    return key === "date" || key === "deliveryDate" || key === "items" || key === "total" ? "desc" : "asc";
+    return key === "deliveryDate" || key === "items" || key === "total" ? "desc" : "asc";
   }
 
   function statusRank(list, value) {
@@ -9844,7 +9856,7 @@
   }
 
   function compareCustomers(a, b, mode) {
-    var text = String(mode || "date-desc");
+    var text = String(mode || "date-asc");
     var cut = text.lastIndexOf("-");
     var key = cut < 0 ? "date" : text.slice(0, cut);
     var dir = cut < 0 ? "desc" : text.slice(cut + 1);
@@ -9866,7 +9878,7 @@
   }
 
   function syncCustSortHeaders() {
-    var mode = ui.custSort || "date-desc";
+    var mode = ui.custSort || "date-asc";
     var buttons = document.querySelectorAll("#custTable .th-sort");
     for (var i = 0; i < buttons.length; i++) {
       var btn = buttons[i];
@@ -12177,8 +12189,15 @@
          these, so the row carries a marker rather than the save being refused:
          the buyer may not have chosen yet, and blocking the save would lose the
          rest of the quote with it. */
-      var issues = quoteIssues(q, function (line) { return lineColorParts(line); });
-      html += "<tr data-record=\"" + esc(q.id) + "\"" + (issues.length ? " class=\"has-issues\"" : "") + ">";
+      /* A finished order keeps none of the "still to do" marks. The missing
+         print or colour was a warning while the job was open; once the order
+         has been sent, paid, delivered, and produced, it is no longer unfinished. */
+      var settled = isSettled(q);
+      var issues = settled ? [] : quoteIssues(q, function (line) { return lineColorParts(line); });
+      var classes = [];
+      if (issues.length) classes.push("has-issues");
+      if (settled) classes.push("is-settled");
+      html += "<tr data-record=\"" + esc(q.id) + "\"" + (classes.length ? " class=\"" + classes.join(" ") + "\"" : "") + ">";
       html += "<td class=\"flag\">" + quoteIssueMark(q, issues) + "</td>";
       html += "<td class=\"qnum" + (isEditing ? " is-editing" : "") + "\">" + quoteNumberMark(q, isEditing) + "</td>";
       html += "<td class=\"buyer\">" + esc(q.buyer || "—")
@@ -12214,7 +12233,7 @@
       var btn = t.closest(".th-sort");
       if (!btn) return;
       var key = btn.getAttribute("data-cust-sort");
-      var mode = ui.custSort || "date-desc";
+      var mode = ui.custSort || "date-asc";
       var cut = mode.lastIndexOf("-");
       var currentKey = cut < 0 ? "" : mode.slice(0, cut);
       var currentDir = cut < 0 ? "" : mode.slice(cut + 1);
@@ -13543,7 +13562,7 @@
         return visibleRecords().map(function (q) { return migrateQuoteNumber(q.number); });
       },
       sort: function (mode) {
-        ui.custSort = mode || "date-desc";
+        ui.custSort = mode || "date-asc";
         renderCustomers();
         return visibleRecords().map(function (q) { return migrateQuoteNumber(q.number); });
       },

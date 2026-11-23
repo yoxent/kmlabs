@@ -18,6 +18,7 @@ import {
   clampColorwayQty,
   colorwayAllocation,
   missingPartLabels,
+  missingPrintTextLabels,
   alignLineColorParts,
   quoteIssues,
   absorbRemainderIntoLastWay,
@@ -2463,4 +2464,73 @@ test("an empty quote reports only that, not a missing date as well", () => {
   const issues = quoteIssues({ deliveryDate: "", lines: [] }, () => []);
   assert.equal(issues.length, 1);
   assert.equal(issues[0].kind, "empty");
+});
+
+const PRINT_PARTS = [
+  { key: "case", label: "Case", printPart: { name: "Case", isPrintText: false } },
+  { key: "curve", label: "Curve", printPart: { name: "Curve", isPrintText: true } },
+];
+
+test("a print-text part with no words is flagged", () => {
+  const q = {
+    deliveryDate: "2026-11-27",
+    lines: [{
+      name: "Keychain", qty: 2,
+      colors: [colored("case", "Black", "#111111"), colored("curve", "Gold", "#222222")],
+      printTexts: [],
+    }],
+  };
+  const issues = quoteIssues(q, () => PRINT_PARTS);
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].kind, "print");
+  assert.equal(issues[0].text, "Keychain: no print text for Curve.");
+});
+
+test("a print-text part that has words is not flagged", () => {
+  const q = {
+    deliveryDate: "2026-11-27",
+    lines: [{
+      name: "Keychain", qty: 2,
+      colors: [colored("case", "Black", "#111111"), colored("curve", "Gold", "#222222")],
+      printTexts: [{ part: "Curve", text: "KM" }],
+    }],
+  };
+  assert.deepEqual(quoteIssues(q, () => PRINT_PARTS), []);
+});
+
+test("whitespace-only print text counts as empty", () => {
+  const line = { printTexts: [{ part: "Curve", text: "  \n  " }] };
+  assert.deepEqual(missingPrintTextLabels(line, PRINT_PARTS), ["Curve"]);
+});
+
+test("a part that is not printed text does not need words", () => {
+  const line = { printTexts: [] };
+  assert.deepEqual(missingPrintTextLabels(line, [
+    { key: "case", label: "Case", printPart: { name: "Case", isPrintText: false } },
+  ]), []);
+});
+
+test("an older single printText string fills the one flagged part", () => {
+  const line = { printText: "Hello" };
+  assert.deepEqual(missingPrintTextLabels(line, PRINT_PARTS), []);
+});
+
+test("only the empty print part is named when another already has words", () => {
+  const parts = [
+    { key: "curve", label: "Curve", printPart: { name: "Curve", isPrintText: true } },
+    { key: "dome", label: "Dome", printPart: { name: "Dome Text", isPrintText: true } },
+  ];
+  const line = { printTexts: [{ part: "Curve", text: "KM" }] };
+  assert.deepEqual(missingPrintTextLabels(line, parts), ["Dome Text"]);
+});
+
+test("a missing print does not hide a missing colour", () => {
+  const q = {
+    deliveryDate: "2026-11-27",
+    lines: [{ name: "Keychain", qty: 2, colors: [], printTexts: [] }],
+  };
+  const issues = quoteIssues(q, () => PRINT_PARTS);
+  assert.equal(issues.length, 2);
+  assert.equal(issues[0].kind, "print");
+  assert.equal(issues[1].kind, "color");
 });
