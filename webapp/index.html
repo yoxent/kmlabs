@@ -1484,6 +1484,7 @@
   .prod-color-panel.is-done > summary .prod-color-bit{opacity:.6}
   .prod-color-panel.is-done > summary .colorway-text{text-decoration:line-through}
   .prod-run-owners{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:3px;font-size:11.5px;color:var(--km-muted)}
+  .prod-run-owners .is-done{text-decoration:line-through;opacity:.55}
   .prod-board .pitem .ptime, table.prod .pitem .ptime{color:var(--km-muted);font-variant-numeric:tabular-nums;white-space:nowrap;flex:none}
   /* The colour names sit on their own line, closed until asked for, so they
      never share the product row with the time. */
@@ -1508,6 +1509,7 @@
     display:flex;align-items:center;gap:6px;min-width:0;width:fit-content;max-width:100%;
     font-size:12px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--ink-2);
   }
+  .prod-colors-row .prod-run-check{min-height:0}
   .prod-colors-row .colorway-dots{flex:none}
   .prod-colors-row .colorway-text{flex:0 1 auto;min-width:0;max-width:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .prod-colors-row .colorway-x{flex:none}
@@ -1560,6 +1562,15 @@
     background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-xl);
     box-shadow:var(--shadow);overflow:hidden;
   }
+  .prod-mat + .prod-mat,
+  .prod-card + .prod-card,
+  .prod-card + .prod-mat,
+  .prod-color-panel + .prod-mat{margin-top:10px}
+  /* Done and delivered work sits under one panel at the foot of the board, the
+     same way Unlisted material trails the spools in By Product. */
+  .prod-completed > .prod-mat-h{background:color-mix(in oklch, var(--muted) 55%, var(--surface-2))}
+  .prod-completed-body{display:flex;flex-direction:column;gap:10px;padding:12px 16px 16px}
+  .prod-completed-body > .prod-mat{box-shadow:none}
   /* The left side is two lines (name, then the product and time summary) while the
      right side is one. Centre rather than baseline-align them: a baseline would
      line the piece count up with the name only, leaving it stranded high in the
@@ -1632,8 +1643,11 @@
      says how much of the day that used. */
   .cal-event.k-prod{background:color-mix(in oklch, var(--amber) 22%, var(--surface))}
   .cal-event.k-prod:hover{background:color-mix(in oklch, var(--amber) 34%, var(--surface))}
-  .cal-event.k-prod.is-done{opacity:.6}
-  .cal-event.k-prod.is-done .cal-name{text-decoration:line-through}
+  /* Done or delivered customers stay on the day, muted and struck through so
+     the grid still shows history without looking like open work. */
+  .cal-event.is-done{opacity:.55;color:var(--km-muted)}
+  .cal-event.is-done .cal-name{text-decoration:line-through;color:var(--km-muted)}
+  .cal-event.is-done:hover{opacity:.72}
   /* Payment is a stripe and a mark, kept apart from the chip colour so a
      production day stays amber and a delivery stays blue. Paid work is the one
      the shop makes first, so its mark is the strongest. */
@@ -1785,6 +1799,7 @@
   .cal-item-qty{flex:none;font-variant-numeric:tabular-nums;color:var(--km-muted);font-weight:650}
   .cal-colors{margin-top:6px;display:flex;flex-direction:column;align-items:flex-start;gap:3px}
   .cal-colors .prod-colors-row{font-size:12.5px}
+  .cal-item .pitem-print{margin-top:6px}
   .cal-total{
     display:flex;align-items:baseline;justify-content:space-between;gap:12px;
     margin-top:12px;padding-top:10px;border-top:1px solid var(--line);
@@ -2506,7 +2521,7 @@
       <div class="products-head">
         <div>
           <h2>Production line</h2>
-          <p>By Color, each colour is a panel. Open it for the parts and the words printed in that colour. The customer is named on the row. By Customer, paid work is listed first so an unpaid order does not jump the queue. By Product, the same product is gathered under the spool it prints with.</p>
+          <p>By Color, each colour is a panel. Open it for the parts and the words printed in that colour, and tick a run when it is done. By Customer and By Product tick each colour set the same way. Paid work is listed first so an unpaid order does not jump the queue. By Product gathers the same product under the spool it prints with.</p>
         </div>
         <div class="toolbar">
           <div class="seg" id="prodGroup" role="group" aria-label="Group the production line">
@@ -2518,6 +2533,10 @@
             <button class="btn small seg-btn is-on" type="button" data-prod-view="waiting" aria-pressed="true">Waiting</button>
             <button class="btn small seg-btn" type="button" data-prod-view="scheduled" aria-pressed="false">Scheduled</button>
             <button class="btn small seg-btn" type="button" data-prod-view="all" aria-pressed="false">All</button>
+          </div>
+          <div class="seg" id="prodCompleted" role="radiogroup" aria-label="Completed orders">
+            <button class="btn small seg-btn is-on" type="button" role="radio" data-prod-completed="on" aria-checked="true">Show completed</button>
+            <button class="btn small seg-btn" type="button" role="radio" data-prod-completed="off" aria-checked="false">Hide completed</button>
           </div>
           <label class="prod-soon-set" for="prodSoonDays">
             <span class="prod-soon-lab">Flag a start within</span>
@@ -3318,8 +3337,9 @@
          production date, because a date passing does not mean the work was
          done. */
       productionStatus: normalizeProductionStatus(q.productionStatus),
-      /* Prints marked finished on the By color board. Each key is one part of
-         one colour with one text. Absent or empty means nothing is finished. */
+      /* Prints marked finished on the production line or calendar. Each key is
+         one part of one colour with one text. By Color, By Customer, By Product,
+         and the calendar all read and write this list. Absent means none done. */
       completedPrints: normalizeCompletedPrints(q.completedPrints),
       /* marks a draft that has not been recorded yet, so its number is derived
          at display time rather than fixed at creation */
@@ -5715,7 +5735,7 @@
     return n;
   }
 
-  var ui = { search: "", open: {}, productSort: "az", materialSearch: "", materialSort: "name-asc", custSearch: "", custSort: "date-desc", prodView: "waiting", prodGroup: "owner", prodSearch: "", prodSort: "delivery-asc" };
+  var ui = { search: "", open: {}, productSort: "az", materialSearch: "", materialSort: "name-asc", custSearch: "", custSort: "date-desc", prodView: "waiting", prodGroup: "owner", prodShowCompleted: true, prodSearch: "", prodSort: "delivery-asc" };
 
   function visibleProducts() {
     var q = ui.search.trim().toLowerCase();
@@ -9875,16 +9895,63 @@
     return Math.round(hours * 60);
   }
 
-  /* Orders still to be made: everything except what has already gone out, and
-     except work whose production run is finished. A Done order stays in
-     Customers with its history, but it is off the queue. */
+  /* Open work only: not delivered, and not marked Done. Used for capacity and
+     the Waiting / Scheduled counters so finished jobs free the day. */
   function productionOrders() {
-    return productionEverything().filter(productionIsOpen);
+    return state.quotes.filter(function (q) {
+      return q && q.deliveryStatus !== "Delivered" && productionIsOpen(q);
+    });
   }
 
-  /* Every order that has not been delivered, finished work included. */
+  /* Undelivered orders, Done included. Used when the board should keep finished
+     production visible without bringing delivered history back. */
   function productionEverything() {
     return state.quotes.filter(function (q) { return q && q.deliveryStatus !== "Delivered"; });
+  }
+
+  /* What the production board lists for the current completed toggle. Show
+     completed (default) keeps Done and Delivered rows; hide drops both. */
+  function productionBoardSource() {
+    if (ui.prodShowCompleted === false) return productionOrders();
+    return (state.quotes || []).filter(Boolean);
+  }
+
+  function productionBoardFinished(q) {
+    return !q || q.deliveryStatus === "Delivered" || !productionIsOpen(q);
+  }
+
+  /* Open work first; finished orders drop into the Completed panel at the end. */
+  function productionSplitRows(rows) {
+    var open = [];
+    var done = [];
+    (rows || []).forEach(function (row) {
+      if (productionBoardFinished(row && row.quote)) done.push(row);
+      else open.push(row);
+    });
+    return { open: open, done: done };
+  }
+
+  function productionCompletedPanelHtml(innerHtml, count) {
+    if (!innerHtml) return "";
+    var orders = count === 1 ? "1 order" : String(count) + " orders";
+    return "<section class=\"prod-mat prod-completed\" data-prod-completed-panel=\"1\">"
+      + "<header class=\"prod-mat-h\"><div><h3>Completed</h3>"
+      + "<p>" + orders + "</p></div></header>"
+      + "<div class=\"prod-completed-body\">" + innerHtml + "</div>"
+      + "</section>";
+  }
+
+  function productionGroupHtml(rows, group) {
+    if (!(rows || []).length) return "";
+    if (group === "material") return productionMaterialHtml(rows);
+    if (group === "color") return productionColorRunHtml(rows);
+    return productionOwnerHtml(rows);
+  }
+
+  function productionBoardHtml(rows, group) {
+    var parts = productionSplitRows(rows);
+    return productionGroupHtml(parts.open, group)
+      + productionCompletedPanelHtml(productionGroupHtml(parts.done, group), parts.done.length);
   }
 
   function productionNeed(q) {
@@ -9947,10 +10014,7 @@
     var view = ui.prodView || "waiting";
     var load = scheduleMinutesByDate(productionOrders());
     var cap = capacityMinutes();
-    /* All also lists work already marked Done. Without that, a status set by
-       mistake could only be undone from the Quotation tab. */
-    var source = view === "all" ? productionEverything() : productionOrders();
-    var rows = source.map(function (q) { return productionRow(q, load, cap); }).filter(function (row) {
+    var rows = productionBoardSource().map(function (q) { return productionRow(q, load, cap); }).filter(function (row) {
       var scheduled = quoteHasSchedule(row.quote);
       if (view === "waiting" && scheduled) return false;
       if (view === "scheduled" && !scheduled) return false;
@@ -10074,7 +10138,7 @@
     });
     return ordered.map(function (row) {
       var q = row.quote;
-      return "<article class=\"prod-card " + calendarPayClass(q) + (productionIsOpen(q) ? "" : " is-finished") + "\" data-prod-row=\"" + esc(q.id) + "\">"
+      return "<article class=\"prod-card " + calendarPayClass(q) + (productionBoardFinished(q) ? " is-finished" : "") + "\" data-prod-row=\"" + esc(q.id) + "\">"
         + "<div class=\"prod-card-main\">"
         + "<div class=\"prod-card-top\"><div>"
         + "<div class=\"pwho\">" + esc(q.buyer || "Unnamed customer") + "</div>"
@@ -10374,12 +10438,15 @@
           if (b.qty !== a.qty) return b.qty - a.qty;
           return String(a.quote.buyer || "").localeCompare(String(b.quote.buyer || ""), undefined, { sensitivity: "base" });
         });
+        var doneOwners = 0;
         var who = owners.map(function (owner) {
-          return "<span>" + esc(owner.quote.buyer || "Unnamed customer") + " × " + owner.qty + "</span>";
+          var ownerDone = quoteHasPrint(owner.quote, run.printKey);
+          if (ownerDone) doneOwners += 1;
+          return "<span" + (ownerDone ? " class=\"is-done\"" : "") + ">"
+            + esc(owner.quote.buyer || "Unnamed customer") + " × " + owner.qty + "</span>";
         }).join("");
-        var finished = owners.length > 0 && owners.every(function (owner) {
-          return quoteHasPrint(owner.quote, run.printKey);
-        });
+        var finished = owners.length > 0 && doneOwners === owners.length;
+        var partial = doneOwners > 0 && !finished;
         if (!finished) panelDone = false;
         var label = run.part || (run.text ? "Text" : "Piece");
         var ownerIds = owners.map(function (owner) { return owner.quote.id; }).join(",");
@@ -10388,6 +10455,7 @@
           + "<input type=\"checkbox\" data-prod-print=\"" + esc(run.printKey) + "\""
           + " data-prod-print-owners=\"" + esc(ownerIds) + "\""
           + (finished ? " checked" : "")
+          + (partial ? " data-prod-print-partial=\"1\"" : "")
           + " aria-label=\"Mark " + esc(label) + " print complete\">"
           + "</label>"
           + "<div class=\"prod-color-run-main\">"
@@ -10411,8 +10479,8 @@
     }).join("");
   }
 
-  /* A finished print is the same job the By color checkbox stores. These views
-     do not have their own check, so they only show the strike. */
+  /* A finished print is the same job the By color checkbox stores. By Customer
+     and By Product tick each colour set; the strike still follows each print. */
   function partPrintDone(q, line, part, chosen) {
     if (!q) return false;
     var hex = chosen && chosen.hex ? chosen.hex : "";
@@ -10426,10 +10494,8 @@
   }
   function linePrintsDone(q, line) {
     if (!q) return false;
-    var pieces = lineColorPieces(line).filter(function (p) { return p.qty; });
-    return pieces.length > 0 && pieces.every(function (p) {
-      return quoteHasPrint(q, piecePrintKey(p));
-    });
+    var keys = linePrintKeys(line);
+    return keys.length > 0 && keys.every(function (key) { return quoteHasPrint(q, key); });
   }
   function lineTextDone(q, line) {
     if (!q) return false;
@@ -10450,6 +10516,45 @@
   /* Which production colour list is open. A refresh rebuilds the board, and
      this is what puts a list the reader had opened back the way they left it. */
   var PROD_COLOR_OPEN = {};
+
+  /* Print keys for one colour set on a line. A colour way is every part in that
+     combination; a plain colour is every piece that uses that hex. */
+  function colorSetPrintKeys(line, way, color) {
+    var seen = {};
+    var keys = [];
+    function add(piece) {
+      if (!piece || !piece.qty) return;
+      var key = piecePrintKey(piece);
+      if (seen[key]) return;
+      seen[key] = true;
+      keys.push(key);
+    }
+    if (way) {
+      var parts = lineColorParts(line);
+      var text = linePrintShown(line);
+      var onPart = lineTextOnPart(parts, text);
+      var qty = Math.max(0, Math.round(num(way && way.qty, 0)));
+      parts.forEach(function (part) {
+        var chosen = findColorwayColor(way, part.key);
+        var hex = chosen && chosen.hex ? chosen.hex : "";
+        add({
+          qty: qty,
+          text: onPart[part.key] ? text : "",
+          part: part.label || "",
+          materialId: part.materialId || "",
+          hex: hex,
+          name: hex ? (chosen.name || hex) : ""
+        });
+      });
+      return keys;
+    }
+    if (color && color.hex) {
+      lineColorPieces(line).forEach(function (piece) {
+        if ((piece.hex || "") === color.hex) add(piece);
+      });
+    }
+    return keys;
+  }
 
   /* One entry per combination that is actually being made: the dots for the
      closed line, and the names for the open one. A single-part line keeps its
@@ -10482,7 +10587,10 @@
             + "</span>");
         });
         var qty = Math.max(0, Math.round(num(way && way.qty, 0)));
-        var done = named > 0 && namedDone === named;
+        var printKeys = colorSetPrintKeys(line, way, null);
+        var done = printKeys.length > 0
+          ? printKeys.every(function (key) { return quoteHasPrint(q, key); })
+          : (named > 0 && namedDone === named);
         var row = bits.length
           ? bits.join("<span class=\"prod-color-sep\">·</span>")
             + "<span class=\"colorway-x\">×" + esc(String(qty)) + "</span>"
@@ -10490,7 +10598,8 @@
         return {
           dots: "<span class=\"colorway-dots\">" + dots + "</span>",
           row: row,
-          done: done
+          done: done,
+          printKeys: printKeys
         };
       });
     }
@@ -10499,11 +10608,9 @@
     return (Array.isArray(line.colors) ? line.colors : []).filter(function (color) {
       return color && color.hex && (!color.part || valid[color.part]);
     }).map(function (color) {
-      var pieces = q ? lineColorPieces(line).filter(function (p) {
-        return p.qty && (p.hex || "") === color.hex;
-      }) : [];
-      var done = pieces.length > 0 && pieces.every(function (p) {
-        return quoteHasPrint(q, piecePrintKey(p));
+      var printKeys = colorSetPrintKeys(line, null, color);
+      var done = printKeys.length > 0 && printKeys.every(function (key) {
+        return quoteHasPrint(q, key);
       });
       var mark = done ? " class=\"is-done\"" : "";
       var dot = "<span class=\"colorway-dots\"><i style=\"background:" + esc(color.hex) + "\"" + mark + "></i></span>";
@@ -10511,7 +10618,8 @@
         dots: dot,
         row: "<span class=\"prod-color-bit" + (done ? " is-done" : "") + "\">" + dot
           + "<span class=\"colorway-text\">" + esc(color.name || "") + "</span></span>",
-        done: done
+        done: done,
+        printKeys: printKeys
       };
     });
   }
@@ -10528,7 +10636,17 @@
     }).join("");
     if (extra > 0) marks += "<span class=\"color-more\">+" + extra + "</span>";
     var rows = entries.map(function (entry) {
-      return "<div class=\"prod-colors-row" + (entry.done ? " is-done" : "") + "\">" + entry.row + "</div>";
+      var check = "";
+      if (q && entry.printKeys && entry.printKeys.length) {
+        check = "<label class=\"prod-run-check\">"
+          + "<input type=\"checkbox\" data-prod-prints=\"" + esc(entry.printKeys.join("\u001e")) + "\""
+          + " data-prod-print-owners=\"" + esc(q.id) + "\""
+          + (entry.done ? " checked" : "")
+          + " aria-label=\"Mark color set complete\">"
+          + "</label>";
+      }
+      return "<div class=\"prod-colors-row" + (entry.done ? " is-done" : "") + "\">"
+        + check + entry.row + "</div>";
     }).join("");
     return "<details class=\"prod-colors\"" + (PROD_COLOR_OPEN[key] ? " open" : "")
       + " data-prod-colors=\"" + esc(key) + "\">"
@@ -10755,11 +10873,14 @@
       return;
     }
 
-    prodEls.board.innerHTML = group === "material"
-      ? productionMaterialHtml(rows)
-      : (group === "color" ? productionColorRunHtml(rows) : productionOwnerHtml(rows));
+    prodEls.board.innerHTML = productionBoardHtml(rows, group);
     /* A rebuild replaces the element a tip was pinned to, so drop any leftover. */
     clearPinTip(prodEls.board);
+    /* Some-but-not-all owners finished: show the mixed state so a tick on By
+       Customer still reads here before every customer is done. */
+    Array.prototype.forEach.call(prodEls.board.querySelectorAll("input[data-prod-print-partial]"), function (el) {
+      el.indeterminate = true;
+    });
   }
 
   /* Every change to a schedule goes through here so the rules and the shared
@@ -10937,8 +11058,8 @@
     if (input) input.focus();
   }
 
-  /* The production state is chosen, not derived. Marking an order Done takes it
-     off the queue and frees the day it was booked on. */
+  /* The production state is chosen, not derived. Marking an order Done frees
+     its booked capacity, but the row stays on the board muted. */
   function setProductionStatus(quoteId, value) {
     var q = findRecord(quoteId);
     if (!q) return;
@@ -10947,6 +11068,8 @@
       state.current.productionStatus = q.productionStatus;
     }
     save();
+    renderProduction();
+    renderCalendar();
     renderCustomers();
     renderQuote();
   }
@@ -10963,19 +11086,32 @@
       piece && piece.text || ""
     ].join("\u001f");
   }
-  function quotePrintKeys(q) {
+  function linePrintKeys(line) {
     var seen = {};
     var keys = [];
-    (q && q.lines || []).forEach(function (line) {
-      lineColorPieces(line).forEach(function (piece) {
-        if (!piece.qty) return;
-        var key = piecePrintKey(piece);
+    lineColorPieces(line).forEach(function (piece) {
+      if (!piece.qty) return;
+      var key = piecePrintKey(piece);
+      if (seen[key]) return;
+      seen[key] = true;
+      keys.push(key);
+    });
+    return keys;
+  }
+  function lineListPrintKeys(lines) {
+    var seen = {};
+    var keys = [];
+    (lines || []).forEach(function (line) {
+      linePrintKeys(line).forEach(function (key) {
         if (seen[key]) return;
         seen[key] = true;
         keys.push(key);
       });
     });
     return keys;
+  }
+  function quotePrintKeys(q) {
+    return lineListPrintKeys(q && q.lines);
   }
   function quoteHasPrint(q, key) {
     return !!key && normalizeCompletedPrints(q && q.completedPrints).indexOf(key) >= 0;
@@ -10994,19 +11130,22 @@
     else if (status === "Done") q.productionStatus = "Started";
     else if (any && status === "Pending") q.productionStatus = "Started";
   }
-  function setProductionPrint(key, ownerIds, checked) {
-    if (!key) return;
+  function setProductionPrints(keys, ownerIds, checked) {
+    var list = (keys || []).filter(Boolean);
+    if (!list.length) return;
     (ownerIds || []).forEach(function (id) {
       var q = findRecord(id);
       if (!q) return;
-      var list = normalizeCompletedPrints(q.completedPrints);
-      var at = list.indexOf(key);
-      if (checked && at < 0) list.push(key);
-      if (!checked && at >= 0) list.splice(at, 1);
-      q.completedPrints = list;
+      var next = normalizeCompletedPrints(q.completedPrints);
+      list.forEach(function (key) {
+        var at = next.indexOf(key);
+        if (checked && at < 0) next.push(key);
+        if (!checked && at >= 0) next.splice(at, 1);
+      });
+      q.completedPrints = next;
       applyPrintCompletion(q);
       if (state.current && state.current.id === q.id && state.current !== q) {
-        state.current.completedPrints = list.slice();
+        state.current.completedPrints = next.slice();
         state.current.productionStatus = q.productionStatus;
       }
     });
@@ -11015,6 +11154,24 @@
     renderCalendar();
     renderCustomers();
     renderQuote();
+  }
+  function setProductionPrint(key, ownerIds, checked) {
+    if (!key) return;
+    setProductionPrints([key], ownerIds, checked);
+  }
+  /* One handler for every checklist: By Color (one print, many owners), By
+     Customer / By Product / calendar (one colour set, one owner). */
+  function applyProductionPrintInput(el) {
+    if (!el || !el.getAttribute) return false;
+    if (!el.hasAttribute("data-prod-print") && !el.hasAttribute("data-prod-prints")) return false;
+    var owners = el.getAttribute("data-prod-print-owners") || "";
+    var ownerIds = owners ? owners.split(",") : [];
+    if (el.hasAttribute("data-prod-prints")) {
+      setProductionPrints((el.getAttribute("data-prod-prints") || "").split("\u001e"), ownerIds, !!el.checked);
+    } else {
+      setProductionPrint(el.getAttribute("data-prod-print"), ownerIds, !!el.checked);
+    }
+    return true;
   }
 
   function setProductionMinutes(quoteId, entryId, value) {
@@ -11054,6 +11211,7 @@
     var search = document.getElementById("prodSearch");
     var seg = document.getElementById("prodFilter");
     var group = document.getElementById("prodGroup");
+    var completed = document.getElementById("prodCompleted");
     var soonInput = document.getElementById("prodSoonDays");
     if (!prodEls.board) return;
 
@@ -11112,6 +11270,22 @@
         renderProduction();
       });
     }
+    if (completed) {
+      completed.addEventListener("click", function (ev) {
+        var t = ev.target;
+        if (!(t instanceof Element)) return;
+        var btn = t.closest("[data-prod-completed]");
+        if (!btn) return;
+        ui.prodShowCompleted = btn.getAttribute("data-prod-completed") !== "off";
+        var all = completed.querySelectorAll("[data-prod-completed]");
+        for (var i = 0; i < all.length; i++) {
+          var on = all[i] === btn;
+          all[i].classList.toggle("is-on", on);
+          all[i].setAttribute("aria-checked", on ? "true" : "false");
+        }
+        renderProduction();
+      });
+    }
 
     /* toggle does not bubble, so this listens on the way down. The open flag
        is remembered before the next rebuild replaces the element. */
@@ -11162,11 +11336,7 @@
     prodEls.board.addEventListener("change", function (ev) {
       var el = ev.target;
       if (!el || !el.getAttribute) return;
-      if (el.hasAttribute("data-prod-print")) {
-        var owners = el.getAttribute("data-prod-print-owners") || "";
-        setProductionPrint(el.getAttribute("data-prod-print"), owners ? owners.split(",") : [], !!el.checked);
-        return;
-      }
+      if (applyProductionPrintInput(el)) return;
       var dateRef = el.getAttribute("data-prod-date");
       if (dateRef) {
         var parts = dateRef.split(":");
@@ -11204,7 +11374,7 @@
   var CAL_DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
   var calNow = new Date();
   var calView = { year: calNow.getFullYear(), month: calNow.getMonth() };
-  var calModal = { open: false, quoteId: "", trigger: null };
+  var calModal = { open: false, quoteId: "", kind: "", trigger: null };
   var calGridKey = "";
   var calEls = {};
 
@@ -11238,14 +11408,23 @@
     if (byName) return byName;
     return quoteNumberRank(a) - quoteNumberRank(b);
   }
+  function calendarChipDone(q, kind) {
+    if (!q) return false;
+    if (q.deliveryStatus === "Delivered" || isCompleted(q)) return true;
+    return kind === "production" && productionStatusOf(q) === "Done";
+  }
   function calendarDayProduction(iso) {
-    return productionEverything().filter(function (q) {
-      /* A finished order stays on its day once its prints were checked off, so
-         the chip can be struck through. Older Done orders with no checks stay
-         off the grid, the same as before. */
-      if (!productionIsOpen(q) && !normalizeCompletedPrints(q.completedPrints).length) return false;
-      return (q.production || []).some(function (e) { return e && e.date === iso; });
-    }).sort(calendarCompare);
+    /* Every booked production day stays on the grid, including Done and
+       delivered work. Those chips are muted and struck through instead of
+       being dropped from the day. */
+    return state.quotes.filter(function (q) {
+      return q && (q.production || []).some(function (e) { return e && e.date === iso; });
+    }).sort(function (a, b) {
+      var aDone = calendarChipDone(a, "production") ? 1 : 0;
+      var bDone = calendarChipDone(b, "production") ? 1 : 0;
+      if (aDone !== bDone) return aDone - bDone;
+      return calendarCompare(a, b);
+    });
   }
   function calendarProductionMinutes(q, iso) {
     var total = 0;
@@ -11255,7 +11434,12 @@
     return total;
   }
   function calendarDayQuotes(iso) {
-    return state.quotes.filter(function (q) { return q.deliveryDate === iso; }).sort(calendarCompare);
+    return state.quotes.filter(function (q) { return q.deliveryDate === iso; }).sort(function (a, b) {
+      var aDone = calendarChipDone(a, "delivery") ? 1 : 0;
+      var bDone = calendarChipDone(b, "delivery") ? 1 : 0;
+      if (aDone !== bDone) return aDone - bDone;
+      return calendarCompare(a, b);
+    });
   }
   function calendarPeekButton(q) {
     return "<button class=\"cal-peek\" type=\"button\" data-cal-peek=\"" + esc(q.id) + "\""
@@ -11268,7 +11452,7 @@
   function calendarEventButton(q, kind, iso, text, title) {
     var rank = calendarPayRank(q);
     var mark = rank >= 2 ? "✓" : (rank === 1 ? "½" : "");
-    var finished = kind === "production" && productionStatusOf(q) === "Done";
+    var finished = calendarChipDone(q, kind);
     return "<div class=\"cal-event" + (kind === "production" ? " k-prod" : "") + (finished ? " is-done" : "") + " " + calendarPayClass(q) + "\""
       + " data-cal-quote=\"" + esc(q.id) + "\""
       + " data-cal-kind=\"" + kind + "\" data-cal-date=\"" + esc(iso) + "\""
@@ -11311,16 +11495,18 @@
       return esc(formatQuoteDate(e.date) || "—") + " · " + esc(minutes(nonNeg(e.minutes)));
     }).join("<br>");
   }
-  function calendarItemHtml(q) {
+  function calendarItemHtml(q, kind) {
     var lines = q.lines || [];
     if (!lines.length) return "—";
+    var fromProduction = kind === "production";
     return lines.map(function (l) {
       var qty = Math.max(1, Math.round(num(l.qty, 1)));
       var head = "<div class=\"cal-item-name\"><span>" + esc(l.name) + "</span><span class=\"cal-item-qty\">× " + qty + "</span></div>";
-      /* A line with no colours chosen contributes nothing here, so the details
-         stay the product and the count. */
-      var colors = lineColorHtml(q, l);
-      return "<div class=\"cal-item\">" + head + colors + "</div>";
+      /* Gear chips (production dates) keep the colour-set checklist. Delivery
+         chips from the quotation date show the same colours without ticks. */
+      var colors = fromProduction ? productionColorHtml(q, l) : lineColorHtml(q, l);
+      var print = productionPrintHtml(linePrintShown(l), lineTextDone(q, l));
+      return "<div class=\"cal-item\">" + head + colors + print + "</div>";
     }).join("");
   }
   function calendarStatusHtml(value, kind) {
@@ -11332,7 +11518,7 @@
   function calendarSection(title, facts) {
     return "<section class=\"cal-sec\"><h3>" + esc(title) + "</h3><dl>" + facts.join("") + "</dl></section>";
   }
-  function calendarSummaryHtml(q) {
+  function calendarSummaryHtml(q, kind) {
     var notes = String(q.notes || "").trim();
     var social = calendarSocialText(q);
     var schedule = [
@@ -11354,7 +11540,7 @@
       + calendarStatusHtml(q.deliveryStatus, "delivery")
       + "</div></div>";
     var items = "<section class=\"cal-sec\"><h3>Items</h3><div class=\"cal-items\">"
-      + calendarItemHtml(q) + "</div>"
+      + calendarItemHtml(q, kind) + "</div>"
       + "<div class=\"cal-total\"><span>Grand total</span><b>" + esc(money(quoteTotal(q))) + "</b></div></section>";
     var note = notes
       ? "<section class=\"cal-sec\"><h3>Notes</h3><p class=\"cal-notes\">" + esc(notes) + "</p></section>"
@@ -11370,13 +11556,14 @@
     var q = findRecord(calModal.quoteId);
     if (!q) { closeCalendarModal(); return; }
     calEls.modalTitle.textContent = calendarBuyerLabel(q);
-    calEls.modalBody.innerHTML = calendarSummaryHtml(q);
+    calEls.modalBody.innerHTML = calendarSummaryHtml(q, calModal.kind);
   }
-  function openCalendarModal(id, trigger) {
+  function openCalendarModal(id, trigger, kind) {
     var q = findRecord(id);
     if (!q) return;
     calModal.open = true;
     calModal.quoteId = id;
+    calModal.kind = kind === "production" ? "production" : "delivery";
     calModal.trigger = trigger || null;
     refreshCalendarModal();
     calEls.overlay.hidden = false;
@@ -11387,6 +11574,7 @@
     if (!calModal.open) return;
     calModal.open = false;
     calModal.quoteId = "";
+    calModal.kind = "";
     calEls.overlay.hidden = true;
     document.body.style.overflow = "";
     var trigger = calModal.trigger;
@@ -11412,7 +11600,11 @@
     for (var i = 0; i < buttons.length; i++) {
       var on = buttons[i].getAttribute(attr) === value;
       buttons[i].classList.toggle("is-on", on);
-      buttons[i].setAttribute("aria-pressed", on ? "true" : "false");
+      if (buttons[i].getAttribute("role") === "radio") {
+        buttons[i].setAttribute("aria-checked", on ? "true" : "false");
+      } else {
+        buttons[i].setAttribute("aria-pressed", on ? "true" : "false");
+      }
     }
   }
   function openCalendarProduction() {
@@ -11435,6 +11627,11 @@
     else if (view === "scheduled" && !scheduled) view = "waiting";
     ui.prodView = view;
     markProdSeg("prodFilter", "data-prod-view", view);
+    /* Done or delivered work is only on the board when completed is shown. */
+    if (productionBoardFinished(q) && ui.prodShowCompleted === false) {
+      ui.prodShowCompleted = true;
+      markProdSeg("prodCompleted", "data-prod-completed", "on");
+    }
     var term = String(ui.prodSearch || "").trim().toLowerCase();
     if (term && !productionSearchHit(q, term)) {
       ui.prodSearch = "";
@@ -11464,7 +11661,7 @@
     var cap = capacityMinutes();
     var keyParts = [calView.year, calView.month, String(cap)];
     state.quotes.forEach(function (q) {
-      keyParts.push(q.id, q.deliveryDate || "", q.buyer || "", migrateQuoteNumber(q.number), q.payStatus || "", q.isTest === true ? "1" : "0", productionStatusOf(q), normalizeCompletedPrints(q.completedPrints).join("\u001e"));
+      keyParts.push(q.id, q.deliveryDate || "", q.buyer || "", migrateQuoteNumber(q.number), q.payStatus || "", q.deliveryStatus || "", q.isTest === true ? "1" : "0", productionStatusOf(q), normalizeCompletedPrints(q.completedPrints).join("\u001e"));
       (q.production || []).forEach(function (e) { keyParts.push(e.date || "", String(nonNeg(e.minutes))); });
     });
     var key = keyParts.join("\u0001");
@@ -11758,7 +11955,7 @@
       if (!peek || !calEls.grid.contains(peek)) return;
       var btn = peek.closest("[data-cal-quote]");
       if (!btn) return;
-      openCalendarModal(btn.getAttribute("data-cal-quote"), peek);
+      openCalendarModal(btn.getAttribute("data-cal-quote"), peek, btn.getAttribute("data-cal-kind") || "");
     });
 
     /* A chip is dragged with pointer events rather than HTML5 drag and drop, so
@@ -11825,6 +12022,11 @@
     calEls.close.addEventListener("click", closeCalendarModal);
     calEls.openQuote.addEventListener("click", openCalendarQuotation);
     if (calEls.openProduction) calEls.openProduction.addEventListener("click", openCalendarProduction);
+    if (calEls.modalBody) {
+      calEls.modalBody.addEventListener("change", function (ev) {
+        applyProductionPrintInput(ev.target);
+      });
+    }
     calEls.overlay.addEventListener("mousedown", function (ev) {
       if (ev.target === calEls.overlay) closeCalendarModal();
     });
