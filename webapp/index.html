@@ -1428,7 +1428,7 @@
   table.prod td{vertical-align:top}
   .prod-board .pwho, table.prod .pwho{font-weight:650;color:var(--ink)}
   .prod-board .pnum, table.prod .pnum{font-size:11.5px;color:var(--km-muted);font-variant-numeric:tabular-nums}
-  .prod-board .pitems, table.prod .pitems{margin-top:5px;display:flex;flex-direction:column;gap:2px}
+  .prod-board .pitems, table.prod .pitems{margin-top:5px;display:flex;flex-direction:column;gap:12px}
   .prod-board .pitem, table.prod .pitem{font-size:12px;color:var(--ink-2);display:flex;flex-direction:column;align-items:stretch;gap:2px}
   .pitem-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0}
   .pitem-head > span:first-child{min-width:0}
@@ -1477,7 +1477,8 @@
   /* The same finished print, seen from the customer card or the material group.
      Only the part that was checked is struck; the rest of the order stays open. */
   .prod-color-bit.is-done{opacity:.55}
-  .prod-color-bit.is-done .colorway-text{text-decoration:line-through}
+  .prod-color-bit.is-done .colorway-text,
+  .prod-color-bit.is-done .prod-color-part{text-decoration:line-through}
   .colorway-dots i.is-done{opacity:.45}
   .prod-colors-row.is-done .colorway-x{text-decoration:line-through;opacity:.55}
   .pitem.is-done .pitem-head > span:first-child{text-decoration:line-through;opacity:.55}
@@ -1518,10 +1519,13 @@
   .prod-colors-row .colorway-dots{flex:none}
   .prod-colors-row .colorway-text{flex:0 1 auto;min-width:0;max-width:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .prod-colors-row .colorway-x{flex:none}
-  /* An open row is one swatch beside its colour name, then the next colour, then
-     the quantity. The part name stays off this line. */
+  /* An open row is one swatch beside its colour name and part, then the next
+     colour, then the quantity. The part is muted so the colour still leads. */
   .prod-colors-row .prod-color-bit{display:inline-flex;align-items:center;gap:4px;min-width:0}
   .prod-colors-row .prod-color-sep{flex:none;color:var(--km-muted)}
+  .prod-colors-row .prod-color-part{
+    flex:none;font-weight:400;font-size:11px;color:var(--km-muted);letter-spacing:0;
+  }
   .prod-board .pmeta, table.prod .pmeta{margin-top:6px;display:flex;gap:4px;flex-wrap:wrap}
   .prod-board .pnone, table.prod .pnone{font-size:12px;color:var(--km-muted);font-style:italic}
   .prod-dates{display:flex;flex-direction:column;gap:6px;min-width:13rem}
@@ -9966,14 +9970,40 @@
       + productionCompletedPanelHtml(productionGroupHtml(parts.done, group), parts.done.length);
   }
 
+  /* Minutes still left on a line after completedPrints. Timed pieces drop out
+     by partRunMinutes; when the product is gone and only quote text remains,
+     unfinished print keys take a matching share of the line total. */
+  function lineRemainingMinutes(q, line, fullMinutes) {
+    var full = nonNeg(fullMinutes);
+    var keys = linePrintKeys(line);
+    if (!keys.length) return full;
+    var doneCount = 0;
+    keys.forEach(function (key) {
+      if (quoteHasPrint(q, key)) doneCount += 1;
+    });
+    if (doneCount === 0) return full;
+    if (doneCount === keys.length) return 0;
+    var open = 0;
+    var all = 0;
+    lineColorPieces(line).forEach(function (piece) {
+      if (!piece || !piece.qty) return;
+      var m = partRunMinutes(line, piece);
+      all += m;
+      if (!quoteHasPrint(q, piecePrintKey(piece))) open += m;
+    });
+    if (all > 0) return open;
+    return full * (keys.length - doneCount) / keys.length;
+  }
+
   function productionNeed(q) {
     var total = 0;
     var estimated = false;
     (q.lines || []).forEach(function (line) {
       var product = line && line.productId ? findProduct(line.productId) : null;
       var part = lineProductionMinutes(line, product);
-      total += part.minutes;
-      if (part.estimated && part.minutes > 0) estimated = true;
+      var remaining = lineRemainingMinutes(q, line, part.minutes);
+      total += remaining;
+      if (part.estimated && remaining > 0) estimated = true;
     });
     return { minutes: total, estimated: estimated };
   }
@@ -10306,7 +10336,8 @@
     var text = linePrintShown(line);
     var onPart = lineTextOnPart(parts, text);
     var lineQty = Math.max(1, Math.round(num(line && line.qty, 1)));
-    function one(part, qty, chosen) {
+    var lineId = line && typeof line.id === "string" ? line.id : "";
+    function one(part, qty, chosen, wayId) {
       var hex = chosen && chosen.hex ? chosen.hex : "";
       return {
         qty: qty,
@@ -10315,7 +10346,11 @@
         materialId: part.materialId || "",
         hex: hex,
         name: hex ? (chosen.name || hex) : "",
-        printPart: part.printPart || null
+        printPart: part.printPart || null,
+        /* Line + colour-way keep Case Black for one set from completing the
+           same Case Black on a different set or a different line. */
+        lineId: lineId,
+        wayId: wayId || ""
       };
     }
     var ways = colorwaySetsFor(line, parts).sets.filter(function (way) {
@@ -10325,15 +10360,16 @@
       var fromWays = [];
       ways.forEach(function (way) {
         var qty = Math.max(0, Math.round(num(way.qty, 0)));
+        var wayId = way && typeof way.id === "string" ? way.id : "";
         parts.forEach(function (part) {
-          fromWays.push(one(part, qty, findColorwayColor(way, part.key)));
+          fromWays.push(one(part, qty, findColorwayColor(way, part.key), wayId));
         });
       });
       return fromWays;
     }
     if (parts.length) {
       return parts.map(function (part) {
-        return one(part, lineQty, lineColorFor(line, part.key));
+        return one(part, lineQty, lineColorFor(line, part.key), "");
       });
     }
     return lineMaterialShares(line).map(function (share) {
@@ -10344,7 +10380,9 @@
         materialId: share.id || "",
         hex: "",
         name: "",
-        printPart: null
+        printPart: null,
+        lineId: lineId,
+        wayId: ""
       };
     });
   }
@@ -10400,17 +10438,20 @@
             panel.runs[sig] = {
               part: piece.part || "",
               text: piece.text || "",
-              printKey: piecePrintKey(piece),
               qty: 0,
               owners: {}
             };
           }
           var run = panel.runs[sig];
+          var printKey = piecePrintKey(piece);
           run.qty += piece.qty;
           panel.qty += piece.qty;
           panel.minutes += partRunMinutes(line, piece);
-          if (!run.owners[q.id]) run.owners[q.id] = { quote: q, qty: 0 };
+          if (!run.owners[q.id]) run.owners[q.id] = { quote: q, qty: 0, printKeys: [] };
           run.owners[q.id].qty += piece.qty;
+          if (run.owners[q.id].printKeys.indexOf(printKey) < 0) {
+            run.owners[q.id].printKeys.push(printKey);
+          }
         });
       });
     });
@@ -10451,8 +10492,15 @@
           return String(a.quote.buyer || "").localeCompare(String(b.quote.buyer || ""), undefined, { sensitivity: "base" });
         });
         var doneOwners = 0;
+        var runKeys = [];
         var who = owners.map(function (owner) {
-          var ownerDone = quoteHasPrint(owner.quote, run.printKey);
+          var keys = owner.printKeys || [];
+          keys.forEach(function (key) {
+            if (runKeys.indexOf(key) < 0) runKeys.push(key);
+          });
+          var ownerDone = keys.length > 0 && keys.every(function (key) {
+            return quoteHasPrint(owner.quote, key);
+          });
           if (ownerDone) doneOwners += 1;
           return "<span" + (ownerDone ? " class=\"is-done\"" : "") + ">"
             + esc(owner.quote.buyer || "Unnamed customer") + " × " + owner.qty + "</span>";
@@ -10462,9 +10510,11 @@
         if (!finished) panelDone = false;
         var label = run.part || (run.text ? "Text" : "Piece");
         var ownerIds = owners.map(function (owner) { return owner.quote.id; }).join(",");
+        /* One By Color tick still batches every matching Case Black; each key is
+           scoped to its line and set so Customer / Product checkboxes stay apart. */
         return "<div class=\"prod-color-run" + (finished ? " is-done" : "") + "\">"
           + "<label class=\"prod-run-check\">"
-          + "<input type=\"checkbox\" data-prod-print=\"" + esc(run.printKey) + "\""
+          + "<input type=\"checkbox\" data-prod-prints=\"" + esc(runKeys.join("\u001e")) + "\""
           + " data-prod-print-owners=\"" + esc(ownerIds) + "\""
           + (finished ? " checked" : "")
           + (partial ? " data-prod-print-partial=\"1\"" : "")
@@ -10492,13 +10542,18 @@
   }
 
   /* A finished print is the same job the By color checkbox stores. By Customer
-     and By Product tick each colour set; the strike still follows each print. */
-  function partPrintDone(q, line, part, chosen) {
+     and By Product tick each colour set; the strike still follows each print.
+     `way` keeps the strike on this set's Case Black from borrowing another set's. */
+  function partPrintDone(q, line, part, chosen, way) {
     if (!q) return false;
     var hex = chosen && chosen.hex ? chosen.hex : "";
     var label = part && part.label || "";
+    var wayId = way && typeof way.id === "string" ? way.id : "";
     var pieces = lineColorPieces(line).filter(function (p) {
-      return p.qty && (p.part || "") === label && (p.hex || "") === hex;
+      if (!p || !p.qty) return false;
+      if ((p.part || "") !== label || (p.hex || "") !== hex) return false;
+      if (wayId) return (p.wayId || "") === wayId;
+      return true;
     });
     return pieces.length > 0 && pieces.every(function (p) {
       return quoteHasPrint(q, piecePrintKey(p));
@@ -10546,6 +10601,8 @@
       var text = linePrintShown(line);
       var onPart = lineTextOnPart(parts, text);
       var qty = Math.max(0, Math.round(num(way && way.qty, 0)));
+      var lineId = line && typeof line.id === "string" ? line.id : "";
+      var wayId = way && typeof way.id === "string" ? way.id : "";
       parts.forEach(function (part) {
         var chosen = findColorwayColor(way, part.key);
         var hex = chosen && chosen.hex ? chosen.hex : "";
@@ -10555,7 +10612,9 @@
           part: part.label || "",
           materialId: part.materialId || "",
           hex: hex,
-          name: hex ? (chosen.name || hex) : ""
+          name: hex ? (chosen.name || hex) : "",
+          lineId: lineId,
+          wayId: wayId
         });
       });
       return keys;
@@ -10566,6 +10625,14 @@
       });
     }
     return keys;
+  }
+
+  /* Part label beside a colour name on an open production / calendar row.
+     Muted so Red(Case) · Black(Curve) still reads as colours first. */
+  function prodColorPartHtml(label) {
+    var name = String(label || "").trim();
+    if (!name) return "";
+    return "<span class=\"prod-color-part\">(" + esc(name) + ")</span>";
   }
 
   /* One entry per combination that is actually being made: the dots for the
@@ -10585,7 +10652,7 @@
         parts.forEach(function (part) {
           var chosen = findColorwayColor(way, part.key);
           var hex = chosen && chosen.hex ? chosen.hex : "";
-          var done = partPrintDone(q, line, part, chosen);
+          var done = partPrintDone(q, line, part, chosen, way);
           var swatchClass = (hex ? "" : "is-empty") + (done ? " is-done" : "");
           dots += "<i" + (hex ? " style=\"background:" + esc(hex) + "\"" : "")
             + (swatchClass ? " class=\"" + swatchClass.trim() + "\"" : "") + "></i>";
@@ -10596,6 +10663,7 @@
             + "<span class=\"colorway-dots\"><i style=\"background:" + esc(hex) + "\""
             + (done ? " class=\"is-done\"" : "") + "></i></span>"
             + "<span class=\"colorway-text\">" + esc(chosen.name || hex) + "</span>"
+            + prodColorPartHtml(part.label)
             + "</span>");
         });
         var qty = Math.max(0, Math.round(num(way && way.qty, 0)));
@@ -10616,7 +10684,11 @@
       });
     }
     var valid = {};
-    parts.forEach(function (part) { valid[part.key] = true; });
+    var labelByKey = {};
+    parts.forEach(function (part) {
+      valid[part.key] = true;
+      labelByKey[part.key] = part.label || "";
+    });
     return (Array.isArray(line.colors) ? line.colors : []).filter(function (color) {
       return color && color.hex && (!color.part || valid[color.part]);
     }).map(function (color) {
@@ -10626,10 +10698,15 @@
       });
       var mark = done ? " class=\"is-done\"" : "";
       var dot = "<span class=\"colorway-dots\"><i style=\"background:" + esc(color.hex) + "\"" + mark + "></i></span>";
+      var partLabel = color.part && labelByKey[color.part]
+        ? labelByKey[color.part]
+        : (parts.length === 1 ? (parts[0].label || "") : "");
       return {
         dots: dot,
         row: "<span class=\"prod-color-bit" + (done ? " is-done" : "") + "\">" + dot
-          + "<span class=\"colorway-text\">" + esc(color.name || "") + "</span></span>",
+          + "<span class=\"colorway-text\">" + esc(color.name || "") + "</span>"
+          + prodColorPartHtml(partLabel)
+          + "</span>",
         done: done,
         printKeys: printKeys
       };
@@ -11086,11 +11163,14 @@
     renderQuote();
   }
 
-  /* The same identity the By color row uses, so a checked box and "every print
-     for this customer" are talking about the same job. */
+  /* One print job: the line and colour-way first, then part / colour / text.
+     Without the line and way, Case Black with no text collided across every
+     set that used it, so ticking Black·Red also struck Black·Beige. */
   function piecePrintKey(piece) {
     var colorName = piece && piece.hex ? (piece.name || piece.hex) : "";
     return [
+      piece && piece.lineId || "",
+      piece && piece.wayId || "",
       piece && piece.part || "",
       piece && piece.hex || "",
       colorName,
