@@ -969,6 +969,36 @@
   }
   .cust-stat .lab{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:650}
   .cust-stat .val{font-size:20px;font-weight:680;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.01em;margin-top:2px}
+  /* The info control sits on the right of the figure it explains. The card
+     stays a status reading; the button is only the way into the breakdown. */
+  .cust-stat.has-action{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .cust-stat-main{min-width:0}
+  /* An SVG mark, not a letter: a glyph's ink box reads off-centre in a round
+     button. Beats .btn.icon on padding so the mark can sit on the true centre. */
+  .btn.icon.cust-info{
+    width:28px;height:28px;padding:0;border-radius:999px;flex:none;
+    display:grid;place-items:center;gap:0;color:var(--km-muted);
+  }
+  .btn.icon.cust-info svg{display:block;width:14px;height:14px}
+  .btn.icon.cust-info:hover{color:var(--ink)}
+  .demand-card{width:min(520px,100%);display:flex;flex-direction:column;max-height:min(640px,calc(100vh - 40px))}
+  .demand-card .modal-body{flex:none}
+  .demand-scroll{flex:1 1 auto;min-height:0;overflow:auto;margin-top:4px}
+  .demand-section{margin-top:16px}
+  .demand-section h3{
+    display:flex;align-items:baseline;justify-content:space-between;gap:12px;
+    margin:0 0 8px;font-size:13px;font-weight:680;letter-spacing:-.01em;color:var(--ink);
+  }
+  .demand-meta{font-size:12px;font-weight:550;color:var(--km-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .demand-list{margin:0;padding:0;list-style:none;border:1px solid var(--line);border-radius:var(--radius-lg);overflow:hidden}
+  .demand-list li{
+    display:flex;align-items:baseline;justify-content:space-between;gap:12px;
+    padding:8px 12px;font-size:13.5px;color:var(--ink-2);border-top:1px solid var(--line-2);
+  }
+  .demand-list li:first-child{border-top:0}
+  .demand-name{min-width:0;overflow-wrap:anywhere}
+  .demand-qty{font-variant-numeric:tabular-nums;font-weight:650;color:var(--ink);white-space:nowrap}
+  .demand-empty{margin:0;font-size:13px;color:var(--km-muted)}
   /* The Production tab's load figure is still a status reading, not a value. */
   .cust-stat .refresh-val{font-size:16px;color:var(--km-muted);font-weight:650}
   .cust-stat .refresh-val.on{color:var(--green)}
@@ -1442,10 +1472,30 @@
   .prod-line{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin-top:6px}
   .prod-line + .prod-line{margin-top:8px}
   .prod-color-panel{
-    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-xl);
-    box-shadow:var(--shadow);overflow:hidden;
+    background:var(--surface);border:0;border-radius:0;
+    box-shadow:none;overflow:hidden;border-top:1px solid var(--line);
   }
-  .prod-color-panel + .prod-color-panel{margin-top:10px}
+  .prod-color-product > .prod-color-panel:first-of-type{border-top:0}
+  /* Material, By Color product, and similar parents share one fold summary. */
+  details.prod-mat > summary.prod-mat-h{
+    list-style:none;cursor:pointer;align-items:center;
+  }
+  details.prod-mat > summary.prod-mat-h > div:first-of-type{flex:1;min-width:0}
+  details.prod-mat > summary.prod-mat-h::-webkit-details-marker{display:none}
+  details.prod-mat > summary.prod-mat-h::marker{content:""}
+  details.prod-mat > summary.prod-mat-h:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
+  details.prod-mat > summary.prod-mat-h .caret{margin:0}
+  details.prod-mat[open] > summary.prod-mat-h .caret{transform:rotate(90deg)}
+  details.prod-mat:not([open]) > summary.prod-mat-h{border-bottom:0}
+  details.prod-product > summary.prod-product-h{
+    list-style:none;cursor:pointer;display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  }
+  details.prod-product > summary.prod-product-h::-webkit-details-marker{display:none}
+  details.prod-product > summary.prod-product-h::marker{content:""}
+  details.prod-product > summary.prod-product-h:focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:4px}
+  details.prod-product > summary.prod-product-h .caret{margin:0;align-self:center}
+  details.prod-product[open] > summary.prod-product-h .caret{transform:rotate(90deg)}
+  details.prod-product > summary.prod-product-h > b{flex:1;min-width:0}
   .prod-color-panel > summary{
     list-style:none;cursor:pointer;
     display:flex;align-items:center;gap:10px;flex-wrap:wrap;
@@ -1549,12 +1599,11 @@
   table.prod tr.is-finished td{opacity:.62}
   /* Three shapes of the same queue. By Customer is a card per order, paid work
      first. By Product is a spool, then the products that share it. By Color
-     is that same spool, then the pieces of one colour, so a run can be counted
-     before the printer is changed. */
+     is a product, then the colours of that product, so a run is never read
+     without knowing what it belongs to. */
   #prodSearch{flex:1 0 220px}
   .prod-card{
-    display:grid;grid-template-columns:minmax(0,1.3fr) minmax(16rem,.8fr);gap:8px 22px;
-    padding:14px 16px;background:var(--surface);border:1px solid var(--line);
+    display:block;padding:14px 16px;background:var(--surface);border:1px solid var(--line);
     border-left-width:3px;border-radius:var(--radius-xl);box-shadow:var(--shadow);
   }
   .prod-card.k-paid{border-left-color:var(--green)}
@@ -1562,6 +1611,20 @@
   .prod-card.k-due{border-left-color:color-mix(in oklch, var(--grey) 70%, var(--line))}
   .prod-card.is-finished{opacity:.62}
   .prod-card.is-target{outline:2px solid var(--ring);outline-offset:2px}
+  .prod-card > summary.prod-card-sum{
+    list-style:none;cursor:pointer;
+    display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
+  }
+  .prod-card > summary.prod-card-sum::-webkit-details-marker{display:none}
+  .prod-card > summary.prod-card-sum::marker{content:""}
+  .prod-card > summary.prod-card-sum:focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:4px}
+  .prod-card > summary.prod-card-sum .caret{margin:0;margin-top:6px}
+  .prod-card[open] > summary.prod-card-sum .caret{transform:rotate(90deg)}
+  .prod-card > summary.prod-card-sum .prod-card-sum-main{flex:1;min-width:0}
+  .prod-card-body{
+    display:grid;grid-template-columns:minmax(0,1.3fr) minmax(16rem,.8fr);gap:8px 22px;
+    margin-top:10px;
+  }
   .prod-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
   .prod-card-meta{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px;font-size:12.5px;color:var(--ink-2)}
   .prod-card-dates{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
@@ -1573,8 +1636,7 @@
   }
   .prod-mat + .prod-mat,
   .prod-card + .prod-card,
-  .prod-card + .prod-mat,
-  .prod-color-panel + .prod-mat{margin-top:10px}
+  .prod-card + .prod-mat{margin-top:10px}
   /* Done and delivered work sits under one panel at the foot of the board, the
      same way Unlisted material trails the spools in By Product. */
   .prod-completed > .prod-mat-h{background:color-mix(in oklch, var(--muted) 55%, var(--surface-2))}
@@ -1620,7 +1682,7 @@
   .prod-owner .prod-status{margin-top:0;justify-self:end}
   .prod-owner-dates{min-width:0}
   @media (max-width:800px){
-    .prod-card,.prod-owner{grid-template-columns:1fr}
+    .prod-card-body,.prod-owner{grid-template-columns:1fr}
     .prod-owner .prod-status{justify-self:start}
   }
   .prod-status{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px}
@@ -2441,9 +2503,17 @@
     <!-- ============ CUSTOMERS ============ -->
     <section class="tabpanel" id="panel-customers" role="tabpanel" aria-labelledby="tab-customers" tabindex="0" hidden>
       <div class="cust-summary">
-        <div class="cust-stat">
-          <div class="lab">Recorded orders</div>
-          <div class="val" id="custCount">0</div>
+        <div class="cust-stat has-action">
+          <div class="cust-stat-main">
+            <div class="lab">Recorded orders</div>
+            <div class="val" id="custCount">0</div>
+          </div>
+          <button class="btn icon cust-info" type="button" id="custDemandInfo" aria-haspopup="dialog" aria-controls="demandOverlay" aria-label="Product summary of recorded orders">
+            <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false">
+              <circle cx="7" cy="3.25" r="1.35" fill="currentColor" />
+              <rect x="6" y="5.75" width="2" height="6.5" rx="1" fill="currentColor" />
+            </svg>
+          </button>
         </div>
         <div class="cust-stat">
           <div class="lab">Total value</div>
@@ -2530,7 +2600,7 @@
       <div class="products-head">
         <div>
           <h2>Production line</h2>
-          <p>By Color, each colour is a panel. Open it for the parts and the words printed in that colour, and tick a run when it is done. By Customer and By Product tick each colour set the same way. Paid work is listed first so an unpaid order does not jump the queue. By Product gathers the same product under the spool it prints with.</p>
+          <p>By Color, each product is a panel and its colours nest under it. Open a colour for the parts and the words printed in that colour, and tick a run when it is done. By Customer and By Product tick each colour set the same way. Paid work is listed first so an unpaid order does not jump the queue. By Product gathers the same product under the spool it prints with.</p>
         </div>
         <div class="toolbar">
           <div class="seg" id="prodGroup" role="group" aria-label="Group the production line">
@@ -2620,6 +2690,18 @@
       <button class="btn blue" type="button" id="confirmAlt" hidden>New quote</button>
       <button class="btn" type="button" id="confirmCancel">Cancel</button>
       <button class="btn danger" type="button" id="confirmOk">Delete</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="demandOverlay" hidden>
+  <div class="modal-card demand-card" id="demandCard" role="dialog" aria-modal="true"
+       aria-labelledby="demandTitle" aria-describedby="demandLead" tabindex="-1">
+    <h2 class="modal-title" id="demandTitle">Products in recorded orders</h2>
+    <p class="modal-body" id="demandLead"></p>
+    <div class="demand-scroll" id="demandBody"></div>
+    <div class="modal-actions">
+      <button class="btn" type="button" id="demandClose">Close</button>
     </div>
   </div>
 </div>
@@ -10180,12 +10262,19 @@
     });
     return ordered.map(function (row) {
       var q = row.quote;
-      return "<article class=\"prod-card " + calendarPayClass(q) + (productionBoardFinished(q) ? " is-finished" : "") + "\" data-prod-row=\"" + esc(q.id) + "\">"
-        + "<div class=\"prod-card-main\">"
-        + "<div class=\"prod-card-top\"><div>"
+      var cardOpen = PROD_CARD_CLOSED[q.id] ? "" : " open";
+      return "<details class=\"prod-card " + calendarPayClass(q) + (productionBoardFinished(q) ? " is-finished" : "") + "\""
+        + cardOpen + " data-prod-row=\"" + esc(q.id) + "\">"
+        + "<summary class=\"prod-card-sum\">"
+        + "<span class=\"caret\" aria-hidden=\"true\"></span>"
+        + "<div class=\"prod-card-sum-main\">"
         + "<div class=\"pwho\">" + esc(q.buyer || "Unnamed customer") + "</div>"
         + "<div class=\"pnum\">" + esc(migrateQuoteNumber(q.number)) + "</div>"
-        + "</div><span class=\"stat " + statusTone(q.payStatus, "pay") + "\">" + esc(calendarPayLabel(q)) + "</span></div>"
+        + "</div>"
+        + "<span class=\"stat " + statusTone(q.payStatus, "pay") + "\">" + esc(calendarPayLabel(q)) + "</span>"
+        + "</summary>"
+        + "<div class=\"prod-card-body\">"
+        + "<div class=\"prod-card-main\">"
         + productionItemsHtml(q)
         + "<div class=\"prod-card-meta\">"
         + "<span><span class=\"prod-k\">Delivery</span>" + (q.deliveryDate ? esc(formatQuoteDate(q.deliveryDate)) : "<span class=\"prod-hint\">Not set</span>") + "</span>"
@@ -10197,7 +10286,8 @@
         + productionStatusSelect(q, "owner")
         + productionDatesHtml(q)
         + "</div>"
-        + "</article>";
+        + "</div>"
+        + "</details>";
     }).join("");
   }
 
@@ -10259,10 +10349,8 @@
         return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
       });
       var pieces = group.qty === 1 ? "1 piece" : group.qty + " pieces";
-      var head = "<header class=\"prod-mat-h\"><div><h3>" + esc(group.name) + "</h3>"
-        + "<p>" + products.length + (products.length === 1 ? " product" : " products")
-        + " · " + (group.minutes > 0 ? minutes(group.minutes) : "time unknown") + "</p></div>"
-        + "<div class=\"prod-mat-total\">" + pieces + "</div></header>";
+      var matKey = String(group.id || group.name || "material");
+      var matOpen = PROD_MAT_CLOSED[matKey] ? "" : " open";
       var body = products.map(function (product) {
         var owners = Object.keys(product.owners).map(function (id) { return product.owners[id]; });
         owners.sort(function (a, b) {
@@ -10273,9 +10361,8 @@
           return String(a.quote.buyer || "").localeCompare(String(b.quote.buyer || ""), undefined, { sensitivity: "base" });
         });
         var orders = owners.length === 1 ? "1 order" : owners.length + " orders";
-        var title = "<div class=\"prod-product-h\"><b>" + esc(product.name) + "</b><span>× "
-          + product.qty + " · " + orders
-          + (product.minutes > 0 ? " · " + minutes(product.minutes) : "") + "</span></div>";
+        var productKey = matKey + "\n" + String(product.id || product.name || "product");
+        var productOpen = PROD_PRODUCT_CLOSED[productKey] ? "" : " open";
         var lines = owners.map(function (owner) {
           var q = owner.quote;
           var row = owner.row;
@@ -10305,9 +10392,28 @@
             + "<div class=\"prod-owner-dates\">" + productionDatesHtml(q) + "</div>"
             + "</div>";
         }).join("");
-        return "<div class=\"prod-product\" data-product-id=\"" + esc(product.id || "") + "\">" + title + lines + "</div>";
+        return "<details class=\"prod-product\"" + productOpen
+          + " data-product-id=\"" + esc(product.id || "") + "\""
+          + " data-prod-fold-product=\"" + esc(productKey) + "\">"
+          + "<summary class=\"prod-product-h\">"
+          + "<span class=\"caret\" aria-hidden=\"true\"></span>"
+          + "<b>" + esc(product.name) + "</b><span>× "
+          + product.qty + " · " + orders
+          + (product.minutes > 0 ? " · " + minutes(product.minutes) : "") + "</span></summary>"
+          + lines
+          + "</details>";
       }).join("");
-      return "<section class=\"prod-mat\" data-material-id=\"" + esc(group.id || "") + "\">" + head + body + "</section>";
+      return "<details class=\"prod-mat\"" + matOpen
+        + " data-material-id=\"" + esc(group.id || "") + "\""
+        + " data-prod-fold-mat=\"" + esc(matKey) + "\">"
+        + "<summary class=\"prod-mat-h\">"
+        + "<span class=\"caret\" aria-hidden=\"true\"></span>"
+        + "<div><h3>" + esc(group.name) + "</h3>"
+        + "<p>" + products.length + (products.length === 1 ? " product" : " products")
+        + " · " + (group.minutes > 0 ? minutes(group.minutes) : "time unknown") + "</p></div>"
+        + "<div class=\"prod-mat-total\">" + pieces + "</div></summary>"
+        + body
+        + "</details>";
     }).join("");
   }
 
@@ -10390,6 +10496,11 @@
   /* A panel the reader has closed. A refresh rebuilds the board, and this puts
      it back. Panels start open, so only a close is remembered. */
   var PROD_COLOR_PANEL_CLOSED = {};
+  /* Product panels start open. Only a close is remembered across rebuilds. */
+  var PROD_COLOR_PRODUCT_CLOSED = {};
+  var PROD_MAT_CLOSED = {};
+  var PROD_PRODUCT_CLOSED = {};
+  var PROD_CARD_CLOSED = {};
 
   function partRunMinutes(line, piece) {
     var printPart = piece && piece.printPart;
@@ -10399,20 +10510,34 @@
     return (scaledPrintTime(printPart, share) + scaledAssemblyTime(printPart, share)) * piece.qty;
   }
 
-  /* By color is one panel per colour. The same part with different words is a
-     separate row inside that panel, and a case stays apart from a curved text
-     even when both are this colour. The customer is only a count. */
+  /* By Color is one product panel, then a colour panel under it. The same part
+     with different words is a separate row inside that colour, and a case stays
+     apart from a curved text even when both are this colour. The customer is
+     only a count. */
   function productionColorRunHtml(rows) {
-    var colors = {};
+    var products = {};
     function materialNameFor(mid, share) {
       if (share && share.name) return share.name;
       if (!mid || mid === "unlisted") return "Unlisted material";
       var fil = findFilament(mid);
       return fil && String(fil.name || "").trim() ? String(fil.name).trim() : "Removed material";
     }
+    function productLabel(line) {
+      var linked = line && line.productId ? findProduct(line.productId) : null;
+      var name = linked && String(linked.name || "").trim()
+        ? String(linked.name).trim()
+        : String(line && line.name || "").trim();
+      return name || "Unlisted product";
+    }
     rows.forEach(function (row) {
       var q = row.quote;
       (q.lines || []).forEach(function (line) {
+        var pname = productLabel(line);
+        var pid = line.productId || ("line:" + (line.id || pname));
+        if (!products[pid]) {
+          products[pid] = { id: line.productId || "", name: pname, qty: 0, minutes: 0, colors: {} };
+        }
+        var product = products[pid];
         var shareById = {};
         lineMaterialShares(line).forEach(function (share) { shareById[share.id || "unlisted"] = share; });
         lineColorPieces(line).forEach(function (piece) {
@@ -10421,8 +10546,8 @@
           var share = shareById[mid] || null;
           var colorName = piece.hex ? (piece.name || piece.hex) : "";
           var colorKey = (piece.hex || "") + "\t" + colorName + "\n" + mid;
-          if (!colors[colorKey]) {
-            colors[colorKey] = {
+          if (!product.colors[colorKey]) {
+            product.colors[colorKey] = {
               key: colorKey,
               hex: piece.hex || "",
               name: colorName,
@@ -10432,7 +10557,7 @@
               runs: {}
             };
           }
-          var panel = colors[colorKey];
+          var panel = product.colors[colorKey];
           var sig = (piece.part || "") + "\n" + (piece.text || "");
           if (!panel.runs[sig]) {
             panel.runs[sig] = {
@@ -10444,9 +10569,12 @@
           }
           var run = panel.runs[sig];
           var printKey = piecePrintKey(piece);
+          var runMins = partRunMinutes(line, piece);
           run.qty += piece.qty;
           panel.qty += piece.qty;
-          panel.minutes += partRunMinutes(line, piece);
+          panel.minutes += runMins;
+          product.qty += piece.qty;
+          product.minutes += runMins;
           if (!run.owners[q.id]) run.owners[q.id] = { quote: q, qty: 0, printKeys: [] };
           run.owners[q.id].qty += piece.qty;
           if (run.owners[q.id].printKeys.indexOf(printKey) < 0) {
@@ -10455,88 +10583,115 @@
         });
       });
     });
-    var list = Object.keys(colors).map(function (key) { return colors[key]; });
+    var list = Object.keys(products).map(function (key) { return products[key]; });
     list.sort(function (a, b) {
-      if (!a.hex && b.hex) return 1;
-      if (a.hex && !b.hex) return -1;
+      if (a.name === "Unlisted product") return 1;
+      if (b.name === "Unlisted product") return -1;
       if (b.qty !== a.qty) return b.qty - a.qty;
-      var byName = a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
-      if (byName) return byName;
-      return a.material.localeCompare(b.material, undefined, { sensitivity: "base" });
+      return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
     });
     if (!list.length) return "";
-    return list.map(function (panel) {
-      var runs = Object.keys(panel.runs).map(function (key) { return panel.runs[key]; });
-      runs.sort(function (a, b) {
+    return list.map(function (product) {
+      var colors = Object.keys(product.colors).map(function (key) { return product.colors[key]; });
+      colors.sort(function (a, b) {
+        if (!a.hex && b.hex) return 1;
+        if (a.hex && !b.hex) return -1;
         if (b.qty !== a.qty) return b.qty - a.qty;
-        var ap = a.part || "";
-        var bp = b.part || "";
-        if (!ap && bp) return 1;
-        if (ap && !bp) return -1;
-        var byPart = ap.localeCompare(bp, undefined, { sensitivity: "base" });
-        if (byPart) return byPart;
-        return String(a.text || "").localeCompare(String(b.text || ""), undefined, { sensitivity: "base" });
+        var byName = a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+        if (byName) return byName;
+        return a.material.localeCompare(b.material, undefined, { sensitivity: "base" });
       });
-      var swatch = panel.hex
-        ? "<i style=\"background:" + esc(panel.hex) + "\"></i>"
-        : "<i class=\"is-empty\"></i>";
-      var title = panel.name || "No color";
-      var pieces = panel.qty === 1 ? "1 piece" : panel.qty + " pieces";
-      var meta = esc(panel.material) + " · " + runs.length + (runs.length === 1 ? " run" : " runs")
-        + " · " + (panel.minutes > 0 ? minutes(panel.minutes) : "time unknown");
-      var panelDone = runs.length > 0;
-      var body = runs.map(function (run) {
-        var owners = Object.keys(run.owners).map(function (id) { return run.owners[id]; });
-        owners.sort(function (a, b) {
+      var colorPanels = colors.map(function (panel) {
+        var runs = Object.keys(panel.runs).map(function (key) { return panel.runs[key]; });
+        runs.sort(function (a, b) {
           if (b.qty !== a.qty) return b.qty - a.qty;
-          return String(a.quote.buyer || "").localeCompare(String(b.quote.buyer || ""), undefined, { sensitivity: "base" });
+          var ap = a.part || "";
+          var bp = b.part || "";
+          if (!ap && bp) return 1;
+          if (ap && !bp) return -1;
+          var byPart = ap.localeCompare(bp, undefined, { sensitivity: "base" });
+          if (byPart) return byPart;
+          return String(a.text || "").localeCompare(String(b.text || ""), undefined, { sensitivity: "base" });
         });
-        var doneOwners = 0;
-        var runKeys = [];
-        var who = owners.map(function (owner) {
-          var keys = owner.printKeys || [];
-          keys.forEach(function (key) {
-            if (runKeys.indexOf(key) < 0) runKeys.push(key);
+        var swatch = panel.hex
+          ? "<i style=\"background:" + esc(panel.hex) + "\"></i>"
+          : "<i class=\"is-empty\"></i>";
+        var title = panel.name || "No color";
+        var pieces = panel.qty === 1 ? "1 piece" : panel.qty + " pieces";
+        var meta = esc(panel.material) + " · " + runs.length + (runs.length === 1 ? " run" : " runs")
+          + " · " + (panel.minutes > 0 ? minutes(panel.minutes) : "time unknown");
+        var panelDone = runs.length > 0;
+        var body = runs.map(function (run) {
+          var owners = Object.keys(run.owners).map(function (id) { return run.owners[id]; });
+          owners.sort(function (a, b) {
+            if (b.qty !== a.qty) return b.qty - a.qty;
+            return String(a.quote.buyer || "").localeCompare(String(b.quote.buyer || ""), undefined, { sensitivity: "base" });
           });
-          var ownerDone = keys.length > 0 && keys.every(function (key) {
-            return quoteHasPrint(owner.quote, key);
-          });
-          if (ownerDone) doneOwners += 1;
-          return "<span" + (ownerDone ? " class=\"is-done\"" : "") + ">"
-            + esc(owner.quote.buyer || "Unnamed customer") + " × " + owner.qty + "</span>";
+          var doneOwners = 0;
+          var runKeys = [];
+          var who = owners.map(function (owner) {
+            var keys = owner.printKeys || [];
+            keys.forEach(function (key) {
+              if (runKeys.indexOf(key) < 0) runKeys.push(key);
+            });
+            var ownerDone = keys.length > 0 && keys.every(function (key) {
+              return quoteHasPrint(owner.quote, key);
+            });
+            if (ownerDone) doneOwners += 1;
+            return "<span" + (ownerDone ? " class=\"is-done\"" : "") + ">"
+              + esc(owner.quote.buyer || "Unnamed customer") + " × " + owner.qty + "</span>";
+          }).join("");
+          var finished = owners.length > 0 && doneOwners === owners.length;
+          var partial = doneOwners > 0 && !finished;
+          if (!finished) panelDone = false;
+          var label = run.part || (run.text ? "Text" : "Piece");
+          var ownerIds = owners.map(function (owner) { return owner.quote.id; }).join(",");
+          /* One By Color tick still batches every matching Case Black under this
+             product; each key is scoped to its line and set so Customer / Product
+             checkboxes stay apart. */
+          return "<div class=\"prod-color-run" + (finished ? " is-done" : "") + "\">"
+            + "<label class=\"prod-run-check\">"
+            + "<input type=\"checkbox\" data-prod-prints=\"" + esc(runKeys.join("\u001e")) + "\""
+            + " data-prod-print-owners=\"" + esc(ownerIds) + "\""
+            + (finished ? " checked" : "")
+            + (partial ? " data-prod-print-partial=\"1\"" : "")
+            + " aria-label=\"Mark " + esc(label) + " print complete\">"
+            + "</label>"
+            + "<div class=\"prod-color-run-main\">"
+            + "<div class=\"prod-colors-row\"><span class=\"prod-part-lab\">" + esc(label) + "</span>"
+            + "<span class=\"colorway-x\">×" + esc(String(run.qty)) + "</span></div>"
+            + productionPrintHtml(run.text)
+            + (who ? "<div class=\"prod-run-owners\">" + who + "</div>" : "")
+            + "</div></div>";
         }).join("");
-        var finished = owners.length > 0 && doneOwners === owners.length;
-        var partial = doneOwners > 0 && !finished;
-        if (!finished) panelDone = false;
-        var label = run.part || (run.text ? "Text" : "Piece");
-        var ownerIds = owners.map(function (owner) { return owner.quote.id; }).join(",");
-        /* One By Color tick still batches every matching Case Black; each key is
-           scoped to its line and set so Customer / Product checkboxes stay apart. */
-        return "<div class=\"prod-color-run" + (finished ? " is-done" : "") + "\">"
-          + "<label class=\"prod-run-check\">"
-          + "<input type=\"checkbox\" data-prod-prints=\"" + esc(runKeys.join("\u001e")) + "\""
-          + " data-prod-print-owners=\"" + esc(ownerIds) + "\""
-          + (finished ? " checked" : "")
-          + (partial ? " data-prod-print-partial=\"1\"" : "")
-          + " aria-label=\"Mark " + esc(label) + " print complete\">"
-          + "</label>"
-          + "<div class=\"prod-color-run-main\">"
-          + "<div class=\"prod-colors-row\"><span class=\"prod-part-lab\">" + esc(label) + "</span>"
-          + "<span class=\"colorway-x\">×" + esc(String(run.qty)) + "</span></div>"
-          + productionPrintHtml(run.text)
-          + (who ? "<div class=\"prod-run-owners\">" + who + "</div>" : "")
-          + "</div></div>";
+        var panelKey = String(product.id || product.name) + "\n" + panel.key;
+        var open = PROD_COLOR_PANEL_CLOSED[panelKey] ? "" : " open";
+        return "<details class=\"prod-color-panel" + (panelDone ? " is-done" : "") + "\"" + open + " data-prod-color=\"" + esc(panelKey) + "\">"
+          + "<summary>"
+          + "<span class=\"caret\" aria-hidden=\"true\"></span>"
+          + "<span class=\"prod-color-bit\"><span class=\"colorway-dots\">" + swatch + "</span>"
+          + "<span class=\"colorway-text\">" + esc(title) + "</span></span>"
+          + "<span class=\"prod-color-panel-meta\">" + meta + "</span>"
+          + "<span class=\"prod-mat-total\">" + pieces + "</span>"
+          + "</summary>"
+          + body
+          + "</details>";
       }).join("");
-      var open = PROD_COLOR_PANEL_CLOSED[panel.key] ? "" : " open";
-      return "<details class=\"prod-color-panel" + (panelDone ? " is-done" : "") + "\"" + open + " data-prod-color=\"" + esc(panel.key) + "\">"
-        + "<summary>"
+      if (!colorPanels) return "";
+      var pieces = product.qty === 1 ? "1 piece" : product.qty + " pieces";
+      var colorCount = colors.length === 1 ? "1 colour" : colors.length + " colours";
+      var productKey = String(product.id || product.name || "product");
+      var productOpen = PROD_COLOR_PRODUCT_CLOSED[productKey] ? "" : " open";
+      return "<details class=\"prod-mat prod-color-product\"" + productOpen
+        + " data-product-id=\"" + esc(product.id || "") + "\""
+        + " data-prod-color-product=\"" + esc(productKey) + "\">"
+        + "<summary class=\"prod-mat-h\">"
         + "<span class=\"caret\" aria-hidden=\"true\"></span>"
-        + "<span class=\"prod-color-bit\"><span class=\"colorway-dots\">" + swatch + "</span>"
-        + "<span class=\"colorway-text\">" + esc(title) + "</span></span>"
-        + "<span class=\"prod-color-panel-meta\">" + meta + "</span>"
-        + "<span class=\"prod-mat-total\">" + pieces + "</span>"
-        + "</summary>"
-        + body
+        + "<div><h3>" + esc(product.name) + "</h3>"
+        + "<p>" + colorCount
+        + " · " + (product.minutes > 0 ? minutes(product.minutes) : "time unknown") + "</p></div>"
+        + "<div class=\"prod-mat-total\">" + pieces + "</div></summary>"
+        + colorPanels
         + "</details>";
     }).join("");
   }
@@ -11384,6 +11539,34 @@
     prodEls.board.addEventListener("toggle", function (ev) {
       var node = ev.target;
       if (!(node instanceof Element)) return;
+      if (node.classList.contains("prod-color-product")) {
+        var colorProductKey = node.getAttribute("data-prod-color-product");
+        if (!colorProductKey) return;
+        if (node.open) delete PROD_COLOR_PRODUCT_CLOSED[colorProductKey];
+        else PROD_COLOR_PRODUCT_CLOSED[colorProductKey] = true;
+        return;
+      }
+      if (node.hasAttribute("data-prod-fold-mat")) {
+        var matFold = node.getAttribute("data-prod-fold-mat");
+        if (!matFold) return;
+        if (node.open) delete PROD_MAT_CLOSED[matFold];
+        else PROD_MAT_CLOSED[matFold] = true;
+        return;
+      }
+      if (node.hasAttribute("data-prod-fold-product")) {
+        var productFold = node.getAttribute("data-prod-fold-product");
+        if (!productFold) return;
+        if (node.open) delete PROD_PRODUCT_CLOSED[productFold];
+        else PROD_PRODUCT_CLOSED[productFold] = true;
+        return;
+      }
+      if (node.classList.contains("prod-card") && node.hasAttribute("data-prod-row")) {
+        var cardId = node.getAttribute("data-prod-row");
+        if (!cardId) return;
+        if (node.open) delete PROD_CARD_CLOSED[cardId];
+        else PROD_CARD_CLOSED[cardId] = true;
+        return;
+      }
       if (node.classList.contains("prod-color-panel")) {
         var panelKey = node.getAttribute("data-prod-color");
         if (!panelKey) return;
@@ -11738,6 +11921,10 @@
       toast("That order is not on the production line");
       if (panel) panel.focus();
       return;
+    }
+    if (card instanceof HTMLDetailsElement && !card.open) {
+      card.open = true;
+      delete PROD_CARD_CLOSED[id];
     }
     card.classList.add("is-target");
     card.scrollIntoView({ block: "center" });
@@ -12242,6 +12429,7 @@
       /* Red only when the shop is actually losing money on the whole book. */
       cEls.custProfit.classList.toggle("is-loss", money_.profit < 0);
     }
+    if (demandModal.open) renderDemandSummary();
 
     syncCustSortHeaders();
     var rows = visibleRecords();
@@ -12301,8 +12489,101 @@
     clearPinTip(cEls.custBody);
   }
 
+  /* Piece totals for the info button on Recorded orders. "Finished" is the
+     production column's Done, which is earlier than an order being sent, paid,
+     and delivered. */
+  var demandModal = { open: false, trigger: null };
+  var demandEls = {};
+
+  function demandCount(n, one, many) {
+    return n + " " + (n === 1 ? one : many);
+  }
+
+  function renderDemandSummary() {
+    if (!demandEls.body) return;
+    var summary = recordedOrderProductSummary(state.quotes);
+    demandEls.lead.textContent = demandCount(summary.orders, "order", "orders")
+      + " · " + demandCount(summary.pieces, "piece", "pieces")
+      + ". Grouped by the Production column. Test quotes are left out.";
+    var html = "";
+    summary.sections.forEach(function (section) {
+      html += "<section class=\"demand-section\">";
+      html += "<h3>" + esc(section.label)
+        + "<span class=\"demand-meta\">" + esc(demandCount(section.orders, "order", "orders"))
+        + " · " + esc(demandCount(section.pieces, "piece", "pieces")) + "</span></h3>";
+      if (!section.products.length) {
+        html += "<p class=\"demand-empty\">None</p>";
+      } else {
+        html += "<ul class=\"demand-list\">";
+        section.products.forEach(function (product) {
+          html += "<li><span class=\"demand-name\">" + esc(product.name) + "</span>"
+            + "<span class=\"demand-qty\">" + esc(demandCount(product.qty, "pc", "pcs")) + "</span></li>";
+        });
+        html += "</ul>";
+      }
+      html += "</section>";
+    });
+    demandEls.body.innerHTML = html;
+  }
+
+  function demandFocusable() {
+    return Array.prototype.filter.call(
+      demandEls.card.querySelectorAll("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])"),
+      function (el) { return !el.disabled && el.offsetParent !== null; }
+    );
+  }
+
+  function openDemandSummary(trigger) {
+    if (!demandEls.overlay) return;
+    demandModal.open = true;
+    demandModal.trigger = trigger || null;
+    renderDemandSummary();
+    demandEls.overlay.hidden = false;
+    demandEls.close.focus();
+  }
+
+  function closeDemandSummary() {
+    if (!demandModal.open) return;
+    demandModal.open = false;
+    demandEls.overlay.hidden = true;
+    var trigger = demandModal.trigger;
+    demandModal.trigger = null;
+    if (trigger && typeof trigger.focus === "function") trigger.focus();
+  }
+
   function wireCustomers() {
     wirePinTips(cEls.custBody);
+    demandEls.overlay = document.getElementById("demandOverlay");
+    demandEls.card = document.getElementById("demandCard");
+    demandEls.lead = document.getElementById("demandLead");
+    demandEls.body = document.getElementById("demandBody");
+    demandEls.close = document.getElementById("demandClose");
+    demandEls.info = document.getElementById("custDemandInfo");
+    if (demandEls.info) {
+      demandEls.info.addEventListener("click", function () {
+        openDemandSummary(demandEls.info);
+      });
+    }
+    if (demandEls.close) demandEls.close.addEventListener("click", closeDemandSummary);
+    if (demandEls.overlay) {
+      demandEls.overlay.addEventListener("mousedown", function (ev) {
+        if (ev.target === demandEls.overlay) closeDemandSummary();
+      });
+    }
+    document.addEventListener("keydown", function (ev) {
+      if (!demandModal.open) return;
+      if (ev.key === "Escape") { ev.preventDefault(); closeDemandSummary(); return; }
+      if (ev.key !== "Tab") return;
+      var items = demandFocusable();
+      if (!items.length) { ev.preventDefault(); demandEls.card.focus(); return; }
+      var first = items[0], last = items[items.length - 1];
+      var active = document.activeElement;
+      if (ev.shiftKey) {
+        if (active === first || !demandEls.card.contains(active)) { ev.preventDefault(); last.focus(); }
+      } else if (active === last || !demandEls.card.contains(active)) {
+        ev.preventDefault(); first.focus();
+      }
+    });
     cEls.custSearch.addEventListener("input", function (ev) {
       ui.custSearch = ev.target.value;
       renderCustomers();

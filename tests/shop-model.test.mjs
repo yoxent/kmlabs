@@ -38,6 +38,7 @@ import {
   quoteLineCost,
   quoteProfitSummary,
   quotesForCustomerBook,
+  recordedOrderProductSummary,
   quoteLineTotal,
   quoteChargeLines,
   migrateShopState,
@@ -1944,6 +1945,38 @@ test("a discounted line earns less without costing less, so profit falls", () =>
 test("no quotes summarises to zero rather than NaN", () => {
   const sum = quoteProfitSummary([], () => null, RATES2);
   assert.deepEqual(sum, { count: 0, value: 0, cost: 0, profit: 0, uncosted: 0 });
+});
+
+test("recorded orders summarise products by production status", () => {
+  const summary = recordedOrderProductSummary([
+    { id: "wait", productionStatus: "Pending", lines: [{ name: "Keychain", qty: 2 }, { name: "keychain", qty: 3 }] },
+    { id: "also", lines: [{ name: "  Stand  ", qty: 1 }] },
+    { id: "run", productionStatus: "Started", lines: [{ name: "Keychain", qty: 4 }, { name: "", qty: 2 }] },
+    { id: "done", productionStatus: "Done", lines: [{ name: "Stand", qty: 6 }] },
+    { id: "practice", isTest: true, productionStatus: "Started", lines: [{ name: "Keychain", qty: 99 }] },
+    null,
+  ]);
+  assert.equal(summary.orders, 4);
+  assert.equal(summary.pieces, 18);
+  assert.deepEqual(summary.sections.map((s) => s.label), ["Pending", "In production", "Finished"]);
+  assert.equal(summary.sections[0].orders, 2);
+  assert.equal(summary.sections[0].pieces, 6);
+  assert.deepEqual(summary.sections[0].products, [
+    { name: "Keychain", qty: 5 },
+    { name: "Stand", qty: 1 },
+  ]);
+  assert.deepEqual(summary.sections[1].products, [
+    { name: "Keychain", qty: 4 },
+    { name: "Unnamed item", qty: 2 },
+  ]);
+  assert.deepEqual(summary.sections[2].products, [{ name: "Stand", qty: 6 }]);
+});
+
+test("an empty book still has the three product groups", () => {
+  const summary = recordedOrderProductSummary([]);
+  assert.equal(summary.orders, 0);
+  assert.equal(summary.pieces, 0);
+  assert.deepEqual(summary.sections.map((s) => [s.orders, s.pieces, s.products.length]), [[0, 0, 0], [0, 0, 0], [0, 0, 0]]);
 });
 
 test("a test quote stays out of the customer book", () => {
