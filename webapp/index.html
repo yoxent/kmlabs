@@ -2524,6 +2524,10 @@
               <input type="checkbox" id="qShowSpecialRequest" checked />
               <span>Show special request</span>
             </label>
+            <label class="check-inline" for="qShowNotes">
+              <input type="checkbox" id="qShowNotes" />
+              <span>Show notes</span>
+            </label>
           </div>
           <p class="note" id="qFootNote">The preview is exactly what the image contains. Copy image pastes the PNG straight into Messenger or a chat.</p>
         </div>
@@ -3445,6 +3449,8 @@
       /* Special request shows on the buyer image unless the shop turns it off.
          An absent key means shown, same as the quote number. */
       showSpecialRequest: q.showSpecialRequest === false ? false : true,
+      /* Buyer notes stay off the image until the shop turns them on. */
+      showNotes: q.showNotes === true,
       /* order/payment/delivery tracking, stored with the record.
          "Sent to buyer" is the previous name of "Quote Sent". */
       orderStatus: (function (order) {
@@ -7131,7 +7137,7 @@
 
   var qEls = {};
   function qInit() {
-    ["qBuyer","qDeliveryMode","qNumberText","qDate","qDeliveryDate","qNotes","qPacking","qRushFee","qShipping","qSpecialFold","qSpecialToggle","qSpecialBody","qSpecialList","qSpecialSummary","qAddSpecial","qLines","qGrand","qPreview","qLineCount","qSavedAt","qShowNumber","qShowProduction","qShowDiscount","qShowColors","qShowPrint","qShowSpecialRequest","qIsTest","qDeleteSaved","qOrderStatus","qPayStatus","qDeliveryStatus","qProductionStatus","qClientFold","qClientToggle","qClientBody","qContact","qAddress","qSocials","qAddSocial"]
+    ["qBuyer","qDeliveryMode","qNumberText","qDate","qDeliveryDate","qNotes","qPacking","qRushFee","qShipping","qSpecialFold","qSpecialToggle","qSpecialBody","qSpecialList","qSpecialSummary","qAddSpecial","qLines","qGrand","qPreview","qLineCount","qSavedAt","qShowNumber","qShowProduction","qShowDiscount","qShowColors","qShowPrint","qShowSpecialRequest","qShowNotes","qIsTest","qDeleteSaved","qOrderStatus","qPayStatus","qDeliveryStatus","qProductionStatus","qClientFold","qClientToggle","qClientBody","qContact","qAddress","qSocials","qAddSocial"]
       .forEach(function (id) { qEls[id] = document.getElementById(id); });
     /* The blank first entry is a real choice: a quote with no mode chosen must
        stay that way instead of silently claiming the first option. */
@@ -7247,6 +7253,9 @@
     var split = quotePaymentSplit(total, pay);
     html += "<div class=\"qpay" + downSettled + "\"><span class=\"lab\">Down payment (50%)</span><span class=\"val\">(" + money(split.down) + ")</span></div>";
     html += "<div class=\"qpay balance" + billSettled + "\"><span class=\"lab\">Remaining balance</span><span class=\"val\">" + money(split.balance) + "</span></div>";
+    if (q.showNotes === true && q.notes && q.notes.trim()) {
+      html += "<div class=\"qnotes\">" + esc(q.notes.trim()) + "</div>";
+    }
     qEls.qPreview.innerHTML = html;
   }
 
@@ -7282,6 +7291,9 @@
     }
     if (qEls.qShowSpecialRequest && document.activeElement !== qEls.qShowSpecialRequest) {
       qEls.qShowSpecialRequest.checked = q.showSpecialRequest !== false;
+    }
+    if (qEls.qShowNotes && document.activeElement !== qEls.qShowNotes) {
+      qEls.qShowNotes.checked = q.showNotes === true;
     }
     if (qEls.qIsTest && document.activeElement !== qEls.qIsTest) {
       qEls.qIsTest.checked = q.isTest === true;
@@ -8952,11 +8964,19 @@
     var total = quoteTotal(q);
 
     var buyer = currentQuoteBuyer(q) || "Buyer";
+    var notes = q.showNotes === true ? String(q.notes || "").trim() : "";
 
     var probe = document.createElement("canvas");
     var pctx = probe.getContext("2d");
     qCanvasFont(pctx, "600", 24);
     var buyerLines = wrapQuoteName(pctx, buyer, contentW);
+    var noteLines = [];
+    if (notes) {
+      qCanvasFont(pctx, "400", 17);
+      notes.split(/\n/).forEach(function (raw) {
+        noteLines = noteLines.concat(wrapQuoteName(pctx, raw, contentW - 8));
+      });
+    }
 
     var rowH = 46;
     /* The header keeps identical geometry whether the number is shown or not, so
@@ -9012,7 +9032,8 @@
       return n + 32;
     }, 0);
     var sumH = 206 + chargeExtra;
-    var H = Math.round(Math.ceil((headH + toH + tableH + sumH + pad * 2) / 2) * 2);
+    var notesH = noteLines.length ? 46 + noteLines.length * 26 : 0;
+    var H = Math.round(Math.ceil((headH + toH + tableH + sumH + notesH + pad * 2) / 2) * 2);
 
     var canvas = document.createElement("canvas");
     canvas.width = W * scale;
@@ -9290,6 +9311,20 @@
     if (strikeBill) strikeCanvasText(ctx, money(split.balance), W - pad, y);
     ctx.textAlign = "left";
     var bottom = y + ((ctx.measureText(money(split.balance)).actualBoundingBoxDescent) || 6);
+
+    if (noteLines.length) {
+      y = bottom + 16;
+      ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
+      y += 30;
+      ctx.fillStyle = "#475569";
+      qCanvasFont(ctx, "400", 17);
+      noteLines.forEach(function (ln) {
+        ctx.fillText(ln, pad, y);
+        bottom = y + ((ctx.measureText(ln).actualBoundingBoxDescent) || 5);
+        y += 26;
+      });
+    }
 
     /* The sheet was sized from an estimate, which left a band of empty paper
        under the last line. The brand block starts at the top inset, so the
@@ -9604,6 +9639,11 @@
     qEls.qShowSpecialRequest.addEventListener("change", function () {
       var q = ensureCurrentQuote();
       q.showSpecialRequest = qEls.qShowSpecialRequest.checked;
+      save(); renderQuotePreview();
+    });
+    qEls.qShowNotes.addEventListener("change", function () {
+      var q = ensureCurrentQuote();
+      q.showNotes = qEls.qShowNotes.checked;
       save(); renderQuotePreview();
     });
     if (qEls.qIsTest) {
@@ -10025,6 +10065,7 @@
     q.showColors = !!(qEls.qShowColors && qEls.qShowColors.checked);
     q.showPrint = !!(qEls.qShowPrint && qEls.qShowPrint.checked);
     q.showSpecialRequest = !(qEls.qShowSpecialRequest && qEls.qShowSpecialRequest.checked === false);
+    q.showNotes = !!(qEls.qShowNotes && qEls.qShowNotes.checked);
     writeSpecialRequests(q, readSpecialRows());
     q.isTest = !!(qEls.qIsTest && qEls.qIsTest.checked);
     q.orderStatus = qEls.qOrderStatus.value || ORDER_STATUSES[0];
