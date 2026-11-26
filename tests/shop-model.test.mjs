@@ -743,6 +743,52 @@ test("blank and negative packing and shipping count as zero", () => {
   assert.deepEqual(quoteChargeLines(quote), []);
 });
 
+test("a special request is an order charge with an optional note", () => {
+  const quote = {
+    lines: [{ qty: 1, unitPrice: 40 }],
+    packing: 5,
+    specialRequest: 12,
+    specialRequestNote: "  custom finish  ",
+  };
+  assert.equal(quoteGrandTotal(quote), 57);
+  assert.deepEqual(quoteChargeLines(quote), [
+    { label: "Packing", amount: 5 },
+    {
+      label: "Special request",
+      kind: "specialRequestGroup",
+      items: [{ note: "custom finish", amount: 12 }],
+    },
+  ]);
+  assert.deepEqual(quoteChargeLines({
+    lines: quote.lines,
+    specialRequest: 0,
+    specialRequestNote: "ignored when free",
+  }), []);
+  assert.equal(quoteGrandTotal({ lines: [{ qty: 1, unitPrice: 10 }], specialRequest: -3 }), 10);
+});
+
+test("several special requests share one header then list each note", () => {
+  const quote = {
+    lines: [{ qty: 1, unitPrice: 40 }],
+    specialRequests: [
+      { id: "a", amount: 15, note: "Custom text - Chi" },
+      { id: "b", amount: 15, note: "Custom text - Odette" },
+      { id: "c", amount: 0, note: "free note ignored" },
+    ],
+  };
+  assert.equal(quoteGrandTotal(quote), 70);
+  assert.deepEqual(quoteChargeLines(quote), [
+    {
+      label: "Special requests",
+      kind: "specialRequestGroup",
+      items: [
+        { note: "Custom text - Chi", amount: 15 },
+        { note: "Custom text - Odette", amount: 15 },
+      ],
+    },
+  ]);
+});
+
 test("version 1 with one unit keeps grams and copies calculator hands-on minutes", () => {
   const out = migrateShopState({
     version: 1,

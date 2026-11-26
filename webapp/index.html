@@ -728,13 +728,11 @@
   .qpaper table.qtable td.qname .qprod{
     display:block;margin-top:3px;font-size:11px;line-height:1.35;color:var(--km-muted);font-weight:500;
   }
-  /* A line can carry a colour per part, and a buyer reads this page without a
-     control to open: an unbounded list would push the item name off the paper.
-     Two lines is what the exported PNG draws, so clamping here keeps the two
-     halves of the same document in agreement. */
+  /* Colours and print text wrap fully on the paper and in the PNG. The item
+     name stays at two lines above; these lines grow the row instead. */
   .qpaper table.qtable td.qname .qcolors,
   .qpaper table.qtable td.qname .qprint{
-    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+    overflow-wrap:anywhere;word-break:break-word;
   }
   .qpaper table.qtable th.r,.qpaper table.qtable td.r{padding-left:12px}
   .qpaper table.qtable th{
@@ -746,8 +744,13 @@
   .qpaper table.qtable tbody tr:last-child td{border-bottom:none;padding-bottom:0}
   .qpaper table.qtable td.r{white-space:nowrap}
   .qpaper .qcharge{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin-top:8px}
-  .qpaper .qcharge .lab{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:600}
+  .qpaper .qcharge .lab{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:600;min-width:0;max-width:70%}
   .qpaper .qcharge .val{font-size:15px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+  .qpaper .qcharge-group{margin-top:8px}
+  .qpaper .qcharge-group > .lab{display:block;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:600;margin-bottom:4px}
+  .qpaper .qcharge-item{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin-top:4px}
+  .qpaper .qcharge-item .lab{font-size:12px;letter-spacing:0;text-transform:none;font-weight:500;color:var(--ink-2);max-width:70%}
+  .qpaper .qcharge-item .val{font-size:15px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
   .qpaper .qsum{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin-top:14px;padding-top:14px;border-top:2px solid var(--ink)}
   .qpaper .qsum .lab{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:700}
   .qpaper .qsum .val{font-size:19px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
@@ -825,25 +828,35 @@
     letter-spacing:.02em;
   }
   /* Client information sits under buyer details and never reaches the preview. */
-  .client-fold{margin-top:14px;border-top:1px solid var(--line-2)}
-  .client-toggle{
+  .client-fold,.special-fold{margin-top:14px;border-top:1px solid var(--line-2)}
+  .client-toggle,.special-toggle{
     appearance:none;border:0;background:transparent;color:inherit;font:inherit;
     width:100%;display:flex;align-items:center;gap:10px;padding:12px 0;cursor:pointer;text-align:left;
   }
-  .client-toggle:hover .client-toggle-label{color:var(--ink)}
-  .client-toggle:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
-  .client-toggle-label{
+  .client-toggle:hover .client-toggle-label,
+  .special-toggle:hover .special-toggle-label{color:var(--ink)}
+  .client-toggle:focus-visible,.special-toggle:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+  .client-toggle-label,.special-toggle-label{
     font-size:12px;font-weight:650;letter-spacing:.02em;text-transform:uppercase;color:var(--km-muted);
   }
-  .client-toggle .sub{margin-left:auto;font-size:12px;color:var(--muted-2);font-weight:400}
-  .client-toggle .chev{
+  .client-toggle .sub,.special-toggle .sub{margin-left:auto;font-size:12px;color:var(--muted-2);font-weight:400}
+  .client-toggle .chev,.special-toggle .chev{
     width:7px;height:7px;flex:none;color:var(--muted-2);
     border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;
     transform:translateY(-1px) rotate(45deg);
   }
-  .client-fold.is-collapsed .client-toggle .chev{transform:translateY(1px) rotate(-45deg)}
-  .client-body{display:flex;flex-direction:column;gap:12px;padding:0 0 2px}
-  .client-body[hidden],.client-fold.is-collapsed .client-body{display:none}
+  .client-fold.is-collapsed .client-toggle .chev,
+  .special-fold.is-collapsed .special-toggle .chev{transform:translateY(1px) rotate(-45deg)}
+  .client-body,.special-body{display:flex;flex-direction:column;gap:12px;padding:0 0 2px}
+  .client-body[hidden],.client-fold.is-collapsed .client-body,
+  .special-body[hidden],.special-fold.is-collapsed .special-body{display:none}
+  .special-rows{display:flex;flex-direction:column;gap:10px}
+  .special-row{display:grid;grid-template-columns:minmax(7rem,8.5rem) minmax(0,1fr) auto;gap:8px;align-items:end}
+  .special-row .field{margin:0}
+  @media (max-width:640px){
+    .special-row{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto}
+    .special-row .field:first-child{grid-column:1 / -1}
+  }
   .with-copy{display:flex;align-items:center;gap:8px}
   .with-copy > input,.with-copy > textarea{flex:1;width:auto;min-width:0}
   .with-copy > .btn{flex:none}
@@ -2449,6 +2462,19 @@
                   </div>
                 </div>
               </div>
+              <div class="special-fold is-collapsed" id="qSpecialFold">
+                <button class="special-toggle" type="button" id="qSpecialToggle" aria-expanded="false" aria-controls="qSpecialBody">
+                  <span class="special-toggle-label">Special requests</span>
+                  <span class="sub" id="qSpecialSummary">None</span>
+                  <span class="chev" aria-hidden="true"></span>
+                </button>
+                <div class="special-body" id="qSpecialBody" hidden>
+                  <div class="special-rows" id="qSpecialList"></div>
+                  <div>
+                    <button class="btn" type="button" id="qAddSpecial">Add special request</button>
+                  </div>
+                </div>
+              </div>
               <div class="gt">
                 <span class="lab">Grand total</span>
                 <span class="val" id="qGrand">₱0.00</span>
@@ -2494,6 +2520,10 @@
               <input type="checkbox" id="qShowPrint" />
               <span>Show print text</span>
             </label>
+            <label class="check-inline" for="qShowSpecialRequest">
+              <input type="checkbox" id="qShowSpecialRequest" checked />
+              <span>Show special request</span>
+            </label>
           </div>
           <p class="note" id="qFootNote">The preview is exactly what the image contains. Copy image pastes the PNG straight into Messenger or a chat.</p>
         </div>
@@ -2525,7 +2555,7 @@
             <span>Line cost = unit cost × quantity.</span>
             <span>Unit cost = (material + machine + labor + failure) ÷ pieces that succeeded + design + hardware + finishing + packaging + other.</span>
             <span>Material is grams × ₱ per gram. Machine is print hours × the printer's hourly rate. Failure is that percentage of material, machine, and labor, and only when every planned piece succeeded.</span>
-            <span>A custom item has no recipe, so it adds ₱0. Packing, rush fee, shipping, and the line discount are not part of this cost.</span>
+            <span>A custom item has no recipe, so it adds ₱0. Packing, rush fee, shipping, special request, and the line discount are not part of this cost.</span>
           </span></div>
           <div class="val" id="custCost">₱0.00</div>
         </div>
@@ -3412,6 +3442,9 @@
          them, so each default is off and an absent key reads as off. */
       showColors: q.showColors === true,
       showPrint: q.showPrint === true,
+      /* Special request shows on the buyer image unless the shop turns it off.
+         An absent key means shown, same as the quote number. */
+      showSpecialRequest: q.showSpecialRequest === false ? false : true,
       /* order/payment/delivery tracking, stored with the record.
          "Sent to buyer" is the previous name of "Quote Sent". */
       orderStatus: (function (order) {
@@ -3445,6 +3478,14 @@
          stored a fee on each line contribute those amounts here once. */
       rushFee: nonNeg(q.rushFee) + legacyRush,
       shipping: nonNeg(q.shipping),
+      /* Extra order charges for one-off asks. A legacy single amount+note becomes
+         one row so older quotes keep their total. */
+      specialRequests: (function () {
+        var rows = specialRequestRows(q).map(function (row) {
+          return { id: row.id || uid("sr"), amount: row.amount, note: row.note || "" };
+        });
+        return rows;
+      })(),
       /* The production schedule. One order can be made over several days when
          its run is longer than a day holds, so this is a list of dated entries
          rather than the single date a delivery is. */
@@ -3493,6 +3534,28 @@
   }
   function quoteTotal(q) {
     return quoteGrandTotal(q);
+  }
+  /* Preview may hide special requests; the grand total still counts them. */
+  function quotePreviewCharges(q) {
+    return quoteChargeLines(q).filter(function (line) {
+      if (line.kind !== "specialRequestGroup" && line.kind !== "specialRequest") return true;
+      return q && q.showSpecialRequest !== false;
+    });
+  }
+
+  function quoteChargeBlockHtml(line) {
+    if (line.kind === "specialRequestGroup") {
+      var items = Array.isArray(line.items) ? line.items : [];
+      return "<div class=\"qcharge-group\"><span class=\"lab\">" + esc(line.label) + "</span>"
+        + items.map(function (item) {
+            return "<div class=\"qcharge-item\"><span class=\"lab\">"
+              + esc(item.note || "—")
+              + "</span><span class=\"val\">" + money(item.amount) + "</span></div>";
+          }).join("")
+        + "</div>";
+    }
+    return "<div class=\"qcharge\"><span class=\"lab\">" + esc(line.label) + "</span>"
+      + "<span class=\"val\">" + money(line.amount) + "</span></div>";
   }
   /* Half the shown total is the down payment, rounded to cents. Parentheses on
      that amount mean it is already inside the total. Remaining balance follows
@@ -7068,7 +7131,7 @@
 
   var qEls = {};
   function qInit() {
-    ["qBuyer","qDeliveryMode","qNumberText","qDate","qDeliveryDate","qNotes","qPacking","qRushFee","qShipping","qLines","qGrand","qPreview","qLineCount","qSavedAt","qShowNumber","qShowProduction","qShowDiscount","qShowColors","qShowPrint","qIsTest","qDeleteSaved","qOrderStatus","qPayStatus","qDeliveryStatus","qProductionStatus","qClientFold","qClientToggle","qClientBody","qContact","qAddress","qSocials","qAddSocial"]
+    ["qBuyer","qDeliveryMode","qNumberText","qDate","qDeliveryDate","qNotes","qPacking","qRushFee","qShipping","qSpecialFold","qSpecialToggle","qSpecialBody","qSpecialList","qSpecialSummary","qAddSpecial","qLines","qGrand","qPreview","qLineCount","qSavedAt","qShowNumber","qShowProduction","qShowDiscount","qShowColors","qShowPrint","qShowSpecialRequest","qIsTest","qDeleteSaved","qOrderStatus","qPayStatus","qDeliveryStatus","qProductionStatus","qClientFold","qClientToggle","qClientBody","qContact","qAddress","qSocials","qAddSocial"]
       .forEach(function (id) { qEls[id] = document.getElementById(id); });
     /* The blank first entry is a real choice: a quote with no mode chosen must
        stay that way instead of silently claiming the first option. */
@@ -7174,8 +7237,8 @@
       });
       html += "</tbody></table>";
     }
-    quoteChargeLines(q).forEach(function (line) {
-      html += "<div class=\"qcharge\"><span class=\"lab\">" + esc(line.label) + "</span><span class=\"val\">" + money(line.amount) + "</span></div>";
+    quotePreviewCharges(q).forEach(function (line) {
+      html += quoteChargeBlockHtml(line);
     });
     var pay = q.payStatus || "";
     var billSettled = (pay === "Fully Paid" || pay === "Paid") ? " settled" : "";
@@ -7184,7 +7247,6 @@
     var split = quotePaymentSplit(total, pay);
     html += "<div class=\"qpay" + downSettled + "\"><span class=\"lab\">Down payment (50%)</span><span class=\"val\">(" + money(split.down) + ")</span></div>";
     html += "<div class=\"qpay balance" + billSettled + "\"><span class=\"lab\">Remaining balance</span><span class=\"val\">" + money(split.balance) + "</span></div>";
-    if (q.notes && q.notes.trim()) html += "<div class=\"qnotes\">" + esc(q.notes.trim()) + "</div>";
     qEls.qPreview.innerHTML = html;
   }
 
@@ -7202,6 +7264,7 @@
     setIfIdle(qEls.qPacking, q.packing || 0);
     setIfIdle(qEls.qRushFee, q.rushFee || 0);
     setIfIdle(qEls.qShipping, q.shipping || 0);
+    syncSpecialPanel(q);
     if (qEls.qShowNumber && document.activeElement !== qEls.qShowNumber) {
       qEls.qShowNumber.checked = q.showNumber !== false;
     }
@@ -7216,6 +7279,9 @@
     }
     if (qEls.qShowPrint && document.activeElement !== qEls.qShowPrint) {
       qEls.qShowPrint.checked = q.showPrint === true;
+    }
+    if (qEls.qShowSpecialRequest && document.activeElement !== qEls.qShowSpecialRequest) {
+      qEls.qShowSpecialRequest.checked = q.showSpecialRequest !== false;
     }
     if (qEls.qIsTest && document.activeElement !== qEls.qIsTest) {
       qEls.qIsTest.checked = q.isTest === true;
@@ -7337,6 +7403,127 @@
     if (fold.getAttribute("data-for-quote") === q.id) return;
     fold.setAttribute("data-for-quote", q.id);
     setClientOpen(quoteHasClientInfo(q));
+  }
+
+  function ensureSpecialRequests(q) {
+    if (!q.specialRequests) q.specialRequests = [];
+    if (!Array.isArray(q.specialRequests)) q.specialRequests = [];
+    return q.specialRequests;
+  }
+
+  function specialRequestsSummary(list) {
+    var rows = Array.isArray(list) ? list : [];
+    var charged = rows.filter(function (row) { return nonNeg(row && row.amount) > 0; });
+    if (!charged.length) return rows.length ? rows.length + " draft" : "None";
+    var sum = charged.reduce(function (n, row) { return n + nonNeg(row.amount); }, 0);
+    return charged.length + " · " + money(sum);
+  }
+
+  function setSpecialOpen(open) {
+    var fold = qEls.qSpecialFold;
+    var body = qEls.qSpecialBody;
+    var btn = qEls.qSpecialToggle;
+    if (!fold || !body || !btn) return;
+    fold.classList.toggle("is-collapsed", !open);
+    body.hidden = !open;
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
+  function readSpecialRows() {
+    var root = qEls.qSpecialList;
+    if (!root) return [];
+    var rows = root.querySelectorAll(".special-row");
+    var out = [];
+    for (var i = 0; i < rows.length; i++) {
+      var amount = rows[i].querySelector("[data-special-amount]");
+      var note = rows[i].querySelector("[data-special-note]");
+      var id = rows[i].getAttribute("data-special-id") || uid("sr");
+      out.push({
+        id: id,
+        amount: nonNeg(amount && amount.value),
+        note: note ? String(note.value || "") : ""
+      });
+    }
+    return out;
+  }
+
+  function writeSpecialRequests(q, list) {
+    q.specialRequests = (Array.isArray(list) ? list : []).map(function (row) {
+      return {
+        id: row && row.id ? row.id : uid("sr"),
+        amount: nonNeg(row && row.amount),
+        note: typeof (row && row.note) === "string" ? row.note : ""
+      };
+    });
+    delete q.specialRequest;
+    delete q.specialRequestNote;
+  }
+
+  function renderSpecialRequests(q, opts) {
+    opts = opts || {};
+    var root = qEls.qSpecialList;
+    if (!root) return;
+    var list = ensureSpecialRequests(q);
+    if (qEls.qSpecialSummary) qEls.qSpecialSummary.textContent = specialRequestsSummary(list);
+    if (!opts.rebuild) {
+      var inputs = root.querySelectorAll("[data-special-amount], [data-special-note]");
+      var focused = false;
+      for (var i = 0; i < inputs.length; i++) {
+        if (document.activeElement === inputs[i]) { focused = true; break; }
+      }
+      if (focused && root.querySelectorAll(".special-row").length === list.length) {
+        for (var j = 0; j < list.length; j++) {
+          var amountEl = root.querySelector("[data-special-amount=\"" + j + "\"]");
+          var noteEl = root.querySelector("[data-special-note=\"" + j + "\"]");
+          setIfIdle(amountEl, list[j].amount || 0);
+          setIfIdle(noteEl, list[j].note || "");
+        }
+        return;
+      }
+    }
+    var active = document.activeElement;
+    var activeIndex = active && active.getAttribute
+      ? (active.getAttribute("data-special-amount") || active.getAttribute("data-special-note"))
+      : null;
+    var activeKind = active && active.getAttribute && active.hasAttribute("data-special-note")
+      ? "note" : "amount";
+    root.innerHTML = list.map(function (row, index) {
+      return "<div class=\"special-row\" data-special-id=\"" + esc(row.id || ("sr" + index)) + "\">"
+        + "<div class=\"field\"><label for=\"qSpecialAmount" + index + "\">Amount</label>"
+        + "<div class=\"ctl money\"><span class=\"pre\">₱</span>"
+        + "<input type=\"number\" id=\"qSpecialAmount" + index + "\" min=\"0\" step=\"1\" inputmode=\"decimal\" "
+        + "data-special-amount=\"" + index + "\" value=\"" + esc(String(row.amount || 0)) + "\" /></div></div>"
+        + "<div class=\"field\"><label for=\"qSpecialNote" + index + "\">Note</label>"
+        + "<input type=\"text\" id=\"qSpecialNote" + index + "\" data-special-note=\"" + index + "\" "
+        + "placeholder=\"e.g. Custom text - Chi\" value=\"" + esc(row.note || "") + "\" /></div>"
+        + "<button class=\"btn icon btn-x\" type=\"button\" data-special-del=\"" + index + "\" aria-label=\"Remove special request\">×</button>"
+        + "</div>";
+    }).join("");
+    if (opts.focus != null) {
+      var focusAt = opts.focus;
+      var next = root.querySelector(
+        activeKind === "note"
+          ? "[data-special-note=\"" + focusAt + "\"]"
+          : "[data-special-amount=\"" + focusAt + "\"]"
+      ) || root.querySelector("[data-special-note=\"" + focusAt + "\"]")
+        || root.querySelector("[data-special-amount=\"" + focusAt + "\"]");
+      if (next) next.focus();
+    } else if (activeIndex != null) {
+      var keep = root.querySelector(
+        (activeKind === "note" ? "[data-special-note=\"" : "[data-special-amount=\"")
+        + activeIndex + "\"]"
+      );
+      if (keep) keep.focus();
+    }
+  }
+
+  function syncSpecialPanel(q) {
+    renderSpecialRequests(q);
+    var fold = qEls.qSpecialFold;
+    if (!fold || !q) return;
+    if (fold.getAttribute("data-for-quote") === q.id) return;
+    fold.setAttribute("data-for-quote", q.id);
+    setSpecialOpen(ensureSpecialRequests(q).length > 0);
   }
 
   function copyPlain(text, okMsg, emptyMsg) {
@@ -8559,15 +8746,16 @@
 
   /* Shared column model: the canvas and the on-screen preview use the same
      fractions and the same right-aligned rules, so the exported PNG and the
-     preview agree. Amount columns are wide enough for the widest realistic
-     value and are separated by a real gutter, so text can never collide. */
+     preview agree. # and Qty stay narrow. Money columns fit ₱999,999.00 with
+     a little pad; Discount fits its header / 100%. The rest goes to Item so
+     colours and print text wrap less. */
   var Q_COLS = [
-    { key: "index",    label: "#",          frac: 0.05, align: "right" },
-    { key: "name",     label: "Item",       frac: 0.23, align: "left"  },
-    { key: "qty",      label: "Qty",        frac: 0.08, align: "right" },
-    { key: "unit",     label: "Unit price", frac: 0.18, align: "right" },
-    { key: "discount", label: "Discount",   frac: 0.16, align: "right" },
-    { key: "total",    label: "Line total", frac: 0.18, align: "right" }
+    { key: "index",    label: "#",          frac: 0.03, align: "right" },
+    { key: "name",     label: "Item",       frac: 0.41, align: "left"  },
+    { key: "qty",      label: "Qty",        frac: 0.05, align: "right" },
+    { key: "unit",     label: "Unit price", frac: 0.15, align: "right" },
+    { key: "discount", label: "Discount",   frac: 0.09, align: "right" },
+    { key: "total",    label: "Line total", frac: 0.15, align: "right" }
   ];
   var Q_GUTTER = 0.03;
 
@@ -8645,9 +8833,8 @@
     });
   }
 
-  /* Wraps a product name into at most maxLines lines inside maxW. When the name
-     still does not fit, the last line is trimmed and given an ellipsis so the
-     cut is visible rather than looking like a typo. */
+  /* Wraps text inside maxW. With a finite maxLines, overflow ends in an
+     ellipsis. Without one, every word is kept and the row grows instead. */
   function wrapQuoteName(ctx, text, maxW, maxLines) {
     var words = String(text == null ? "" : text).split(/\s+/).filter(Boolean);
     if (!words.length) return [""];
@@ -8655,6 +8842,7 @@
     var lines = [];
     var line = "";
     var overflowed = false;
+    var limited = maxLines != null && isFinite(maxLines) && maxLines > 0;
 
     words.forEach(function (wd) {
       var trial = line ? line + " " + wd : wd;
@@ -8666,9 +8854,10 @@
       lines.push(chunk);
       line = wd.slice(chunk.length);
       if (!line) return;
-      overflowed = true;
+      if (limited) overflowed = true;
     });
     if (line) lines.push(line);
+    if (!limited) return lines;
     if (lines.length > maxLines) overflowed = true;
 
     lines = lines.slice(0, maxLines);
@@ -8678,6 +8867,16 @@
       lines[maxLines - 1] = last.replace(/[\s.,;:-]+$/, "") + "…";
     }
     return lines;
+  }
+
+  /* The item column is the one colours and print text sit under. Using the
+     index column by position made those lines wrap into a few characters. */
+  function quoteNameColumnWidth(contentW, showDiscount) {
+    var boxes = quoteColumnBoxes(contentW, showDiscount).boxes;
+    for (var i = 0; i < boxes.length; i++) {
+      if (boxes[i].key === "name") return boxes[i].width;
+    }
+    return contentW;
   }
 
   /* Geometry + measured text widths, used by the canvas and by verification. */
@@ -8753,24 +8952,11 @@
     var total = quoteTotal(q);
 
     var buyer = currentQuoteBuyer(q) || "Buyer";
-    var notes = (q.notes || "").trim();
 
     var probe = document.createElement("canvas");
     var pctx = probe.getContext("2d");
-    var noteLines = [];
-    if (notes) {
-      qCanvasFont(pctx, "400", 17);
-      notes.split(/\n/).forEach(function (raw) {
-        var words = String(raw).split(/\s+/);
-        var line = "";
-        words.forEach(function (wd) {
-          var t = line ? line + " " + wd : wd;
-          if (pctx.measureText(t).width > contentW - 8 && line) { noteLines.push(line); line = wd; }
-          else line = t;
-        });
-        if (line) noteLines.push(line);
-      });
-    }
+    qCanvasFont(pctx, "600", 24);
+    var buyerLines = wrapQuoteName(pctx, buyer, contentW);
 
     var rowH = 46;
     /* The header keeps identical geometry whether the number is shown or not, so
@@ -8779,40 +8965,54 @@
     var headHHidden = 150;
     var headH = headHShown;
     var brandAdvance = 96;
-    var toH = 96;
+    var toH = 66 + buyerLines.length * 30;
     var lineH = 24;
     /* Height must allow for names wrapping to two lines, so measure first. */
     var showDiscount = q.showDiscount === true;
-    var nameColW = quoteColumnBoxes(contentW, showDiscount).boxes[0].width;
-    qCanvasFont(pctx, "500", 19);
+    var nameColW = quoteNameColumnWidth(contentW, showDiscount);
+    var detailGap = 2;
+    var detailLine = 18;
+    var rowPad = 18;
     var rowHeights = rows.map(function (r) {
+      /* Name uses the 19px face; details use 14px. Reset every row so a later
+         line is not measured with the previous row's detail font. */
+      qCanvasFont(pctx, "500", 19);
       var n = wrapQuoteName(pctx, r.name, nameColW, 2).length;
       var detail = [];
+      qCanvasFont(pctx, "400", 14);
       if (q.showProduction === true && r.production) {
-        qCanvasFont(pctx, "400", 14);
-        detail = detail.concat(wrapQuoteName(pctx, r.production, nameColW, 2));
+        detail = detail.concat(wrapQuoteName(pctx, r.production, nameColW));
       }
-      /* Colours are their own line under the item, so the image shows them even
-         though a canvas cannot carry the little swatch circles. */
+      /* Colours and print text wrap for their full length under the item name. */
       if (q.showColors === true && r.colors) {
-        qCanvasFont(pctx, "400", 14);
-        detail = detail.concat(wrapQuoteName(pctx, r.colors, nameColW, 2));
+        detail = detail.concat(wrapQuoteName(pctx, r.colors, nameColW));
       }
       if (q.showPrint === true && r.printText) {
-        qCanvasFont(pctx, "400", 14);
-        detail = detail.concat(wrapQuoteName(pctx, r.printText, nameColW, 2));
+        detail = detail.concat(wrapQuoteName(pctx, r.printText, nameColW));
       }
       var textH = Math.max(18, n * lineH + 2);
-      var detailH = detail.length * 18;
-      return { lines: n, detail: detail, box: Math.max(rowH, 12 + n * lineH + detailH) + 18 };
+      var detailH = detail.length ? detailGap + detail.length * detailLine : 0;
+      return { lines: n, detail: detail, textH: textH, detailH: detailH,
+        box: Math.max(rowH, textH + detailH) + rowPad };
     });
     var tableH = 52 + (rowHeights.length
       ? rowHeights.reduce(function (a, h) { return a + h.box; }, 0)
       : 60);
-    var charges = quoteChargeLines(q);
-    var sumH = 206 + charges.length * 32;
-    var notesH = noteLines.length ? 46 + noteLines.length * 26 : 0;
-    var H = Math.round(Math.ceil((headH + toH + tableH + sumH + notesH + pad * 2) / 2) * 2);
+    var charges = quotePreviewCharges(q);
+    qCanvasFont(pctx, "400", 15);
+    var chargeExtra = charges.reduce(function (n, line) {
+      if (line.kind === "specialRequestGroup") {
+        var items = Array.isArray(line.items) ? line.items : [];
+        var itemH = items.reduce(function (h, item) {
+          var note = String(item.note || "—");
+          return h + Math.max(1, wrapQuoteName(pctx, note, contentW - 160).length) * 22;
+        }, 0);
+        return n + 24 + itemH;
+      }
+      return n + 32;
+    }, 0);
+    var sumH = 206 + chargeExtra;
+    var H = Math.round(Math.ceil((headH + toH + tableH + sumH + pad * 2) / 2) * 2);
 
     var canvas = document.createElement("canvas");
     canvas.width = W * scale;
@@ -8915,8 +9115,10 @@
     y += 30;
     ctx.fillStyle = "#0f172a";
     qCanvasFont(ctx, "600", 24);
-    ctx.fillText(buyer, pad, y);
-    y += 34;
+    buyerLines.forEach(function (ln, i) {
+      ctx.fillText(ln, pad, y + i * 30);
+    });
+    y += buyerLines.length * 30 + 4;
 
     // table — columns come from the shared model, all right-aligned with gutters
     var cols = quoteColumnBoxes(contentW, showDiscount);
@@ -8950,7 +9152,8 @@
         qCanvasFont(ctx, "500", 19);
         var nameLines = wrapQuoteName(ctx, r.name, nameMaxW, 2);
         var pre = rowHeights[ri];
-        var textH = Math.max(18, nameLines.length * lineH + 2);
+        var textH = pre.textH != null ? pre.textH : Math.max(18, nameLines.length * lineH + 2);
+        var detailH = pre.detailH != null ? pre.detailH : 0;
 
         ctx.fillStyle = "#1e293b";
         var nameDescent = ctx.measureText(nameLines[nameLines.length - 1]).actualBoundingBoxDescent || 4;
@@ -8958,16 +9161,15 @@
         nameLines.forEach(function (ln, i) {
           ctx.fillText(ln, x0 + colOf.name.left, y + i * lineH);
         });
-        var detailH = 0;
         if (pre.detail && pre.detail.length) {
           qCanvasFont(ctx, "400", 14);
           ctx.fillStyle = "#64748b";
+          var detailTop = y + textH + detailGap;
           var detailDescent = ctx.measureText(pre.detail[pre.detail.length - 1]).actualBoundingBoxDescent || 3;
-          rowInk = Math.max(rowInk, y + textH + 2 + (pre.detail.length - 1) * 18 + detailDescent);
+          rowInk = Math.max(rowInk, detailTop + (pre.detail.length - 1) * detailLine + detailDescent);
           pre.detail.forEach(function (ln, i) {
-            ctx.fillText(ln, x0 + colOf.name.left, y + textH + 2 + i * 18);
+            ctx.fillText(ln, x0 + colOf.name.left, detailTop + i * detailLine);
           });
-          detailH = pre.detail.length * 18;
         }
         itemsBottom = rowInk;
 
@@ -8989,7 +9191,7 @@
         if (ri < rows.length - 1) {
           ctx.strokeStyle = "#f1f5f9"; ctx.lineWidth = 1;
           ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
-          y += pre.box - textH - detailH;
+          y += Math.max(rowPad, pre.box - textH - detailH);
         }
       });
     }
@@ -9004,10 +9206,34 @@
     var totalGap = Math.max(14, Math.round(Math.min(totalLead - totalLabelAscent, totalLead + totalDrop - totalAmountAscent)));
     y = charges.length ? y + 18 : itemsBottom + totalGap;
     charges.forEach(function (line) {
+      if (line.kind === "specialRequestGroup") {
+        ctx.fillStyle = "#64748b";
+        qCanvasFont(ctx, "600", 15);
+        ctx.textAlign = "left";
+        ctx.fillText(String(line.label || "").toUpperCase(), pad, y);
+        y += 24;
+        (Array.isArray(line.items) ? line.items : []).forEach(function (item) {
+          var note = String(item.note || "—");
+          var amountY = y;
+          ctx.fillStyle = "#475569";
+          qCanvasFont(ctx, "400", 15);
+          var noteLines = wrapQuoteName(ctx, note, contentW - 160);
+          noteLines.forEach(function (ln, i) {
+            ctx.fillText(ln, pad, y + i * 20);
+          });
+          ctx.textAlign = "right";
+          ctx.fillStyle = "#0f172a";
+          qCanvasFont(ctx, "600", 19);
+          ctx.fillText(money(item.amount), W - pad, amountY);
+          ctx.textAlign = "left";
+          y += Math.max(1, noteLines.length) * 20 + 8;
+        });
+        return;
+      }
       ctx.fillStyle = "#64748b";
       qCanvasFont(ctx, "600", 15);
       ctx.textAlign = "left";
-      ctx.fillText(line.label.toUpperCase(), pad, y);
+      ctx.fillText(String(line.label || "").toUpperCase(), pad, y);
       ctx.textAlign = "right";
       ctx.fillStyle = "#0f172a";
       qCanvasFont(ctx, "600", 19);
@@ -9064,20 +9290,6 @@
     if (strikeBill) strikeCanvasText(ctx, money(split.balance), W - pad, y);
     ctx.textAlign = "left";
     var bottom = y + ((ctx.measureText(money(split.balance)).actualBoundingBoxDescent) || 6);
-
-    if (noteLines.length) {
-      y = bottom + 16;
-      ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
-      y += 30;
-      ctx.fillStyle = "#475569";
-      qCanvasFont(ctx, "400", 17);
-      noteLines.forEach(function (ln) {
-        ctx.fillText(ln, pad, y);
-        bottom = y + ((ctx.measureText(ln).actualBoundingBoxDescent) || 5);
-        y += 26;
-      });
-    }
 
     /* The sheet was sized from an estimate, which left a band of empty paper
        under the last line. The brand block starts at the top inset, so the
@@ -9312,6 +9524,58 @@
     qEls.qShipping.addEventListener("blur", function () {
       qEls.qShipping.value = String(ensureCurrentQuote().shipping || 0);
     });
+    if (qEls.qSpecialToggle) {
+      qEls.qSpecialToggle.addEventListener("click", function () {
+        var open = !(qEls.qSpecialFold && qEls.qSpecialFold.classList.contains("is-collapsed"));
+        setSpecialOpen(!open);
+      });
+    }
+    if (qEls.qAddSpecial) {
+      qEls.qAddSpecial.addEventListener("click", function () {
+        var q = ensureCurrentQuote();
+        var list = ensureSpecialRequests(q).slice();
+        list.push({ id: uid("sr"), amount: 0, note: "" });
+        writeSpecialRequests(q, list);
+        setSpecialOpen(true);
+        save();
+        renderSpecialRequests(q, { rebuild: true, focus: list.length - 1 });
+        renderQuotePreview();
+        if (qEls.qGrand) qEls.qGrand.textContent = money(quoteTotal(q));
+      });
+    }
+    if (qEls.qSpecialList) {
+      qEls.qSpecialList.addEventListener("input", function (ev) {
+        var t = ev.target;
+        if (!(t instanceof Element)) return;
+        if (!t.hasAttribute("data-special-amount") && !t.hasAttribute("data-special-note")) return;
+        var q = ensureCurrentQuote();
+        writeSpecialRequests(q, readSpecialRows());
+        if (qEls.qSpecialSummary) qEls.qSpecialSummary.textContent = specialRequestsSummary(q.specialRequests);
+        quoteTouch();
+      });
+      qEls.qSpecialList.addEventListener("blur", function (ev) {
+        var t = ev.target;
+        if (!(t instanceof Element) || !t.hasAttribute("data-special-amount")) return;
+        var q = ensureCurrentQuote();
+        writeSpecialRequests(q, readSpecialRows());
+        renderSpecialRequests(q, { rebuild: true });
+      }, true);
+      qEls.qSpecialList.addEventListener("click", function (ev) {
+        var t = ev.target;
+        if (!(t instanceof Element)) return;
+        var del = t.closest("[data-special-del]");
+        if (!del) return;
+        var q = ensureCurrentQuote();
+        var list = readSpecialRows();
+        var at = Number(del.getAttribute("data-special-del"));
+        list.splice(at, 1);
+        writeSpecialRequests(q, list);
+        save();
+        renderSpecialRequests(q, { rebuild: true, focus: Math.min(at, Math.max(0, list.length - 1)) });
+        renderQuotePreview();
+        if (qEls.qGrand) qEls.qGrand.textContent = money(quoteTotal(q));
+      });
+    }
     qEls.qShowNumber.addEventListener("change", function () {
       var q = ensureCurrentQuote();
       q.showNumber = qEls.qShowNumber.checked;
@@ -9335,6 +9599,11 @@
     qEls.qShowPrint.addEventListener("change", function () {
       var q = ensureCurrentQuote();
       q.showPrint = qEls.qShowPrint.checked;
+      save(); renderQuotePreview();
+    });
+    qEls.qShowSpecialRequest.addEventListener("change", function () {
+      var q = ensureCurrentQuote();
+      q.showSpecialRequest = qEls.qShowSpecialRequest.checked;
       save(); renderQuotePreview();
     });
     if (qEls.qIsTest) {
@@ -9755,6 +10024,8 @@
     q.showDiscount = !!(qEls.qShowDiscount && qEls.qShowDiscount.checked);
     q.showColors = !!(qEls.qShowColors && qEls.qShowColors.checked);
     q.showPrint = !!(qEls.qShowPrint && qEls.qShowPrint.checked);
+    q.showSpecialRequest = !(qEls.qShowSpecialRequest && qEls.qShowSpecialRequest.checked === false);
+    writeSpecialRequests(q, readSpecialRows());
     q.isTest = !!(qEls.qIsTest && qEls.qIsTest.checked);
     q.orderStatus = qEls.qOrderStatus.value || ORDER_STATUSES[0];
     q.payStatus = qEls.qPayStatus.value || PAY_STATUSES[0];
@@ -13895,7 +14166,9 @@
         var probe = document.createElement("canvas");
         var ctx = probe.getContext("2d");
         qCanvasFont(ctx, "500", 19);
-        var w = maxW === undefined ? quoteColumnBoxes(Q_IMG.w - Q_IMG.pad * 2, ensureCurrentQuote().showDiscount === true).boxes[0].width : maxW;
+        var w = maxW === undefined
+          ? quoteNameColumnWidth(Q_IMG.w - Q_IMG.pad * 2, ensureCurrentQuote().showDiscount === true)
+          : maxW;
         var lines = wrapQuoteName(ctx, name, w, maxLines === undefined ? 2 : maxLines);
         return { maxWidth: w, lines: lines,
                  widths: lines.map(function (l) { return ctx.measureText(l).width; }) };
