@@ -6,10 +6,12 @@ import {
   SESSION_COOKIE,
   SESSION_LOOKUP_SQL,
   SESSION_MS,
+  TRUSTED_SESSION_MS,
   clearedSessionCookie,
   originAllowed,
   readSessionToken,
   sessionCookie,
+  sessionLifetimeMs,
 } from "../lib/session.mjs";
 
 /* The cookie is the whole of the browser's copy of the session, so its attributes
@@ -45,6 +47,17 @@ test("the cookie carries the token verbatim and nothing else", () => {
 test("the lifetime is a shift, not a permanent key", () => {
   assert.equal(SESSION_MS, 12 * 60 * 60 * 1000);
   assert.match(cookie, /Max-Age=43200/);
+});
+
+test("trusting a device stretches the lifetime without making it permanent", () => {
+  /* Thirty days covers a shop laptop that stays put; it is still finite so a
+     forgotten shared machine does not hold a second secret forever. */
+  assert.equal(TRUSTED_SESSION_MS, 30 * 24 * 60 * 60 * 1000);
+  assert.equal(sessionLifetimeMs(false), SESSION_MS);
+  assert.equal(sessionLifetimeMs(true), TRUSTED_SESSION_MS);
+  assert.equal(sessionLifetimeMs(undefined), SESSION_MS);
+  const trusted = sessionCookie("tok123", TRUSTED_SESSION_MS);
+  assert.match(trusted, /Max-Age=2592000/);
 });
 
 test("clearing matches the attributes it was set with", () => {

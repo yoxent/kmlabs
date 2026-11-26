@@ -162,12 +162,13 @@
   .gate-brand h1{margin:0;font-size:16px;font-weight:680;letter-spacing:-.01em;color:var(--ink)}
   .gate-brand p{margin:3px 0 0;font-size:12.5px;color:var(--km-muted)}
   .gate-card label{display:block;font-size:12px;color:var(--km-muted);font-weight:550;margin-bottom:5px}
-  .gate-card input,.gate-card textarea{
+  .gate-card input:not([type=checkbox]),.gate-card textarea{
     width:100%;font:inherit;font-size:15px;padding:10px 12px;color:var(--ink);
     border:1px solid var(--field-line);border-radius:var(--radius-lg);background:var(--field);
   }
   .gate-card textarea{min-height:84px;resize:vertical;line-height:1.4}
-  .gate-card input:focus,.gate-card textarea:focus{outline:none;border-color:var(--km-accent);box-shadow:var(--focus)}
+  .gate-card input:not([type=checkbox]):focus,.gate-card textarea:focus{outline:none;border-color:var(--km-accent);box-shadow:var(--focus)}
+  .gate-trust{margin-top:12px;font-size:13px;color:var(--ink-2);white-space:normal}
   .gate-error{margin:8px 0 0;font-size:12.5px;font-weight:600;color:var(--danger);min-height:17px}
   .gate-btn{width:100%;justify-content:center;margin-top:12px;padding:10px 16px;font-size:14px}
   .gate-btn[disabled]{opacity:.6;cursor:default}
@@ -2127,6 +2128,10 @@
       <label for="gateCode">Access code</label>
       <input type="password" id="gateCode" name="code" autocomplete="current-password"
              placeholder="Access code" aria-describedby="gateError" />
+      <label class="check-inline gate-trust" for="gateTrust">
+        <input type="checkbox" id="gateTrust" name="trust" />
+        Trust this device
+      </label>
       <p class="gate-error" id="gateError" role="alert"></p>
       <button class="btn blue gate-btn" id="gateSubmit" type="submit">Unlock</button>
     </form>
@@ -11047,9 +11052,9 @@
     }).join("") + "</div>";
   }
 
-  /* Which production colour list is open. A refresh rebuilds the board, and
-     this is what puts a list the reader had opened back the way they left it. */
-  var PROD_COLOR_OPEN = {};
+  /* Colour lists start open. A refresh rebuilds the board, and this remembers
+     only a close so a list the reader folded stays folded. */
+  var PROD_COLOR_CLOSED = {};
 
   /* Print keys for one colour set on a line. A colour way is every part in that
      combination; a plain colour is every piece that uses that hex. */
@@ -11204,7 +11209,7 @@
       return "<div class=\"prod-colors-row" + (entry.done ? " is-done" : "") + "\">"
         + check + entry.row + "</div>";
     }).join("");
-    return "<details class=\"prod-colors\"" + (PROD_COLOR_OPEN[key] ? " open" : "")
+    return "<details class=\"prod-colors\"" + (PROD_COLOR_CLOSED[key] ? "" : " open")
       + " data-prod-colors=\"" + esc(key) + "\">"
       + "<summary><span class=\"caret\" aria-hidden=\"true\"></span>"
       + "<span>Colors</span><span class=\"prod-colors-marks\">" + marks + "</span></summary>"
@@ -11889,8 +11894,8 @@
       if (!node.classList.contains("prod-colors")) return;
       var key = node.getAttribute("data-prod-colors");
       if (!key) return;
-      if (node.open) PROD_COLOR_OPEN[key] = true;
-      else delete PROD_COLOR_OPEN[key];
+      if (node.open) delete PROD_COLOR_CLOSED[key];
+      else PROD_COLOR_CLOSED[key] = true;
     }, true);
 
     prodEls.board.addEventListener("click", function (ev) {
@@ -13184,8 +13189,10 @@
   function gateBusy(busy) {
     var btn = document.getElementById("gateSubmit");
     var input = document.getElementById("gateCode");
+    var trust = document.getElementById("gateTrust");
     if (btn) { btn.disabled = !!busy; btn.textContent = busy ? "Checking…" : "Unlock"; }
     if (input) input.disabled = !!busy;
+    if (trust) trust.disabled = !!busy;
   }
 
   function gateOpen() {
@@ -13216,12 +13223,17 @@
      thing that decides; there is no client-side copy of the code to compare to. */
   /* The code is sent once, to the endpoint that trades it for a session cookie.
      The reply may be a success (the browser now holds the cookie) or a refusal
-     with a reason. Nothing about the code is kept on this device. */
-  async function gateCheck(code) {
+     with a reason. Nothing about the code is kept on this device. `trust` only
+     asks the server for a longer cookie; it is not stored locally either. */
+  async function gateCheck(code, trust) {
     try {
       var res = await fetch("/api/session", {
         method: "POST",
-        headers: { "x-kmlabs-code": code },
+        headers: {
+          "content-type": "application/json",
+          "x-kmlabs-code": code
+        },
+        body: JSON.stringify({ trust: !!trust }),
         credentials: "same-origin",
         cache: "no-store"
       });
@@ -13925,11 +13937,12 @@
     form.addEventListener("submit", async function (ev) {
       ev.preventDefault();
       var input = document.getElementById("gateCode");
+      var trust = document.getElementById("gateTrust");
       var code = String(input && input.value || "").trim();
       if (!code) { gateError("Enter the access code."); return; }
       gateBusy(true);
       gateError("");
-      var result = await gateCheck(code);
+      var result = await gateCheck(code, !!(trust && trust.checked));
       gateBusy(false);
       if (result.ok) {
         /* The session lives in an HttpOnly cookie now, so there is no code to

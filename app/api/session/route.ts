@@ -10,7 +10,8 @@ const noStore = { "cache-control": "no-store" };
    The code is verified here and nowhere else, so the browser never needs to keep
    it. The reply carries only the Set-Cookie header: the token is HttpOnly, which
    means the script that runs the shop cannot read it even though it now holds
-   the session. */
+   the session. An optional `{ trust: true }` body lengthens the cookie and the
+   row for a device the unlock form marked as kept. */
 export async function POST(request: Request) {
   const gate = await checkGate(request);
   if (!gate.ok) return gate.response;
@@ -21,8 +22,16 @@ export async function POST(request: Request) {
     return Response.json({ ok: true }, { headers: noStore });
   }
 
+  let trusted = false;
   try {
-    const cookie = await startSession();
+    const body = await request.json();
+    trusted = !!(body && typeof body === "object" && (body as { trust?: unknown }).trust === true);
+  } catch {
+    /* No body, or not JSON: treat as a normal shift-length unlock. */
+  }
+
+  try {
+    const cookie = await startSession(trusted);
     return Response.json({ ok: true }, {
       headers: { ...noStore, "set-cookie": cookie },
     });

@@ -41,7 +41,8 @@ npm test
 
 The shop is gated by one shared code, `KMLABS_ACCESS_CODE`. The browser sends it
 once to `POST /api/session` and then holds an HttpOnly session cookie; the code is
-never stored in the browser. See `AGENTS.md` for the full model.
+never stored in the browser. Unlocking with Trust this device stretches the
+session from 12 hours to 30 days. See `AGENTS.md` for the full model.
 
 ## Multiple devices
 

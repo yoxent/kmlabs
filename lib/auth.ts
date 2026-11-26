@@ -6,13 +6,13 @@ import {
   SESSION_DELETE_SQL,
   SESSION_INSERT_SQL,
   SESSION_LOOKUP_SQL,
-  SESSION_MS,
   SESSION_SWEEP_SQL,
   SESSION_TOUCH_SQL,
   clearedSessionCookie,
   originAllowed,
   readSessionToken,
   sessionCookie,
+  sessionLifetimeMs,
 } from "./session.mjs";
 
 /* The app is public, so every read and write is gated by one shared access code
@@ -82,12 +82,14 @@ async function sessionValid(token: string): Promise<boolean> {
 
 /* Mint a session for a correct code and return the header that sets it. The
    token is random, so it carries no claim that could be forged; the database row
-   is what makes it valid. */
-export async function startSession(): Promise<string> {
+   is what makes it valid. `trusted` lengthens the life for a device the unlock
+   form marked as kept; the default stays a single shift. */
+export async function startSession(trusted = false): Promise<string> {
+  const lifetimeMs = sessionLifetimeMs(trusted);
   const token = randomBytes(SESSION_BYTES).toString("base64url");
-  await sql(SESSION_INSERT_SQL, [hashToken(token), Math.floor(SESSION_MS / 1000)]);
+  await sql(SESSION_INSERT_SQL, [hashToken(token), Math.floor(lifetimeMs / 1000)]);
   try { await sql(SESSION_SWEEP_SQL); } catch { /* housekeeping only */ }
-  return sessionCookie(token, SESSION_MS);
+  return sessionCookie(token, lifetimeMs);
 }
 
 export async function endSession(request: Request): Promise<string> {

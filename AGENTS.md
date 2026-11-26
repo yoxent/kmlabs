@@ -40,7 +40,8 @@ nothing else.
 The browser sends the code once, to `POST /api/session`, and gets an HttpOnly
 `SameSite=Strict` cookie in return. The code is not kept in the browser, so a
 script on the page cannot read a secret that opens the shop, and a session can be
-ended by deleting its row in `auth_sessions`. Sessions last 12 hours.
+ended by deleting its row in `auth_sessions`. Sessions last 12 hours by default;
+checking Trust this device on unlock stretches that to 30 days.
 
 Wrong codes are counted per address in `auth_attempts`; a correct code is never
 counted, and a blocked address can still get in with the code.
