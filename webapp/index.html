@@ -341,6 +341,15 @@
   input[type="number"]{padding-right:10px}
   .ctl.money input{padding-left:22px;padding-right:10px}
   .ctl:has(> .suf) input{padding-right:28px}
+  /* Discount unit: a short %/₱ select sits in front of the number, so the same
+     box can hold either a percent or a peso amount. The select keeps a small
+     width of its own and the input takes what is left. */
+  .ctl.disc{gap:6px}
+  .ctl.disc select{
+    flex:none;width:auto;min-width:2.9rem;padding:8px 20px 8px 8px;font-size:13px;
+    background-position:calc(100% - 12px) calc(50% - 1px), calc(100% - 7px) calc(50% - 1px);
+  }
+  .ctl.disc input{padding-right:10px}
   input:hover,select:hover{border-color:var(--line-hover)}
   input:focus,select:focus{outline:none;border-color:var(--km-accent);box-shadow:var(--focus)}
   input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
@@ -655,7 +664,9 @@
   .litem-top{display:block}
   .litem-nums{
     display:grid;
-    grid-template-columns:minmax(3.6rem,0.62fr) minmax(5.25rem,1fr) minmax(4.75rem,0.85fr) minmax(5.5rem,0.95fr);
+    /* The discount column carries a %/₱ select in front of its number, so it
+       needs about a select's width more than the other fields. */
+    grid-template-columns:minmax(3.4rem,0.55fr) minmax(5rem,0.9fr) minmax(6.9rem,1.15fr) minmax(5.2rem,0.9fr);
     gap:8px;align-items:end;
   }
   .litem [data-qdel]{justify-self:end}
@@ -3314,7 +3325,11 @@
       name: typeof l.name === "string" && l.name.trim() ? l.name : "Item",
       qty: Math.max(1, Math.round(num(l.qty, 1))),
       unitPrice: Math.max(0, num(l.unitPrice, 0)),
+      /* What the discount is measured in: a percent of the line (what every
+         line meant before a flat amount existed) or a peso amount off it. */
+      discountMode: l.discountMode === "amount" ? "amount" : "pct",
       discountPct: clampLineDiscount(l.discountPct),
+      discountAmount: clampLineDiscountAmount(l.discountAmount),
       production: typeof l.production === "string" ? l.production : "",
       /* Which colour the buyer wants, one entry per part of the product. The
          name and hex are copied into the quote rather than joined back to the
@@ -3535,10 +3550,23 @@
     var n = Math.min(100, Math.max(0, num(v, 0)));
     return Math.round(n * 10) / 10;
   }
-  function lineDiscountText(pct) {
-    var n = clampLineDiscount(pct);
+  /* The discount a line carries, as words for the buyer's copy. Percent came
+     first and stays the default, so a line with no mode still reads as one.
+     A flat amount leads with a minus: it is money taken off, not a price. */
+  function lineDiscountText(l) {
+    if (lineDiscountMode(l) === "amount") {
+      var off = clampLineDiscountAmount(l && l.discountAmount);
+      return off ? "−" + money(off) : "—";
+    }
+    var n = clampLineDiscount(l && l.discountPct);
     if (!n) return "—";
     return nf(n, Math.round(n * 10) % 10 === 0 ? 0 : 1) + "%";
+  }
+  /* The number the Discount box holds, in whatever unit the line is in. */
+  function lineDiscountValue(l) {
+    return lineDiscountMode(l) === "amount"
+      ? clampLineDiscountAmount(l && l.discountAmount)
+      : clampLineDiscount(l && l.discountPct);
   }
   function lineTotal(l) {
     return quoteLineTotal(l);
@@ -3703,7 +3731,9 @@
       completedPrints: normalizeCompletedPrints(q.completedPrints).slice().sort(),
       isTest: q.isTest === true,
       rushFee: Math.max(0, num(q.rushFee, 0)),
-      lines: (q.lines || []).map(function (l) { return [l.name, l.qty, l.unitPrice, l.discountPct, quoteColorText(l), l.printText || ""]; }),
+      lines: (q.lines || []).map(function (l) {
+        return [l.name, l.qty, l.unitPrice, lineDiscountMode(l), l.discountPct, l.discountAmount, quoteColorText(l), l.printText || ""];
+      }),
       total: Math.round(quoteTotal(q) * 100) / 100
     });
   }
@@ -7157,7 +7187,11 @@
   function quoteRows(q) {
     return (q.lines || []).map(function (l) {
       return {
-        name: l.name, qty: l.qty, unit: l.unitPrice, discount: l.discountPct,
+        name: l.name, qty: l.qty, unit: l.unitPrice,
+        /* The discount travels as the line itself, because a percent and a
+           flat amount need different words and a flag could not say how wide
+           the column has to be. */
+        discount: l,
         total: lineTotal(l), production: tightUnits(lineProduction(l)),
         colors: quoteColorText(l), printText: linePrintShown(l)
       };
@@ -7233,7 +7267,7 @@
       html += "<div class=\"qempty\">No line items yet.</div>";
     } else {
       /* The same columns the canvas draws, so the preview and the image agree. */
-      var cols = quoteColumns(q.showDiscount === true);
+      var cols = quoteColumns(q.showDiscount === true, quoteDiscountIsMoney(q));
       html += "<table class=\"qtable\"><colgroup>"
         + cols.map(function (c) { return "<col style=\"width:" + Math.round(c.frac * 100) + "%\" />"; }).join("")
         + "</colgroup><thead><tr>"
@@ -7593,6 +7627,9 @@
         over, colorwaySig(sets),
         prints || (typeof l.printText === "string" ? "legacy:" + l.printText : ""),
         isLinePrintOpen(l.id) ? "1" : "0",
+        /* The unit rebuilds the Discount control, because its step, ceiling,
+           and the words a screen reader announces all follow it. */
+        lineDiscountMode(l),
         String(l.notes || "")].join("\u001f");
     }).join("\u001e");
     return prods + "\u0000" + pals + "\u0000" + lines;
@@ -7621,7 +7658,8 @@
         if (lf === "productId") setIfIdle(nodes[i], l.productId || "");
         else if (lf === "qty") setIfIdle(nodes[i], l.qty);
         else if (lf === "unitPrice") setIfIdle(nodes[i], l.unitPrice);
-        else if (lf === "discountPct") setIfIdle(nodes[i], l.discountPct);
+        else if (lf === "discountMode") setIfIdle(nodes[i], lineDiscountMode(l));
+        else if (lf === "discount") setIfIdle(nodes[i], lineDiscountValue(l));
       }
       var lt = row.querySelector(".lt");
       if (lt) lt.textContent = money(lineTotal(l));
@@ -8706,8 +8744,19 @@
         + " aria-label=\"Quantity\" /></div>";
       html += "<div class=\"field\"><label>Unit price</label><div class=\"ctl money\"><span class=\"pre\">₱</span>"
         + "<input type=\"number\" min=\"0\" step=\"1\" data-qline=\"" + esc(l.id) + "\" data-lf=\"unitPrice\" value=\"" + l.unitPrice + "\" aria-label=\"Unit price\" /></div></div>";
-      html += "<div class=\"field\"><label>Discount</label><div class=\"ctl\"><input type=\"number\" min=\"0\" max=\"100\" step=\"0.1\" data-qline=\"" + esc(l.id) + "\" data-lf=\"discountPct\" value=\"" + l.discountPct + "\" aria-label=\"Discount percent off this line total\" />"
-        + "<span class=\"suf\">%</span></div></div>";
+      /* The discount is money off this line's total, written either as a
+         percent or as a flat amount. The unit is a select so the figure is
+         never ambiguous, and it carries the value across when it changes. */
+      var discountAmountMode = lineDiscountMode(l) === "amount";
+      html += "<div class=\"field\"><label>Discount</label><div class=\"ctl disc\">"
+        + "<select data-qline=\"" + esc(l.id) + "\" data-lf=\"discountMode\" aria-label=\"Discount unit for line " + (i + 1) + "\">"
+        + "<option value=\"pct\"" + (discountAmountMode ? "" : " selected") + ">%</option>"
+        + "<option value=\"amount\"" + (discountAmountMode ? " selected" : "") + ">₱</option>"
+        + "</select>"
+        + "<input type=\"number\" min=\"0\"" + (discountAmountMode ? " step=\"0.01\"" : " max=\"100\" step=\"0.1\"")
+        + " data-qline=\"" + esc(l.id) + "\" data-lf=\"discount\" value=\"" + lineDiscountValue(l) + "\""
+        + " aria-label=\"" + (discountAmountMode ? "Peso amount off this line total" : "Percent off this line total") + "\" />"
+        + "</div></div>";
       html += "<div class=\"field\"><label>Line total</label><div class=\"lt\">" + money(lineTotal(l)) + "</div></div>";
       html += "</div>";
       var made = lineProduction(l);
@@ -8764,8 +8813,9 @@
   /* Shared column model: the canvas and the on-screen preview use the same
      fractions and the same right-aligned rules, so the exported PNG and the
      preview agree. # and Qty stay narrow. Money columns fit ₱999,999.00 with
-     a little pad; Discount fits its header / 100%. The rest goes to Item so
-     colours and print text wrap less. */
+     a little pad; Discount fits its header and 100% until a line is discounted
+     by a peso amount, which needs the room a money column has. The rest goes to
+     Item so colours and print text wrap less. */
   var Q_COLS = [
     { key: "index",    label: "#",          frac: 0.03, align: "right" },
     { key: "name",     label: "Item",       frac: 0.41, align: "left"  },
@@ -8774,15 +8824,36 @@
     { key: "discount", label: "Discount",   frac: 0.09, align: "right" },
     { key: "total",    label: "Line total", frac: 0.15, align: "right" }
   ];
+  /* A flat discount prints as "−₱12,345.00", so it borrows the width a money
+     column already carries. Percent quotes keep the narrow column they had. */
+  var Q_DISCOUNT_MONEY_FRAC = 0.15;
   var Q_GUTTER = 0.03;
+
+  /* Whether the Discount column has to hold peso amounts. Only a column that
+     is actually shown can need the room; a hidden one changes nothing. */
+  function quoteDiscountIsMoney(q) {
+    if (!q || q.showDiscount !== true) return false;
+    return (q.lines || []).some(function (l) { return lineDiscountMode(l) === "amount"; });
+  }
 
   /* Discount is a column only when the preview asks for it. Width a hidden
      column no longer needs, including its gutter, goes to the item name.
      Rush fee is an order charge with packing and shipping, not a line column. */
-  function quoteColumns(showDiscount) {
+  function quoteColumns(showDiscount, moneyDiscount) {
     var cols = Q_COLS.map(function (c) {
       return { key: c.key, label: c.label, align: c.align, frac: c.frac };
     });
+    if (showDiscount && moneyDiscount) {
+      /* A peso discount takes the width a money column already carries, and
+         Item pays for it the same way it pays for a hidden column. */
+      var before = 0;
+      cols.forEach(function (c) { if (c.key === "discount") before = c.frac; });
+      var widened = Q_DISCOUNT_MONEY_FRAC - before;
+      cols.forEach(function (c) {
+        if (c.key === "discount") c.frac = Q_DISCOUNT_MONEY_FRAC;
+        else if (c.key === "name") c.frac = c.frac - widened;
+      });
+    }
     if (showDiscount) return cols;
     var extra = Q_GUTTER;
     cols.forEach(function (c) { if (c.key === "discount") extra += c.frac; });
@@ -8810,8 +8881,8 @@
     return "<td class=\"r\">" + esc(text) + "</td>";
   }
   /* Resolves the fractions into concrete pixel boxes for a given content width. */
-  function quoteColumnBoxes(contentW, showDiscount) {
-    var cols = quoteColumns(!!showDiscount);
+  function quoteColumnBoxes(contentW, showDiscount, moneyDiscount) {
+    var cols = quoteColumns(!!showDiscount, !!moneyDiscount);
     var gut = Math.round(contentW * Q_GUTTER);
     var used = 0;
     var boxes = [];
@@ -8888,8 +8959,8 @@
 
   /* The item column is the one colours and print text sit under. Using the
      index column by position made those lines wrap into a few characters. */
-  function quoteNameColumnWidth(contentW, showDiscount) {
-    var boxes = quoteColumnBoxes(contentW, showDiscount).boxes;
+  function quoteNameColumnWidth(contentW, showDiscount, moneyDiscount) {
+    var boxes = quoteColumnBoxes(contentW, showDiscount, moneyDiscount).boxes;
     for (var i = 0; i < boxes.length; i++) {
       if (boxes[i].key === "name") return boxes[i].width;
     }
@@ -8897,10 +8968,10 @@
   }
 
   /* Geometry + measured text widths, used by the canvas and by verification. */
-  function quoteLayout(contentW, showDiscount) {
+  function quoteLayout(contentW, showDiscount, moneyDiscount) {
     var probe = document.createElement("canvas");
     var ctx = probe.getContext("2d");
-    var cols = quoteColumnBoxes(contentW, showDiscount);
+    var cols = quoteColumnBoxes(contentW, showDiscount, moneyDiscount);
     var measure = function (text, weight, size) {
       qCanvasFont(ctx, weight, size);
       return ctx.measureText(String(text)).width;
@@ -8994,7 +9065,8 @@
     var lineH = 24;
     /* Height must allow for names wrapping to two lines, so measure first. */
     var showDiscount = q.showDiscount === true;
-    var nameColW = quoteNameColumnWidth(contentW, showDiscount);
+    var moneyDiscount = quoteDiscountIsMoney(q);
+    var nameColW = quoteNameColumnWidth(contentW, showDiscount, moneyDiscount);
     var detailGap = 2;
     var detailLine = 18;
     var rowPad = 18;
@@ -9147,7 +9219,7 @@
     y += buyerLines.length * 30 + 4;
 
     // table — columns come from the shared model, all right-aligned with gutters
-    var cols = quoteColumnBoxes(contentW, showDiscount);
+    var cols = quoteColumnBoxes(contentW, showDiscount, moneyDiscount);
     var colOf = {};
     cols.boxes.forEach(function (b) { colOf[b.key] = b; });
     var x0 = pad;
@@ -9748,7 +9820,15 @@
         return;
       }
       else if (f === "unitPrice") line.unitPrice = Math.max(0, num(el.value, 0));
-      else if (f === "discountPct") line.discountPct = clampLineDiscount(el.value);
+      else if (f === "discountMode") {
+        /* The unit converts the value and rebuilds the row, which only makes
+           sense once the choice is committed, so the change event owns it. */
+        return;
+      }
+      else if (f === "discount") {
+        if (lineDiscountMode(line) === "amount") line.discountAmount = clampLineDiscountAmount(el.value);
+        else line.discountPct = clampLineDiscount(el.value);
+      }
       var row = el.closest(".litem");
       if (row) { var lt = row.querySelector(".lt"); if (lt) lt.textContent = money(lineTotal(line)); }
       qEls.qGrand.textContent = money(quoteTotal(q));
@@ -9765,13 +9845,29 @@
         return;
       }
       if (!el.dataset.qline) return;
-      if (el.dataset.lf === "discountPct") {
+      /* The unit is a select, so it lands here. Switching carries the money
+         across, then the row is rebuilt so the input's step, ceiling, and
+         label follow the new unit. */
+      if (el.dataset.lf === "discountMode") {
+        var unitQuote = ensureCurrentQuote();
+        var unitLine = null;
+        unitQuote.lines.forEach(function (l) { if (l.id === el.dataset.qline) unitLine = l; });
+        if (!unitLine) return;
+        convertLineDiscount(unitLine, el.value);
+        save();
+        renderQuoteLines();
+        renderQuotePreview();
+        renderQuoteSavedList();
+        return;
+      }
+      if (el.dataset.lf === "discount") {
         var quoted = ensureCurrentQuote();
         var discounted = null;
         quoted.lines.forEach(function (l) { if (l.id === el.dataset.qline) discounted = l; });
         if (!discounted) return;
-        discounted.discountPct = clampLineDiscount(el.value);
-        el.value = String(discounted.discountPct);
+        /* Whatever the field holds is written back, so a value the model had to
+           clamp is never left looking as if the box accepted it. */
+        el.value = String(lineDiscountValue(discounted));
         var discountRow = el.closest(".litem");
         if (discountRow) { var discountTotal = discountRow.querySelector(".lt"); if (discountTotal) discountTotal.textContent = money(lineTotal(discounted)); }
         qEls.qGrand.textContent = money(quoteTotal(quoted));
@@ -14170,7 +14266,7 @@
       layout: function () {
         var contentW = Q_IMG.w - Q_IMG.pad * 2;
         var q = ensureCurrentQuote();
-        var lay = quoteLayout(contentW, q.showDiscount === true);
+        var lay = quoteLayout(contentW, q.showDiscount === true, quoteDiscountIsMoney(q));
         var probe = document.createElement("canvas");
         var ctx = probe.getContext("2d");
         var measure = function (text, weight, size) {
@@ -14178,8 +14274,8 @@
           return ctx.measureText(String(text)).width;
         };
         var rows = q.lines.map(function (l) {
-          var boxes = quoteAmountBoxes(lay.columns, money(l.unitPrice), money(lineTotal(l)), measure, lineDiscountText(l.discountPct));
-          return { name: l.name, unitPrice: money(l.unitPrice), discount: lineDiscountText(l.discountPct), lineTotal: money(lineTotal(l)), boxes: boxes };
+          var boxes = quoteAmountBoxes(lay.columns, money(l.unitPrice), money(lineTotal(l)), measure, lineDiscountText(l));
+          return { name: l.name, unitPrice: money(l.unitPrice), discount: lineDiscountText(l), lineTotal: money(lineTotal(l)), boxes: boxes };
         });
         return {
           contentWidth: contentW, gutter: lay.gutter,
@@ -14190,7 +14286,7 @@
       layoutWidest: function () {
         var contentW = Q_IMG.w - Q_IMG.pad * 2;
         var q = ensureCurrentQuote();
-        var lay = quoteLayout(contentW, q.showDiscount === true);
+        var lay = quoteLayout(contentW, q.showDiscount === true, quoteDiscountIsMoney(q));
         var probe = document.createElement("canvas");
         var ctx = probe.getContext("2d");
         var measure = function (text, weight, size) {
@@ -14221,7 +14317,7 @@
         var ctx = probe.getContext("2d");
         qCanvasFont(ctx, "500", 19);
         var w = maxW === undefined
-          ? quoteNameColumnWidth(Q_IMG.w - Q_IMG.pad * 2, ensureCurrentQuote().showDiscount === true)
+          ? quoteNameColumnWidth(Q_IMG.w - Q_IMG.pad * 2, ensureCurrentQuote().showDiscount === true, quoteDiscountIsMoney(ensureCurrentQuote()))
           : maxW;
         var lines = wrapQuoteName(ctx, name, w, maxLines === undefined ? 2 : maxLines);
         return { maxWidth: w, lines: lines,
