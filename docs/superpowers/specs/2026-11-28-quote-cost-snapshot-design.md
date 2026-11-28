@@ -3,6 +3,14 @@
 Date: 2026-11-28
 Status: implemented
 
+> **This spec was revised during implementation.** The first draft had quotes
+> capture cost at the moment a rate was edited, with a manual Save button and a
+> read-only history. Building it showed that design was wrong in three ways: a
+> button pressed after the edit can only see the new rates, one global rate made
+> recosting a single order destructive to every other one, and a read-only history
+> could not answer "what did we think this cost in March". The sections below
+> describe what was built; *Why the first design was wrong* records the change.
+
 ## Problem
 
 A quote line records the price it was sold at and nothing about what it cost to
@@ -22,20 +30,91 @@ assumes a `pricePerKg` / `markupPct` model that this app does not have: material
 are a per-spool library and pricing is target-margin based. This spec keeps the
 intent and drops the shape.
 
+## Rate sets
+
+The shop's rates change with electricity and with what a spool costs. A quote has
+to keep the figures it was priced against, and an old order sometimes has to be
+re-costed deliberately at a rate that is no longer current.
+
+A **rate set** is a named copy of `inputs` — the Calculator fields and the
+material library together, because both feed what a piece costs. Quotes point at
+a set; nothing reads the live Calculator to decide what an old order cost.
+
+```
+state.rateSets = [
+  { id, name, at, inputs: { kwh, wastePct, ..., filaments[], printers[] } },
+  ...
+]
+```
+
+Created by editing the Calculator or Materials and pressing **Save rates**, which
+asks for a name. The rates being *left* are saved too, so the first change cannot
+lose the original. `upsertRateSet` skips a set whose rates already exist, so
+pressing Save twice does not duplicate.
+
+### Choosing a set in a quote
+
+A **Rates** selector sits in the quote toolbar, listing every saved set with its
+figures and date. Choosing one calls `recostQuoteAtSet`, which:
+
+- appends each line's current capture to its history, then recaptures from the set
+- leaves `unitPrice` and `qty` untouched, so the buyer pays the same
+- records `rateSetId` on the quote, so a later reader can see which rates applied
+
+The global Calculator rate is **not** touched. This is the point: before rate
+sets, recosting one order meant setting the whole shop to a rate and remembering
+to set it back.
+
+A set is labelled by its figures when unnamed (`₱17/kWh · ₱6/100g`), so the picker
+is readable without opening anything.
+
+### Why this reversed an earlier decision
+
+The first draft made history **read-only**, on the argument that letting someone
+select a past basis would let a fabricated margin be presented as this order's
+margin. Working through the user's A/B/C scenario showed the opposite risk is
+worse: forcing the global rate to be temporarily wrong is *more* likely to
+produce a wrong number than letting someone name a rate explicitly. The safeguard
+is disclosure — the quote records `rateSetId`, the line shows its rates — not
+prevention.
+
 ## Cost history
 
 `costSnapshot` is the **live basis** — what the line costs is read from it and
 nowhere else. A separate `lines[].costHistory` keeps captures that were replaced,
-newest first. It is read-only: history records what a figure used to be and never
-decides what the line costs now.
+newest first. It records what a figure used to be and never decides what the line
+costs now — `costSnapshot` does that.
 
 ```
-line.costSnapshot = { productId, unitCost, totalLoss, at, batchCost? }  // live basis
+line.costSnapshot = { productId, unitCost, totalLoss, at, batchCost?, basis?, rateSetId?, estimated? }
 line.costHistory  = [ { …same shape… }, … ]                             // newest first
 ```
 
 `quoteLineCost` does not read history at all, which is why this addition did not
 touch the costing path.
+
+### `basis` — which rates produced a figure
+
+A figure alone is unreadable. Two captures an hour apart look identical, and
+nothing explains why one was ₱85.31 and the other ₱85.65. The answer was
+"electricity was ₱18 rather than ₱20", and it was recorded nowhere.
+
+`costBasisFor` stores the rates a product actually uses, and only those:
+`{ kwh, perHour, wastePct, perGram: { spoolId: ₱/g } }`. A product using one spool
+does not carry the other seven. Read back through `costBasisText` as
+`electricity ₱18/kWh · machine ₱30/h · waste 5%`.
+
+`deriveRates` therefore exposes `kwh` and `wastePct`, which it did not before.
+
+### `estimated` — a figure filled in after the fact
+
+An order saved before costs were recorded has no figure of its own. Filling one
+in from today's rates is a guess about which rates applied, and the flag says so.
+It is set by `snapshotQuoteCosts` (the bulk path) and never by
+`captureLineCost` used on a live save, so an ordinary capture carries no mark.
+
+The Customers cards count these separately from lines still on live rates,
+because they do not move with the rates — they are simply less trustworthy.
 
 **Append rules** (`appendCostHistory`):
 
@@ -59,34 +138,37 @@ The line mark becomes the app's existing disclosure pattern (`.sect-tip`,
 the scrolling line list cannot clip it.
 
 ```
-Cost ₱77.00 locked · today ₱42.00
-  ┌─────────────────────────────────────┐
-  │ Recorded cost                       │
-  │ Costed 30 Nov 2026, 7:00 PM · ₱77.00│
-  │ Replaced earlier:                   │
-  │ 29 Nov 2026, 6:00 PM        ₱55.00  │
-  │ 28 Nov 2026, 7:41 PM        ₱42.00  │
-  └─────────────────────────────────────┘
+Cost ₱77.00 when made · today ₱42.00
+  ┌──────────────────────────────────────────┐
+  │ What it cost to make                     │
+  │ On 30 Nov 2026, 7:00 PM · ₱77.00         │
+  │ electricity ₱18/kWh · machine ₱30/h      │
+  │ Before that:                             │
+  │ 29 Nov 2026, 6:00 PM            ₱55.00   │
+  │ 28 Nov 2026, 7:41 PM            ₱42.00   │
+  └──────────────────────────────────────────┘
 ```
 
 Times are shown as well as dates because two recalculations on one day are
-otherwise the same row twice.
+otherwise the same row twice. Each capture also shows its `basis` line when one
+was recorded, so two figures that look alike can be told apart.
 
-**Deliberately read-only.** No control chooses a past capture as the live basis.
-Letting a stale figure be selected would allow a margin that never happened to be
-presented as this order's margin. Recalculate costs is the only way a figure
-changes, and it says what it does.
+**History entries are read-only.** No control promotes a single past capture to
+the live basis: without a name or a reason, choosing one would be a guess dressed
+as a decision. Rate sets are the deliberate way to change a basis — see *Rate
+sets* — because they are named, saved, and recorded on the quote.
 
 ## Decisions
 
 | Question | Answer |
 |---|---|
-| When does a quote lock? | **At save.** The first save that carries line items stamps them. No dependence on `orderStatus`, so no second gate beside the existing `isCompleted` lock. |
+| When does a quote capture cost? | **On save.** The first save that carries a line stamps it, so new orders are accurate by construction. The Save rates button is for the library, not for the quote. |
 | Where is the snapshot? | **Per line**, not per quote. A line can be repointed at another product, which needs its own capture. |
-| Are totals snapshot-based? | **Yes.** Snapshot-first, with a count of orders still on today's rates. |
-| What about existing saved orders? | **Leave them live** and offer a manual recalculate. A backfilled number would be a fabricated fact. |
+| Are totals snapshot-based? | **Yes**, with the basis stated on the card: lines on live rates, lines estimated, or "every order keeps the cost it was made at". |
+| What about existing saved orders? | **Leave them live.** A bulk fill from Save rates marks them `estimated` rather than pretending they were recorded. |
+| How does an order change rates? | **A saved rate set, chosen in that quote.** The global Calculator rate is never touched by recosting. |
+| Is history selectable? | **The sets are; the history entries are not.** A rate set is a named, deliberate choice. A single past capture has no name and no context, so it is read-only. |
 | Scope | Cost and margin only. The recipe text is **not** part of this change. |
-| History | Read-only. Newest 10 captures plus the original, appended by Recalculate costs, never selectable as the live basis. |
 
 ## Goals
 
@@ -106,6 +188,7 @@ changes, and it says what it does.
 - No schema migration and no `state.version` bump. The field lives inside the
   existing `app_state` JSONB and is optional everywhere.
 - No per-field merge on products. This is a snapshot, not a conflict protocol.
+
 ## Model
 
 `lib/shop-model.mjs` owns the arithmetic. The prebuild inlines this module into
@@ -240,8 +323,8 @@ line to an old product from inheriting a snapshot belonging to the new one.
 ## Recalculate
 
 One per-order action, **Recalculate costs**, behind a confirm that states the
-previous figures are not kept. It recaptures every line at today's rates and
-replaces each line's `costSnapshot`.
+figure being replaced moves into the line's cost history. It recaptures every
+line at today's rates and replaces each line's `costSnapshot`.
 
 It is deliberately *not* per line:
 
@@ -297,24 +380,45 @@ A muted mark beside the line total, shown **only when the recorded cost differs
 from today's** by at least half a centavo:
 
 ```
-₱12.34 locked · today ₱14.10
+Cost ₱12.34 when made · today ₱14.10
 ```
 
-When the two agree, nothing is shown — a locked line whose cost is still accurate
-is not news. A line with no snapshot shows nothing.
+When the two agree, nothing is shown — a cost that is still accurate is not news.
+A line with no snapshot shows nothing, which is its own signal: the Customers
+card counts those.
+
+An estimated capture says `estimated` instead of `when made`, because the figure
+came from rates that were not in force when the work was done.
 
 The comparison calls `captureLineCost` against current rates for the same
-product; a line whose product has been deleted shows `locked ₱12.34 · product
-removed` instead of a today figure.
+product; a line whose product has been deleted shows `Cost ₱12.34 when made ·
+product removed` instead of a today figure.
 
-The mark must be part of the line's view signature (`lineSignature` in
-`webapp/index.html`), or it will not appear until some unrelated edit rebuilds
-the row.
+**The mark lives in the line header, not the collapsed body.** A saved quote opens
+every line collapsed, so a mark inside `.litem-body` would be invisible until
+someone expanded a line for an unrelated reason. It also sits outside
+`.litem-peek`, which hides while a line is open — the inverse trap.
+
+The mark must be part of the line's view signature (`quoteLineViewSignature`), or
+a rate change will not repaint it until something else rebuilds the row.
 
 ### Customers tab
 
 `recordProfitStats` needs no change: the seam absorbs it, and the three cards
-still come from one pass. The tooltip at `custCost` is rewritten — it currently
+still come from one pass.
+
+Each card states its basis, because a confident number with no basis reads as a
+fact:
+
+| Lines in the book | The note reads |
+|---|---|
+| none recorded | `75 lines at today's rates` |
+| filled in after the fact | `75 lines estimated` |
+| all recorded | `every order keeps the cost it was made at` |
+
+The tooltip at `custCost` is rewritten — it said "at today's material prices and
+shop rates", which stops being true — to explain recorded versus estimated and
+what moves when a rate does.
 says "at today's material prices and shop rates", which stops being true — to
 state that saved orders use their recorded cost, that orders saved before the
 change stay on today's rates, and how many of those there are.
@@ -333,7 +437,11 @@ change stay on today's rates, and how many of those there are.
 
 ## Testing
 
-Model tests beside the existing cost suite in `tests/shop-model.test.mjs`:
+Model tests live in `tests/shop-model.test.mjs`, and the write-path tests that
+exist because of the data loss on 2026-11-28 are in
+`tests/cost-snapshot-write-paths.test.mjs`. Between them:
+
+**Snapshot capture and costing**
 
 1. a snapshot beats live rates after a spool price change
 2. a snapshot survives a product edit
@@ -342,18 +450,73 @@ Model tests beside the existing cost suite in `tests/shop-model.test.mjs`:
 5. a total-loss snapshot returns `batchCost`
 6. a snapshot describing a different product is ignored
 7. quantity on a snapshotted line still multiplies
-8. `mergeQuoteCostSnapshots`: stored survives a save that omits it
-9. `mergeQuoteCostSnapshots`: a later `at` replaces, an earlier one does not
-10. `mergeQuoteCostSnapshots`: a repointed line does not inherit the old snapshot
-11. a normal capture carries no `batchCost`; a total-loss one does
-12. a total-loss capture missing its batch figure falls back to live and counts
-    as live, rather than reading as ₱0
-13. `appendCostHistory`: a recalculate appends the replaced capture, newest first
-14. `appendCostHistory`: an identical figure is not stored twice
-15. `appendCostHistory`: past the limit, the newest ten and the oldest survive
-16. `costHistoryFor`: captures naming another product are filtered out
-17. `mergeCostHistory`: a union, deduped on `at` + `productId`, newest first
+8. a normal capture carries no `batchCost`; a total-loss one does
+9. a total-loss capture missing its batch figure falls back to live and counts as
+   live, rather than reading as ₱0
+
+**History**
+
+10. a recalculate appends the replaced capture, newest first
+11. an identical figure is not stored twice
+12. past the limit, the newest ten and the oldest survive
+13. captures naming another product are filtered out
+14. a union, deduped on `at` + `productId`
+
+**Basis and estimates**
+
+15. a capture records the rates that produced it
+16. only the spools the product uses are recorded
+17. an estimate is marked; an ordinary capture is not
+18. the summary counts estimates apart from lines on live rates
+19. an estimated figure still holds across a rate change
+
+**Rate sets** — the user's A/B/C scenario
+
+20. a set copies the rates it was saved with
+21. saving the same rates twice does not create a second set
+22. the same rates under a new name renames rather than duplicates
+23. different rates make different sets
+24. a set is labelled by its figures when unnamed
+25. a set is found again by its rates
+26. re-costing a quote keeps the figure it had, and leaves `unitPrice` alone
+27. a line whose product is gone keeps the cost it had
+28. rate sets merge as a union; identical rates on two devices appear once
+
+**Every write path** (`tests/cost-snapshot-write-paths.test.mjs`)
+
+29. a save from a page that never saw a cost cannot erase it
+30. a save with a rebuilt quote id still finds the order, by number
+31. a rebuilt line id keeps the cost, matched by product and quantity
+32. two lines for the same product keep their own costs
+33. a changed quantity is not handed a cost for a different amount
+34. `writeState` itself applies the protection, so no route can opt out
 
 Then `npm test`, and by hand: save a quote, change a spool price, confirm the mark
 appears and the Customers total does not move; save the same quote from a second
 tab opened before the change and confirm the snapshot survives.
+
+## What went wrong, and what now prevents it
+
+**The recorded costs were destroyed on 2026-11-28, during implementation.**
+
+`mergeQuoteCostSnapshots` matched quotes by `id` and lines by `line.id`. Any save
+that rebuilt those ids — which reloading mid-recalculate does — silently
+discarded every capture. The tests written at the time only covered matching ids,
+so they passed while the feature was broken.
+
+Two changes came out of it:
+
+- **Matching is by stable identity.** Quotes fall back to `number`; lines fall
+  back to `productId + qty` paired by order of appearance. `lineCostSignature`
+  never uses the id.
+- **A test reproduces the loss before the fix.** The two failing cases are now
+  assertions, so the same mistake fails the suite instead of deleting data.
+
+The deeper cause was testing against the live database. `README.md` now documents
+`npm run pg:dev` — PGlite on :3999 in its own directory, seeded from a read-only
+copy — and `.cursor/hooks/guard-live-db.mjs` blocks writes to the live port and
+SQL mutations using live credentials. `npm run guard:test` covers both commands
+that caused the damage.
+
+`app_state` is a single JSONB row with no history table, so a bad write is
+unrecoverable. That is why the guard exists; it is not a preference.

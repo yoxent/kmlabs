@@ -14,6 +14,64 @@ Local dev uses an in-memory PGlite database unless `POSTGRES_URL` is set, so the
 app runs with no setup and loses its data when the process stops. Set the
 variables in `.env.example` to point at Supabase instead.
 
+## Working on in-memory PGlite instead of the live shop
+
+`.env.local` points at the real database, so `npm run dev` writes to real orders.
+Any change that can destroy data — a merge rule, a migration, a save path — has
+to be tried somewhere else first.
+
+```powershell
+npm run db:copy   # read-only copy of the real record (optional, see below)
+npm run pg:dev    # PGlite on :3999, beside the normal dev server
+```
+
+Open http://localhost:3999 and unlock with the code `test`. Your normal
+`npm run dev` on :3000 keeps running untouched.
+
+`db:copy` is optional. Without it the copy starts empty — fine for a save path or
+a merge rule. With it the copy loads your real orders, which is what a costing or
+display change needs to be checked against. Re-run it whenever you want fresh
+data; `npm run pg:fresh` rebuilds and reseeds in one step.
+
+Nothing in the copy can reach the live shop. It runs in its own directory
+(`.pglite-dev/`) with its own `.env.local` that has `POSTGRES_URL=` **empty** —
+which is exactly what makes `lib/db.ts` open PGlite instead of Postgres. The
+directory is needed because Next refuses a second dev server in the same project
+(it keeps a lock under `.next/dev`), and because `.env.local` is always loaded.
+
+```
+--fresh          rebuild the directory from scratch
+--seed <file>    load a shop-copy.json at startup
+--dir <path>     use a different directory
+--port <n>       a different port
+```
+
+Pass these through `node scripts/pglite-dev.mjs …` when you need more than the
+two npm scripts offer.
+
+Data lives in the process, so a restart empties it. `--seed` reloads the copy.
+
+### Verify it is isolated before trusting it
+
+A PGlite instance starts at **revision 0 with no orders**; the live shop has real
+orders and a high revision. If the copy shows your real orders and revision, it
+found `.env.local`, and you are about to edit production. Check this before
+writing anything.
+
+### The guard
+
+`.cursor/hooks/guard-live-db.mjs` blocks shell commands that would write to the
+live shop: API writes on :3000, SQL mutations using `.env.local` credentials, and
+data-changing scripts run against it. Reads, `:3999`, `npm test`, and migrations
+pass through.
+
+```powershell
+npm run guard:test
+```
+
+Run that after changing the hook. It covers both commands that destroyed data on
+2026-11-28, so a regression there fails loudly instead of silently.
+
 ## Database migrations
 
 ```powershell

@@ -46,6 +46,18 @@ import {
   mergeCostHistory,
   COST_HISTORY_LIMIT,
   mergeQuoteCostSnapshots,
+  snapshotQuoteCosts,
+  costBasisFor,
+  costBasisText,
+  rateSetInputs,
+  rateSetFingerprint,
+  rateSetLabel,
+  upsertRateSet,
+  findRateSetFor,
+  findRateSetById,
+  ratesFromSet,
+  mergeRateSets,
+  recostQuoteAtSet,
   quotesForCustomerBook,
   recordedOrderProductSummary,
   quoteLineTotal,
@@ -2072,7 +2084,7 @@ test("a discounted line earns less without costing less, so profit falls", () =>
 
 test("no quotes summarises to zero rather than NaN", () => {
   const sum = quoteProfitSummary([], () => null, RATES2);
-  assert.deepEqual(sum, { count: 0, value: 0, cost: 0, profit: 0, uncosted: 0, live: 0 });
+  assert.deepEqual(sum, { count: 0, value: 0, cost: 0, profit: 0, uncosted: 0, live: 0, estimated: 0 });
 });
 
 /* ---------------- recorded line cost ---------------- */
@@ -2215,6 +2227,273 @@ test("a quotation with no recorded costs merges untouched", () => {
   const stored = [{ id: "q1", lines: [{ id: "l1", productId: "p1" }] }];
   const incoming = [{ id: "q1", lines: [{ id: "l1", productId: "p1" }] }];
   assert.deepEqual(mergeQuoteCostSnapshots(stored, incoming), incoming);
+});
+
+/* ---------------- explicit snapshot of saved orders ---------------- */
+
+const findP1 = (id) => (id === "p1" ? SIMPLE_PRODUCT : null);
+
+test("saves the cost on saved orders that have none", () => {
+  const quotes = [
+    { id: "q1", lines: [{ id: "l1", productId: "p1", qty: 2, unitPrice: 500 }] },
+    { id: "q2", lines: [{ id: "l2", productId: "p1", qty: 1, unitPrice: 500 }] },
+  ];
+  const result = snapshotQuoteCosts(quotes, findP1, RATES2);
+  assert.equal(result.captured, 2);
+  assert.ok(result.quotes[0].lines[0].costSnapshot);
+  assert.ok(result.quotes[1].lines[0].costSnapshot);
+  /* The figure is the one those rates produce, not a later one. */
+  assert.equal(result.quotes[0].lines[0].costSnapshot.unitCost, pieceCost(SIMPLE_PRODUCT, RATES2).cost);
+});
+
+test("uses the rates it is given, which is how the pre-edit figure is kept", () => {
+  const quotes = [{ id: "q1", lines: [{ id: "l1", productId: "p1", qty: 1, unitPrice: 500 }] }];
+  const cheap = snapshotQuoteCosts(quotes, findP1, RATES2);
+  const dear = snapshotQuoteCosts(quotes, findP1, DEARER_RATES);
+  assert.notEqual(cheap.quotes[0].lines[0].costSnapshot.unitCost, dear.quotes[0].lines[0].costSnapshot.unitCost);
+  /* The cost after the snapshot follows the snapshot, not whichever rates are
+     live now. */
+  const line = cheap.quotes[0].lines[0];
+  assert.equal(quoteLineCost(line, SIMPLE_PRODUCT, DEARER_RATES), quoteLineCost(line, SIMPLE_PRODUCT, RATES2));
+});
+
+test("a line that already has a cost is not re-captured", () => {
+  const existing = captureLineCost(SIMPLE_PRODUCT, DEARER_RATES);
+  const quotes = [{ id: "q1", lines: [{ id: "l1", productId: "p1", qty: 1, costSnapshot: existing }] }];
+  const result = snapshotQuoteCosts(quotes, findP1, RATES2);
+  assert.equal(result.captured, 0);
+  assert.deepEqual(result.quotes[0].lines[0].costSnapshot, existing);
+});
+
+test("a line whose product is gone is left alone rather than invented", () => {
+  const quotes = [{ id: "q1", lines: [{ id: "l1", productId: "missing", qty: 1, unitPrice: 500 }] }];
+  const result = snapshotQuoteCosts(quotes, findP1, RATES2);
+  assert.equal(result.captured, 0);
+  assert.equal(result.quotes[0].lines[0].costSnapshot, undefined);
+});
+
+test("a custom line with no product is skipped", () => {
+  const quotes = [{ id: "q1", lines: [{ id: "l1", productId: "", qty: 1, unitPrice: 500 }] }];
+  const result = snapshotQuoteCosts(quotes, findP1, RATES2);
+  assert.equal(result.captured, 0);
+});
+
+test("a saved order with no snapshot stops being counted as live", () => {
+  const quotes = [{ id: "q1", lines: [{ id: "l1", productId: "p1", qty: 2, unitPrice: 500 }] }];
+  assert.equal(quoteProfitSummary(quotes, findP1, RATES2).live, 1);
+  const result = snapshotQuoteCosts(quotes, findP1, RATES2);
+  assert.equal(quoteProfitSummary(result.quotes, findP1, DEARER_RATES).live, 0);
+});
+
+test("an empty book snapshots nothing and keeps its shape", () => {
+  const result = snapshotQuoteCosts([], findP1, RATES2);
+  assert.equal(result.captured, 0);
+  assert.deepEqual(result.quotes, []);
+});
+
+/* ---------------- what produced a capture ---------------- */
+
+test("a capture records the rates that produced it", () => {
+  const snap = captureLineCost(SIMPLE_PRODUCT, RATES2);
+  assert.ok(snap.basis, "a basis is attached");
+  /* The shop-wide rate is the one a reader asks about first. */
+  assert.equal(typeof snap.basis.perGram.pla, "number");
+});
+
+test("the basis names electricity, so two figures an hour apart can be told apart", () => {
+  /* A product with machine minutes, so the rate actually moves the cost. */
+  const printed = {
+    ...SIMPLE_PRODUCT,
+    parts: [{ id: "a", name: "Body", minutes: 120, materialId: "pla", grams: 20 }],
+    printerId: "printer",
+  };
+  const printers = [{ id: "printer", name: "A1", watts: 350, purchasePrice: 30000, lifeHours: 5000, maintPerHour: 2 }];
+  const a = captureLineCost(printed, deriveRates({ filaments: [PLA], printers, kwh: 17 }));
+  const b = captureLineCost(printed, deriveRates({ filaments: [PLA], printers, kwh: 18 }));
+  assert.equal(a.basis.kwh, 17);
+  assert.equal(b.basis.kwh, 18);
+  assert.notEqual(a.unitCost, b.unitCost, "a higher rate costs more");
+  assert.match(costBasisText(a), /17/);
+  assert.match(costBasisText(b), /18/);
+});
+
+test("only the spools the product uses are recorded", () => {
+  const rates = deriveRates({
+    filaments: [
+      { id: "pla", name: "PLA", spoolPrice: 600, netGrams: 1000 },
+      { id: "petg", name: "PETG", spoolPrice: 900, netGrams: 1000 },
+    ],
+  });
+  const basis = costBasisFor(SIMPLE_PRODUCT, rates);
+  assert.ok(basis.perGram.pla, "the spool it uses is kept");
+  assert.equal(basis.perGram.petg, undefined, "the spool it never touches is not");
+});
+
+test("a capture with no basis still reads cleanly", () => {
+  /* One taken before bases existed. The honest answer is nothing, not a guess. */
+  assert.equal(costBasisText({ unitCost: 10 }), "");
+  assert.equal(costBasisText(null), "");
+  const snap = captureLineCost(SIMPLE_PRODUCT, RATES2);
+  assert.ok(costBasisText(snap).length > 0);
+});
+
+test("the basis reads in plain words", () => {
+  const text = costBasisText(
+    { basis: { kwh: 18, perHour: 30, wastePct: 5, perGram: { pla: 0.00063 } } },
+    (id) => (id === "pla" ? "PLA" : id),
+  );
+  assert.match(text, /electricity ₱18\/kWh/);
+  assert.match(text, /machine ₱30\/h/);
+  assert.match(text, /waste 5%/);
+  assert.match(text, /PLA ₱0\.0006\/g/);
+});
+
+test("a backfilled figure is marked as an estimate", () => {
+  /* An order saved before costs were recorded has no figure of its own. Filling
+     one in from today's rates is a guess, and the Customers cards have to be
+     able to say so. */
+  const quotes = [{ id: "q1", lines: [{ id: "l1", productId: "p1", qty: 2, unitPrice: 500 }] }];
+  const result = snapshotQuoteCosts(quotes, findP1, RATES2);
+  assert.equal(result.quotes[0].lines[0].costSnapshot.estimated, true);
+});
+
+test("a figure captured while the line was being made is not an estimate", () => {
+  const live = captureLineCost(SIMPLE_PRODUCT, RATES2);
+  assert.equal("estimated" in live, false);
+});
+
+test("the summary counts estimates apart from lines on live rates", () => {
+  const live = { id: "l1", productId: "p1", qty: 1, unitPrice: 500 };
+  const guess = { id: "l2", productId: "p1", qty: 1, unitPrice: 500, costSnapshot: captureLineCost(SIMPLE_PRODUCT, RATES2, { estimated: true }) };
+  const real = { id: "l3", productId: "p1", qty: 1, unitPrice: 500, costSnapshot: captureLineCost(SIMPLE_PRODUCT, RATES2) };
+  const sum = quoteProfitSummary([{ id: "q1", lines: [live, guess, real] }], findP1, RATES2);
+  assert.equal(sum.live, 1, "one line has no figure at all");
+  assert.equal(sum.estimated, 1, "one was filled in after the fact");
+});
+
+test("an estimated figure still holds across a rate change", () => {
+  /* It is a guess about which rates applied, but once recorded it does not keep
+     moving — otherwise it would be no better than the live estimate. */
+  const snap = captureLineCost(SIMPLE_PRODUCT, RATES2, { estimated: true });
+  const line = { qty: 2, productId: "p1", costSnapshot: snap };
+  assert.equal(quoteLineCost(line, SIMPLE_PRODUCT, DEARER_RATES), quoteLineCost(line, SIMPLE_PRODUCT, RATES2));
+});
+
+/* ---------------- saved rate sets ---------------- */
+
+const KWH16 = { filaments: [PLA], kwh: 16, wastePct: 5 };
+const KWH17 = { filaments: [PLA], kwh: 17, wastePct: 5 };
+const KWH18 = { filaments: [PLA], kwh: 18, wastePct: 5 };
+
+test("a rate set copies the rates it was saved with", () => {
+  const set = upsertRateSet([], KWH17, "Nov increase").set;
+  assert.equal(set.name, "Nov increase");
+  assert.equal(set.inputs.kwh, 17);
+  assert.ok(set.id);
+});
+
+test("saving the same rates twice does not create a second set", () => {
+  const first = upsertRateSet([], KWH17, "Nov increase");
+  const again = upsertRateSet(first.rateSets, KWH17, "");
+  assert.equal(again.rateSets.length, 1);
+  assert.equal(again.added, false);
+});
+
+test("the same rates under a new name keeps one entry and renames it", () => {
+  const first = upsertRateSet([], KWH17, "Nov increase");
+  const named = upsertRateSet(first.rateSets, KWH17, "Electricity hike");
+  assert.equal(named.rateSets.length, 1);
+  assert.equal(named.rateSets[0].name, "Electricity hike");
+});
+
+test("different rates make different sets", () => {
+  let sets = upsertRateSet([], KWH16, "").rateSets;
+  sets = upsertRateSet(sets, KWH17, "").rateSets;
+  sets = upsertRateSet(sets, KWH18, "").rateSets;
+  assert.equal(sets.length, 3);
+  assert.deepEqual(sets.map((s) => s.inputs.kwh), [16, 17, 18]);
+});
+
+test("a set is labelled by its figures when it has no name", () => {
+  const set = upsertRateSet([], KWH17, "").set;
+  assert.match(rateSetLabel(set), /17/);
+});
+
+test("a set can be found again by its rates", () => {
+  const sets = upsertRateSet([], KWH17, "Nov").rateSets;
+  assert.equal(findRateSetFor(sets, KWH17).name, "Nov");
+  assert.equal(findRateSetFor(sets, KWH18), null);
+});
+
+test("a set costs a product the way its own rates do", () => {
+  const set = upsertRateSet([], KWH18, "").set;
+  const rates = ratesFromSet(set);
+  assert.equal(rates.kwh, 18);
+});
+
+/* The user's scenario: A and B made at 18, C made at 17, then swapped. */
+test("a quote can be re-costed at another set, and keeps the figure it had", () => {
+  const set18 = upsertRateSet([], KWH18, "").set;
+  const set17 = upsertRateSet([], KWH17, "").set;
+  /* A product with machine minutes, so the electricity rate actually moves its
+     cost. A product with no print time would be unaffected by any kWh rate. */
+  const printed = {
+    ...SIMPLE_PRODUCT,
+    id: "p2",
+    parts: [{ id: "a", name: "Body", minutes: 120, materialId: "pla", grams: 20 }],
+    printerId: "printer",
+  };
+  const withPrinter = (i) => ({ ...i, printers: [{ id: "printer", name: "A1", watts: 350, purchasePrice: 30000, lifeHours: 5000, maintPerHour: 2 }] });
+  const s18 = upsertRateSet([], withPrinter(KWH18), "").set;
+  const s17 = upsertRateSet([], withPrinter(KWH17), "").set;
+
+  const quote = {
+    id: "qA",
+    lines: [{ id: "l1", productId: "p2", qty: 5, unitPrice: 500, costSnapshot: captureLineCost(printed, ratesFromSet(s18)), costHistory: [] }],
+  };
+  const at18 = quote.lines[0].costSnapshot.unitCost;
+
+  const moved = recostQuoteAtSet(quote, s17, () => printed);
+  assert.equal(moved.changed, 1);
+  assert.notEqual(moved.quote.lines[0].costSnapshot.unitCost, at18, "a lower electricity rate costs less");
+  assert.equal(moved.quote.rateSetId, s17.id);
+  /* The figure it had is still readable. */
+  assert.equal(moved.quote.lines[0].costHistory[0].unitCost, at18);
+});
+
+test("re-costing does not touch the price the buyer pays", () => {
+  const set17 = upsertRateSet([], KWH17, "").set;
+  const quote = { id: "qA", lines: [{ id: "l1", productId: "p1", qty: 5, unitPrice: 500, costSnapshot: captureLineCost(SIMPLE_PRODUCT, RATES2) }] };
+  const moved = recostQuoteAtSet(quote, set17, () => SIMPLE_PRODUCT);
+  assert.equal(moved.quote.lines[0].unitPrice, 500);
+  assert.equal(moved.quote.lines[0].qty, 5);
+});
+
+test("a line whose product is gone keeps the cost it had", () => {
+  const set17 = upsertRateSet([], KWH17, "").set;
+  const snap = captureLineCost(SIMPLE_PRODUCT, RATES2);
+  const quote = { id: "qA", lines: [{ id: "l1", productId: "gone", qty: 1, unitPrice: 500, costSnapshot: snap }] };
+  const moved = recostQuoteAtSet(quote, set17, () => null);
+  assert.equal(moved.changed, 0);
+  assert.deepEqual(moved.quote.lines[0].costSnapshot, snap);
+});
+
+test("rate sets merge as a union, so a stale page cannot erase the library", () => {
+  const stored = upsertRateSet([], KWH17, "Nov").rateSets;
+  const merged = mergeRateSets(stored, []);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].name, "Nov");
+});
+
+test("the same rates saved on two devices do not appear twice", () => {
+  const a = upsertRateSet([], KWH17, "Nov").rateSets;
+  const b = upsertRateSet([], KWH17, "Nov").rateSets;
+  /* Different ids, identical figures and name. */
+  assert.notEqual(a[0].id, b[0].id);
+  const merged = mergeRateSets(a, b);
+  assert.equal(merged.length, 1, "one entry, not two identical ones");
+  /* The stored id wins, so a quote pointing at either still resolves. */
+  assert.equal(merged[0].id, a[0].id);
 });
 
 /* ---------------- recorded cost history ---------------- */

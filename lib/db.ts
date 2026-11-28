@@ -103,5 +103,41 @@ async function startLocal(): Promise<LocalDb> {
   for (const file of files) {
     await db.exec(await readFile(`migrations/${file}`, "utf8"));
   }
+  /* A copy of the shop, so the app can be exercised against real orders without
+     being pointed at the live database. Opt-in by file: nothing loads unless
+     `--seed` put one here. Anything unreadable is reported and skipped rather
+     than starting with a half-written record. */
+  const seeded = await loadSeed(db);
+  if (seeded) console.log(`pglite: seeded from ${seeded.file} (${seeded.orders} orders, revision ${seeded.revision})`);
   return db;
+}
+
+/* Reads test-data/shop-copy.json, the file scripts/make-test-db.mjs writes and
+   scripts/pglite-dev.mjs copies in. Kept here rather than in the dev helper so a
+   plain `next dev` in an empty directory also honours it. */
+async function loadSeed(db: LocalDb): Promise<{ file: string; orders: number; revision: number } | null> {
+  const file = "test-data/shop-copy.json";
+  const raw = await readFile(file, "utf8").catch(() => "");
+  if (!raw.trim()) return null;
+  let parsed: { payload?: unknown; revision?: number };
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    console.error(`pglite: ${file} is not valid JSON; starting empty`);
+    return null;
+  }
+  const payload = parsed.payload;
+  if (!payload || typeof payload !== "object") {
+    console.error(`pglite: ${file} has no payload; starting empty`);
+    return null;
+  }
+  const revision = Number(parsed.revision) || 0;
+  await db.query(
+    "insert into app_state (id, payload, revision) values ('shared', $1, $2) on conflict (id) do update set payload = excluded.payload, revision = excluded.revision",
+    [JSON.stringify(payload), revision],
+  );
+  const orders = Array.isArray((payload as { quotes?: unknown[] }).quotes)
+    ? (payload as { quotes: unknown[] }).quotes.length
+    : 0;
+  return { file, orders, revision };
 }

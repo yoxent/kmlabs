@@ -36,6 +36,13 @@ next-env.d.ts
 # test / coverage
 coverage/
 
+# a copied shop record for testing against a real dataset without touching the
+# live database (scripts/make-test-db.mjs). Never commit a real shop record.
+test-data/
+
+# the throwaway server scripts/pglite-dev.mjs builds, including its own .env.local
+.pglite-dev/
+
 # logs
 *.log
 npm-debug.log*

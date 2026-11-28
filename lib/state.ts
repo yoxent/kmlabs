@@ -1,5 +1,5 @@
 import { sql, transaction } from "./db";
-import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteCostSnapshots, mergeQuoteRecords, mergeSharedAssembly, mergeShowInOrderForm, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";
+import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteCostSnapshots, mergeQuoteRecords, mergeRateSets, mergeSharedAssembly, mergeShowInOrderForm, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";
 import { isCompleted, type QuoteRecord } from "./record";
 
 export const ROW_ID = "shared";
@@ -192,6 +192,10 @@ export async function writeState(
         current?.state.products as Record<string, unknown>[] | undefined,
       );
     }
+    /* Saved rate sets are history in the same way a recorded cost is: a quote may
+       point at one, so a page that has never heard of the set must not remove it.
+       Merged as a union, like the product tombstones. */
+    merged.rateSets = mergeRateSets(current?.state.rateSets, (clean as Record<string, unknown>).rateSets as unknown[]);
     /* `current` is each device's own draft, so it is not part of the shared
        dataset and must never be stored where another device could adopt it. */
     delete (merged as Record<string, unknown>).current;

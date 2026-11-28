@@ -594,6 +594,22 @@
     border-color:transparent;
   }
   .tabpanel[hidden]{display:none}
+  /* A rate edit pending commit. Amber, because it is a warning about work not
+     yet decided, not an error. It spans the page so it is not missed while
+     scrolled down a long material list. */
+  .rate-draft{
+    display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+    margin:0 0 14px;padding:10px 14px;border-radius:var(--radius-lg);
+    background:var(--amber-soft);border:1px solid color-mix(in oklch, var(--amber) 45%, var(--line));
+  }
+  .rate-draft[hidden]{display:none}
+  .rate-draft-what{margin:0;font-size:13px;line-height:1.45;color:var(--ink-2);min-width:0}
+  .rate-draft-actions{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+  /* Choosing which saved rates an order costs at. Sits with the quote actions,
+     because it changes what the order cost, not what the buyer pays. */
+  .rate-set-pick{display:flex;align-items:center;gap:6px;min-width:0}
+  .rate-set-lab{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--km-muted);font-weight:650;white-space:nowrap}
+  .rate-set-pick select{max-width:15rem;font-size:12.5px;padding:5px 24px 5px 8px;border-radius:var(--radius-md)}
   /* the compact bar reports the batch calculator, so it stays on that tab */
   body[data-tab="products"] .sticky-result{display:none !important}
   body[data-tab="materials"] .sticky-result{display:none !important}
@@ -676,9 +692,11 @@
     font-size:14px;font-weight:600;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;
   }
   .litem .lprod{font-size:12px;color:var(--km-muted);line-height:1.4}
-  /* A recorded cost that no longer matches today's rates. Muted rather than
-     alarming: it is information about history, not a problem to fix. */
-  .litem .lcost{font-size:12px;color:var(--km-muted);line-height:1.4;opacity:.85;border-left:2px solid var(--line);padding-left:7px;margin-top:5px;width:max-content;max-width:100%}
+  /* A recorded cost that no longer matches today's rates. It lives in the line's
+     peek, which stays visible when the line is collapsed — a reloaded quote opens
+     every line collapsed, so a mark inside the body would be invisible until
+     someone opened one for an unrelated reason. */
+  .litem .lcost{font-size:11.5px;color:var(--km-muted);line-height:1.4;padding-top:2px;width:max-content;max-width:100%}
   /* The disclosure: dotted, like every other explained figure in the app. */
   .litem .lcost.sect-tip{cursor:help;text-decoration:underline dotted;text-decoration-color:color-mix(in srgb, currentColor 70%, transparent);text-underline-offset:3px}
   .litem .lcost.sect-tip:focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:3px}
@@ -691,6 +709,9 @@
   .lcost-tip-row{display:grid;grid-template-columns:1fr auto;gap:12px;font-variant-numeric:tabular-nums}
   .lcost-tip-when{color:var(--km-muted)}
   .lcost-tip-amt{text-align:right}
+  /* The rates behind a figure. Quiet, and wrapped, because it is the footnote
+     that explains two otherwise identical rows. */
+  .lcost-tip-basis{font-size:11px;color:var(--km-muted);line-height:1.35;margin:-1px 0 2px}
   .gt{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
   .gt .lab{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--km-muted);font-weight:600}
   .gt .val{font-size:24px;font-weight:680;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
@@ -1145,25 +1166,60 @@
   /* The marker column is a narrow gutter at the start of the row, so a row that
      needs attention is visible while scanning down the left edge. */
   table.cust .flag{width:1%;padding-right:0;padding-left:12px}
+  /* The gutter has three states, and they are told apart by shape first and
+     colour second: a ring means open, a count means unfinished, a solid seal
+     means done. Shape carries it because the states sit in a 20px circle where
+     hue alone is easy to miss, and because a filled disc is findable down a
+     column in a way a hairline tick never was.
+
+     The values differ per theme. The same green that reads as a confident seal
+     on white turns to mud on charcoal, and a pale ink that is right on charcoal
+     disappears on white. Each pair below clears 4.5:1 against its own face, so
+     the mark survives the row treatment and either colour scheme. */
+  :root{
+    --flag-open:color-mix(in oklch, var(--muted-foreground) 78%, var(--card));
+    --flag-pending-ink:oklch(0.50 0.13 65);
+    --flag-pending-face:color-mix(in oklch, var(--amber) 16%, var(--card));
+    --flag-pending-ring:color-mix(in oklch, var(--amber) 62%, var(--line));
+    --flag-done-face:oklch(0.50 0.11 163);
+    --flag-done-ink:oklch(0.99 0.01 163);
+  }
+  html.dark{
+    --flag-open:color-mix(in oklch, var(--muted-foreground) 62%, var(--card));
+    --flag-pending-ink:oklch(0.80 0.13 70);
+    --flag-pending-face:color-mix(in oklch, var(--amber) 24%, var(--card));
+    --flag-pending-ring:color-mix(in oklch, var(--amber) 45%, var(--line));
+    --flag-done-face:oklch(0.72 0.13 163);
+    --flag-done-ink:oklch(0.16 0.03 163);
+  }
+  .flag-mark{
+    display:inline-flex;align-items:center;justify-content:center;flex:none;
+    width:20px;height:20px;border-radius:50%;
+    font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1;
+  }
+  /* Open: nothing missing, nothing finished yet. This used to draw nothing at
+     all, which made an unfinished order and a finished one both read as "this
+     column has nothing to say". A quiet ring is enough to separate them. */
+  .open-mark{
+    background:transparent;border:1.5px solid var(--flag-open);
+  }
+  /* Something still to finish. The digit is the count the tip spells out. */
   .issue-mark{
-    display:inline-flex;align-items:center;justify-content:center;
-    width:18px;height:18px;border-radius:50%;cursor:pointer;
-    font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;
-    color:var(--amber);
-    background:var(--amber-soft);
-    border:1px solid color-mix(in oklch, var(--amber) 55%, var(--line));
+    cursor:pointer;color:var(--flag-pending-ink);
+    background:var(--flag-pending-face);
+    border:1px solid var(--flag-pending-ring);
   }
-  .issue-mark:hover{border-color:var(--amber)}
+  .issue-mark:hover{border-color:var(--flag-pending-ink)}
   .issue-mark:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
-  /* The same gutter, finished: a green tick on a complete order. Sized and
-     placed like the count so a column of rows reads down one line. */
+  /* Finished: a filled seal rather than an outline, and the only solid mark in
+     the table. A completed order is meant to be the easiest thing to find down
+     this column, because "is this one done?" is the question the column answers. */
   .done-mark{
-    display:inline-flex;align-items:center;justify-content:center;
-    width:18px;height:18px;border-radius:50%;cursor:pointer;
-    color:var(--green);background:var(--green-soft);
-    border:1px solid color-mix(in oklch, var(--green) 45%, var(--line));
+    cursor:pointer;
+    color:var(--flag-done-ink);background:var(--flag-done-face);
+    border:1px solid transparent;
   }
-  .done-mark svg{width:11px;height:11px;display:block}
+  .done-mark svg{width:12px;height:12px;display:block}
   .done-mark:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
   .issue-tip-head{display:block;font-weight:650;margin-bottom:4px}
   /* The row itself is tinted very slightly, so an unfinished order is findable
@@ -1172,9 +1228,17 @@
   table.cust tr.has-issues td{background:color-mix(in oklch, var(--amber) 4%, transparent)}
   /* Quote sent, paid in full, delivered, and production done: the transaction
      is finished. The row stays in the book and recedes, so open work is what
-     the eye lands on. Hover brings it back for reading and for the actions. */
-  table.cust tr.is-settled{opacity:.68}
-  table.cust tbody tr.is-settled:hover{opacity:.92}
+     the eye lands on.
+     The figures fade; nothing is dimmed wholesale. Row opacity used to do this
+     job, and it dimmed the seal and the status pills along with the numbers —
+     the green that answers "is this done?" was the first thing to go faint.
+     Muting each figure keeps the answer at full strength. */
+  table.cust tr.is-settled .qnum,
+  table.cust tr.is-settled .buyer,
+  table.cust tr.is-settled .num,
+  table.cust tr.is-settled .col-date,
+  table.cust tr.is-settled .col-delivery{color:var(--km-muted)}
+  table.cust tr.is-settled .qnum{font-weight:600}
   table.cust tr:last-child td{border-bottom:0}
   table.cust tbody tr:hover{background:var(--surface-2)}
   table.cust .num{text-align:right;white-space:nowrap}
@@ -1533,6 +1597,20 @@
   .cust-empty{padding:38px 18px;text-align:center}
   .cust-empty .big{font-size:14.5px;font-weight:600;color:var(--ink-2);margin-bottom:5px}
   .cust-empty .sub2{font-size:12.5px;color:var(--km-muted)}
+  /* The way out of an empty list comes after the explanation, not before it. */
+  .cust-empty-show{margin-top:12px}
+  /* The list's footer. It carries the one line that explains a row count that
+     does not match the cards above, and it is empty most of the time: the rule
+     and the space go with it, so a hidden count leaves no seam under the last
+     row. `hidden` is set from the render rather than derived in CSS, because a
+     flex box would otherwise keep its padding and hairline rule while the text
+     inside it was gone. */
+  .cust-foot{
+    display:flex;align-items:center;justify-content:flex-end;gap:10px;
+    padding:9px 14px;border-top:1px solid var(--line-2);
+    background:color-mix(in oklch, var(--surface-2) 60%, var(--surface));
+  }
+  .cust-foot[hidden]{display:none}
   .stat{
     display:inline-block;font-size:11px;font-weight:650;padding:3px 8px;border-radius:999px;
     border:1px solid var(--line);background:var(--grey-soft);color:var(--grey);white-space:nowrap;
@@ -2060,6 +2138,14 @@
       --destructive:oklch(0.577 0.245 27.325);
       --border:oklch(0.925 0.005 214.3);
       --ring:oklch(0.723 0.014 214.4);
+      /* The gutter marks are derived from these, so printing from dark mode has
+         to put the light pair back or the seal prints as bright green on white. */
+      --flag-open:color-mix(in oklch, var(--muted-foreground) 78%, var(--card));
+      --flag-pending-ink:oklch(0.50 0.13 65);
+      --flag-pending-face:color-mix(in oklch, var(--amber) 16%, var(--card));
+      --flag-pending-ring:color-mix(in oklch, var(--amber) 62%, var(--line));
+      --flag-done-face:oklch(0.50 0.11 163);
+      --flag-done-ink:oklch(0.99 0.01 163);
     }
     @page{margin:14mm}
     body{background:var(--surface)}
@@ -2242,6 +2328,17 @@
 
     <div class="tabbar" id="tabbar" role="tablist" aria-label="App sections"></div>
 
+    <!-- A rate edit is a draft until it is committed. This bar is outside every
+         panel so it stays visible on whichever tab the person moves to, and the
+         figures it would record stay in view while they decide. -->
+    <div class="rate-draft" id="rateDraftBar" role="status" hidden>
+      <p class="rate-draft-what" id="rateDraftText"></p>
+      <div class="rate-draft-actions">
+        <button class="btn primary" type="button" id="btnRateSave">Save rates</button>
+        <button class="btn ghost" type="button" id="btnRateDiscard">Discard changes</button>
+      </div>
+    </div>
+
     <section class="tabpanel" id="panel-calculator" role="tabpanel" aria-labelledby="tab-calculator" tabindex="0" hidden>
     <div class="calc-tools">
       <button class="btn ghost" id="btnReset" type="button">Reset to defaults</button>
@@ -2298,7 +2395,7 @@
           <div class="card-b" id="calc-panel-pricing">
             <div class="warning" id="priceWarning" role="alert"></div>
             <div class="grid-2" id="group-pricing"></div>
-            <p class="note">Changes reprice every product instantly and are saved in this browser. Use Reset to defaults to return every rate to the shop's standard figures.</p>
+            <p class="note">Changes reprice every product instantly, and each product reprices from them right away. Use Reset to defaults to return every rate to the shop's standard figures. Orders already placed keep the price the buyer agreed; their cost is recorded when you press Save rates.</p>
           </div>
         </section>
       </div>
@@ -2365,6 +2462,10 @@
             <button class="btn ghost" id="btnNewQuote" type="button">New quote</button>
             <button class="btn blue" id="btnSaveQuote" type="button">Save quote</button>
             <button class="btn" id="btnRecalcCosts" type="button" title="Replace the recorded cost on this order's lines with today's rates">Recalculate costs</button>
+            <div class="rate-set-pick">
+              <label for="qRateSet" class="rate-set-lab">Rates</label>
+              <select id="qRateSet" aria-label="Which saved rates this order costs at"></select>
+            </div>
           </div>
           <div class="preview-actions">
             <button class="btn" id="btnPreviewImage" type="button">Preview image</button>
@@ -2659,8 +2760,8 @@
         </div>
         <div class="cust-stat">
           <div class="lab sect-tip tip-end" tabindex="0">Total manufacturing cost<span class="sect-tip-box" role="tooltip">
-            <span>Sum of each line's cost to make. A saved line uses the cost recorded when it was first saved, so changing a spool price or a product recipe does not rewrite an order already history. Test quotes are left out.</span>
-            <span>A line saved before costs were recorded uses today's material prices and shop rates. A note under this figure says how many still do; Recalculate costs on an order moves it onto today's rates.</span>
+            <span>Sum of each line's cost to make. An order keeps the cost it was made at, so changing a spool price or a product recipe does not rewrite its profit. Test quotes are left out.</span>
+            <span>An order saved before costs were recorded is costed at today's rates, and the card says how many lines that covers. Those figures move when the rates move.</span>
             <span>Line cost = unit cost × quantity.</span>
             <span>Unit cost = (material + machine + labor + failure) ÷ pieces that succeeded + design + hardware + finishing + packaging + other.</span>
             <span>Material is grams × ₱ per gram. Machine is print hours × the printer's hourly rate. Failure is that percentage of material, machine, and labor, and only when every planned piece succeeded.</span>
@@ -2672,7 +2773,7 @@
         <div class="cust-stat">
           <div class="lab sect-tip tip-end" tabindex="0">Total profit<span class="sect-tip-box" role="tooltip">
             <span>Total value minus total manufacturing cost. Test quotes are left out of both.</span>
-            <span>Like the cost above, a line uses the cost recorded when it was saved, so this figure is history rather than today's estimate.</span>
+            <span>Like the cost above, an order keeps the cost it was made at, so this figure is what actually happened rather than today's estimate.</span>
             <span>Items with no product behind them have no cost to subtract, so their full price counts as profit.</span>
           </span></div>
           <div class="val profit-val" id="custProfit">₱0.00</div>
@@ -2682,10 +2783,22 @@
       <div class="products-head">
         <div>
           <h2>Customer orders</h2>
-          <p>Every saved quotation, earliest quote date first. Load one to reopen it in the Quotation tab.</p>
+          <p>Saved quotations, earliest quote date first. Load one to reopen it in the Quotation tab.</p>
         </div>
         <div class="toolbar">
           <span class="sync-note" id="custUpdated" aria-live="polite"></span>
+          <!-- Finished orders are hidden by default, so the table opens on open
+               work. The pair mirrors the Production tab's control; this one is a
+               plain toggle group rather than a radiogroup, because two push
+               buttons need no arrow-key navigation to be usable.
+               The "N hidden" note deliberately does not live here: an inline
+               status line appears and disappears as the filter changes, and
+               sitting between two controls it shoved them sideways every time.
+               It reads as a footer under the table instead. -->
+          <div class="seg" id="custCompleted" role="group" aria-label="Completed quotes">
+            <button class="btn small seg-btn" type="button" data-cust-completed="on" aria-pressed="false">Show completed</button>
+            <button class="btn small seg-btn is-on" type="button" data-cust-completed="off" aria-pressed="true">Hide completed</button>
+          </div>
           <input type="search" id="custSearch" placeholder="Search buyer, number, or contact" aria-label="Search customer orders" />
           <button class="btn" id="custRefresh" type="button" aria-live="polite">Refresh</button>
         </div>
@@ -2696,7 +2809,7 @@
           <table class="cust" id="custTable">
             <thead>
               <tr>
-                <th class="flag" aria-label="Needs attention"></th>
+                <th class="flag" aria-label="Order progress"></th>
                 <th><button class="th-sort" type="button" data-cust-sort="number" aria-label="Sort by quote number"><span>Quote no.</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
                 <th><button class="th-sort" type="button" data-cust-sort="buyer" aria-label="Sort by buyer"><span>Buyer</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
                 <th class="col-social" aria-label="Social platform"></th>
@@ -2717,6 +2830,14 @@
         <div class="cust-empty" id="custEmpty" hidden>
           <div class="big">No customer orders yet</div>
           <div class="sub2">Save a quote from the Quotation tab and it will appear here.</div>
+        </div>
+        <!-- What the filter is holding back, as a footer of the list itself.
+             The Recorded orders card above counts the whole book, so this is
+             what reconciles that figure with the rows on screen. It lives here
+             rather than in the header toolbar because a line that appears and
+             disappears would otherwise shift the controls beside it. -->
+        <div class="cust-foot" id="custFoot" hidden>
+          <span class="sync-note" id="custCompletedNote" aria-live="polite"></span>
         </div>
       </div>
     </section>
@@ -3474,7 +3595,34 @@
     /* Only a total-loss line reads this. Writing it on every line would put a
        field back that a normal capture deliberately leaves out. */
     if (totalLoss) snap.batchCost = Math.max(0, num(raw.batchCost, 0));
+    /* Which rates produced this figure. Round-tripped or the tooltip loses its
+       explanation on the very next save. */
+    var basis = normalizeCostBasis(raw.basis);
+    if (basis) snap.basis = basis;
+    /* Filled in after the fact rather than recorded while the work was done.
+       Round-tripped for the same reason, and more important: without it an
+       estimate would come back looking like a recorded fact. */
+    if (raw.estimated === true) snap.estimated = true;
     return snap;
+  }
+  function normalizeCostBasis(raw) {
+    if (!raw || typeof raw !== "object") return undefined;
+    var out = {};
+    var kwh = num(raw.kwh, NaN);
+    if (isFinite(kwh) && kwh > 0) out.kwh = Math.round(kwh * 100) / 100;
+    var perHour = num(raw.perHour, NaN);
+    if (isFinite(perHour)) out.perHour = Math.round(perHour * 100) / 100;
+    var waste = num(raw.wastePct, NaN);
+    if (isFinite(waste) && waste !== 0) out.wastePct = Math.round(waste * 10) / 10;
+    if (raw.perGram && typeof raw.perGram === "object") {
+      var grams = {};
+      Object.keys(raw.perGram).forEach(function (id) {
+        var g = num(raw.perGram[id], NaN);
+        if (typeof id === "string" && id && isFinite(g) && g > 0) grams[id] = g;
+      });
+      if (Object.keys(grams).length) out.perGram = grams;
+    }
+    return Object.keys(out).length ? out : undefined;
   }
   function normalizeCostHistory(raw) {
     if (!Array.isArray(raw)) return [];
@@ -3626,6 +3774,10 @@
       /* Practice quotes stay in the saved list but are left out of the customer
          totals. Absent means a real order. */
       isTest: q.isTest === true,
+      /* Which saved rate set this order costs at. Optional: an order from before
+         the library existed has none, and reads at whatever its lines recorded. */
+      rateSetId: typeof q.rateSetId === "string" ? q.rateSetId : "",
+      rateSetAt: typeof q.rateSetAt === "string" ? q.rateSetAt : "",
       /* when the record was recorded, used for newest-first ordering */
       savedAt: typeof q.savedAt === "string" && q.savedAt ? q.savedAt : "",
       packing: nonNeg(q.packing),
@@ -3971,11 +4123,19 @@
     }
     var quotes = Array.isArray(raw.quotes) ? raw.quotes.map(normalizeQuote).filter(Boolean) : seed.quotes;
     var current = raw.current ? normalizeQuote(raw.current) : null;
+    /* Saved rate sets are shop history: a page that never heard of them must not
+       erase the library, and a malformed entry is dropped rather than trusted. */
+    var rateSets = (Array.isArray(raw.rateSets) ? raw.rateSets : []).filter(function (s) {
+      return s && typeof s === "object" && s.inputs && typeof s.inputs === "object"
+        && typeof s.id === "string" && s.id;
+    }).map(function (s) {
+      return { id: s.id, name: typeof s.name === "string" ? s.name : "", at: typeof s.at === "string" ? s.at : "", inputs: s.inputs };
+    });
 
     return {
       state: {
         version: shopVersion, tab: tab, inputs: inputs, products: products,
-        quotes: quotes, current: current
+        quotes: quotes, current: current, rateSets: rateSets
       },
       replaced: replaced
     };
@@ -4295,7 +4455,10 @@
   }
 
   function localWriteBusy() {
-    return !!(SYNC.pending || SYNC.pushing || editorFocused() || SYNC.editGen !== SYNC.ackedGen);
+    /* An open rate draft is unsaved work by definition: a pull would replace the
+       edited rates with the stored ones and lose the edit, and with it the
+       baseline a snapshot needs. */
+    return !!(SYNC.pending || SYNC.pushing || editorFocused() || rateIsDirty() || SYNC.editGen !== SYNC.ackedGen);
   }
 
   /* A device holding an edit the server never accepted must not pull. Adopting
@@ -4309,7 +4472,9 @@
       pending: SYNC.pending,
       pushing: SYNC.pushing,
       editing: editorFocused(),
-      unacked: SYNC.editGen !== SYNC.ackedGen
+      /* A pending rate draft is an edit the server has not accepted either, and
+         a pull would replace the rates it is holding. */
+      unacked: SYNC.editGen !== SYNC.ackedGen || rateIsDirty()
     });
   }
 
@@ -4347,6 +4512,11 @@
       if (data && data.state) adoptServerState(data.state);
       SYNC.ackedGen = SYNC.editGen;
       SYNC.remoteDirty = false;
+      /* The rates on screen are now the stored ones, so that is the state a
+         Discard should return to. Seeded rather than committed: a pull must not
+         clear a stored draft, or a reload would lose the pre-edit figures before
+         the restore can read them. */
+      if (!RATE_DIRTY) rateSeedBaseline();
       renderSyncStatus();
       if (pendingDeletedIds.length) syncPush();
       return true;
@@ -4700,6 +4870,283 @@
     syncPush();
   }
 
+  /* ---------------- rate edits: a draft until committed ---------------- */
+
+  /* The Calculator and Materials fields decide what every quote cost, so an edit
+     to them is not a keystroke to swallow silently. It opens a draft:
+
+     - `RATE_BASE` is the rates in force when the draft opened, which is the only
+       moment the pre-edit figures exist. A snapshot taken later can only see the
+       new ones, and would file them as history.
+     - `RATE_DIRTY` says a draft is open. Until Save or Discard, closing the tab,
+       switching tab, or pressing Reset asks first, and Discard puts `RATE_BASE`
+       back.
+
+     Products still reprice live while the draft is open, because that is a
+     preview of the edit, not a change to it. Quotes never move either way. */
+  var RATE_BASE = null;
+  var RATE_DIRTY = false;
+  /* Per device, like the palette and fold preferences: a draft belongs to the
+     machine it was made on and is not part of the shared shop record.
+
+     It has to persist. A reload would otherwise leave the new rates in place
+     with no memory of the old ones, and the next Save would record the new
+     figures as if they were history — the exact failure this feature prevents. */
+  var RATE_DRAFT_KEY = "kmlabs-rate-draft";
+
+  function readRateDraft() {
+    try {
+      var raw = localStorage.getItem(RATE_DRAFT_KEY);
+      var parsed = raw ? JSON.parse(raw) : null;
+      if (!parsed || typeof parsed !== "object") return null;
+      if (typeof parsed.base !== "string" || !parsed.base) return null;
+      return parsed;
+    } catch (e) { return null; }
+  }
+  function writeRateDraft(base, dirty) {
+    try {
+      if (!dirty || !base) localStorage.removeItem(RATE_DRAFT_KEY);
+      else localStorage.setItem(RATE_DRAFT_KEY, JSON.stringify({ base: base, at: new Date().toISOString() }));
+    } catch (e) { /* a full or blocked store must not break the app */ }
+  }
+  /* The parts of `inputs` a draft governs. Filament colours and printers are
+     included because both change what a piece costs. */
+  function rateInputKey() {
+    return JSON.stringify({ inputs: state.inputs });
+  }
+
+  /* Called on arrival and after every commit: this is the state a Discard
+     returns to. */
+  /* Called on arrival and after every commit: this is the state a Discard
+     returns to. Clears any stored draft, because a commit settles it. */
+  function rateMarkCommitted() {
+    RATE_BASE = rateInputKey();
+    RATE_DIRTY = false;
+    writeRateDraft(null, false);
+    syncRateBar();
+  }
+
+  /* Boot only: adopt the rates on disk as the baseline WITHOUT clearing a stored
+     draft. The clearing in rateMarkCommitted would otherwise delete the very
+     draft the next call is about to restore. */
+  function rateSeedBaseline() {
+    RATE_BASE = rateInputKey();
+    RATE_DIRTY = false;
+    syncRateBar();
+  }
+
+  /* Called by any field that feeds costing, after it has written the new value. */
+  function rateMarkEdited() {
+    if (!RATE_DIRTY) {
+      RATE_DIRTY = true;
+      writeRateDraft(RATE_BASE, true);
+      syncRateBar();
+    }
+  }
+
+  /* A reload with a draft open comes back here rather than pretending nothing
+     happened. The stored baseline is what Save will record. */
+  function rateRestoreDraft() {
+    var saved = readRateDraft();
+    if (!saved) return false;
+    /* The rates on disk must differ from the baseline, or the draft is stale —
+       another device committed the same figures while this one was closed. */
+    if (saved.base === rateInputKey()) {
+      writeRateDraft(null, false);
+      return false;
+    }
+    RATE_BASE = saved.base;
+    RATE_DIRTY = true;
+    syncRateBar();
+    return true;
+  }
+
+  function rateIsDirty() {
+    return RATE_DIRTY && RATE_BASE !== null;
+  }
+
+  /* What changed, in the words of the fields themselves, so the dialog can say
+     it rather than "unsaved changes". */
+  function rateDirtySummary() {
+    if (!rateIsDirty()) return "";
+    var before = null;
+    try { before = JSON.parse(RATE_BASE).inputs; } catch (e) { before = null; }
+    if (!before) return "Rate changes";
+    var names = [];
+    FIELDS.forEach(function (f) {
+      if (Number(before[f.key]) !== Number(state.inputs[f.key])) names.push(f.label);
+    });
+    var beforeFils = filamentsFromInputs(before);
+    var nowFils = filamentsFromInputs(state.inputs);
+    if (JSON.stringify(beforeFils) !== JSON.stringify(nowFils)) names.push("Materials");
+    var beforePrs = printersFromInputs(before);
+    var nowPrs = printersFromInputs(state.inputs);
+    if (JSON.stringify(beforePrs) !== JSON.stringify(nowPrs)) names.push("Printers");
+    if (!names.length) return "Rate changes";
+    if (names.length > 3) return names.length + " rate fields";
+    return names.join(", ");
+  }
+
+  /* Puts the rates back the way they were when the draft opened. Products
+     reprice from them again; nothing else is touched. */
+  function rateDiscard() {
+    if (!rateIsDirty()) return false;
+    var before = null;
+    try { before = JSON.parse(RATE_BASE).inputs; } catch (e) { before = null; }
+    if (!before) return false;
+    state.inputs = before;
+    rateMarkCommitted();
+    save();
+    syncInputs();
+    syncFilamentLibrary();
+    syncPrinterLibrary();
+    render();
+    return true;
+  }
+
+  /* The committed path: capture the pre-edit rates onto every saved order that
+     has no cost of its own, then accept the new rates.
+
+     The capture uses `before`, deliberately, not `state.inputs`. */
+  /* Committing the Calculator: the rates on screen become a saved set, and the
+     library grows by one.
+
+     This is what the shop asked for — a library of named rate sets it can point
+     a quote at later. It deliberately does NOT touch any saved quote: changing
+     the shop's rates is a change for orders made from now on, and an old order
+     moves only when someone picks a set in that quote.
+
+     Quotes that have never recorded a cost keep the old behaviour of being filled
+     at the rates they were made under, so history does not silently reprice. */
+  function rateCommit(name) {
+    if (!rateIsDirty()) { toast("No rate changes to save"); return { captured: 0, set: null }; }
+    var before = null;
+    try { before = JSON.parse(RATE_BASE).inputs; } catch (e) { before = null; }
+    var captured = 0;
+    if (before) {
+      var baseline = deriveRates(before);
+      var result = snapshotQuoteCosts(state.quotes, findProduct, baseline);
+      captured = result.captured;
+      if (captured) state.quotes = result.quotes;
+    }
+    /* The rates being left behind are a set too. Without this the very first
+       change has no earlier set to pick, and the original rates would be lost. */
+    if (before) addRateSet(before, "");
+    var added = addRateSet(state.inputs, name);
+    rateMarkCommitted();
+    save();
+    renderQuoteLines();
+    renderCustomers();
+    syncRateBar();
+    syncRateSetPicker();
+    return { captured: captured, set: added };
+  }
+
+  /* A starting name for a rate set: today's date, which is what the shop calls
+     "the rates we had in November". The figures are appended by the label when
+     the name is left blank, so this is only a suggestion. */
+  function defaultRateSetName() {
+    var d = new Date();
+    var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    return "Rates " + d.getDate() + " " + months[d.getMonth()] + " " + d.getFullYear();
+  }
+
+  /* Adds a copy of these rates to the library, unless the same rates are already
+     there. Returns the set. */
+  function addRateSet(inputs, name) {
+    var result = upsertRateSet(state.rateSets, inputs, name);
+    state.rateSets = result.rateSets;
+    return result.set;
+  }
+
+  /* The sets a person can choose from, newest last. The one the open quote is on
+     is selected; a quote with no set shows "not chosen" rather than pretending to
+     be on the live rates. */
+  function syncRateSetPicker() {
+    var sel = document.getElementById("qRateSet");
+    if (!sel) return;
+    var q = state.current || {};
+    var sets = Array.isArray(state.rateSets) ? state.rateSets : [];
+    var html = "<option value=\"\">Not chosen</option>";
+    sets.forEach(function (s) {
+      if (!s || !s.inputs) return;
+      var label = rateSetLabel(s);
+      var when = shortDate(s.at);
+      html += "<option value=\"" + esc(s.id) + "\">" + esc(label) + " · " + esc(when) + "</option>";
+    });
+    sel.innerHTML = html;
+    sel.value = q.rateSetId && findRateSetById(sets, q.rateSetId) ? q.rateSetId : "";
+    /* A quote on no set has nothing to switch to, so the control is not offered
+       as if it were a choice. */
+    sel.disabled = !sets.length;
+  }
+
+  /* Choosing a set re-costs every line of this order from it. What the buyer pays
+     does not move: only the recorded cost does. */
+  function applyRateSetToQuote(setId) {
+    var q = ensureCurrentQuote();
+    var sets = Array.isArray(state.rateSets) ? state.rateSets : [];
+    var set = findRateSetById(sets, setId);
+    if (!set) return 0;
+    var rec = findRecord(q.id);
+    var wasCompleted = rec ? isCompleted(rec) : false;
+    var result = recostQuoteAtSet(q, set, findProduct);
+    state.current = normalizeQuote(JSON.parse(JSON.stringify(result.quote)));
+    if (rec) {
+      /* A completed order keeps its agreed price but its cost is bookkeeping, so
+         the record is updated in place the same way Recalculate does it. */
+      rec.lines = JSON.parse(JSON.stringify(state.current.lines));
+      rec.rateSetId = state.current.rateSetId;
+      rec.rateSetAt = state.current.rateSetAt;
+    }
+    save();
+    renderQuote();
+    renderCustomers();
+    if (wasCompleted) toast("Cost now uses " + rateSetLabel(set) + ". The buyer's price is unchanged.");
+    else toast("Cost now uses " + rateSetLabel(set));
+    return result.changed;
+  }
+
+  /* The visible state of a draft: a bar that says what is pending and offers the
+     two ways out. Kept out of the cards so it cannot be missed while scrolled. */
+  function syncRateBar() {
+    var bar = document.getElementById("rateDraftBar");
+    if (!bar) return;
+    var dirty = rateIsDirty();
+    bar.hidden = !dirty;
+    if (!dirty) return;
+    var what = rateDraftBarText();
+    var text = document.getElementById("rateDraftText");
+    if (text) text.textContent = what;
+  }
+
+  function rateDraftBarText() {
+    var summary = rateDirtySummary();
+    var pend = pendingOrderCount();
+    /* Plain words. "Snapshot" and "unsaved" are both wrong here: the rates are
+       already live for every device, and what is pending is the record of what
+       the older orders cost. */
+    if (!pend) {
+      return summary + " changed. Every order already keeps the cost it was made at.";
+    }
+    return summary + " changed. " + pend + (pend === 1 ? " order still needs" : " orders still need")
+      + " its cost recorded before the new rates are used.";
+  }
+
+  /* Orders whose cost has never been recorded. Counted per order rather than per
+     line, because that is the unit the shop thinks in. */
+  function pendingOrderCount() {
+    var n = 0;
+    (state.quotes || []).forEach(function (q) {
+      if (!q || q.isTest === true || !Array.isArray(q.lines)) return;
+      var pending = q.lines.some(function (l) {
+        return l && typeof l.productId === "string" && l.productId && !lineCostIsSnapshotted(l);
+      });
+      if (pending) n += 1;
+    });
+    return n;
+  }
+
   /* ---------------- customers refresh ---------------- */
 
   /* While the page is visible, ask for the revision stamp every 3s. The full
@@ -4995,7 +5442,11 @@
       if (!(t instanceof Element)) return;
       var btn = t.closest("[data-tab-btn]");
       if (!btn) return;
-      setTab(btn.getAttribute("data-tab-btn"));
+      var target = btn.getAttribute("data-tab-btn");
+      /* A rate draft blocks leaving the tab it belongs to. Clicking the tab that
+         is already open is not leaving, so that goes straight through. */
+      if (target === state.tab) return;
+      guardRateDraft(btn, function () { setTab(target); });
     });
     bar.addEventListener("keydown", function (ev) {
       var i = -1;
@@ -5008,9 +5459,11 @@
       else if (ev.key === "End") next = TABS.length - 1;
       if (next >= 0) {
         ev.preventDefault();
-        setTab(TABS[next].id);
-        var btn = document.getElementById("tab-" + TABS[next].id);
-        if (btn) btn.focus();
+        guardRateDraft(null, function () {
+          setTab(TABS[next].id);
+          var btn = document.getElementById("tab-" + TABS[next].id);
+          if (btn) btn.focus();
+        });
       }
     });
   }
@@ -5078,6 +5531,7 @@
         if (f.min !== undefined) v = Math.max(f.min, v);
         if (f.max !== undefined) v = Math.min(f.max, v);
         state.inputs[f.key] = v;
+        rateMarkEdited();
         save();
         render();
       });
@@ -5395,6 +5849,7 @@
       var field = el.getAttribute("data-filament-field");
       if (!fil || !field) return;
       readFilamentField(fil, field, el.value);
+      rateMarkEdited();
       save();
       render();
     });
@@ -5931,6 +6386,7 @@
       var field = el.getAttribute("data-printer-field");
       if (!printer || !field) return;
       readPrinterField(printer, field, el.value);
+      rateMarkEdited();
       save();
       render();
     });
@@ -6071,7 +6527,7 @@
     return n;
   }
 
-  var ui = { search: "", open: {}, productSort: "az", materialSearch: "", materialSort: "name-asc", custSearch: "", custSort: "date-asc", prodView: "waiting", prodGroup: "owner", prodShowCompleted: true, prodSearch: "", prodSort: "delivery-asc" };
+  var ui = { search: "", open: {}, productSort: "az", materialSearch: "", materialSort: "name-asc", custSearch: "", custSort: "date-asc", custShowCompleted: false, prodView: "waiting", prodGroup: "owner", prodShowCompleted: true, prodSearch: "", prodSort: "delivery-asc" };
 
   function visibleProducts() {
     var q = ui.search.trim().toLowerCase();
@@ -6665,8 +7121,9 @@
     if (!lineCostIsSnapshotted(line)) return "";
     var snap = line.costSnapshot;
     var locked = money(snap.totalLoss === true ? snap.batchCost : snap.unitCost);
+    var markWord = snap.estimated === true ? "estimated" : "when made";
     var product = findProduct(line.productId);
-    if (!product) return "Cost " + locked + " locked · product removed";
+    if (!product) return "Cost " + locked + " " + markWord + " · product removed";
     var today = pieceCost(product, compute(state.inputs));
     if (!today) return "";
     var todayUnit = today.totalLoss === true ? today.batchCost : today.cost;
@@ -6675,7 +7132,12 @@
     /* Half a centavo: a difference smaller than that is rounding, not a rate
        change worth pointing at. */
     if (Math.abs(Number(todayUnit) - Number(was)) < 0.005) return "";
-    return "Cost " + money(was) + " locked · today " + money(todayUnit);
+    /* "when made" rather than "locked": the figure is the cost at the time, and
+       "locked" sounds like a setting someone chose. An estimate says so, because
+       that figure came from rates that were never in force when the work was
+       done. */
+    var whenMade = snap.estimated === true ? "estimated" : "when made";
+    return "Cost " + money(was) + " " + whenMade + " · today " + money(todayUnit);
   }
   function lineCostMarkHtml(line) {
     var text = lineCostMarkText(line);
@@ -6695,22 +7157,38 @@
   function lineCostHistoryBoxHtml(line) {
     var rows = costHistoryFor(line);
     var snap = line.costSnapshot;
-    var head = "<span class=\"lcost-tip-head\">Recorded cost</span>";
+    var head = "<span class=\"lcost-tip-head\">What it cost to make</span>";
+    var estimateNote = snap && snap.estimated === true
+      ? "<span class=\"lcost-tip-basis\">This figure was filled in after the fact, using the rates in force when it was recorded, not when the order was made.</span>"
+      : "";
     if (!rows.length) {
       return head
         + "<span>" + esc(shortDate(snap && snap.at)) + " · " + esc(lineCostFigure(snap)) + "</span>"
-        + "<span>Recalculate costs records a new figure and keeps this one here.</span>";
+        + lineCostBasisHtml(snap)
+        + estimateNote
+        + "<span>Recalculate costs updates this and keeps the old figure here.</span>";
     }
     return head
-      + "<span class=\"lcost-tip-sub\">Costed " + esc(shortDate(snap && snap.at)) + " · "
+      + "<span class=\"lcost-tip-sub\">On " + esc(shortDate(snap && snap.at)) + " · "
       + esc(lineCostFigure(snap)) + "</span>"
-      + "<span class=\"lcost-tip-past\">Replaced earlier:</span>"
+      + lineCostBasisHtml(snap)
+      + estimateNote
+      + "<span class=\"lcost-tip-past\">Before that:</span>"
       + rows.map(function (c) {
           return "<span class=\"lcost-tip-row\">"
             + "<span class=\"lcost-tip-when\">" + esc(shortDate(c.at)) + "</span>"
             + "<span class=\"lcost-tip-amt\">" + esc(lineCostFigure(c)) + "</span>"
-            + "</span>";
+            + "</span>"
+            + lineCostBasisHtml(c);
         }).join("");
+  }
+
+  /* The rates behind one figure, in the shop's own words. Empty when the capture
+     predates bases, rather than inventing an explanation for it. */
+  function lineCostBasisHtml(capture) {
+    var text = costBasisText(capture, materialName);
+    if (!text) return "";
+    return "<span class=\"lcost-tip-basis\">" + esc(text) + "</span>";
   }
   function lineCostFigure(snap) {
     if (!snap) return "—";
@@ -7409,23 +7887,24 @@
            the column has to be. */
         discount: l,
         total: lineTotal(l), production: tightUnits(lineProduction(l)),
-        colors: quoteColorText(l), printText: linePrintShown(l)
+        colors: quoteColorText(l), colorLines: quoteColorLines(l), printText: linePrintShown(l)
       };
     });
   }
 
-  /* The colours of one line as the buyer sees them: the names, joined, so the
-     line survives being flattened into a PNG or pasted into a chat.
-
-     The count is written on every set, one or several, so the buyer's copy reads
-     the same way as the editor and a single-combination order still says how many
-     pieces are in that combination. */
-  function quoteColorText(l) {
+  /* Every colour set on one line, one per entry, in the order the editor lists
+     them. Each already carries its own count, so a set is a complete statement
+     and does not need punctuation to hold hands with the next one. Returning a
+     list rather than a joined string is what lets the preview and the PNG put
+     one set per line: joined with " · ", three sets become one paragraph that
+     wraps wherever the column happens to end, and the buyer has to parse the
+     separators to find the three orders hiding inside it. */
+  function quoteColorLines(l) {
     var parts = lineColorParts(l);
     var sets = colorwaySetsFor(l, parts).sets;
     if (sets.length) {
       var lineQty = Math.max(0, Math.round(num(l && l.qty, 0)));
-      return sets.map(function (w, index) {
+      return sets.map(function (w) {
         /* One set is the whole line, so its count is the line's own; with
            several, each set carries its share. */
         var qty = sets.length === 1 ? lineQty : Math.max(0, Math.round(num(w.qty, 0)));
@@ -7435,17 +7914,27 @@
         var text = colorwayColorText(w, parts);
         if (!text) return "";
         return text + " ×" + qty;
-      }).filter(Boolean).join(" · ");
+      }).filter(Boolean);
     }
     var list = Array.isArray(l && l.colors) ? l.colors : [];
-    if (!list.length) return "";
+    if (!list.length) return [];
     /* A part the product no longer has is not something the buyer is ordering. */
     var valid = {};
     parts.forEach(function (p) { valid[p.key] = true; });
-    return list
+    var names = list
       .filter(function (c) { return !c.part || valid[c.part]; })
       .map(function (c) { return String(c.name || c.hex || "").trim(); })
-      .filter(Boolean).join(", ");
+      .filter(Boolean);
+    /* Colours on a line with no parts are one set of parts, not a list of
+       sets, so they stay on one line the way they always did. */
+    return names.length ? [names.join(", ")] : [];
+  }
+
+  /* The same thing as one string, for the places that need a single run of
+     text: the fingerprint that notices an edit, and a chat message. Newlines
+     are what the preview and the PNG break on, so the flat form keeps them. */
+  function quoteColorText(l) {
+    return quoteColorLines(l).join("\n");
   }
 
   function formatQuoteDate(iso) {
@@ -7967,6 +8456,20 @@
       if (qtyEl) qtyEl.textContent = "×" + String(Math.max(0, Math.round(num(l.qty, 0))));
       var peekEl = row.querySelector(".litem-peek");
       if (peekEl) peekEl.innerHTML = lineItemPeekHtml(l);
+      /* The cost mark sits outside the peek, so it is patched on its own or a
+         rate change would leave the old figure on screen. */
+      var costEl = row.querySelector(".lcost");
+      if (costEl) {
+        var fresh = lineCostMarkHtml(l);
+        if (fresh) costEl.outerHTML = fresh;
+        else costEl.remove();
+      } else {
+        var freshMark = lineCostMarkHtml(l);
+        if (freshMark) {
+          var mainEl = row.querySelector(".litem-main");
+          if (mainEl) mainEl.insertAdjacentHTML("beforeend", freshMark);
+        }
+      }
       row.classList.toggle("is-collapsed", !isLineItemOpen(l.id));
       var foldBtn = row.querySelector("[data-litem-toggle]");
       if (foldBtn) foldBtn.setAttribute("aria-expanded", isLineItemOpen(l.id) ? "true" : "false");
@@ -8082,9 +8585,18 @@
      when every part shares one colour, the part names when they differ, then
      the quantity this way is made in. Returns an empty string for a set that
      makes no pieces, because such a set is not part of the order and the
-     summary has no business listing it. */
-  function colorwaySummaryHtml(way, parts) {
-    var qty = Math.max(0, Math.round(num(way && way.qty, 0)));
+     summary has no business listing it.
+
+     `qtyOverride` lets a caller say what the count is instead of reading the
+     set's own. A lone set is the whole line, so its count is the line's
+     quantity whatever the stored share says; the caller that knows there is
+     only one set passes that in. Without it, a saved quote whose order size was
+     raised after the colours were chosen would print a count that contradicts
+     the line above it. */
+  function colorwaySummaryHtml(way, parts, qtyOverride) {
+    var qty = qtyOverride == null
+      ? Math.max(0, Math.round(num(way && way.qty, 0)))
+      : Math.max(0, Math.round(num(qtyOverride, 0)));
     if (!qty) return "";
     var dots = "";
     var names = [];
@@ -9019,6 +9531,9 @@
         + "<span class=\"litem-qty\">×" + esc(String(Math.max(0, Math.round(num(l.qty, 0))))) + "</span>"
         + "</button>";
       html += "<div class=\"litem-peek\">" + lineItemPeekHtml(l) + "</div>";
+      /* Outside the peek on purpose: the peek hides while the line is open, and
+         this has to read the same either way. */
+      html += lineCostMarkHtml(l);
       html += "</div>";
       html += "<button class=\"btn icon btn-x danger\" type=\"button\" data-qdel=\"" + esc(l.id) + "\" aria-label=\"Remove line\">×</button>";
       html += "</div>";
@@ -9054,7 +9569,6 @@
       html += "</div>";
       var made = lineProduction(l);
       if (made) html += "<div class=\"lprod\">" + esc(made) + "</div>";
-      html += lineCostMarkHtml(l);
       html += lineColorPanelHtml(l);
       html += linePrintPanelHtml(l);
       html += lineNotesHtml(l);
@@ -9096,6 +9610,7 @@
 
   function renderQuote() {
     renderQuoteEditor();
+    syncRateSetPicker();
   }
 
   /* ---------------- quotation image ---------------- */
@@ -9161,9 +9676,16 @@
       return "<td class=\"r\">" + esc(String(rowIndex + 1)) + "</td>";
     }
     if (col.key === "name") {
+      /* One element per colour set, so each set is its own line instead of a
+         paragraph the reader has to pick apart at the "·". */
+      var colorSpans = (q.showColors === true && row.colorLines && row.colorLines.length)
+        ? row.colorLines.map(function (line) {
+            return "<span class=\"qprod qcolors\">" + esc(line) + "</span>";
+          }).join("")
+        : "";
       return "<td class=\"qname\"><span class=\"qname-title\">" + esc(row.name) + "</span>"
         + (q.showProduction === true && row.production ? "<span class=\"qprod\">" + esc(row.production) + "</span>" : "")
-        + (q.showColors === true && row.colors ? "<span class=\"qprod qcolors\">" + esc(row.colors) + "</span>" : "")
+        + colorSpans
         + (q.showPrint === true && row.printText ? "<span class=\"qprod qprint\">" + esc(row.printText) + "</span>" : "")
         + "</td>";
     }
@@ -9374,9 +9896,14 @@
       if (q.showProduction === true && r.production) {
         detail = detail.concat(wrapQuoteName(pctx, r.production, nameColW));
       }
-      /* Colours and print text wrap for their full length under the item name. */
-      if (q.showColors === true && r.colors) {
-        detail = detail.concat(wrapQuoteName(pctx, r.colors, nameColW));
+      /* Colours wrap for their full length under the item name, one set per
+         line. Wrapping each set separately is what keeps a set intact: joined
+         together, a set could break mid-way and the count could end up on the
+         line belonging to the next set. */
+      if (q.showColors === true && r.colorLines && r.colorLines.length) {
+        r.colorLines.forEach(function (line) {
+          detail = detail.concat(wrapQuoteName(pctx, line, nameColW));
+        });
       }
       if (q.showPrint === true && r.printText) {
         detail = detail.concat(wrapQuoteName(pctx, r.printText, nameColW));
@@ -10440,14 +10967,22 @@
           var n = recaptureQuoteCosts(q);
           /* Only the recorded cost is written back to a saved order, never the
              rest of the line: what is on screen may include edits nobody saved,
-             and this button is not one of the ways to save them. */
+             and this button is not one of the ways to save them.
+
+             `costHistory` goes with it. Recapturing appends the replaced figure
+             to the draft's history, and that history is what the dialog promised
+             to keep — copying only `costSnapshot` threw it away. */
           var rec = findRecord(q.id);
           if (rec && Array.isArray(rec.lines)) {
             var byId = {};
             q.lines.forEach(function (l) { if (l && l.id) byId[l.id] = l; });
             rec.lines.forEach(function (l) {
               var live = l && l.id ? byId[l.id] : null;
-              if (live && live.costSnapshot) l.costSnapshot = live.costSnapshot;
+              if (!live || !live.costSnapshot) return;
+              l.costSnapshot = live.costSnapshot;
+              if (Array.isArray(live.costHistory) && live.costHistory.length) {
+                l.costHistory = live.costHistory;
+              }
             });
           }
           save();
@@ -10469,6 +11004,39 @@
       save(); renderQuote();
       toast("Opened " + migrateQuoteNumber(found.number));
     });
+
+    /* Choosing which saved rates this order costs at. Confirmed first, because it
+       rewrites what the order is recorded as having cost. */
+    var rateSetSel = document.getElementById("qRateSet");
+    if (rateSetSel) {
+      rateSetSel.addEventListener("change", function () {
+        var wanted = rateSetSel.value;
+        if (!wanted) return;
+        var sets = Array.isArray(state.rateSets) ? state.rateSets : [];
+        var set = findRateSetById(sets, wanted);
+        if (!set) return;
+        var q = ensureCurrentQuote();
+        var before = q.rateSetId;
+        /* A choice already made and being changed back and forth does not need a
+           dialog every time; an order that already has a set is only confirmed
+           when the figure would actually move. */
+        if (!before) {
+          applyRateSetToQuote(wanted);
+          return;
+        }
+        openConfirm({
+          trigger: rateSetSel,
+          title: "Cost this order at other rates?",
+          body: "Every line's recorded cost is recalculated from <strong>" + esc(rateSetLabel(set))
+            + "</strong>. The price on the quote and what the buyer pays do not change. "
+            + "The figure each line has now is kept in its cost history.",
+          warnText: "This changes what the order is recorded as having cost.",
+          confirmLabel: "Use these rates",
+          onConfirm: function () { applyRateSetToQuote(wanted); },
+          onClose: function () { syncRateSetPicker(); }
+        });
+      });
+    }
 
     document.getElementById("btnPreviewImage").addEventListener("click", openImagePreview);
     document.getElementById("btnCopyImage").addEventListener("click", copyQuoteImage);
@@ -10799,27 +11367,75 @@
 
   /* ---------------- customers UI ---------------- */
 
-  var cEls = {};
-  function custInit() {
-    ["custBody", "custEmpty", "custCount", "custTotal", "custCost", "custCostNote", "custProfit", "custSearch", "custTable"]
-      .forEach(function (id) { cEls[id] = document.getElementById(id); });
+  /* Whether finished orders are listed is a reading preference, not a shop
+     setting: one person keeping the book tidy on their laptop should not hide
+     history on the counter tablet. Stored per device, like the material
+     palettes and printer folds, and hidden until asked for, since the list is
+     for work still owed. */
+  var CUST_COMPLETED_KEY = "kmlabs-customers-show-completed";
+
+  function readCustShowCompleted() {
+    try {
+      return localStorage.getItem(CUST_COMPLETED_KEY) === "1";
+    } catch (e) { return false; }
   }
 
+  function writeCustShowCompleted(on) {
+    try { localStorage.setItem(CUST_COMPLETED_KEY, on ? "1" : "0"); } catch (e) { /* memory only */ }
+  }
+
+  /* One place that changes the filter, so the two controls that can flip it —
+     the toolbar pair and the button inside the empty state — cannot drift. */
+  function setCustShowCompleted(ev) {
+    var t = ev && ev.target instanceof Element ? ev.target : null;
+    var btn = t ? t.closest("[data-cust-completed]") : null;
+    if (!btn) return;
+    ui.custShowCompleted = btn.getAttribute("data-cust-completed") === "on";
+    writeCustShowCompleted(ui.custShowCompleted);
+    renderCustomers();
+  }
+
+  /* "Completed" here is the same test the Quotation tab uses to lock a record:
+     sent, paid, and delivered. Production being Done is deliberately not part
+     of it. A shipped order that nobody has ticked off the production board is
+     still finished business, and hiding it would take away the very row
+     someone needs to find so they can tick it.
+     isCompleted is false for a missing record, so an absent quote stays listed
+     rather than vanishing on a bad id. */
+  function custIsCompleted(q) {
+    return isCompleted(q);
+  }
+
+  var cEls = {};
+  function custInit() {
+    ["custBody", "custEmpty", "custCount", "custTotal", "custCost", "custCostNote", "custProfit", "custSearch", "custTable", "custCompleted", "custCompletedNote", "custFoot"]
+      .forEach(function (id) { cEls[id] = document.getElementById(id); });
+    ui.custShowCompleted = readCustShowCompleted();
+  }
+
+  /* One search test, used both for the list and for the empty-state message, so
+     the two can never disagree about why a row did or did not match. */
+  function customerMatchesSearch(q, term) {
+    if (!term) return true;
+    return String(q.buyer || "").toLowerCase().indexOf(term) >= 0
+      || String(q.contact || "").toLowerCase().indexOf(term) >= 0
+      || String(q.address || "").toLowerCase().indexOf(term) >= 0
+      || String(q.deliveryMode || "").toLowerCase().indexOf(term) >= 0
+      || quoteSocialList(q).map(function (s) { return s.platform + "\n" + s.handle; }).join("\n").toLowerCase().indexOf(term) >= 0
+      || String(q.socialHandle || "").toLowerCase().indexOf(term) >= 0
+      || String(migrateQuoteNumber(q.number)).toLowerCase().indexOf(term) >= 0
+      || String(q.number || "").toLowerCase().indexOf(term) >= 0;
+  }
+
+  /* Finished orders are dropped here rather than inside the sort, so the
+     empty-state message can tell "nothing matches" apart from "nothing open is
+     left", and can point at Show completed when the search only found history. */
   function visibleRecords() {
     var term = String(ui.custSearch || "").trim().toLowerCase();
-    var list = state.quotes.slice();
-    if (term) {
-      list = list.filter(function (q) {
-        return String(q.buyer || "").toLowerCase().indexOf(term) >= 0
-          || String(q.contact || "").toLowerCase().indexOf(term) >= 0
-          || String(q.address || "").toLowerCase().indexOf(term) >= 0
-          || String(q.deliveryMode || "").toLowerCase().indexOf(term) >= 0
-          || quoteSocialList(q).map(function (s) { return s.platform + "\n" + s.handle; }).join("\n").toLowerCase().indexOf(term) >= 0
-          || String(q.socialHandle || "").toLowerCase().indexOf(term) >= 0
-          || String(migrateQuoteNumber(q.number)).toLowerCase().indexOf(term) >= 0
-          || String(q.number || "").toLowerCase().indexOf(term) >= 0;
-      });
-    }
+    var list = state.quotes.filter(function (q) {
+      if (ui.custShowCompleted !== true && custIsCompleted(q)) return false;
+      return customerMatchesSearch(q, term);
+    });
     list.sort(function (a, b) { return compareCustomers(a, b, ui.custSort || "date-asc"); });
     return list;
   }
@@ -11353,13 +11969,18 @@
         wayId: wayId || ""
       };
     }
-    var ways = colorwaySetsFor(line, parts).sets.filter(function (way) {
-      return Math.max(0, Math.round(num(way && way.qty, 0))) > 0;
+    /* Same rule as the summary: a lone set is the whole line, so its pieces are
+       the line's quantity. Reading a stale stored share here would under-count
+       the pieces on the production board — a 5-piece order showing as 1. */
+    var lone = colorwaySetsFor(line, parts).sets;
+    var oneSet = lone.length === 1;
+    var ways = lone.filter(function (way) {
+      return (oneSet ? lineQty : Math.max(0, Math.round(num(way && way.qty, 0)))) > 0;
     });
     if (ways.length && parts.length) {
       var fromWays = [];
       ways.forEach(function (way) {
-        var qty = Math.max(0, Math.round(num(way.qty, 0)));
+        var qty = oneSet ? lineQty : Math.max(0, Math.round(num(way.qty, 0)));
         var wayId = way && typeof way.id === "string" ? way.id : "";
         parts.forEach(function (part) {
           fromWays.push(one(part, qty, findColorwayColor(way, part.key), wayId));
@@ -11649,7 +12270,12 @@
       var parts = lineColorParts(line);
       var text = linePrintShown(line);
       var onPart = lineTextOnPart(parts, text);
-      var qty = Math.max(0, Math.round(num(way && way.qty, 0)));
+      /* A lone set covers the whole line, so its pieces are the line's count
+         even if the stored share is stale. */
+      var loneSets = colorwaySetsFor(line, parts).sets;
+      var qty = loneSets.length === 1
+        ? Math.max(0, Math.round(num(line && line.qty, 0)))
+        : Math.max(0, Math.round(num(way && way.qty, 0)));
       var lineId = line && typeof line.id === "string" ? line.id : "";
       var wayId = way && typeof way.id === "string" ? way.id : "";
       parts.forEach(function (part) {
@@ -11689,8 +12315,21 @@
      plain colours, which are not stored as combinations. */
   function productionColorEntries(q, line) {
     var parts = lineColorParts(line);
-    var ways = colorwaySetsFor(line, parts).sets.filter(function (way) {
-      return colorwaySummaryHtml(way, parts);
+    /* One set is the whole line, so the line's own quantity is the number of
+       pieces in that combination. The set's stored count is only a share when
+       several sets divide the order — and it can go stale on a saved quote,
+       because the line's Qty field is the only box that writes that number:
+       raising the order from 1 to 5 leaves a lone set still recording 1. Reading
+       the stored count printed "×1" under a heading that said "× 5", which reads
+       as a contradiction rather than a split. Several sets still read their own
+       shares, because that is what they are. */
+    var all = colorwaySetsFor(line, parts).sets;
+    var oneSet = all.length === 1;
+    var lineQty = Math.max(0, Math.round(num(line && line.qty, 0)));
+    /* Filtering on the count would also drop a lone set left at 0 by the same
+       staleness, so the test is what the set will actually be drawn with. */
+    var ways = all.filter(function (way) {
+      return colorwaySummaryHtml(way, parts, oneSet ? lineQty : null);
     });
     if (ways.length) {
       return ways.map(function (way) {
@@ -11715,15 +12354,21 @@
             + prodColorPartHtml(part.label)
             + "</span>");
         });
-        var qty = Math.max(0, Math.round(num(way && way.qty, 0)));
+        var qty = oneSet ? lineQty : Math.max(0, Math.round(num(way && way.qty, 0)));
         var printKeys = colorSetPrintKeys(line, way, null);
         var done = printKeys.length > 0
           ? printKeys.every(function (key) { return quoteHasPrint(q, key); })
           : (named > 0 && namedDone === named);
+        /* Every colour row carries its count, one set or several. A lone set's
+           number repeats the × on the item heading, but that is the point: the
+           row should read the same shape whatever the split, so the eye always
+           finds the count in the same place. The number itself still comes from
+           the line when there is one set, so a stale stored share cannot print
+           a count that contradicts the heading. */
         var row = bits.length
           ? bits.join("<span class=\"prod-color-sep\">·</span>")
             + "<span class=\"colorway-x\">×" + esc(String(qty)) + "</span>"
-          : colorwaySummaryHtml(way, parts);
+          : colorwaySummaryHtml(way, parts, oneSet ? lineQty : null);
         return {
           dots: "<span class=\"colorway-dots\">" + dots + "</span>",
           row: row,
@@ -12780,7 +13425,11 @@
     var panel = document.getElementById("panel-quotation");
     if (panel) panel.focus();
   }
-  function markProdSeg(hostId, attr, value) {
+  /* Presses the button whose data attribute matches `value` and releases the
+     rest, so a rebuilt bar can be put back in step with the state it reflects.
+     Works for a pressed-button group and for a radio group: whichever role the
+     button carries decides which attribute is updated. */
+  function markSeg(hostId, attr, value) {
     var host = document.getElementById(hostId);
     if (!host) return;
     var buttons = host.querySelectorAll("[" + attr + "]");
@@ -12793,6 +13442,10 @@
         buttons[i].setAttribute("aria-pressed", on ? "true" : "false");
       }
     }
+  }
+
+  function markProdSeg(hostId, attr, value) {
+    markSeg(hostId, attr, value);
   }
   function openCalendarProduction() {
     var id = calModal.quoteId;
@@ -13254,13 +13907,12 @@
 
   /* The marker at the start of a row that still has something unfinished. It is a
      count rather than a message, because the table is a list and a paragraph per
-     row would not scan; the tip names each problem when it is opened. A row with
-     nothing wrong shows an empty cell, so the column stays a quiet gutter. */
+     row would not scan; the tip names each problem when it is opened. */
   function quoteIssueMark(q, issues) {
     if (!issues.length) return "";
     var tipId = "qIssues-" + String(q.id).replace(/[^A-Za-z0-9_-]/g, "");
     var body = issues.map(function (i) { return "<span>" + esc(i.text) + "</span>"; }).join("");
-    return "<span class=\"issue-mark pin-tip\" tabindex=\"0\" role=\"button\""
+    return "<span class=\"flag-mark issue-mark pin-tip\" tabindex=\"0\" role=\"button\""
       + " aria-label=\"" + esc(issues.length + (issues.length === 1 ? " issue" : " issues")) + "\""
       + " aria-describedby=\"" + esc(tipId) + "\">"
       + "<span aria-hidden=\"true\">" + issues.length + "</span>"
@@ -13270,14 +13922,26 @@
       + "</span></span>";
   }
 
+  /* Nothing missing and nothing finished: an order that is simply in progress.
+     The ring is what keeps this apart from a settled row. Without it the cell is
+     blank, and a blank cell is indistinguishable from a finished one when both
+     are read at a glance down the left edge.
+     Not focusable and not a tip: unlike the other two states, there is nothing to
+     explain here, and a tab stop that opens no tip would only add noise to the
+     keyboard path through the table. The label is for a screen reader reading
+     a row, which has no left-edge shape to go on. */
+  function quoteOpenMark() {
+    return "<span class=\"flag-mark open-mark\" role=\"img\" aria-label=\"In progress\"></span>";
+  }
+
   /* A completed order has nothing left to chase, so the same gutter carries a
-     green tick where the count would be. It is the finished state of the marker
-     rather than a second badge, so a row never shows both. */
+     solid green seal where the count would be. It is the finished state of the
+     marker rather than a second badge, so a row never shows more than one. */
   function quoteDoneMark(q) {
-    return "<span class=\"done-mark pin-tip\" tabindex=\"0\" role=\"img\""
+    return "<span class=\"flag-mark done-mark pin-tip\" tabindex=\"0\" role=\"img\""
       + " aria-label=\"Order complete\" aria-describedby=\"" + esc("qDone-" + String(q.id).replace(/[^A-Za-z0-9_-]/g, "")) + "\">"
       + "<svg viewBox=\"0 0 16 16\" aria-hidden=\"true\" focusable=\"false\">"
-      + "<path d=\"M3.5 8.5l3 3 6-6.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\""
+      + "<path d=\"M3.5 8.5l3 3 6-6.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.1\""
       + " stroke-linecap=\"round\" stroke-linejoin=\"round\" />"
       + "</svg>"
       + "<span class=\"sect-tip-box\" role=\"tooltip\" id=\"" + esc("qDone-" + String(q.id).replace(/[^A-Za-z0-9_-]/g, "")) + "\">"
@@ -13357,10 +14021,19 @@
        is more honest than letting a mixed figure read as one number. */
     if (cEls.custCostNote) {
       var live = Math.max(0, Math.round(Number(money_.live) || 0));
-      cEls.custCostNote.hidden = !live;
-      cEls.custCostNote.textContent = live
-        ? live + (live === 1 ? " line" : " lines") + " still on today's rates"
-        : "";
+      var estimated = Math.max(0, Math.round(Number(money_.estimated) || 0));
+      /* The basis, said on the card rather than in a tip. A confident number with
+         no stated basis reads as a fact, and this one is an estimate. */
+      var note = "";
+      if (live) {
+        note = live + (live === 1 ? " line" : " lines") + " at today's rates";
+      }
+      if (estimated) {
+        note += (note ? " · " : "") + estimated + (estimated === 1 ? " line" : " lines")
+          + " estimated";
+      }
+      cEls.custCostNote.hidden = !note;
+      cEls.custCostNote.textContent = note;
     }
     if (cEls.custProfit) {
       cEls.custProfit.textContent = money(money_.profit);
@@ -13370,15 +14043,65 @@
     if (demandModal.open) renderDemandSummary();
 
     syncCustSortHeaders();
+    /* The figures above count the whole book, so the list has to say when it is
+       showing less than that. Counting the difference here rather than phrasing
+       it vaguely means the two numbers always reconcile.
+       Counted over every quote, including a test quote: the table lists test
+       quotes too, so a hidden one belongs in this number even though the
+       Recorded orders card leaves it out. */
+    var finishedCount = state.quotes.filter(custIsCompleted).length;
+    var hiddenCount = ui.custShowCompleted === true ? 0 : finishedCount;
+    if (cEls.custCompletedNote) {
+      cEls.custCompletedNote.textContent = hiddenCount
+        ? hiddenCount + (hiddenCount === 1 ? " finished order hidden" : " finished orders hidden")
+        : "";
+    }
+    /* With nothing held back there is nothing to explain, so the footer goes
+       away entirely rather than leaving a rule and a gap under the table. It
+       also stands down when the table is empty: the message that replaces the
+       table already says the finished orders are hidden, and a footer repeating
+       it underneath would be the same sentence twice. */
+    if (cEls.custCompleted) markSeg("custCompleted", "data-cust-completed", ui.custShowCompleted === true ? "on" : "off");
+
     var rows = visibleRecords();
     var hasAny = state.quotes.length > 0;
+    if (cEls.custFoot) cEls.custFoot.hidden = !hiddenCount || !rows.length;
     cEls.custEmpty.hidden = rows.length > 0;
     cEls.custTable.style.display = rows.length ? "" : "none";
 
     if (!rows.length) {
-      if (hasAny) {
+      var term = String(ui.custSearch || "").trim();
+      var termLower = term.toLowerCase();
+      /* Whether the search would have found anything if finished orders were
+         shown. This is the difference between "your search missed" and "your
+         search only found history", and the message says which. */
+      var hiddenMatch = !term ? 0 : state.quotes.filter(function (q) {
+        return custIsCompleted(q) && customerMatchesSearch(q, termLower);
+      }).length;
+      if (!hasAny) {
+        cEls.custEmpty.innerHTML = "<div class=\"big\">No customer orders yet</div>"
+          + "<div class=\"sub2\">Save a quote from the Quotation tab and it will appear here.</div>";
+      } else if (hiddenMatch) {
+        /* The only thing that matched is finished, so the empty table would
+           otherwise read as a wrong answer rather than a hidden one. The button
+           is the way out of the dead end instead of an instruction to go and
+           find a control somewhere else. */
+        cEls.custEmpty.innerHTML = "<div class=\"big\">No open order matches</div>"
+          + "<div class=\"sub2\">" + (hiddenMatch === 1 ? "1 finished order matches" : hiddenMatch + " finished orders match")
+          + " and " + (hiddenMatch === 1 ? "is" : "are") + " hidden.</div>"
+          + "<button class=\"btn small cust-empty-show\" type=\"button\" data-cust-completed=\"on\">Show completed</button>";
+      } else if (!term && hiddenCount) {
+        /* Nothing is missing and nothing is wrong: the book is simply all
+           finished. Saying so, with the count and the way out, stops an empty
+           table from reading as lost data. */
+        cEls.custEmpty.innerHTML = "<div class=\"big\">Every order is finished</div>"
+          + "<div class=\"sub2\">" + (hiddenCount === 1 ? "1 finished order is" : hiddenCount + " finished orders are") + " hidden.</div>"
+          + "<button class=\"btn small cust-empty-show\" type=\"button\" data-cust-completed=\"on\">Show completed</button>";
+      } else if (term) {
         cEls.custEmpty.innerHTML = "<div class=\"big\">No matching orders</div>"
-          + "<div class=\"sub2\">No order matches that search. Clear it to see all " + state.quotes.length + ".</div>";
+          + "<div class=\"sub2\">No open order matches that search."
+          + (hiddenCount ? " " + hiddenCount + " finished " + (hiddenCount === 1 ? "order is" : "orders are") + " hidden as well." : " Clear it to see all " + state.quotes.length + ".")
+          + "</div>";
       } else {
         cEls.custEmpty.innerHTML = "<div class=\"big\">No customer orders yet</div>"
           + "<div class=\"sub2\">Save a quote from the Quotation tab and it will appear here.</div>";
@@ -13404,7 +14127,7 @@
       if (issues.length) classes.push("has-issues");
       if (settled) classes.push("is-settled");
       html += "<tr data-record=\"" + esc(q.id) + "\"" + (classes.length ? " class=\"" + classes.join(" ") + "\"" : "") + ">";
-      html += "<td class=\"flag\">" + (settled ? quoteDoneMark(q) : quoteIssueMark(q, issues)) + "</td>";
+      html += "<td class=\"flag\">" + (settled ? quoteDoneMark(q) : quoteIssueMark(q, issues) || quoteOpenMark()) + "</td>";
       html += "<td class=\"qnum" + (isEditing ? " is-editing" : "") + "\">" + quoteNumberMark(q, isEditing) + "</td>";
       html += "<td class=\"buyer\">" + esc(q.buyer || "—")
         + (q.isTest === true ? "<span class=\"test-tag\">Test</span>" : "") + "</td>";
@@ -13526,6 +14249,25 @@
       ui.custSearch = ev.target.value;
       renderCustomers();
     });
+    /* The choice outlives the page, so it is written the moment it is made
+       rather than with the quote data, which is shared with every device. */
+    if (cEls.custCompleted) {
+      cEls.custCompleted.addEventListener("click", function (ev) {
+        setCustShowCompleted(ev);
+      });
+    }
+    /* The empty state can offer Show completed itself, which is the way out of
+       a search that only matched finished work. It is a plain button rather
+       than part of the group, so it carries the same data attribute and the
+       handler reads it the same way. */
+    if (cEls.custEmpty) {
+      cEls.custEmpty.addEventListener("click", function (ev) {
+        var t = ev.target;
+        if (!(t instanceof Element)) return;
+        if (!t.closest("[data-cust-completed]")) return;
+        setCustShowCompleted(ev);
+      });
+    }
     cEls.custTable.addEventListener("click", function (ev) {
       var t = ev.target;
       if (!(t instanceof Element)) return;
@@ -13567,7 +14309,7 @@
      Tab is trapped. Callers pass a label for the thing and a commit callback,
      which runs only on an explicit click of the red button. */
   var modalEls = {};
-  var modalState = { open: false, onConfirm: null, onAlt: null, trigger: null, confirmText: "" };
+  var modalState = { open: false, onConfirm: null, onAlt: null, onClose: null, trigger: null, confirmText: "" };
 
   function modalInit() {
     ["confirmOverlay", "confirmCard", "confirmTitle", "confirmBody", "confirmWarn",
@@ -13626,6 +14368,10 @@
     modalState.open = true;
     modalState.onConfirm = typeof opts.onConfirm === "function" ? opts.onConfirm : null;
     modalState.onAlt = typeof opts.onAlt === "function" ? opts.onAlt : null;
+    /* Runs however the dialog closes, committed or not. A control that changed
+       before the question was asked uses this to show what the record actually
+       says. */
+    modalState.onClose = typeof opts.onClose === "function" ? opts.onClose : null;
     modalState.trigger = opts.trigger || (document.activeElement instanceof Element ? document.activeElement : null);
     modalEls.confirmTitle.textContent = opts.title || "Delete item?";
     modalEls.confirmBody.innerHTML = opts.body || "";
@@ -13633,7 +14379,7 @@
     modalEls.confirmOk.hidden = false;
     modalEls.confirmAlt.hidden = !opts.altLabel;
     modalEls.confirmAlt.textContent = opts.altLabel || "New quote";
-    modalEls.confirmCancel.textContent = "Cancel";
+    modalEls.confirmCancel.textContent = opts.cancelLabel || "Cancel";
     modalEls.confirmWarn.hidden = opts.warn === false;
     modalEls.confirmWarn.textContent = opts.warnText || "This cannot be undone.";
     modalState.confirmText = typeof opts.confirmText === "string" ? opts.confirmText : "";
@@ -13707,10 +14453,12 @@
     if (!modalState.open) return;
     var cb = modalState.onConfirm;
     var alt = modalState.onAlt;
+    var onClose = modalState.onClose;
     var trigger = modalState.trigger;
     modalState.open = false;
     modalState.onConfirm = null;
     modalState.onAlt = null;
+    modalState.onClose = null;
     modalState.trigger = null;
     modalEls.confirmOverlay.hidden = true;
     modalEls.confirmAlt.hidden = true;
@@ -13723,8 +14471,10 @@
     if (trigger && document.contains(trigger) && typeof trigger.focus === "function") {
       try { trigger.focus(); } catch (e) { /* trigger may be gone after re-render */ }
     }
-    if (confirmed === "alt") { if (alt) alt(); return; }
+    if (confirmed === "alt") { if (alt) alt(); if (onClose) onClose(); return; }
     if (confirmed && cb) cb();
+    /* Runs last, so it sees whatever the committed callback left behind. */
+    if (onClose) onClose();
   }
 
   /* Completed records an incoming state would drop or alter. Verification uses
@@ -13767,10 +14517,107 @@
       title: "Reset calculator rates?",
       body: "Filament prices, printer profiles, and pricing rates return to the shop defaults. Products, quotes, and customer orders stay as they are.",
       confirmLabel: "Reset rates",
-      warnText: "Every product reprices from these rates.",
-      onConfirm: doReset
+      warnText: rateIsDirty()
+        ? "The rate changes you have not saved are thrown away. Every product reprices from the defaults."
+        : "Every product reprices from these rates.",
+      onConfirm: function () {
+        doReset();
+        rateMarkCommitted();
+      }
     });
   });
+
+  /* ---------------- rate draft: the two exits and the guard ---------------- */
+
+  function wireRateDraft() {
+    var saveBtn = document.getElementById("btnRateSave");
+    var discardBtn = document.getElementById("btnRateDiscard");
+    if (saveBtn) {
+      saveBtn.addEventListener("click", function () {
+        /* A name is optional, and the dialog says so. Naming is what lets the shop
+           pick this set later from a quote; the derived label is used otherwise. */
+        var suggested = defaultRateSetName();
+        var given = window.prompt(
+          "Name these rates, so you can pick them in a quote later.\n"
+          + "Leave it blank to name them by their figures.",
+          suggested
+        );
+        /* Cancelling the name prompt is not cancelling the save: the rates still
+           need committing. Only an explicit empty string means "no name". */
+        var result = rateCommit(given === null ? "" : given);
+        var label = result.set ? rateSetLabel(result.set) : "the new rates";
+        toast(result.captured
+          ? "Saved " + label + ". " + result.captured
+            + (result.captured === 1 ? " order now keeps" : " orders now keep") + " the cost it was made at."
+          : "Saved " + label + ".");
+      });
+    }
+    if (discardBtn) {
+      discardBtn.addEventListener("click", function () {
+        openConfirm({
+          trigger: this,
+          title: "Put the old rates back?",
+          body: "The rates go back to what they were before you changed them. "
+            + "Products reprice from the old rates again. Orders are not touched.",
+          confirmLabel: "Put them back",
+          warnText: "The changes you made since are thrown away.",
+          onConfirm: function () {
+            if (rateDiscard()) toast("Old rates put back");
+          }
+        });
+      });
+    }
+
+    /* Closing or reloading mid-draft. The browser only shows its own wording, so
+       this is the one guard that cannot explain itself; the bar is what does. */
+    window.addEventListener("beforeunload", function (ev) {
+      if (!rateIsDirty()) return;
+      ev.preventDefault();
+      ev.returnValue = "";
+      return "";
+    });
+  }
+
+  /* Asked before anything that would leave the draft behind. Returns true when
+     the caller may go ahead, and runs `onLeave` once the person has decided.
+
+     Three answers, because a draft can be abandoned for the wrong reason: Save
+     commits it at the pre-edit rates, Discard puts the old rates back, and Stay
+     keeps the person where they are. */
+  function guardRateDraft(trigger, onLeave, opts) {
+    if (!rateIsDirty()) { onLeave(); return; }
+    opts = opts || {};
+    var pend = pendingOrderCount();
+    openConfirm({
+      trigger: trigger,
+      title: opts.title || "The rates have changed",
+      body: esc(rateDirtySummary()) + " changed on "
+        + (state.tab === "materials" ? "Materials" : "the Calculator")
+        + ". "
+        + (pend
+            ? pend + (pend === 1 ? " order still needs" : " orders still need")
+              + " the cost it was made at recorded before these new rates are used."
+            : "Every order already keeps the cost it was made at."),
+      /* Save is the safe default: it is the choice that loses nothing. */
+      warnText: "Save keeps the cost of every order at the rates you started from, then uses the new rates.",
+      confirmLabel: "Save rates",
+      altLabel: "Put back old rates",
+      cancelLabel: "Stay",
+      onConfirm: function () {
+        var result = rateCommit();
+        if (result.captured) {
+          toast(result.captured + (result.captured === 1 ? " order now keeps" : " orders now keep")
+            + " the cost it was made at");
+        }
+        onLeave();
+      },
+      onAlt: function () {
+        rateDiscard();
+        toast("Old rates put back");
+        onLeave();
+      }
+    });
+  }
 
   /* ---------------- access gate ---------------- */
 
@@ -14694,6 +15541,12 @@
   wireCalcPanels();
   renderTabBar();
   wireTabs();
+  /* The baseline a Discard returns to is whatever the shop loaded with. Seeded
+     without clearing storage, then any draft left open by a reload is restored
+     over it, so the old figures it holds are not lost. */
+  rateSeedBaseline();
+  rateRestoreDraft();
+  wireRateDraft();
   applyTab();
   qInit();
   modalInit();

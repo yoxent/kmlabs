@@ -14,6 +14,27 @@ The costing and catalog spec lives in Notion, not in this repo: [KMLabs — 3D P
 
 Read that hub before changing costing, products, or quotations. Child pages separate what the shop does now from proposals. A recommendation is not an accepted decision until the hub says it is built.
 
+## Never test against the live shop
+
+`.env.local` points at the real database. `npm run dev` writes to real orders, and
+a bad write cannot be undone — `app_state` is one JSONB row with no history.
+
+So anything that could destroy data (merge rules, save paths, migrations) gets
+tried on a copy: `npm run db:copy` then `npm run pg:dev`, which runs PGlite on
+:3999 with code `test`. A PGlite instance starts at revision 0 with no orders —
+**if it shows real orders, it found `.env.local` and you are editing production.**
+
+`.cursor/hooks/guard-live-db.mjs` blocks the dangerous commands; `npm run
+guard:test` checks it. Detail in `README.md`.
+
+## Verify, do not recall
+
+Reading the code that implements a rule is not watching it run: a guard can be
+wired to the wrong moment, a merge can match on a field a save rebuilds, and a
+clean typecheck says nothing about either. For a load-bearing claim — "this
+cannot overwrite", "the old figure survives" — run it and paste the output. For
+everything else, do not spend the tokens.
+
 ## Database migrations
 
 `npm run migrate` applies any `migrations/*.sql` not yet recorded in
