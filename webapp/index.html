@@ -17,7 +17,13 @@
     --km-card:var(--card);
     --km-accent:var(--primary);
     --accent-soft:color-mix(in oklch, var(--primary) 14%, var(--card));
-    --accent-ink:var(--primary);
+    /* Text that is *about* the accent is not the accent. --primary is tuned to be
+       a fill behind white, so at 0.443 lightness in dark mode it lands at 2.62:1
+       as body text — unreadable, and it is the suggested selling price. This pair
+       is dark enough on white and light enough on the dark card, passing AA in
+       both themes. Anything that reads an accent-coloured figure uses this;
+       anything that paints a button behind light text keeps --primary. */
+    --accent-ink:oklch(0.5 0.134 242.749);
     --surface:var(--card);
     --surface-2:var(--muted);
     --field:var(--muted);
@@ -496,6 +502,24 @@
     font:inherit;font-size:13px;padding:8px 10px;border:1px solid var(--field-line);border-radius:var(--radius-md);background:var(--field);min-width:190px;
   }
   .plist{display:flex;flex-direction:column;gap:10px}
+  /* ---------- preset texts ---------- */
+  /* A shop-wide list under the product list. It reads as one more card in the
+     Products tab, folded like the Quote card so a long list never buries the
+     products it belongs to. */
+  .texts-card{margin-top:12px}
+  .texts-card .card-h h2{font-size:14px}
+  .text-add{display:flex;gap:8px;align-items:center;margin-bottom:10px}
+  .text-add input{flex:1 1 auto;min-width:0}
+  .text-list{display:flex;flex-direction:column;gap:6px}
+  .text-line{display:flex;align-items:center;gap:8px}
+  .text-line input{flex:1 1 auto;min-width:0;font-size:13px}
+  /* No font-size here. `.btn.icon.btn-x` hides the literal × with font-size:0 and
+     draws it with two pseudo-element bars; raising the size for this row made the
+     character visible again, so a delete button showed two crosses — the typed
+     one and the drawn one. The button is square and its own size, so it needs
+     nothing from the row. */
+  .text-line .btn.icon{flex:none}
+  .text-empty{font-size:12.5px;color:var(--km-muted);font-style:italic}
   .prod{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-xl);box-shadow:var(--shadow);overflow:hidden}
   /* A closed card is only its header. Let the summary notes drop below it. */
   .prod:not(.open){overflow:visible}
@@ -603,13 +627,22 @@
   }
 
   /* ---------- tabs ---------- */
+  /* Two levels: the shell is the pill you see, the rail is what scrolls. They
+     were one element until More arrived — a menu anchored inside a scrolling
+     box is clipped by it, so the pill had to become the parent. */
   .tabbar{
     position:sticky;top:var(--topbar-h,64px);z-index:19;
-    display:flex;gap:4px;margin:0 0 18px;padding:5px;
+    display:flex;align-items:stretch;gap:2px;margin:0 0 18px;padding:5px;
     background:var(--muted);border:1px solid var(--border);border-radius:var(--radius-xl);box-shadow:var(--shadow);
+  }
+  /* The rail keeps the sideways scroll for the narrowest screens, where even
+     four labels plus More can overflow. It is no longer the only way to reach a
+     section, so it no longer has to fit them all. */
+  .tabrail{
+    display:flex;gap:4px;min-width:0;flex:1 1 auto;
     overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;
   }
-  .tabbar::-webkit-scrollbar{display:none}
+  .tabrail::-webkit-scrollbar{display:none}
   .tabbtn{
     appearance:none;border:0;background:transparent;font:inherit;font-size:13px;font-weight:600;
     color:var(--km-muted);padding:9px 18px;border-radius:var(--radius-md);cursor:pointer;white-space:nowrap;
@@ -619,6 +652,60 @@
   .tabbtn[aria-selected="true"]{background:var(--primary);color:var(--primary-foreground)}
   .tabbtn[aria-selected="true"]:hover{background:var(--primary);color:var(--primary-foreground)}
   .tabbtn:focus-visible{outline:2px solid var(--km-accent);outline-offset:2px}
+
+  /* ---------- More: the folded sections ---------- */
+  .tabmore{position:relative;display:none;flex:none}
+  .tabbar.has-more .tabmore{display:block}
+  /* The button sits in the rail's rhythm but reads as a control, not a tab: it
+     is not selected, so it gets the muted treatment at all times and a caret to
+     say a list opens under it. */
+  .tabmore-btn{height:100%;gap:5px;padding:9px 12px}
+  .tabmore-btn[aria-expanded="true"]{color:var(--ink-2);background:var(--hover)}
+  .tabmore-count{
+    display:inline-flex;align-items:center;justify-content:center;
+    max-width:5.5rem;overflow:hidden;text-overflow:ellipsis;
+    padding:2px 7px;border-radius:999px;
+    font-size:11px;font-weight:650;letter-spacing:.01em;
+    color:var(--accent-ink);background:var(--accent-soft);
+  }
+  .tabmore-count[hidden]{display:none}
+  .tabmore-chev{
+    width:0;height:0;flex:none;margin-left:1px;
+    border-left:4px solid transparent;border-right:4px solid transparent;
+    border-top:5px solid currentColor;opacity:.7;
+    transition:transform .15s ease;
+  }
+  .tabmore-btn[aria-expanded="true"] .tabmore-chev{transform:rotate(180deg)}
+  /* Anchored to the button's right edge and opened leftwards, because the
+     button is the last thing in the bar and a menu wider than it would otherwise
+     run off the screen. */
+  .tabmore-menu{
+    position:absolute;top:calc(100% + 8px);right:0;z-index:30;
+    min-width:11.5rem;padding:5px;
+    display:flex;flex-direction:column;gap:2px;
+    background:var(--km-card);border:1px solid var(--line);border-radius:var(--radius-lg);
+    box-shadow:var(--shadow-pop);
+  }
+  .tabmore-menu[hidden]{display:none}
+  .tabmore-item{
+    appearance:none;border:0;background:transparent;font:inherit;
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    width:100%;padding:10px 12px;border-radius:var(--radius-md);
+    font-size:13.5px;font-weight:600;color:var(--ink-2);text-align:left;cursor:pointer;
+  }
+  .tabmore-item:hover{background:var(--hover);color:var(--ink)}
+  .tabmore-item:focus-visible{outline:2px solid var(--km-accent);outline-offset:-2px}
+  /* The open section is named here when it is folded, so the bar is never
+     silently pointing at nothing. */
+  .tabmore-item.is-current{background:var(--accent-soft);color:var(--ink)}
+  .tabmore-item-notice{
+    display:inline-flex;align-items:center;justify-content:center;
+    min-width:18px;height:18px;padding:0 4px;border-radius:999px;
+    font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1;
+    color:var(--amber);background:var(--amber-soft);
+    border:1px solid color-mix(in oklch, var(--amber) 55%, var(--line));
+  }
+  .tabmore-item-notice[hidden]{display:none}
   /* Same amber count as a flagged customer row, so the tab reads as "something
      in that list still needs finishing" before the list is opened. */
   .tab-notice{
@@ -672,6 +759,58 @@
     display:grid;grid-template-columns:minmax(0,1fr) minmax(500px,520px);
     column-gap:22px;row-gap:12px;align-items:start;
   }
+  /* ---------- saved quotes: a searchable picker ---------- */
+  /* The saved list is a field someone types into, not a native select: finding
+     one order among dozens is a lookup, and a select can only be scrolled. The
+     row keeps the Delete control beside the box, where it belongs to the loaded
+     quote rather than to the list. */
+  .saved-row{display:flex;align-items:center;gap:6px}
+  .saved-pick{position:relative;flex:1 1 auto;min-width:0;display:block}
+  .saved-pick input{padding-right:34px}
+  /* The caret is the only way to close the list without choosing, so it is a
+     real button even though it sits inside the field. Clicking the box itself
+     opens; clicking the caret toggles. */
+  .saved-pick-caret{
+    position:absolute;right:6px;top:50%;transform:translateY(-50%);
+    width:24px;height:24px;padding:0;border:0;background:transparent;color:var(--muted-2);
+    display:inline-flex;align-items:center;justify-content:center;cursor:pointer;
+    border-radius:var(--radius-sm);
+  }
+  .saved-pick-caret:hover{color:var(--ink);background:var(--hover)}
+  .saved-pick-caret:focus-visible{outline:2px solid var(--ring);outline-offset:1px}
+  .saved-pick-caret .caret{margin:0;transform:rotate(90deg)}
+  .saved-pick[data-open="true"] .saved-pick-caret .caret{transform:rotate(-90deg)}
+  /* The popup floats over the fields below it rather than pushing them down, so
+     opening the list never moves the card the person is reading. */
+  .saved-pick-list{
+    position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:40;
+    margin:0;padding:4px;list-style:none;max-height:min(46vh,320px);overflow:auto;
+    background:var(--popover);color:var(--popover-foreground);
+    border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:var(--shadow);
+  }
+  .saved-pick-list[hidden]{display:none}
+  .saved-opt{
+    display:flex;align-items:baseline;gap:8px;min-width:0;
+    padding:7px 9px;border-radius:var(--radius-sm);cursor:pointer;
+    font-size:13px;color:var(--ink-2);font-variant-numeric:tabular-nums;
+  }
+  /* The active row is the one Enter would open, so it has to be unmistakable. */
+  .saved-opt.is-active{background:var(--hover);color:var(--ink)}
+  .saved-opt[aria-selected="true"]{color:var(--ink);font-weight:600}
+  /* The number leads, because it is what someone types. The buyer follows in the
+     same weight, and the amount is pushed to the right edge where the eye stops. */
+  .saved-opt-num{flex:none;font-weight:600;letter-spacing:.01em}
+  .saved-opt-buyer{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .saved-opt-total{margin-left:auto;flex:none;color:var(--km-muted)}
+  .saved-opt-tag{
+    flex:none;font-size:10px;font-weight:650;text-transform:uppercase;letter-spacing:.05em;
+    color:var(--km-muted);background:var(--surface-2);border:1px solid var(--line);
+    border-radius:999px;padding:1px 6px;
+  }
+  /* What the box is showing when the list is closed: the loaded quote's own
+     words, quieter than something just typed. */
+  .saved-pick input.is-idle{color:var(--ink-2)}
+  .saved-empty{padding:9px;font-size:12.5px;color:var(--km-muted);font-style:italic}
   .quote-toolbar{grid-column:1 / -1;display:grid;grid-template-columns:subgrid;align-items:start}
   .quote-actions,.preview-actions{display:flex;gap:8px;flex-wrap:nowrap;align-items:center;min-width:0}
   .lineitems{display:flex;flex-direction:column;gap:10px}
@@ -1207,20 +1346,23 @@
   table.cust .th-sort.is-on .th-arrow{opacity:1}
   table.cust td{padding:11px 14px;border-bottom:1px solid var(--line-2);font-size:13px;vertical-align:middle}
   /* The marker column is a narrow gutter at the start of the row, so a row that
-     needs attention is visible while scanning down the left edge. */
+     needs attention is visible while scanning down the left edge. An order with
+     nothing to say leaves it empty; the padding is what keeps the next column
+     from sliding left on those rows, so the numbers below stay in one line. */
   table.cust .flag{width:1%;padding-right:0;padding-left:12px}
-  /* The gutter has three states, and they are told apart by shape first and
-     colour second: a ring means open, a count means unfinished, a solid seal
-     means done. Shape carries it because the states sit in a 20px circle where
-     hue alone is easy to miss, and because a filled disc is findable down a
-     column in a way a hairline tick never was.
+  /* The gutter has two states, told apart by shape: a count means unfinished, a
+     solid seal means done. Both are pressable and open a tip. A third, quiet
+     ring used to mark an order that was merely in progress; it was removed
+     because a ring in this cell reads as one more pressable mark and there was
+     nothing behind it to press. Shape carries the distinction because the two
+     states sit in a 20px circle where hue alone is easy to miss, and because a
+     filled disc is findable down a column in a way a hairline tick never was.
 
      The values differ per theme. The same green that reads as a confident seal
      on white turns to mud on charcoal, and a pale ink that is right on charcoal
      disappears on white. Each pair below clears 4.5:1 against its own face, so
      the mark survives the row treatment and either colour scheme. */
   :root{
-    --flag-open:color-mix(in oklch, var(--muted-foreground) 78%, var(--card));
     --flag-pending-ink:oklch(0.50 0.13 65);
     --flag-pending-face:color-mix(in oklch, var(--amber) 16%, var(--card));
     --flag-pending-ring:color-mix(in oklch, var(--amber) 62%, var(--line));
@@ -1228,24 +1370,24 @@
     --flag-done-ink:oklch(0.99 0.01 163);
   }
   html.dark{
-    --flag-open:color-mix(in oklch, var(--muted-foreground) 62%, var(--card));
     --flag-pending-ink:oklch(0.80 0.13 70);
     --flag-pending-face:color-mix(in oklch, var(--amber) 24%, var(--card));
     --flag-pending-ring:color-mix(in oklch, var(--amber) 45%, var(--line));
     --flag-done-face:oklch(0.72 0.13 163);
     --flag-done-ink:oklch(0.16 0.03 163);
+    /* --primary is a fill in this theme, far too dark to read on the card. This
+       is the same hue lifted until it clears AA: 6.4:1 on --card, 8.2:1 on
+       --background. It exists because the selling price is text, not a button. */
+    --accent-ink:oklch(0.78 0.1 242.749);
   }
   .flag-mark{
     display:inline-flex;align-items:center;justify-content:center;flex:none;
     width:20px;height:20px;border-radius:50%;
     font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1;
   }
-  /* Open: nothing missing, nothing finished yet. This used to draw nothing at
-     all, which made an unfinished order and a finished one both read as "this
-     column has nothing to say". A quiet ring is enough to separate them. */
-  .open-mark{
-    background:transparent;border:1.5px solid var(--flag-open);
-  }
+  /* Only two states draw a mark now. An order that is simply in progress leaves
+     the cell empty: a third circle beside two pressable ones reads as a control
+     whether or not it is one. */
   /* Something still to finish. The digit is the count the tip spells out. */
   .issue-mark{
     cursor:pointer;color:var(--flag-pending-ink);
@@ -1322,7 +1464,15 @@
      chevron column comes first so opening a palette never shifts the others, so
      the widths are named per column rather than by first-child. */
   table.mats{width:max-content;min-width:100%}
+  /* Name was the only column with no ceiling, so `width:max-content` let its text
+     input eat every spare pixel — 959px of a 1489px table — and pushed the row
+     past its container, which is what made the sideways scrollbar appear.
+
+     The cap goes on the input, not the cell: max-width on a table cell is
+     ignored in automatic layout, which is why capping `td.name` changed nothing.
+     The cell then sizes to whatever the input accepts. */
   table.mats .name{min-width:15rem}
+  table.mats .name input{max-width:22rem}
   table.mats .num{width:7.75rem}
   table.mats .grams{width:6.75rem}
   table.mats .acts{width:1%;white-space:nowrap}
@@ -1364,8 +1514,38 @@
   .color-panel-add:hover{background:var(--hover);border-color:var(--line-hover);color:var(--ink)}
   .color-panel-add:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
   /* The swatches sit under the header and are indented inside it, so the block
-     reads as belonging to that title rather than to the row above. */
-  .color-panel-swatches{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding-left:14px}
+     reads as belonging to that title rather than to the row above.
+
+     This row is the widest thing in the table and it spans all six columns, so
+     it decides the table's max-content width. Four behaviours, each measured:
+
+     1. Uncapped. Sixteen named swatches sat on one line 1461px wide, the table
+        grew to 1489 against a 1198 card, the Name column absorbed the excess,
+        and a sideways scrollbar appeared under a table that would otherwise fit.
+     2. `min(62rem, 100vw - 5.5rem)`. Scrollbar gone, but the row was pinned to
+        992px inside a 1198px panel: a dead 206px strip, colours on two
+        half-empty rows.
+     3. No cap, `.color-panel{max-width:100%}`. Full width and one row — then the
+        scrollbar returned, because the panel's 100% resolves against the cell
+        and the cell is as wide as the table.
+     4. A viewport-derived cap. Wrong reference entirely: the card is narrower
+        than the window (1198 against 1580), so the row still overran.
+
+     The fix keys off the scroller instead. `.cust-scroll` has a definite width,
+     so a percentage against it is a real length even while the table computes
+     max-content — which is the only reason this works where 100% on the flex row
+     did not. The subtraction is the panel's horizontal padding, measured. */
+  .cust-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  /* Only the materials scroller is a size container. It is what gives the
+     palette row a definite width to fill: `100cqw` is a real length even while
+     the table is computing its max-content, where a percentage on the flex row
+     would resolve to auto. Scoped here rather than on `.cust-scroll` so the
+     Customers table is not turned into a container it has no use for. */
+  #materialScroll{container-type:inline-size}
+  .color-panel-swatches{
+    display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding-left:14px;
+    max-width:calc(100cqw - 28px);
+  }
   .color-panel .color-empty{font-size:12.5px;color:var(--km-muted)}
   .swatch{
     appearance:none;border:0;background:transparent;padding:0;cursor:pointer;
@@ -1392,6 +1572,26 @@
     background:currentColor;transform:translate(-50%,-50%) rotate(-45deg);
   }
   .swatch-wrap{position:relative;display:inline-flex}
+  /* A swatch in the palette is a circle with its name beside it. Sixteen unnamed
+     circles can only be told apart by hovering; a labelled row is read at a
+     glance, which is what the palette is for. The name takes the remaining width
+     and truncates rather than pushing the row wider.
+
+     Scoped to .color-panel: the Add color dialog's preset strip uses the same
+     .swatch class for plain circles, and those have no name to make room for. */
+  .color-panel .swatch{gap:7px;max-width:11rem;min-width:0;border-radius:999px;padding:2px 6px 2px 2px}
+  .color-panel .swatch:hover,.color-panel .swatch:focus-visible{background:var(--hover)}
+  .color-panel .swatch:focus-visible{outline:2px solid var(--ring);outline-offset:1px}
+  /* The circle carries the remove control, so it is its own box. */
+  .swatch-dot-wrap{position:relative;display:inline-flex;flex:none}
+  .swatch-name{
+    min-width:0;font-size:12px;line-height:1.25;color:var(--ink-2);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .swatch-out{
+    margin-left:5px;font-size:10px;font-weight:650;text-transform:uppercase;
+    letter-spacing:.04em;color:var(--km-muted);
+  }
   /* Removing a colour is a small × pinned to the corner of its circle, shown on
      hover or keyboard focus so the palette stays tidy. */
   .swatch-del{
@@ -1486,6 +1686,11 @@
   .colorway-add{padding:3px 9px;font-size:11px}
   .line-print .colorway-add{margin-left:auto}
   .line-print-row{display:flex;align-items:flex-start;gap:8px}
+  /* The part name sits above its own words, and the preset select sits above the
+     box: two controls over one value would read as two values side by side. */
+  .line-print-part{flex:0 0 5.5rem;min-width:0;padding-top:6px;font-size:12px;color:var(--km-muted)}
+  .line-print-fields{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:6px}
+  .line-print-preset{width:100%;min-width:0;font-size:12.5px;padding:6px 28px 6px 8px}
   .line-print-input{flex:1 1 auto;min-width:0;min-height:58px;font-size:13px}
   .line-print-row .btn.icon.btn-x{margin-top:4px}
   .line-print .print-summary{flex:1 1 auto;min-width:0}
@@ -1590,8 +1795,12 @@
      choices instead of a wall of unlabelled dots. */
   .line-color-modal{width:min(560px,100%)}
   .line-color-sub{margin:5px 0 0;font-size:12px;color:var(--km-muted)}
+  /* Named choices rather than a wall of dots, so the column has to be wide
+     enough to hold a two-word name like "Morandi Grey" without truncating it.
+     Three columns of 168px fit inside the 560px dialog; a narrower screen drops
+     to two rather than squeezing the names back to initials. */
   .line-color-opts{
-    display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:6px;
+    display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:6px;
     margin-top:14px;max-height:min(50vh,380px);overflow:auto;padding:2px 2px 3px;
   }
   .line-color-opt{
@@ -2126,9 +2335,14 @@
     .previewwrap{position:static}
   }
   @media (max-width:640px){
-    /* Six labels fit a common phone; a narrower one scrolls the bar. */
-    .tabbar{gap:2px}
-    .tabbtn{padding:8px 2px;font-size:11px}
+    /* Four sections plus More must fit a common phone without the rail having to
+       scroll, because a section you cannot see is a section you have to remember
+       exists. Labels shrink first, then padding; the rail's own sideways scroll
+       is only a last resort below ~360px. */
+    .tabrail{gap:1px}
+    .tabbtn{padding:8px 5px;font-size:11px;gap:4px}
+    .tabmore-btn{padding:8px 7px;font-size:11px}
+    .tabmore-count{display:none}
     .litem-nums{grid-template-columns:1fr 1fr}
     .litem-nums > .field:last-child{grid-column:1 / -1}
     .qpaper{padding:20px 16px}
@@ -2152,14 +2366,50 @@
     .modal-title{font-size:16px}
     .modal-actions{flex-direction:column;gap:8px}
     .modal-actions .btn{width:100%;justify-content:center}
-    /* customers: keep the table readable without pushing the page wide */
-    table.cust th,table.cust td{padding:10px 10px;font-size:12.5px}
-    table.cust th{height:auto;line-height:16px}
-    table.cust .th-sort,
-    table.cust .th-sort > span:first-child,
-    table.cust th.acts > span{line-height:16px;height:auto}
-    table.cust .col-date,table.cust .col-delivery{display:none}
-    table.cust .col-status{display:none}
+    /* Customers on a phone is a card per order, not a squeezed table. Hiding the
+       dates and all four statuses left a buyer, a number and a total — which
+       cannot answer the only question this screen exists for: what is still
+       unpaid. Each row keeps its own cells and the header is dropped; the cells
+       are labelled from data-label so nothing relies on a column heading that is
+       no longer drawn. */
+    table.cust{display:block;width:100%}
+    table.cust thead{display:none}
+    table.cust tbody{display:block}
+    table.cust tbody tr{
+      display:grid;grid-template-columns:auto 1fr;gap:2px 10px;
+      position:relative;padding:12px 12px 10px;
+      border:1px solid var(--line);border-radius:var(--radius-lg);
+      background:var(--surface);margin-bottom:10px;
+    }
+    table.cust tbody tr:hover{background:var(--surface)}
+    table.cust td{
+      display:block;padding:0;border:0;font-size:12.5px;text-align:left;white-space:normal;
+    }
+    /* The gutter mark sits in the card's top-left corner, the quote number beside
+       it, and the buyer under them both. */
+    table.cust td.flag{grid-column:1;grid-row:1;padding-top:1px}
+    table.cust td.qnum{grid-column:2;grid-row:1;font-size:13.5px}
+    table.cust td.buyer{grid-column:2;grid-row:2;font-weight:600;color:var(--ink)}
+    table.cust td.col-social{display:none}
+    /* Everything that was a column becomes a labelled line inside the card, and
+       only the ones that carry meaning on a phone are kept. */
+    table.cust td.col-date,
+    table.cust td.col-delivery,
+    table.cust td.col-status,
+    table.cust td.num{
+      grid-column:1 / -1;display:flex;justify-content:space-between;gap:10px;
+      padding-top:5px;margin-top:4px;border-top:1px solid var(--line-2);
+    }
+    table.cust td.col-date::before{content:"Quote date";color:var(--km-muted)}
+    table.cust td.col-delivery::before{content:"Delivery";color:var(--km-muted)}
+    table.cust td.num::before{content:attr(data-label);color:var(--km-muted)}
+    table.cust td.col-status{display:none}
+    table.cust td.col-status.is-set{display:flex}
+    table.cust td.col-status::before{content:attr(data-label);color:var(--km-muted)}
+    table.cust td.acts{
+      grid-column:1 / -1;display:flex;gap:8px;justify-content:flex-end;
+      padding-top:8px;margin-top:6px;border-top:1px solid var(--line-2);
+    }
     .cust-stat{flex:1 1 100%}
   }
 
@@ -2181,9 +2431,11 @@
       --destructive:oklch(0.577 0.245 27.325);
       --border:oklch(0.925 0.005 214.3);
       --ring:oklch(0.723 0.014 214.4);
+      /* Paper is white whatever the screen was, so the lifted dark accent has to
+         go back to the light one or an accent figure prints nearly invisible. */
+      --accent-ink:oklch(0.5 0.134 242.749);
       /* The gutter marks are derived from these, so printing from dark mode has
          to put the light pair back or the seal prints as bright green on white. */
-      --flag-open:color-mix(in oklch, var(--muted-foreground) 78%, var(--card));
       --flag-pending-ink:oklch(0.50 0.13 65);
       --flag-pending-face:color-mix(in oklch, var(--amber) 16%, var(--card));
       --flag-pending-ring:color-mix(in oklch, var(--amber) 62%, var(--line));
@@ -2369,7 +2621,22 @@
     <div class="banner" id="syncBanner" role="status"></div>
     <div class="banner" id="storageBanner" role="status"></div>
 
-    <div class="tabbar" id="tabbar" role="tablist" aria-label="App sections"></div>
+    <!-- Seven sections will not fit a phone side by side. The rail keeps the four
+         that are worked in all day; the rest live behind More, so nothing is
+         reachable only by a sideways scroll nobody notices. #tabbar stays a
+         tablist and the More button is its sibling: the button is not a tab, so
+         it must not claim to be one. -->
+    <div class="tabbar" id="tabbarShell">
+      <div class="tabrail" id="tabbar" role="tablist" aria-label="App sections"></div>
+      <div class="tabmore" id="tabmore">
+        <button class="tabbtn tabmore-btn" type="button" id="tabmoreBtn"
+                aria-haspopup="true" aria-expanded="false" aria-controls="tabmoreMenu">
+          More<span class="tabmore-count" id="tabmoreCount" hidden></span>
+          <span class="tabmore-chev" aria-hidden="true"></span>
+        </button>
+        <div class="tabmore-menu" id="tabmoreMenu" role="menu" aria-label="More sections" hidden></div>
+      </div>
+    </div>
 
     <!-- A rate edit is a draft until it is committed. This bar is outside every
          panel so it stays visible on whichever tab the person moves to, and the
@@ -2495,6 +2762,29 @@
         </div>
       </div>
       <div class="plist" id="plist"></div>
+
+      <!-- Preset printed words, offered on every quotation line. Kept above the
+           product list because it is shop-wide: it does not belong to any one
+           product card, and a product card is folded most of the time. -->
+      <section class="card texts-card" id="textsCard">
+        <div class="card-h card-h-fold">
+          <h2>Texts</h2>
+          <span class="fold-right">
+            <span class="sub" id="textsSummary">No preset texts</span>
+            <span class="fold-chev" aria-hidden="true"></span>
+          </span>
+          <button class="card-h-hit" type="button" id="textsToggle" aria-expanded="true" aria-controls="textsBody"><span class="sr-only">Fold the Texts panel</span></button>
+        </div>
+        <div class="card-b" id="textsBody">
+          <p class="note" style="margin:0 0 10px">Words this shop prints often. On a quotation, a part marked Print text offers these as a dropdown, with Custom text for anything not listed. The line keeps a copy, so renaming or removing a preset never changes an order already saved.</p>
+          <div class="text-add">
+            <label class="sr-only" for="textDraft">New preset text</label>
+            <input type="text" id="textDraft" maxlength="200" placeholder="Add a phrase, then press Enter" />
+            <button class="btn small" type="button" id="btnAddText">Add</button>
+          </div>
+          <div class="text-list" id="textList"></div>
+        </div>
+      </section>
     </section>
 
     <!-- ============ QUOTATION ============ -->
@@ -2542,11 +2832,20 @@
                   <div class="ctl"><input type="date" id="qDeliveryDate" title="Expected date the buyer should have received the order" /></div>
                 </div>
                 <div class="field span-3">
-                  <label for="qSavedAt">Saved quotes</label>
-                  <div class="ctl" style="gap:6px">
-                    <select id="qSavedAt" aria-label="Open a saved quote">
-                      <option value="">Current quote</option>
-                    </select>
+                  <label for="qSavedSearch">Saved quotes</label>
+                  <div class="saved-row">
+                    <!-- A text box that filters, not a <select>. The list is long
+                         enough that scanning it is the slow way to find one order,
+                         and a native select cannot be typed into. The input is the
+                         combobox; the list under it is the popup. -->
+                    <div class="ctl saved-pick" id="qSavedPick" data-open="false">
+                      <input type="text" id="qSavedSearch" role="combobox" autocomplete="off"
+                             aria-expanded="false" aria-controls="qSavedList" aria-autocomplete="list"
+                             aria-describedby="qSavedHint" placeholder="Search a quote number, buyer, or amount" />
+                      <button class="saved-pick-caret" type="button" id="qSavedToggle" aria-label="Show the saved quotes" aria-expanded="false"><span class="caret" aria-hidden="true"></span></button>
+                      <ul class="saved-pick-list" id="qSavedList" role="listbox" aria-label="Saved quotes" hidden></ul>
+                      <span class="sr-only" id="qSavedHint">Type to narrow the list. Arrow keys move, Enter opens, Escape closes.</span>
+                    </div>
                     <button class="btn small danger" type="button" id="qDeleteSaved" hidden>Delete</button>
                   </div>
                 </div>
@@ -3321,6 +3620,9 @@
       tab: DEFAULT_TAB,
       quotes: [],
       current: null,
+      /* Shop-wide preset printed texts. Empty until the shop adds one; the
+         quotation's dropdown then offers only Custom text. */
+      texts: [],
       inputs: Object.assign({}, DEFAULTS, {
         filaments: filamentsFromInputs(DEFAULTS),
         printers: printersFromInputs(DEFAULTS)
@@ -4174,11 +4476,15 @@
     }).map(function (s) {
       return { id: s.id, name: typeof s.name === "string" ? s.name : "", at: typeof s.at === "string" ? s.at : "", inputs: s.inputs };
     });
+    /* Preset printed texts are the shop's own list, so a malformed entry is
+       dropped rather than trusted. An absent key is a normal upgrade from a
+       record that predates the feature, and becomes an empty library. */
+    var texts = normalizeTextPresets(raw.texts);
 
     return {
       state: {
         version: shopVersion, tab: tab, inputs: inputs, products: products,
-        quotes: quotes, current: current, rateSets: rateSets
+        quotes: quotes, current: current, rateSets: rateSets, texts: texts
       },
       replaced: replaced
     };
@@ -5393,18 +5699,223 @@
     if (h > 0) document.documentElement.style.setProperty("--topbar-h", h + "px");
   }
 
+  /* Which sections sit in the rail itself and which fold behind More. Order is
+     the work order of a day: quote, look up a buyer, run the line. The rest are
+     referenced, not lived in. */
+  var PRIMARY_TABS = ["quotation", "customers", "production", "calendar"];
+
+  /* Only a narrow viewport folds. Above it every section is in the bar and More
+     takes no room, so a desktop session reads exactly as it did before. */
+  var TAB_FOLD_QUERY = "(max-width: 640px)";
+
+  function tabsFold() {
+    if (typeof window === "undefined" || !window.matchMedia) return false;
+    return window.matchMedia(TAB_FOLD_QUERY).matches;
+  }
+
+  function primaryTabs() {
+    if (!tabsFold()) return TABS;
+    /* filter keeps TABS order, so a phone and a desktop never disagree about
+       where a section sits. */
+    return TABS.filter(function (t) { return PRIMARY_TABS.indexOf(t.id) >= 0; });
+  }
+
+  function overflowTabs() {
+    if (!tabsFold()) return [];
+    return TABS.filter(function (t) { return PRIMARY_TABS.indexOf(t.id) < 0; });
+  }
+
   /* Panels are shown and hidden rather than rebuilt, so switching keeps focus,
      scroll and every input value exactly as the user left it. */
   function renderTabBar() {
     var bar = $("#tabbar");
     if (!bar) return;
-    bar.innerHTML = TABS.map(function (t) {
+    var inRail = primaryTabs();
+    bar.innerHTML = inRail.map(function (t) {
       return "<button class=\"tabbtn\" type=\"button\" role=\"tab\" id=\"tab-" + esc(t.id) + "\""
         + " data-tab-btn=\"" + esc(t.id) + "\" aria-controls=\"" + esc(t.panel) + "\""
         + " aria-selected=\"" + (state.tab === t.id ? "true" : "false") + "\""
         + " tabindex=\"" + (state.tab === t.id ? "0" : "-1") + "\">" + esc(t.label) + "</button>";
     }).join("");
+    renderTabMore();
     syncCustomerTabNotice();
+  }
+
+  /* The More button and its menu. The menu lists the sections the rail left out,
+     plus the one currently open when that section is itself folded away, so the
+     bar always says which section you are in. */
+  function renderTabMore() {
+    var wrap = $("#tabmore");
+    var menu = $("#tabmoreMenu");
+    var btn = $("#tabmoreBtn");
+    var count = $("#tabmoreCount");
+    if (!wrap || !menu || !btn) return;
+
+    var hidden = overflowTabs();
+    var shell = $("#tabbarShell");
+    if (shell) shell.classList.toggle("has-more", hidden.length > 0);
+    if (!hidden.length) {
+      closeTabMore();
+      menu.innerHTML = "";
+      if (count) { count.hidden = true; count.textContent = ""; }
+      return;
+    }
+
+    var open = state.tab;
+    var openIsFolded = hidden.some(function (t) { return t.id === open; });
+    menu.innerHTML = hidden.map(function (t) {
+      var on = t.id === open;
+      return "<button class=\"tabmore-item\" type=\"button\" role=\"menuitem\" id=\"tabmore-" + esc(t.id) + "\""
+        + " data-tab-btn=\"" + esc(t.id) + "\" tabindex=\"-1\""
+        + " aria-current=\"" + (on ? "page" : "false") + "\">"
+        + "<span class=\"tabmore-item-lab\">" + esc(t.label) + "</span>"
+        + "<span class=\"tabmore-item-notice\" data-tab-notice=\"" + esc(t.id) + "\" hidden></span>"
+        + "</button>";
+    }).join("");
+
+    if (count) {
+      count.hidden = !openIsFolded;
+      count.textContent = openIsFolded ? overflowLabel(open) : "";
+    }
+    syncTabMoreNotices();
+  }
+
+  function overflowLabel(id) {
+    for (var i = 0; i < TABS.length; i++) if (TABS[i].id === id) return TABS[i].label;
+    return "";
+  }
+
+  /* A folded section still has to be able to say it has work waiting. The
+     Customers count is the only one today, but the rail button, the More button
+     and the menu row all read from the same number. */
+  function syncTabMoreNotices() {
+    var menu = $("#tabmoreMenu");
+    if (!menu) return;
+    var rows = menu.querySelectorAll("[data-tab-notice]");
+    for (var i = 0; i < rows.length; i++) {
+      var id = rows[i].getAttribute("data-tab-notice");
+      var n = id === "customers" ? flaggedCustomerCount() : 0;
+      if (n) {
+        rows[i].hidden = false;
+        rows[i].textContent = String(n);
+        rows[i].parentNode.setAttribute("aria-label", overflowLabel(id) + ", " + (n === 1 ? "1 order needs attention" : n + " orders need attention"));
+        rows[i].parentNode.setAttribute("title", n === 1 ? "1 order needs attention" : n + " orders need attention");
+      } else {
+        rows[i].hidden = true;
+        rows[i].textContent = "";
+        rows[i].parentNode.removeAttribute("aria-label");
+        rows[i].parentNode.removeAttribute("title");
+      }
+    }
+    var count = $("#tabmoreCount");
+    var btn = $("#tabmoreBtn");
+    if (!count || !btn) return;
+    /* When the open section is folded, the button carries that section's name so
+       the bar never hides where you are. */
+    var hidden = overflowTabs();
+    var openIsFolded = hidden.some(function (t) { return t.id === state.tab; });
+    if (openIsFolded) {
+      var custN = state.tab === "customers" ? flaggedCustomerCount() : 0;
+      count.hidden = false;
+      count.textContent = overflowLabel(state.tab);
+      btn.setAttribute("aria-label", "More sections, currently " + overflowLabel(state.tab) + (custN ? ", " + custN + " orders need attention" : ""));
+    } else {
+      count.hidden = true;
+      count.textContent = "";
+      btn.removeAttribute("aria-label");
+    }
+  }
+
+  function isTabMoreOpen() {
+    var menu = $("#tabmoreMenu");
+    var btn = $("#tabmoreBtn");
+    return !!(menu && btn && !menu.hidden && btn.getAttribute("aria-expanded") === "true");
+  }
+
+  function openTabMore() {
+    var menu = $("#tabmoreMenu");
+    var btn = $("#tabmoreBtn");
+    if (!menu || !btn) return;
+    menu.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    var first = menu.querySelector(".tabmore-item");
+    if (first) first.focus();
+  }
+
+  function closeTabMore(focusButton) {
+    var menu = $("#tabmoreMenu");
+    var btn = $("#tabmoreBtn");
+    if (!menu || !btn) return;
+    var wasOpen = !menu.hidden;
+    menu.hidden = true;
+    btn.setAttribute("aria-expanded", "false");
+    if (wasOpen && focusButton && btn.focus) btn.focus();
+  }
+
+  function tabMoreItems() {
+    var menu = $("#tabmoreMenu");
+    if (!menu) return [];
+    return Array.prototype.slice.call(menu.querySelectorAll(".tabmore-item"));
+  }
+
+  function wireTabMore() {
+    var btn = $("#tabmoreBtn");
+    var menu = $("#tabmoreMenu");
+    if (!btn || !menu) return;
+
+    btn.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      if (isTabMoreOpen()) closeTabMore(true);
+      else openTabMore();
+    });
+
+    /* A press anywhere else closes the menu. Registered on the document rather
+       than the shell so a press on the page behind it counts as leaving. */
+    document.addEventListener("click", function (ev) {
+      if (!isTabMoreOpen()) return;
+      var t = ev.target;
+      if (t instanceof Element && t.closest("#tabmore")) return;
+      closeTabMore(false);
+    });
+
+    document.addEventListener("keydown", function (ev) {
+      if (!isTabMoreOpen()) return;
+      var items = tabMoreItems();
+      var at = items.indexOf(document.activeElement);
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        closeTabMore(true);
+        return;
+      }
+      if (!items.length) return;
+      if (ev.key === "ArrowDown") {
+        ev.preventDefault();
+        items[(at + 1) % items.length].focus();
+      } else if (ev.key === "ArrowUp") {
+        ev.preventDefault();
+        items[(at - 1 + items.length) % items.length].focus();
+      } else if (ev.key === "Home") {
+        ev.preventDefault();
+        items[0].focus();
+      } else if (ev.key === "End") {
+        ev.preventDefault();
+        items[items.length - 1].focus();
+      } else if (ev.key === "Tab") {
+        /* A menu is not part of the tab sequence: leaving it closes it, so the
+           next stop is wherever the page's own order goes, not a stale list. */
+        closeTabMore(false);
+      }
+    });
+
+    /* The fold point is a media query, so a rotation or a resize can move a
+       section between the rail and the menu. Rebuild rather than patch: the two
+       lists have different shapes. */
+    if (window.matchMedia) {
+      var mq = window.matchMedia(TAB_FOLD_QUERY);
+      var onChange = function () { closeTabMore(false); renderTabBar(); applyTab(); };
+      if (mq.addEventListener) mq.addEventListener("change", onChange);
+      else if (mq.addListener) mq.addListener(onChange);
+    }
   }
 
   /* How many saved orders still have something unfinished. The search box can
@@ -5421,8 +5932,12 @@
   }
 
   /* The Customers tab carries the same signal as the row marks. Rebuilding the
-     bar wipes the chip, and so does a list render, so both call this. */
+     bar wipes the chip, and so does a list render, so both call this. On a narrow
+     screen Customers is folded into More, so the same count has to reach that
+     button and its menu row — otherwise the warning disappears exactly where the
+     tab is hardest to find. */
   function syncCustomerTabNotice() {
+    syncTabMoreNotices();
     var btn = document.getElementById("tab-customers");
     if (!btn) return;
     var n = flaggedCustomerCount();
@@ -5457,8 +5972,18 @@
         btn.setAttribute("aria-selected", on ? "true" : "false");
         btn.tabIndex = on ? 0 : -1;
       }
+      /* The same section may be folded into the More menu instead of the rail.
+         Marking it current there is what stops the bar from looking empty while
+         one of its hidden sections is the one on screen. */
+      var row = document.getElementById("tabmore-" + t.id);
+      if (row) {
+        var here = t.id === active;
+        row.setAttribute("aria-current", here ? "page" : "false");
+        row.classList.toggle("is-current", here);
+      }
     });
     document.body.setAttribute("data-tab", active);
+    syncTabMoreNotices();
     /* Keep asking the shared database for a newer shop record on every tab. */
     if (typeof refreshSync === "function") refreshSync();
     if (typeof presenceStart === "function" && state.current) presenceStart();
@@ -5469,18 +5994,34 @@
     var changed = id !== state.tab;
     state.tab = id;
     applyTab();
+    /* A fold can move the chosen section into More, where it is a menu item
+       rather than a rail tab. Leaving the menu open over the panel it just
+       opened would hide the thing that was asked for. */
+    closeTabMore(false);
     if (changed && (!opts || opts.persist !== false)) save();
     if (!opts || opts.focus !== false) {
       var btn = document.getElementById("tab-" + id);
-      if (btn && document.activeElement && document.activeElement.getAttribute
-          && document.activeElement.getAttribute("role") === "tab") btn.focus();
+      /* Only move focus when the trigger was a rail tab. Choosing a section from
+         More puts focus back on the More button instead, so the bar keeps a
+         visible home for the keyboard. */
+      if (btn && !btn.hidden && document.activeElement && document.activeElement.getAttribute
+          && (document.activeElement.getAttribute("role") === "tab"
+            || document.activeElement.getAttribute("role") === "menuitem")) btn.focus();
+      else if (!btn && opts && opts.focusMore) {
+        var more = document.getElementById("tabmoreBtn");
+        if (more) more.focus();
+      }
     }
   }
 
   function wireTabs() {
     var bar = $("#tabbar");
     if (!bar) return;
-    bar.addEventListener("click", function (ev) {
+    /* One handler for both the rail and the More menu: they carry the same
+       data-tab-btn attribute, so the choice of control never changes what
+       happens next. Both are inside #tabbarShell, so it can stay delegated. */
+    var shell = $("#tabbarShell") || bar;
+    shell.addEventListener("click", function (ev) {
       var t = ev.target;
       if (!(t instanceof Element)) return;
       var btn = t.closest("[data-tab-btn]");
@@ -5488,27 +6029,42 @@
       var target = btn.getAttribute("data-tab-btn");
       /* A rate draft blocks leaving the tab it belongs to. Clicking the tab that
          is already open is not leaving, so that goes straight through. */
-      if (target === state.tab) return;
-      guardRateDraft(btn, function () { setTab(target); });
+      if (target === state.tab) { closeTabMore(false); return; }
+      var folded = btn.classList.contains("tabmore-item");
+      guardRateDraft(btn, function () {
+        setTab(target, { focus: !folded, focusMore: folded });
+      });
     });
     bar.addEventListener("keydown", function (ev) {
+      /* Arrow keys walk the rail only. The sections behind More are not in this
+         bar's tab sequence, and stepping into a tab that is not rendered would
+         move focus to nothing. */
+      var rail = primaryTabs();
       var i = -1;
-      for (var k = 0; k < TABS.length; k++) if (TABS[k].id === state.tab) i = k;
-      if (i < 0) return;
+      for (var k = 0; k < rail.length; k++) if (rail[k].id === state.tab) i = k;
+      /* Focus can be on the rail while the open section is folded behind More —
+         after picking one from the menu and then shifting back to the bar. There
+         is no position to step from, so a direction key starts at the near end
+         rather than doing nothing, which reads as a broken control. */
+      if (i < 0) {
+        if (ev.key !== "ArrowRight" && ev.key !== "ArrowLeft" && ev.key !== "Home" && ev.key !== "End") return;
+        i = ev.key === "ArrowLeft" || ev.key === "End" ? rail.length : -1;
+      }
       var next = -1;
-      if (ev.key === "ArrowRight") next = (i + 1) % TABS.length;
-      else if (ev.key === "ArrowLeft") next = (i - 1 + TABS.length) % TABS.length;
+      if (ev.key === "ArrowRight") next = (i + 1 + rail.length) % rail.length;
+      else if (ev.key === "ArrowLeft") next = (i - 1 + rail.length) % rail.length;
       else if (ev.key === "Home") next = 0;
-      else if (ev.key === "End") next = TABS.length - 1;
+      else if (ev.key === "End") next = rail.length - 1;
       if (next >= 0) {
         ev.preventDefault();
         guardRateDraft(null, function () {
-          setTab(TABS[next].id);
-          var btn = document.getElementById("tab-" + TABS[next].id);
+          setTab(rail[next].id);
+          var btn = document.getElementById("tab-" + rail[next].id);
           if (btn) btn.focus();
         });
       }
     });
+    wireTabMore();
   }
 
   /* ---------------- input rendering ---------------- */
@@ -5800,12 +6356,15 @@
       + " aria-label=\"Add a color to " + esc(fil.name) + "\" title=\"Add color\">+</button>"
       + "</div>";
     /* The swatches hang under the header rather than beside it, so a long palette
-       wraps inside its own block instead of competing with the name above. */
+       wraps inside its own block instead of competing with the name above.
+       Sorted by name: a palette of sixteen is read to find one colour, and the
+       order it was typed in is no help. The stored list is untouched, so this
+       is only how the panel presents it. */
     html += "<div class=\"color-panel-swatches\">";
     if (!colors.length) {
       html += "<span class=\"color-empty\">No colors yet.</span>";
     } else {
-      colors.forEach(function (c) {
+      colorsByName(colors).forEach(function (c) {
         var label = esc(c.name) + " · " + esc(c.hex);
         html += "<span class=\"swatch-wrap\">"
           /* A span, not a button: a button cannot lay out a block-level tooltip
@@ -5815,12 +6374,24 @@
           + " role=\"button\" tabindex=\"0\""
           + " data-color-id=\"" + esc(c.id) + "\" aria-label=\"" + label + "\""
           + " aria-describedby=\"colorTip-" + esc(c.id) + "\">"
+          /* The remove control is anchored to the circle, not to the row: with
+             the name beside the dot, a × at the end of the row would look like
+             it belonged to the words rather than to the colour. */
+          + "<span class=\"swatch-dot-wrap\">"
           + "<span class=\"swatch-dot\" style=\"background:" + esc(c.hex) + "\"></span>"
+          + "<button class=\"swatch-del\" type=\"button\" data-color-del=\"" + esc(c.id) + "\""
+          + " aria-label=\"Remove " + esc(c.name) + "\">×</button>"
+          + "</span>"
+          /* The name is written beside the circle, so the palette can be read
+             without hovering each one. The hex and the out-of-stock state stay
+             in the tip and in the accessible name, where they do not compete
+             with the words for space. */
+          + "<span class=\"swatch-name\">" + esc(c.name)
+          + (c.inStock === false ? "<span class=\"swatch-out\">Out</span>" : "")
+          + "</span>"
           + "<span class=\"sect-tip-box\" role=\"tooltip\" id=\"colorTip-" + esc(c.id) + "\">"
           + esc(c.name) + " · " + esc(c.hex) + (c.inStock === false ? " · Out of stock" : "")
           + "</span></span>"
-          + "<button class=\"swatch-del\" type=\"button\" data-color-del=\"" + esc(c.id) + "\""
-          + " aria-label=\"Remove " + esc(c.name) + "\">×</button>"
           + "</span>";
       });
     }
@@ -6521,6 +7092,7 @@
     var c = compute(state.inputs);
     syncFilamentLibrary();
     syncPrinterLibrary();
+    renderTexts();
     var materials = c.filaments || [];
     var printerList = c.printers || [];
     var machineLabel = printerList.length > 1 ? printerList.length + " printers" : money(c.perHour) + "/h";
@@ -6669,6 +7241,155 @@
   function unitCostText(t) {
     if (!t || t.totalLoss || !isFinite(Number(t.cost))) return "—";
     return money(productDisplayTotals(t).total);
+  }
+
+  /* ---------------- preset printed texts ----------------
+
+     One shop-wide list, stored on the shared record as `state.texts`. The
+     quotation offers it as a dropdown under each part marked Print text; the
+     line copies the chosen words rather than pointing at the preset, so an order
+     already saved is never rewritten by an edit here. */
+
+  function ensureTexts() {
+    if (!Array.isArray(state.texts)) state.texts = [];
+    return state.texts;
+  }
+
+  function findTextPresetById(id) {
+    var list = ensureTexts();
+    for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === id) return list[i];
+    return null;
+  }
+
+  function textsSummaryText() {
+    var n = ensureTexts().length;
+    if (!n) return "No preset texts";
+    return n === 1 ? "1 preset text" : n + " preset texts";
+  }
+
+  /* The list is drawn in the order it was saved, which is why this does not use
+     `textPresetsByName` — that order belongs to the dropdown, where a phrase is
+     looked up rather than managed. */
+  function renderTexts() {
+    var host = $("#textList");
+    if (!host) return;
+    var list = ensureTexts();
+    var summary = document.getElementById("textsSummary");
+    if (summary) summary.textContent = textsSummaryText();
+    var sig = list.map(function (p) { return p.id + "=" + p.text; }).join("\u001f");
+    if (host.getAttribute("data-sig") === sig) return;
+    host.setAttribute("data-sig", sig);
+    if (!list.length) {
+      host.innerHTML = "<span class=\"text-empty\">No presets yet. Add a phrase above and it appears in the dropdown on a quotation line.</span>";
+      return;
+    }
+    var mem = captureFieldFocus(host);
+    host.innerHTML = list.map(function (p) {
+      return "<div class=\"text-line\" data-text=\"" + esc(p.id) + "\">"
+        + "<input type=\"text\" maxlength=\"200\" data-text-field=\"text\""
+        + " aria-label=\"Preset text\" value=\"" + esc(p.text) + "\" />"
+        + "<button class=\"btn icon btn-x danger\" type=\"button\" data-del-text=\"" + esc(p.id) + "\""
+        + " aria-label=\"Remove " + esc(p.text) + "\">×</button>"
+        + "</div>";
+    }).join("");
+    restoreFieldFocus(host, mem);
+  }
+
+  function addText(text) {
+    var result = addTextPreset(ensureTexts(), text);
+    if (!result.added && !result.preset) return null;
+    state.texts = result.texts;
+    if (result.added) {
+      save();
+      renderTexts();
+      toast("Text added");
+    }
+    /* Already in the list: point at it rather than storing a second copy, so the
+       same phrase never appears twice in the dropdown. */
+    return result.preset;
+  }
+
+  function removeTextPreset(id) {
+    var preset = findTextPresetById(id);
+    if (!preset) return;
+    state.texts = ensureTexts().filter(function (p) { return p.id !== id; });
+    save();
+    renderTexts();
+    /* A quotation line holding these words keeps them: the words are the line's
+       own copy. Only the preset goes. */
+    renderQuoteLines();
+    toast("Text removed");
+  }
+
+  function wireTexts() {
+    var add = $("#btnAddText");
+    var draft = $("#textDraft");
+    var commit = function () {
+      if (!draft) return;
+      var preset = addText(draft.value);
+      if (preset) { draft.value = ""; draft.focus(); }
+    };
+    if (add) add.addEventListener("click", commit);
+    if (draft) {
+      draft.addEventListener("keydown", function (ev) {
+        if (ev.key !== "Enter") return;
+        ev.preventDefault();
+        commit();
+      });
+    }
+    var host = $("#textList");
+    if (!host) return;
+    /* Typing in a preset renames it in place. The line keeps its own words, so a
+       rename never reaches an order already saved. */
+    host.addEventListener("input", function (ev) {
+      var el = ev.target;
+      if (!(el instanceof Element)) return;
+      if (el.getAttribute("data-text-field") !== "text") return;
+      var row = el.closest("[data-text]");
+      var preset = row ? findTextPresetById(row.getAttribute("data-text")) : null;
+      if (!preset) return;
+      preset.text = String(el.value || "");
+      save();
+    });
+    host.addEventListener("focusout", function (ev) {
+      var el = ev.target;
+      if (!(el instanceof Element)) return;
+      if (el.getAttribute("data-text-field") !== "text") return;
+      var row = el.closest("[data-text]");
+      var preset = row ? findTextPresetById(row.getAttribute("data-text")) : null;
+      if (!preset) return;
+      var trimmed = String(preset.text || "").trim();
+      /* An emptied row is a removal, the same way an empty other-cost line is:
+         a preset of no words cannot be chosen and would only take up a slot. */
+      if (!trimmed) {
+        state.texts = ensureTexts().filter(function (p) { return p.id !== preset.id; });
+        save();
+        renderTexts();
+        return;
+      }
+      preset.text = trimmed;
+      el.value = trimmed;
+    });
+    host.addEventListener("click", function (ev) {
+      var t = ev.target;
+      if (!(t instanceof Element)) return;
+      var del = t.closest("[data-del-text]");
+      if (!del) return;
+      removeTextPreset(del.getAttribute("data-del-text"));
+    });
+    var card = $("#textsCard");
+    var toggle = $("#textsToggle");
+    var body = $("#textsBody");
+    if (card && toggle && body) {
+      toggle.addEventListener("click", function () {
+        var open = card.classList.contains("is-collapsed");
+        card.classList.toggle("is-collapsed", !open);
+        body.hidden = !open;
+        toggle.setAttribute("aria-expanded", open ? "true" : "false");
+        var label = toggle.querySelector(".sr-only");
+        if (label) label.textContent = (open ? "Fold" : "Unfold") + " the Texts panel";
+      });
+    }
   }
 
   function refreshProductNumbers(c) {
@@ -7906,7 +8627,7 @@
 
   var qEls = {};
   function qInit() {
-    ["qBuyer","qDeliveryMode","qNumberText","qDate","qDeliveryDate","qNotes","qPacking","qRushFee","qShipping","qFeeFold","qFeeToggle","qFeeBody","qFeeSummary","qSpecialFold","qSpecialToggle","qSpecialBody","qSpecialList","qSpecialSummary","qAddSpecial","qLines","qGrand","qPreview","qLineCount","qSavedAt","qShowNumber","qShowProduction","qShowDiscount","qShowColors","qShowPrint","qShowSpecialRequest","qShowNotes","qIsTest","qDeleteSaved","qOrderStatus","qPayStatus","qDeliveryStatus","qProductionStatus","qClientFold","qClientToggle","qClientBody","qContact","qAddress","qSocials","qAddSocial","qQuoteCard","qQuoteToggle","qQuoteBody","qBuyerCard","qBuyerToggle","qBuyerBody"]
+    ["qBuyer","qDeliveryMode","qNumberText","qDate","qDeliveryDate","qNotes","qPacking","qRushFee","qShipping","qFeeFold","qFeeToggle","qFeeBody","qFeeSummary","qSpecialFold","qSpecialToggle","qSpecialBody","qSpecialList","qSpecialSummary","qAddSpecial","qLines","qGrand","qPreview","qLineCount","qSavedSearch","qSavedPick","qSavedList","qSavedToggle","qShowNumber","qShowProduction","qShowDiscount","qShowColors","qShowPrint","qShowSpecialRequest","qShowNotes","qIsTest","qDeleteSaved","qOrderStatus","qPayStatus","qDeliveryStatus","qProductionStatus","qClientFold","qClientToggle","qClientBody","qContact","qAddress","qSocials","qAddSocial","qQuoteCard","qQuoteToggle","qQuoteBody","qBuyerCard","qBuyerToggle","qBuyerBody"]
       .forEach(function (id) { qEls[id] = document.getElementById(id); });
     /* The recorded-cost mark carries a pinned tip, because the line list is
        rebuilt and a plain tooltip would be cut off by the panel. */
@@ -8431,6 +9152,9 @@
     var pals = state.inputs && Array.isArray(state.inputs.filaments)
       ? state.inputs.filaments.map(function (f) { return f.id + "=" + colorSig(f.colors); }).join(",")
       : "";
+    /* The preset list feeds each print-text row's dropdown, so adding, renaming,
+       or removing a preset has to rebuild those rows as well. */
+    var texts = ensureTexts().map(function (p) { return p.id + "=" + p.text; }).join("\u001f");
     var lines = (q.lines || []).map(function (l) {
       /* The signature carries what the panel actually draws, which for a
          multi-part line includes a set that may exist only on screen. Using the
@@ -8457,7 +9181,7 @@
         lineDiscountMode(l),
         String(l.notes || "")].join("\u001f");
     }).join("\u001e");
-    return prods + "\u0000" + pals + "\u0000" + lines;
+    return prods + "\u0000" + pals + "\u0000" + texts + "\u0000" + lines;
   }
 
   /* What a line's ways show, as one comparable string: an unset colour has to
@@ -9046,15 +9770,32 @@
     html += "</div>";
     if (!open) return html + "</div>";
     html += "<div class=\"line-colors-body\" id=\"line-print-body-" + esc(l.id) + "\">";
+    /* Presets are offered per row, because each flagged part carries its own
+       words. The list is alphabetical so a long one can be scanned, and Custom
+       text is always last so it is never the accidental choice of a stray
+       keystroke. */
+    var presets = textPresetsByName(ensureTexts());
     flagged.forEach(function (part) {
       var name = typeof part.name === "string" && part.name.trim() ? part.name.trim() : "Part";
       var val = printTextForPart(l, name);
+      var matched = findTextPreset(presets, val);
+      var opts = "<option value=\"\">Custom text</option>";
+      presets.forEach(function (p) {
+        opts += "<option value=\"" + esc(p.id) + "\""
+          + (matched && matched.id === p.id ? " selected" : "") + ">"
+          + esc(p.text) + "</option>";
+      });
       html += "<div class=\"line-print-row\">"
         + "<label class=\"line-print-part\" for=\"pt-" + esc(l.id) + "-" + esc(part.id) + "\">" + esc(name) + "</label>"
+        + "<div class=\"line-print-fields\">"
+        + "<select class=\"line-print-preset\" data-print-preset=\"" + esc(l.id) + "\""
+        + " data-part=\"" + esc(name) + "\" aria-label=\"Preset text for " + esc(name) + "\">"
+        + opts + "</select>"
         + "<textarea class=\"line-print-input\" rows=\"2\" id=\"pt-" + esc(l.id) + "-" + esc(part.id) + "\""
         + " data-qline=\"" + esc(l.id) + "\" data-lf=\"printTextPart\" data-part=\"" + esc(name) + "\""
         + " aria-label=\"Print text for " + esc(name) + "\" placeholder=\"Text printed on " + esc(name) + "\">"
         + esc(val) + "</textarea>"
+        + "</div>"
         + "</div>";
     });
     html += "</div></div>";
@@ -9421,7 +10162,10 @@
     }
     /* With nothing set there is nothing to clear. */
     if (els.lineColorClear) els.lineColorClear.disabled = !chosen;
-    els.lineColorOpts.innerHTML = palette.map(function (c) {
+    /* Sorted by name, so the dialog reads as a list to find one colour in rather
+       than the order the palette happened to be typed in. The Materials panel
+       shows the same order for the same reason. */
+    els.lineColorOpts.innerHTML = colorsByName(palette).map(function (c) {
       var out = c.inStock === false;
       var on = chosen && chosen.colorId === c.id;
       /* An out-of-stock colour stays visible but cannot be chosen: the shop
@@ -9631,23 +10375,279 @@
 
   function renderQuoteSavedList() {
     var q = ensureCurrentQuote();
-    var opts = "<option value=\"\">Current quote</option>";
-    /* Listed by quote number so the same code is always in the same place in
-       the dropdown. The saved list is kept newest-first for every other reader;
-       this order belongs to the dropdown alone. */
-    quotesByNumber(state.quotes).forEach(function (s) {
-      opts += "<option value=\"" + esc(s.id) + "\"" + (s.id === q.id ? " selected" : "") + ">"
-        + esc(migrateQuoteNumber(s.number)) + " · " + esc(s.buyer || "no buyer") + " · " + money(quoteTotal(s))
-        + (s.isTest === true ? " · Test" : "") + "</option>";
-    });
-    if (document.activeElement !== qEls.qSavedAt) {
-      qEls.qSavedAt.innerHTML = opts;
-      qEls.qSavedAt.value = state.quotes.some(function (s) { return s.id === q.id; }) ? q.id : "";
+    var saved = state.quotes.some(function (s) { return s.id === q.id; });
+    /* The box shows the loaded quote's own words whenever the list is closed, so
+       the field reads as "this is the order you have open" rather than as a
+       half-typed search nobody acted on. While the list is open the box holds
+       the query instead, and the focused check is what stops a background
+       refresh from overwriting what is being typed. */
+    if (qEls.qSavedSearch && !isSavedPickOpen()) {
+      var current = saved ? quoteIn(state.quotes, q.id) : null;
+      var label = current ? savedQuoteLabel(current) : "";
+      if (qEls.qSavedSearch.value !== label) qEls.qSavedSearch.value = label;
+      qEls.qSavedSearch.classList.toggle("is-idle", true);
     }
     if (qEls.qDeleteSaved) {
-      var saved = state.quotes.some(function (s) { return s.id === q.id; });
       qEls.qDeleteSaved.hidden = !saved;
       qEls.qDeleteSaved.disabled = !saved;
+    }
+    /* An open list is redrawn with the same words that are in the box, so a
+       background refresh cannot silently change what is being filtered. */
+    if (isSavedPickOpen()) renderSavedPickList(qEls.qSavedSearch.value);
+  }
+
+  /* One saved quote as a person reads it, used for both the closed box and the
+     rows: number first because that is what someone types, then buyer, then
+     amount, with Test as a tag rather than part of the words so the tag can be
+     styled without splitting the string. */
+  function savedQuoteLabel(s) {
+    return migrateQuoteNumber(s.number) + " · " + (s.buyer || "no buyer") + " · " + money(quoteTotal(s))
+      + (s.isTest === true ? " · Test" : "");
+  }
+
+  /* What a typed query matches. The rule lives in the shared model so it can be
+     tested without a browser: the number is compared without punctuation, the
+     buyer by name, and the amount only when the query is a figure. */
+  function savedQuoteMatches(s, query) {
+    return quoteMatchesQuery(s, query, quoteTotal(s));
+  }
+
+  /* The rows the open list is showing, in the same descending order the closed
+     list uses. Kept in a variable so the arrow keys and the click handler agree
+     about which row an index means. */
+  var SAVED_PICK = { active: -1, rows: [] };
+
+  function savedPickRows(query) {
+    return quotesByNumberDesc(state.quotes).filter(function (s) {
+      return savedQuoteMatches(s, query);
+    });
+  }
+
+  function isSavedPickOpen() {
+    return !!qEls.qSavedPick && qEls.qSavedPick.getAttribute("data-open") === "true";
+  }
+
+  function setSavedPickOpen(open) {
+    if (!qEls.qSavedPick || !qEls.qSavedList) return;
+    qEls.qSavedPick.setAttribute("data-open", open ? "true" : "false");
+    qEls.qSavedList.hidden = !open;
+    if (qEls.qSavedSearch) qEls.qSavedSearch.setAttribute("aria-expanded", open ? "true" : "false");
+    if (qEls.qSavedToggle) {
+      qEls.qSavedToggle.setAttribute("aria-expanded", open ? "true" : "false");
+      qEls.qSavedToggle.setAttribute("aria-label", open ? "Hide the saved quotes" : "Show the saved quotes");
+    }
+    if (!open) {
+      SAVED_PICK.active = -1;
+      if (qEls.qSavedSearch) qEls.qSavedSearch.removeAttribute("aria-activedescendant");
+    }
+  }
+
+  /* Draws the popup for the words in the box, and keeps the highlighted row on
+     screen. The active row starts at the first match, so Enter opens the top
+     result without an arrow key. */
+  function renderSavedPickList(query) {
+    if (!qEls.qSavedList) return;
+    var q = ensureCurrentQuote();
+    SAVED_PICK.rows = savedPickRows(query);
+    if (SAVED_PICK.active >= SAVED_PICK.rows.length) SAVED_PICK.active = SAVED_PICK.rows.length ? 0 : -1;
+    if (SAVED_PICK.active < 0 && SAVED_PICK.rows.length) SAVED_PICK.active = 0;
+    if (!SAVED_PICK.rows.length) {
+      qEls.qSavedList.innerHTML = "<li class=\"saved-empty\" role=\"presentation\">No saved quote matches.</li>";
+      if (qEls.qSavedSearch) qEls.qSavedSearch.removeAttribute("aria-activedescendant");
+      return;
+    }
+    qEls.qSavedList.innerHTML = SAVED_PICK.rows.map(function (s, i) {
+      var on = i === SAVED_PICK.active;
+      return "<li class=\"saved-opt" + (on ? " is-active" : "") + "\" role=\"option\""
+        + " id=\"saved-opt-" + esc(s.id) + "\""
+        + " data-saved-opt=\"" + esc(s.id) + "\""
+        + " aria-selected=\"" + (s.id === q.id ? "true" : "false") + "\">"
+        + "<span class=\"saved-opt-num\">" + esc(migrateQuoteNumber(s.number)) + "</span>"
+        + "<span class=\"saved-opt-buyer\">" + esc(s.buyer || "no buyer") + "</span>"
+        + (s.isTest === true ? "<span class=\"saved-opt-tag\">Test</span>" : "")
+        + "<span class=\"saved-opt-total\">" + esc(money(quoteTotal(s))) + "</span>"
+        + "</li>";
+    }).join("");
+    if (qEls.qSavedSearch) {
+      var activeRow = SAVED_PICK.rows[SAVED_PICK.active];
+      if (activeRow) qEls.qSavedSearch.setAttribute("aria-activedescendant", "saved-opt-" + activeRow.id);
+      else qEls.qSavedSearch.removeAttribute("aria-activedescendant");
+    }
+  }
+
+  /* Moving the highlight with the arrow keys, and scrolling it into the popup's
+     own view — the page must not scroll instead. */
+  function moveSavedPickActive(delta) {
+    if (!isSavedPickOpen()) return;
+    if (!SAVED_PICK.rows.length) return;
+    var next = SAVED_PICK.active + delta;
+    if (next < 0) next = SAVED_PICK.rows.length - 1;
+    if (next >= SAVED_PICK.rows.length) next = 0;
+    SAVED_PICK.active = next;
+    renderSavedPickList(qEls.qSavedSearch ? qEls.qSavedSearch.value : "");
+    var row = qEls.qSavedList.querySelector(".saved-opt.is-active");
+    if (row && row.scrollIntoView) {
+      try { row.scrollIntoView({ block: "nearest" }); } catch (e) { /* older browsers */ }
+    }
+  }
+
+  /* Opening a saved quote. The saved snapshot is copied, so editing the open
+     quote never rewrites the record it came from. */
+  function openSavedQuoteById(id) {
+    var found = null;
+    state.quotes.forEach(function (s) { if (s.id === id) found = s; });
+    if (!found) return false;
+    state.current = normalizeQuote(JSON.parse(JSON.stringify(found)));
+    save();
+    renderQuote();
+    toast("Opened " + migrateQuoteNumber(found.number));
+    return true;
+  }
+
+  /* The saved-quote picker: a text box that filters, a list that answers it.
+
+     Opening the list clears the box and selects nothing, because the words in a
+     closed box name the quote already open — leaving them there would mean the
+     first keystroke filtered by the loaded order's number. Closing without a
+     choice puts those words back, so Escape never leaves the field lying.
+
+     Arrow keys move, Enter opens the highlighted row, Escape closes. Clicking a
+     row opens it. A click outside closes without a choice. */
+  function wireSavedQuotePicker() {
+    var box = qEls.qSavedSearch;
+    var list = qEls.qSavedList;
+    if (!box || !list) return;
+
+    var openPicker = function () {
+      if (isSavedPickOpen()) return;
+      setSavedPickOpen(true);
+      /* Empty, so the list opens on everything and the first keystroke narrows
+         it. The loaded quote's own words come back if nothing is chosen. */
+      box.value = "";
+      box.classList.remove("is-idle");
+      SAVED_PICK.active = 0;
+      renderSavedPickList("");
+      moveSavedPickActive(0);
+    };
+
+    var closePicker = function (restore) {
+      if (!isSavedPickOpen()) return;
+      setSavedPickOpen(false);
+      if (restore) renderQuoteSavedList();
+    };
+
+    box.addEventListener("focus", function () { openPicker(); });
+    box.addEventListener("click", function () { openPicker(); });
+
+    box.addEventListener("input", function () {
+      if (!isSavedPickOpen()) setSavedPickOpen(true);
+      /* A new query starts at the first match rather than holding the row
+         position from the previous one, which would be meaningless. */
+      SAVED_PICK.active = 0;
+      renderSavedPickList(box.value);
+    });
+
+    box.addEventListener("keydown", function (ev) {
+      if (ev.key === "ArrowDown") {
+        ev.preventDefault();
+        if (!isSavedPickOpen()) { openPicker(); return; }
+        moveSavedPickActive(1);
+        return;
+      }
+      if (ev.key === "ArrowUp") {
+        ev.preventDefault();
+        if (!isSavedPickOpen()) { openPicker(); return; }
+        moveSavedPickActive(-1);
+        return;
+      }
+      if (ev.key === "Enter") {
+        if (!isSavedPickOpen()) return;
+        ev.preventDefault();
+        var row = SAVED_PICK.rows[SAVED_PICK.active];
+        /* Nothing matched: leave the list open rather than pretending to open a
+           quote that is not there. */
+        if (!row) return;
+        closePicker(false);
+        if (openSavedQuoteById(row.id)) {
+          if (qEls.qSavedSearch) qEls.qSavedSearch.blur();
+        }
+        return;
+      }
+      if (ev.key === "Escape") {
+        if (!isSavedPickOpen()) return;
+        ev.preventDefault();
+        closePicker(true);
+        return;
+      }
+      if (ev.key === "Tab") {
+        /* Leaving the field is a refusal, not a choice: put the loaded quote's
+           words back so the box does not keep a half-typed query. The blur that
+           follows is handled below as well, because a click on another field
+           reaches it by a different route. */
+        closePicker(true);
+      }
+    });
+
+    /* Losing focus by any route — Tab, a click on another field, a programmatic
+       focus move — puts the field back to naming the open quote. A short delay
+       lets a click on a row land first, since the list closes on mousedown. */
+    box.addEventListener("blur", function () {
+      setTimeout(function () {
+        if (!isSavedPickOpen()) renderQuoteSavedList();
+      }, 0);
+    });
+
+    /* A press on a row. mousedown rather than click, so it lands before the
+       input's blur closes the list. */
+    list.addEventListener("mousedown", function (ev) {
+      ev.preventDefault();
+      var t = ev.target;
+      if (!(t instanceof Element)) return;
+      var row = t.closest("[data-saved-opt]");
+      if (!row) return;
+      var id = row.getAttribute("data-saved-opt");
+      closePicker(false);
+      if (openSavedQuoteById(id) && qEls.qSavedSearch) qEls.qSavedSearch.blur();
+    });
+
+    /* Hovering a row moves the highlight, so a press and Enter agree about what
+       is under the pointer. */
+    list.addEventListener("mousemove", function (ev) {
+      var t = ev.target;
+      if (!(t instanceof Element)) return;
+      var row = t.closest("[data-saved-opt]");
+      if (!row) return;
+      var id = row.getAttribute("data-saved-opt");
+      var i = -1;
+      SAVED_PICK.rows.forEach(function (s, n) { if (s.id === id) i = n; });
+      if (i < 0 || i === SAVED_PICK.active) return;
+      SAVED_PICK.active = i;
+      renderSavedPickList(box.value);
+    });
+
+    /* A press anywhere else closes the list and restores the field. Registered
+       on the document because the press is usually on a field the picker does
+       not own. */
+    document.addEventListener("mousedown", function (ev) {
+      if (!isSavedPickOpen()) return;
+      var t = ev.target;
+      if (!(t instanceof Element)) return;
+      if (qEls.qSavedPick && qEls.qSavedPick.contains(t)) return;
+      closePicker(true);
+    });
+
+    if (qEls.qSavedToggle) {
+      qEls.qSavedToggle.addEventListener("click", function () {
+        if (isSavedPickOpen()) {
+          closePicker(true);
+          /* Focus goes back to the box only when it is being closed, so the
+             keyboard user is left where they can type again. */
+          if (box) box.blur();
+          return;
+        }
+        if (box) box.focus();
+        openPicker();
+      });
     }
   }
 
@@ -10789,6 +11789,55 @@
         setColorwayQty(el.dataset.colorwayLine, el.dataset.colorwayQty, el.value);
         return;
       }
+      /* Choosing a preset copies its words onto the line. Only the box beside
+         the select is rewritten — a full repaint would close the panel the user
+         is working in and take focus off the control they just used. */
+      if (el.getAttribute("data-print-preset")) {
+        var presetQuote = ensureCurrentQuote();
+        var presetLine = null;
+        presetQuote.lines.forEach(function (l) { if (l.id === el.getAttribute("data-print-preset")) presetLine = l; });
+        if (!presetLine) return;
+        var presetPart = el.getAttribute("data-part") || "";
+        var picked = el.value ? findTextPresetById(el.value) : null;
+        var before = linePrintShown(presetLine);
+        var box = el.closest(".line-print-row");
+        var area = box ? box.querySelector(".line-print-input") : null;
+        if (picked) {
+          setPrintTextForPart(presetLine, presetPart, picked.text);
+          if (area) area.value = picked.text;
+        } else if (area) {
+          /* Custom keeps the words already there and selects them, so typing
+             replaces them and clicking away loses nothing. Clearing the box
+             here would throw away text the person never asked to remove. */
+          try { area.focus(); area.select(); } catch (e) { /* not focusable */ }
+        }
+        var printedRow = findRecord(presetQuote.id);
+        if (printedRow && picked) {
+          (printedRow.lines || []).forEach(function (saved) {
+            if (saved && saved.id === presetLine.id) {
+              saved.printTexts = normalizePrintTexts(presetLine.printTexts);
+              delete saved.printText;
+            }
+          });
+        }
+        if (!picked) return;
+        save();
+        renderQuotePreview();
+        /* The summary in the panel head follows the words, and it appears only
+           once there are some, so the head is rebuilt when that changes. */
+        if (!before !== !linePrintShown(presetLine)) {
+          renderQuoteLines();
+          return;
+        }
+        var printWrap = el.closest("[data-line-print]");
+        var summary = printWrap ? printWrap.querySelector(".print-summary") : null;
+        if (summary) {
+          summary.title = linePrintShown(presetLine);
+          var summaryText = summary.querySelector(".colorway-text");
+          if (summaryText) summaryText.textContent = linePrintShown(presetLine);
+        }
+        return;
+      }
       if (!el.dataset.qline) return;
       /* The unit is a select, so it lands here. Switching carries the money
          across, then the row is rebuilt so the input's step, ceiling, and
@@ -11036,17 +12085,7 @@
       });
     });
 
-    qEls.qSavedAt.addEventListener("change", function () {
-      var id = qEls.qSavedAt.value;
-      if (!id) return;
-      var found = null;
-      state.quotes.forEach(function (s) { if (s.id === id) found = s; });
-      if (!found) return;
-      /* Open a copy so the saved snapshot stays byte-identical even if edited. */
-      state.current = normalizeQuote(JSON.parse(JSON.stringify(found)));
-      save(); renderQuote();
-      toast("Opened " + migrateQuoteNumber(found.number));
-    });
+    wireSavedQuotePicker();
 
     /* Choosing which saved rates this order costs at. Confirmed first, because it
        rewrites what the order is recorded as having cost. */
@@ -11447,6 +12486,15 @@
      rather than vanishing on a bad id. */
   function custIsCompleted(q) {
     return isCompleted(q);
+  }
+
+  /* Used by the phone card layout: a status equal to the first value in its list
+     is where every new order already sits, so on a narrow screen the cell is
+     left out rather than repeating "Pending" four times under the buyer's name.
+     The table on a wide screen is untouched and still shows every column. */
+  function statusIsSet(value, list) {
+    var first = list && list.length ? list[0] : "";
+    return String(value || first) === first ? "" : " is-set";
   }
 
   var cEls = {};
@@ -13965,18 +15013,6 @@
       + "</span></span>";
   }
 
-  /* Nothing missing and nothing finished: an order that is simply in progress.
-     The ring is what keeps this apart from a settled row. Without it the cell is
-     blank, and a blank cell is indistinguishable from a finished one when both
-     are read at a glance down the left edge.
-     Not focusable and not a tip: unlike the other two states, there is nothing to
-     explain here, and a tab stop that opens no tip would only add noise to the
-     keyboard path through the table. The label is for a screen reader reading
-     a row, which has no left-edge shape to go on. */
-  function quoteOpenMark() {
-    return "<span class=\"flag-mark open-mark\" role=\"img\" aria-label=\"In progress\"></span>";
-  }
-
   /* A completed order has nothing left to chase, so the same gutter carries a
      solid green seal where the count would be. It is the finished state of the
      marker rather than a second badge, so a row never shows more than one. */
@@ -14170,19 +15206,28 @@
       if (issues.length) classes.push("has-issues");
       if (settled) classes.push("is-settled");
       html += "<tr data-record=\"" + esc(q.id) + "\"" + (classes.length ? " class=\"" + classes.join(" ") + "\"" : "") + ">";
-      html += "<td class=\"flag\">" + (settled ? quoteDoneMark(q) : quoteIssueMark(q, issues) || quoteOpenMark()) + "</td>";
+      /* The gutter carries a mark only when the row has something to say: a
+         count of what is still unfinished, or the seal for a settled order. An
+         order that is simply in progress gets nothing. It used to draw a quiet
+         ring here, but a ring in a cell that is otherwise a button reads as one
+         more button, and there is nothing behind it to press. */
+      html += "<td class=\"flag\">" + (settled ? quoteDoneMark(q) : quoteIssueMark(q, issues)) + "</td>";
       html += "<td class=\"qnum" + (isEditing ? " is-editing" : "") + "\">" + quoteNumberMark(q, isEditing) + "</td>";
       html += "<td class=\"buyer\">" + esc(q.buyer || "—")
         + (q.isTest === true ? "<span class=\"test-tag\">Test</span>" : "") + "</td>";
       html += "<td class=\"col-social\">" + customerSocialCell(q) + "</td>";
-      html += "<td class=\"col-date\">" + esc(formatQuoteDate(q.date)) + "</td>";
-      html += "<td class=\"col-delivery\">" + esc(formatQuoteDate(q.deliveryDate) || "—") + "</td>";
-      html += "<td class=\"num\">" + recordItemCount(q) + "</td>";
-      html += "<td class=\"num\">" + money(quoteTotal(q)) + "</td>";
-      html += "<td class=\"col-status\"><span class=\"stat st-order " + statusTone(q.orderStatus, "order") + "\">" + esc(q.orderStatus || ORDER_STATUSES[0]) + "</span></td>";
-      html += "<td class=\"col-status\"><span class=\"stat st-pay " + statusTone(q.payStatus, "pay") + "\">" + esc(q.payStatus || PAY_STATUSES[0]) + "</span></td>";
-      html += "<td class=\"col-status\"><span class=\"stat st-del " + statusTone(q.deliveryStatus, "delivery") + "\">" + esc(q.deliveryStatus || DELIVERY_STATUSES[0]) + "</span></td>";
-      html += "<td class=\"col-status\"><span class=\"stat st-prod " + statusTone(productionStatusOf(q), "production") + "\">" + esc(productionStatusOf(q)) + "</span></td>";
+      html += "<td class=\"col-date\" data-label=\"Quote date\">" + esc(formatQuoteDate(q.date)) + "</td>";
+      html += "<td class=\"col-delivery\" data-label=\"Delivery\">" + esc(formatQuoteDate(q.deliveryDate) || "—") + "</td>";
+      html += "<td class=\"num\" data-label=\"Items\">" + recordItemCount(q) + "</td>";
+      html += "<td class=\"num\" data-label=\"Total\">" + money(quoteTotal(q)) + "</td>";
+      /* A status cell only earns a line in the phone card when it says something
+         other than the default it starts at. "Pending" on all four is the state
+         of a brand-new order, and four identical labels would push the two that
+         matter — payment and delivery — further down the card. */
+      html += "<td class=\"col-status" + statusIsSet(q.orderStatus, ORDER_STATUSES) + "\" data-label=\"Order\"><span class=\"stat st-order " + statusTone(q.orderStatus, "order") + "\">" + esc(q.orderStatus || ORDER_STATUSES[0]) + "</span></td>";
+      html += "<td class=\"col-status" + statusIsSet(q.payStatus, PAY_STATUSES) + "\" data-label=\"Payment\"><span class=\"stat st-pay " + statusTone(q.payStatus, "pay") + "\">" + esc(q.payStatus || PAY_STATUSES[0]) + "</span></td>";
+      html += "<td class=\"col-status" + statusIsSet(q.deliveryStatus, DELIVERY_STATUSES) + "\" data-label=\"Delivery status\"><span class=\"stat st-del " + statusTone(q.deliveryStatus, "delivery") + "\">" + esc(q.deliveryStatus || DELIVERY_STATUSES[0]) + "</span></td>";
+      html += "<td class=\"col-status" + statusIsSet(productionStatusOf(q), PRODUCTION_STATUSES) + "\" data-label=\"Production\"><span class=\"stat st-prod " + statusTone(productionStatusOf(q), "production") + "\">" + esc(productionStatusOf(q)) + "</span></td>";
       html += "<td class=\"acts\">"
         + "<button class=\"btn small\" type=\"button\" data-load-record=\"" + esc(q.id) + "\">Load</button>"
         + "<button class=\"btn small danger\" type=\"button\" data-del-record=\"" + esc(q.id) + "\">Delete</button>"
@@ -15073,7 +16118,7 @@
       els.orderColorSub.textContent = part.name + " · "
         + palette.length + (palette.length === 1 ? " color" : " colors");
     }
-    els.orderColorOpts.innerHTML = palette.map(function (c) {
+    els.orderColorOpts.innerHTML = colorsByName(palette).map(function (c) {
       var on = chosenId === c.id;
       return "<button class=\"line-color-opt\" type=\"button\""
         + " data-order-color-opt=\"" + esc(c.id) + "\""
@@ -15582,6 +16627,7 @@
   wireLineColorModal();
   wirePrinter();
   wireCalcPanels();
+  wireTexts();
   renderTabBar();
   wireTabs();
   /* The baseline a Discard returns to is whatever the shop loaded with. Seeded

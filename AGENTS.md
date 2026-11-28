@@ -99,6 +99,10 @@ trusting the payload:
   Matching falls back to the quote's `number` and to product + quantity when the
   ids differ, because a rebuilt record keeps neither id
 - saved rate sets only grow (`mergeRateSets`), because a quote may point at one
+- preset printed texts survive a save that omits them (`mergeTextPresets`),
+  because a page built before `state.texts` existed sends no key. Unlike the rate
+  sets this is **not** a union: a list the write does send wins outright, or
+  removing a preset would be undone by the stored copy on the very next save
 
 The tombstone list is **server-owned**: the client's copy is discarded and rebuilt
 as a union of what is stored plus this request's deletions. A client that drops a

@@ -1,5 +1,5 @@
 import { sql, transaction } from "./db";
-import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteCostSnapshots, mergeQuoteRecords, mergeRateSets, mergeSharedAssembly, mergeShowInOrderForm, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";
+import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteCostSnapshots, mergeQuoteRecords, mergeRateSets, mergeSharedAssembly, mergeShowInOrderForm, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeTextPresets, mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";
 import { isCompleted, type QuoteRecord } from "./record";
 
 export const ROW_ID = "shared";
@@ -28,6 +28,9 @@ export type AppState = {
      or a page that never saw the deletion could drop the tombstone and bring the
      product back. */
   deletedProductIds?: string[];
+  /* Shop-wide preset printed texts ({ id, text }). A page that has never heard
+     of the key sends none, and the merge keeps what is stored. */
+  texts?: unknown[];
   [key: string]: unknown;
 };
 
@@ -196,6 +199,13 @@ export async function writeState(
        point at one, so a page that has never heard of the set must not remove it.
        Merged as a union, like the product tombstones. */
     merged.rateSets = mergeRateSets(current?.state.rateSets, (clean as Record<string, unknown>).rateSets as unknown[]);
+    /* Preset printed texts follow the same rule for a page that has no key for
+       them. Unlike the rate sets, a list this write does send wins outright,
+       because removing a phrase has to stick. */
+    merged.texts = mergeTextPresets(
+      current?.state.texts,
+      (clean as Record<string, unknown>).texts,
+    );
     /* `current` is each device's own draft, so it is not part of the shared
        dataset and must never be stored where another device could adopt it. */
     delete (merged as Record<string, unknown>).current;

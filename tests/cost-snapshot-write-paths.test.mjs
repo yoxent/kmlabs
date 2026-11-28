@@ -117,3 +117,12 @@ test("the shop write endpoint and the public order endpoint share one rule", asy
   const write = src.slice(src.indexOf("export async function writeState"));
   assert.match(write, /mergeQuoteCostSnapshots/, "it must be inside writeState itself");
 });
+
+test("the preset text library is protected inside writeState, not by one route", async () => {
+  /* Same failure this file was written for: a protection wired into a route
+     leaves the other route unprotected. Both the shop save and the public order
+     write go through writeState, so the rule has to live there. */
+  const src = await readFile("lib/state.ts", "utf8");
+  const write = src.slice(src.indexOf("export async function writeState"));
+  assert.match(write, /mergeTextPresets/, "writeState must keep a library it was not sent");
+});

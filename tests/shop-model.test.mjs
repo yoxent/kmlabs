@@ -75,6 +75,14 @@ import {
   formatTestQuoteCode,
   assignQuoteNumbers,
   quotesByNumber,
+  quotesByNumberDesc,
+  quoteMatchesQuery,
+  colorsByName,
+  normalizeTextPresets,
+  textPresetsByName,
+  findTextPreset,
+  addTextPreset,
+  mergeTextPresets,
   mergeQuoteRecords,
   syncFailure,
   DEFAULT_ASSEMBLY_MIN,
@@ -2823,6 +2831,203 @@ test("two records with the same number still have a stable order", () => {
 test("a missing list sorts to an empty list", () => {
   assert.deepEqual(quotesByNumber(null), []);
   assert.deepEqual(quotesByNumber(undefined), []);
+});
+
+/* ---------------- the dropdown reads the list the other way ---------------- */
+
+test("the saved-quote dropdown lists the largest number first", () => {
+  const list = [
+    { id: "a", number: "KM00001" },
+    { id: "d", number: "KM00004" },
+    { id: "b", number: "KM00002" },
+    { id: "c", number: "KM00003" },
+  ];
+  assert.deepEqual(quotesByNumberDesc(list).map((q) => q.number),
+    ["KM00004", "KM00003", "KM00002", "KM00001"]);
+});
+
+test("descending does not put test codes above real ones", () => {
+  /* Reversing the ascending list would do exactly that: rank puts every KT above
+     every KM, so the reversal would list KT first. Real work stays on top. */
+  const list = [
+    { id: "t", number: "KT00001", isTest: true },
+    { id: "a", number: "KM00001" },
+    { id: "b", number: "KM00002" },
+  ];
+  assert.deepEqual(quotesByNumberDesc(list).map((q) => q.number),
+    ["KM00002", "KM00001", "KT00001"]);
+});
+
+test("ten sorts above nine when the list runs downwards too", () => {
+  const list = [{ id: "x", number: "KM00009" }, { id: "y", number: "KM00010" }];
+  assert.deepEqual(quotesByNumberDesc(list).map((q) => q.number), ["KM00010", "KM00009"]);
+});
+
+test("a record with no number goes last, where it cannot interrupt the run", () => {
+  const list = [{ id: "n", number: "" }, { id: "b", number: "KM00002" }];
+  assert.deepEqual(quotesByNumberDesc(list).map((q) => q.id), ["b", "n"]);
+});
+
+test("the descending list is a copy and leaves the caller's list alone", () => {
+  const list = [{ id: "a", number: "KM00001" }, { id: "b", number: "KM00002" }];
+  const sorted = quotesByNumberDesc(list);
+  assert.equal(list[0].id, "a");
+  assert.equal(sorted[0].id, "b");
+  assert.notEqual(sorted, list);
+  assert.deepEqual(quotesByNumberDesc(null), []);
+});
+
+/* ---------------- palettes read alphabetically ---------------- */
+
+test("colours are listed by name, whatever order they were saved in", () => {
+  const palette = [
+    { id: "c1", name: "Yellow", hex: "#ff0" },
+    { id: "c2", name: "Black", hex: "#000" },
+    { id: "c3", name: "Beige", hex: "#eee" },
+  ];
+  assert.deepEqual(colorsByName(palette).map((c) => c.name), ["Beige", "Black", "Yellow"]);
+  /* The stored list keeps its own order: sorting is a reading order, not a
+     rewrite of the shop's palette. */
+  assert.equal(palette[0].name, "Yellow");
+});
+
+test("case and digits read the way a person reads them", () => {
+  const palette = [
+    { id: "a", name: "gray 10" },
+    { id: "b", name: "White" },
+    { id: "c", name: "Gray 2" },
+    { id: "d", name: "black" },
+  ];
+  /* `base` keeps lowercase "black" beside "Black" rather than after "White";
+     `numeric` puts Gray 2 before Gray 10. */
+  assert.deepEqual(colorsByName(palette).map((c) => c.name),
+    ["black", "Gray 2", "gray 10", "White"]);
+});
+
+test("two colours with one name keep a fixed order between renders", () => {
+  const palette = [{ id: "zz", name: "Grey" }, { id: "aa", name: "Grey" }];
+  assert.deepEqual(colorsByName(palette).map((c) => c.id), ["aa", "zz"]);
+  assert.deepEqual(colorsByName(palette.slice().reverse()).map((c) => c.id), ["aa", "zz"]);
+});
+
+test("an unset or malformed palette sorts to an empty list", () => {
+  assert.deepEqual(colorsByName(null), []);
+  assert.deepEqual(colorsByName(undefined), []);
+});
+
+/* ---------------- the saved-quote search box ---------------- */
+
+test("a quote is found by its number, however it is typed", () => {
+  const q = { number: "KM00001", buyer: "Rowena Sacristia" };
+  assert.equal(quoteMatchesQuery(q, "KM00001", 1690), true);
+  assert.equal(quoteMatchesQuery(q, "km1", 1690), true);
+  assert.equal(quoteMatchesQuery(q, "KM-00001", 1690), true);
+  assert.equal(quoteMatchesQuery(q, "km 1", 1690), true);
+  assert.equal(quoteMatchesQuery(q, "KM00002", 1690), false);
+});
+
+test("a quote is found by the buyer's name, ignoring case and position", () => {
+  const q = { number: "KM00002", buyer: "Gretchen Mea" };
+  assert.equal(quoteMatchesQuery(q, "gretchen", 7450), true);
+  assert.equal(quoteMatchesQuery(q, "MEA", 7450), true);
+  assert.equal(quoteMatchesQuery(q, "rowena", 7450), false);
+});
+
+test("a quote is found by what it came to", () => {
+  const q = { number: "KM00001", buyer: "Rowena" };
+  assert.equal(quoteMatchesQuery(q, "1690", 1690), true);
+  assert.equal(quoteMatchesQuery(q, "1,690", 1690), true);
+  assert.equal(quoteMatchesQuery(q, "₱1,690.00", 1690), true);
+  assert.equal(quoteMatchesQuery(q, "2685", 1690), false);
+});
+
+test("digits in a number query do not match every total", () => {
+  /* The bug this guards: "km1" against a total of 1690 contains "1", so a naive
+     digit match would answer every quote whose amount happens to include a 1. */
+  const q = { number: "KM00003", buyer: "Paulo" };
+  assert.equal(quoteMatchesQuery(q, "km1", 1690), false);
+  assert.equal(quoteMatchesQuery(q, "km3", 1690), true);
+});
+
+test("an empty query shows everything, and junk matches nothing", () => {
+  const q = { number: "KM00001", buyer: "Rowena" };
+  assert.equal(quoteMatchesQuery(q, "", 1690), true);
+  assert.equal(quoteMatchesQuery(q, "   ", 1690), true);
+  assert.equal(quoteMatchesQuery(q, "zzzz", 1690), false);
+  assert.equal(quoteMatchesQuery(null, "km1", 1690), false);
+});
+
+test("a quote with no buyer is still found by its number", () => {
+  const q = { number: "KM00009" };
+  assert.equal(quoteMatchesQuery(q, "km9", 0), true);
+  assert.equal(quoteMatchesQuery(q, "no buyer", 0), false);
+});
+
+/* ---------------- the preset text library ---------------- */
+
+test("a preset keeps its words and drops one that has none", () => {
+  const list = normalizeTextPresets([
+    { id: "a", text: "  Happy Birthday  " },
+    { id: "b", text: "   " },
+    { id: "c" },
+    null,
+  ]);
+  assert.deepEqual(list.map((p) => p.text), ["Happy Birthday"]);
+  assert.equal(list[0].id, "a");
+});
+
+test("two presets cannot share an id", () => {
+  const list = normalizeTextPresets([{ id: "same", text: "One" }, { id: "same", text: "Two" }]);
+  assert.notEqual(list[0].id, list[1].id);
+});
+
+test("the dropdown is alphabetical even though the panel keeps insert order", () => {
+  const list = normalizeTextPresets([
+    { id: "a", text: "Zoe" },
+    { id: "b", text: "ana" },
+    { id: "c", text: "Mika" },
+  ]);
+  assert.deepEqual(textPresetsByName(list).map((p) => p.text), ["ana", "Mika", "Zoe"]);
+  assert.deepEqual(list.map((p) => p.text), ["Zoe", "ana", "Mika"]);
+});
+
+test("adding a phrase already listed returns the one that is there", () => {
+  const first = addTextPreset([], "Rowena");
+  assert.equal(first.added, true);
+  const again = addTextPreset(first.texts, " Rowena ");
+  assert.equal(again.added, false);
+  assert.equal(again.texts.length, 1);
+  assert.equal(again.preset.id, first.preset.id);
+});
+
+test("an empty phrase is not stored as a preset", () => {
+  const result = addTextPreset([], "   ");
+  assert.equal(result.added, false);
+  assert.equal(result.preset, null);
+  assert.deepEqual(result.texts, []);
+});
+
+test("a line's words match the preset they came from", () => {
+  const list = normalizeTextPresets([{ id: "a", text: "Rowena" }]);
+  assert.equal(findTextPreset(list, " Rowena\n").id, "a");
+  assert.equal(findTextPreset(list, "Someone else"), null);
+  assert.equal(findTextPreset(list, ""), null);
+});
+
+test("a save from a page with no texts key cannot wipe the library", () => {
+  const stored = [{ id: "a", text: "Rowena" }];
+  const merged = mergeTextPresets(stored, undefined);
+  assert.deepEqual(merged.map((p) => p.text), ["Rowena"]);
+});
+
+test("a list this save does send wins, so Remove actually removes", () => {
+  /* A union would make Remove do nothing on the next save: the stored entry
+     would come straight back. That is the difference from the rate sets. */
+  const stored = [{ id: "a", text: "Rowena" }, { id: "b", text: "Paulo" }];
+  const merged = mergeTextPresets(stored, [{ id: "a", text: "Rowena" }]);
+  assert.deepEqual(merged.map((p) => p.text), ["Rowena"]);
+  /* And the empty list is how the last preset goes. */
+  assert.deepEqual(mergeTextPresets(stored, []), []);
 });
 
 /* ---------------- the line quantity owns the colorway split ---------------- */

@@ -5,7 +5,21 @@ import { pgConfig, resolveDatabaseUrl } from "./database-url.mjs";
 const databaseUrl = resolveDatabaseUrl();
 const onVercel = process.env.VERCEL === "1";
 let pool: pg.Pool | undefined;
-let local: Promise<LocalDb> | undefined;
+
+/* The in-memory database, cached on a global rather than in a module variable.
+
+   Why it matters: `let local` is re-initialised whenever this module is
+   re-evaluated, and `next dev` re-evaluates it on every server-side recompile —
+   editing anything under lib/ does it. A module-level cache therefore threw the
+   database away and re-ran the migrations and the seed, which silently reset the
+   shop to the seed file under a running server. The data looked as if it had
+   "re-seeded itself", and a save made a moment earlier was gone.
+
+   `globalThis` outlives the module, so a recompile now finds the same database.
+   Only stopping the process (or --fresh) starts a new one, which is what the
+   README has always promised. */
+const LOCAL_KEY = "__kmlabsLocalDb";
+type GlobalWithDb = typeof globalThis & { [LOCAL_KEY]?: Promise<LocalDb> };
 
 type LocalDb = {
   query<T>(text: string, params?: unknown[]): Promise<{ rows: T[] }>;
@@ -33,11 +47,24 @@ export async function sql<T = Record<string, unknown>>(
     return (await getPool().query(text, params)).rows as T[];
   }
   assertLocalAllowed();
-  local ??= startLocal().catch((error: unknown) => {
-    local = undefined;
-    throw error;
-  });
-  return (await (await local).query<T>(text, params)).rows;
+  return (await (await localDb()).query<T>(text, params)).rows;
+}
+
+/* The one database for this process, created on first use.
+
+   Concurrent callers share the single promise, so two requests arriving while
+   the seed is still loading wait for it rather than each starting a database. A
+   failed start is cleared so the next request retries instead of being stuck
+   with a rejected promise. */
+function localDb(): Promise<LocalDb> {
+  const scope = globalThis as GlobalWithDb;
+  if (!scope[LOCAL_KEY]) {
+    scope[LOCAL_KEY] = startLocal().catch((error: unknown) => {
+      scope[LOCAL_KEY] = undefined;
+      throw error;
+    });
+  }
+  return scope[LOCAL_KEY] as Promise<LocalDb>;
 }
 
 /* Runs several statements on ONE connection inside a transaction, so a
@@ -66,11 +93,7 @@ export async function transaction<T>(
   }
 
   assertLocalAllowed();
-  local ??= startLocal().catch((error: unknown) => {
-    local = undefined;
-    throw error;
-  });
-  const db = await local;
+  const db = await localDb();
   const run = async <R = Record<string, unknown>>(text: string, params: unknown[] = []) =>
     (await db.query<R>(text, params)).rows;
   await db.exec("begin");

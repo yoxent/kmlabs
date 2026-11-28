@@ -44,7 +44,40 @@ directory is needed because Next refuses a second dev server in the same project
 --seed <file>    load a shop-copy.json at startup
 --dir <path>     use a different directory
 --port <n>       a different port
+--sync           copy the working tree in and regenerate, then exit
 ```
+
+### Editing code while `pg:dev` is running
+
+`.pglite-dev/` is a **copy**, so changing a real file does not reach the server
+running out of it. Refresh it without starting another server:
+
+```powershell
+npm run pg:sync
+```
+
+Next reloads the changed modules by itself. `--sync` deliberately leaves
+`.env.local` alone: its value never changes, and rewriting it is the one way this
+could ever point somewhere it should not.
+
+**What survives a sync.** The in-memory database now outlives a recompile, because
+`lib/db.ts` caches it on `globalThis` instead of a module variable. It did not
+always: `next dev` re-evaluates `lib/` on a server-side recompile, the cache went
+with it, and the seed loaded again — so a sync that touched `lib/` silently reset
+the shop to `test-data/shop-copy.json` and lost any save made since startup. Fixed
+2026-11-29.
+
+Two things still start a new database, and both say so:
+
+- **stopping the process** (`Ctrl+C`, a laptop restart), then `pg:dev` re-seeds
+  from whatever `test-data/shop-copy.json` holds
+- **`pg:fresh`**, which rebuilds the directory and reseeds
+
+So: changes made while testing persist across code edits, but not across a server
+restart. If an experiment must survive that, export it or re-run `db:copy`.
+
+Prefer this over starting a second copy on another port, which rebuilds the whole
+directory and leaves a stray server behind.
 
 Pass these through `node scripts/pglite-dev.mjs …` when you need more than the
 two npm scripts offer.

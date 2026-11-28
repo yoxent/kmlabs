@@ -1,10 +1,21 @@
 // webapp/index.html stays the source of the shop UI. This splits it into the
 // pieces a normal Next.js app serves: global CSS, the page markup, and a static
 // client script. Nothing is read from disk when a request arrives.
+//
+// The work is a function so another script can run it in a different directory.
+// scripts/pglite-dev.mjs does exactly that after copying sources into the copy:
+// the copied app/globals.css and public/kmlabs.js are generated from
+// webapp/index.html, and the source tree's own pair may be older than its HTML.
+// Regenerating in the copy is what keeps a served page matching its source.
 import { createHash } from "node:crypto";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 import { resolveDatabaseUrl } from "../lib/database-url.mjs";
 
+/* Only a deploy has to prove the database and the access code are configured.
+   A local copy has neither and must not be held to it. */
+function assertDeployConfigured() {
 if (process.env.VERCEL === "1") {
   if (resolveDatabaseUrl() === "") {
     console.error(
@@ -17,7 +28,15 @@ if (process.env.VERCEL === "1") {
     process.exit(1);
   }
 }
+}
 
+/* Rebuilds the generated files from webapp/index.html in whatever directory this
+   is run from. Exported so scripts/pglite-dev.mjs can regenerate the COPY after
+   it copies sources: copying is not enough, because the source tree's own
+   generated files can be older than its webapp/index.html, and copying those
+   stale results over a fresh copy is how a served page stops matching its own
+   source. */
+export async function buildApp() {
 const html = await readFile("webapp/index.html", "utf8").catch(() => "");
 const styleStart = html.indexOf("<style>");
 const styleEnd = html.indexOf("</style>");
@@ -70,3 +89,13 @@ await writeFile(
     `export const clientSrc = ${JSON.stringify(`/kmlabs.js?v=${version}`)};\n`,
 );
 console.log("prebuild: ok");
+}
+
+/* Run as a script: build the working tree. Run as an import, by a caller that
+   wants the same build somewhere else, nothing happens until it asks. Comparing
+   the entry point against this file is what tells the two apart, and it keeps
+   `npm run prebuild` and `node scripts/prebuild.mjs` working unchanged. */
+if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
+  assertDeployConfigured();
+  await buildApp();
+}
