@@ -103,3 +103,47 @@ test("the preset library is copied onto the line, never referenced", () => {
      removal rewrite an order. */
   assert.doesNotMatch(handler, /printPresetId/, "the line does not keep a pointer to the preset");
 });
+
+/* The Texts panel and the quotation dropdown are one list read twice. Sorting
+   the panel anywhere but through the shared comparator is how the two drift
+   apart: drawing `state.texts` straight into the markup leaves a new phrase at
+   the bottom of the list while the dropdown files it under its letter, which is
+   exactly what happened and is why this exists. */
+test("the Texts panel renders through the shared comparator", () => {
+  const start = html.indexOf("function renderTexts()");
+  assert.ok(start > 0, "the panel has a render function");
+  const body = html.slice(start, start + 900);
+  assert.match(body, /textPresetsByName\(ensureTexts\(\)\)/, "the panel sorts with textPresetsByName");
+  /* Reading the stored list into the markup unsorted is the regression. The sort
+     is a view: `state.texts` itself is never re-ordered to match. */
+  assert.doesNotMatch(body, /var list = ensureTexts\(\);/, "the panel does not draw the stored order");
+  assert.doesNotMatch(body, /\bstate\.texts\s*=/, "rendering never rewrites the stored list");
+});
+
+/* Adding and renaming are one rule. If either path writes its own check, the
+   two drift: a phrase refused by Add becomes acceptable by rename, or the other
+   way round, and the library ends up holding what the other path forbids. */
+test("both the Add box and an inline rename use the shared phrase rule", () => {
+  assert.match(html, /function addText\(text\) \{\s*var result = addTextPreset\(ensureTexts\(\), text\);/,
+    "Add goes through addTextPreset, which applies presetTextProblem");
+
+  const renameStart = html.indexOf('if (el.getAttribute("data-text-field") !== "text") return;');
+  assert.ok(renameStart > 0, "the rename handler is present");
+  const renameBody = html.slice(renameStart, renameStart + 2600);
+  assert.match(renameBody, /textRowProblem\(preset, /, "the rename checks with textRowProblem");
+  /* The check has to sit in both halves: typing writes the record, and leaving
+     the row is what decides an empty box is a removal. */
+  const blurAt = renameBody.indexOf('addEventListener("focusout"');
+  assert.ok(blurAt > 0, "the rename has a commit handler");
+  assert.match(renameBody.slice(0, blurAt), /textRowProblem\(preset, /, "typing checks too");
+  assert.match(renameBody.slice(blurAt), /textRowProblem\(preset, /, "leaving the row checks as well");
+  /* A refused rename must restore the stored words rather than leave the box
+     showing a phrase the record does not hold. */
+  assert.match(renameBody.slice(blurAt), /el\.value = preset\.text/, "a refused rename puts the stored words back");
+});
+
+test("a refused phrase is explained instead of silently dropped", () => {
+  assert.match(html, /function textRefusalReason\(reason\)/, "there is one place that words the reason");
+  assert.match(html, /toast\(textRefusalReason\(result\.reason\)\)/, "Add says why it refused");
+  assert.match(html, /draft\.setAttribute\("aria-invalid", "true"\)/, "the refused box is marked");
+});

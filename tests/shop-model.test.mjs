@@ -82,6 +82,8 @@ import {
   textPresetsByName,
   findTextPreset,
   addTextPreset,
+  presetTextProblem,
+  textPresetClash,
   mergeTextPresets,
   mergeQuoteRecords,
   syncFailure,
@@ -2981,13 +2983,20 @@ test("two presets cannot share an id", () => {
   assert.notEqual(list[0].id, list[1].id);
 });
 
-test("the dropdown is alphabetical even though the panel keeps insert order", () => {
+test("the panel and the dropdown both read alphabetically", () => {
   const list = normalizeTextPresets([
     { id: "a", text: "Zoe" },
     { id: "b", text: "ana" },
     { id: "c", text: "Mika" },
   ]);
+  /* The panel manages the list and the dropdown offers it; one order for both,
+     or a phrase is in two places at once. Case and digits are handled by the
+     shared comparator, so "ana" leads "Mika" and "Gray 2" leads "Gray 10". */
   assert.deepEqual(textPresetsByName(list).map((p) => p.text), ["ana", "Mika", "Zoe"]);
+  assert.deepEqual(textPresetsByName([{ id: "x", text: "Gray 10" }, { id: "y", text: "Gray 2" }])
+    .map((p) => p.text), ["Gray 2", "Gray 10"]);
+  /* Sorting is a view: the stored list keeps the order it was saved in, so a
+     page that never re-sorts cannot rewrite another device's record. */
   assert.deepEqual(list.map((p) => p.text), ["Zoe", "ana", "Mika"]);
 });
 
@@ -2996,14 +3005,63 @@ test("adding a phrase already listed returns the one that is there", () => {
   assert.equal(first.added, true);
   const again = addTextPreset(first.texts, " Rowena ");
   assert.equal(again.added, false);
+  assert.equal(again.reason, "duplicate");
   assert.equal(again.texts.length, 1);
   assert.equal(again.preset.id, first.preset.id);
+});
+
+test("a phrase already listed is refused however it is cased or spaced", () => {
+  /* The library is listed A to Z ignoring case, so "rowena" sits beside "Rowena"
+     and reads as the same phrase typed twice. Storing both would put two entries
+     that look alike in the dropdown. */
+  const first = addTextPreset([], "Rowena");
+  ["rowena", "  ROWENA  ", "Rowena\n"].forEach(function (typed) {
+    const again = addTextPreset(first.texts, typed);
+    assert.equal(again.added, false, "refused: " + typed);
+    assert.equal(again.reason, "duplicate");
+    assert.equal(again.texts.length, 1);
+  });
+});
+
+test("a phrase with a run of spaces inside is refused, not squeezed", () => {
+  /* Squeezing would store corrected words with no sign they were changed. The
+     shop is told instead, and keeps what it typed. */
+  const result = addTextPreset([], "h  e l l o");
+  assert.equal(result.added, false);
+  assert.equal(result.reason, "spacing");
+  assert.deepEqual(result.texts, []);
+  /* One space between letters is fine — it is only a run of two or more that is
+     a typo. */
+  const spaced = addTextPreset([], "h e l l o");
+  assert.equal(spaced.added, true);
+  assert.equal(spaced.texts[0].text, "h e l l o");
+});
+
+test("the ends of a phrase are trimmed before it is stored", () => {
+  const result = addTextPreset([], "\n  Happy Birthday \t ");
+  assert.equal(result.added, true);
+  assert.equal(result.texts[0].text, "Happy Birthday");
+  /* A phrase that is only space is empty, not a preset of nothing. */
+  assert.equal(presetTextProblem(" \t\n "), "empty");
+  assert.equal(presetTextProblem("ok"), "");
+  assert.equal(presetTextProblem("a  b"), "spacing");
+});
+
+test("a rename may not take words another preset holds", () => {
+  const list = normalizeTextPresets([{ id: "a", text: "Rowena" }, { id: "b", text: "Paulo" }]);
+  /* The row being renamed is not its own clash: its words are already its own. */
+  assert.equal(textPresetClash(list, "Rowena", "a"), null);
+  assert.equal(textPresetClash(list, "rowena", "b").id, "a");
+  /* Another preset's words, whatever the case. */
+  assert.equal(textPresetClash(list, "PAULO", "a").id, "b");
+  assert.equal(textPresetClash(list, "Someone", "a"), null);
 });
 
 test("an empty phrase is not stored as a preset", () => {
   const result = addTextPreset([], "   ");
   assert.equal(result.added, false);
   assert.equal(result.preset, null);
+  assert.equal(result.reason, "empty");
   assert.deepEqual(result.texts, []);
 });
 

@@ -1464,22 +1464,46 @@
      chevron column comes first so opening a palette never shifts the others, so
      the widths are named per column rather than by first-child. */
   table.mats{width:max-content;min-width:100%}
-  /* Name was the only column with no ceiling, so `width:max-content` let its text
-     input eat every spare pixel — 959px of a 1489px table — and pushed the row
-     past its container, which is what made the sideways scrollbar appear.
+  /* The name is the cell that earns spare width: it is the one column holding
+     words a person reads, so the input fills its cell rather than stopping short
+     of it and leaving a dead gap beside the field.
 
-     The cap goes on the input, not the cell: max-width on a table cell is
-     ignored in automatic layout, which is why capping `td.name` changed nothing.
-     The cell then sizes to whatever the input accepts. */
+     `width:100%` is what makes that a fill rather than a growth. The input takes
+     the width automatic table layout assigned the cell, and cannot ask for more,
+     so a long material name cannot widen the table. (A previous cap here was
+     `max-width:22rem`, added when an input with no width of its own ate every
+     spare pixel under `width:max-content`. `width:100%` fixes that at the cause:
+     the field follows the cell instead of driving it. Verified at 420, 700 and
+     1198px: the table fits its scroller with no sideways scroll in each.) */
   table.mats .name{min-width:15rem}
-  table.mats .name input{max-width:22rem}
+  table.mats .name input{width:100%;max-width:none}
   table.mats .num{width:7.75rem}
   table.mats .grams{width:6.75rem}
   table.mats .acts{width:1%;white-space:nowrap}
-  table.mats td.rate{font-weight:650;color:var(--ink)}
+  /* Each numeric column ends its figures on the same right edge as its heading,
+     where a column of numbers is read and added up. Two rules are at work:
+
+     A heading's label ends 28px from the cell edge: 14 of cell padding plus the
+     sort arrow's 8 and its 6px gap. A field's figure ends at the field padding
+     instead. Aligning them therefore means matching those paddings — 14 for a
+     plain figure, 26 for Net grams, which keeps room inside the field for its
+     `g`. The rate is plain text in the cell and carries its own ₱, so the cell
+     padding alone decides it.
+
+     The fields also have to be told to use their right edge at all. `text-align`
+     is set on the cells, but a field does not inherit it: an input starts its
+     text at the left of its box unless told otherwise, which is why "500" sat at
+     the far left of a 96px field under a heading flush against the right. */
+  table.mats td.num input{text-align:right}
   table.mats input{font-size:13px;padding:6px 8px}
-  table.mats .ctl.money input{padding-left:20px;padding-right:8px}
+  table.mats .ctl.money input{padding-left:20px;padding-right:13px}
+  /* This one also matches the grams field, which is `.ctl.has-suf` without the
+     `.money` class, so it is the rule that decides that column. 26 leaves room
+     inside the field for the `g` and puts the digits 13px short of where a plain
+     figure ends — the same 13 its heading is pulled back by below. */
   table.mats .has-suf input{padding-right:26px}
+  table.mats th.grams .th-sort{padding-right:13px}
+  table.mats td.rate{font-weight:650;color:var(--ink);padding-right:27px}
   /* ---------- material colors ---------- */
   /* The chevron sits in its own narrow column at the start of a spool row, so
      the panel under it reads as belonging to that spool and nothing has to
@@ -6168,12 +6192,16 @@
       filament: "",
       filField: el.getAttribute("data-filament-field") || "",
       printer: "",
-      prnField: el.getAttribute("data-printer-field") || ""
+      prnField: el.getAttribute("data-printer-field") || "",
+      text: "",
+      textField: el.getAttribute("data-text-field") || ""
     };
     var row = el.closest ? el.closest("[data-filament]") : null;
     if (row) mem.filament = row.getAttribute("data-filament") || "";
     var printerRow = el.closest ? el.closest("[data-printer]") : null;
     if (printerRow) mem.printer = printerRow.getAttribute("data-printer") || "";
+    var textRow = el.closest ? el.closest("[data-text]") : null;
+    if (textRow) mem.text = textRow.getAttribute("data-text") || "";
     try { mem.start = el.selectionStart; mem.end = el.selectionEnd; } catch (e) { mem.start = null; }
     return mem;
   }
@@ -6196,6 +6224,9 @@
     } else if (mem.printer && mem.prnField) {
       var printerHost = fieldByAttr(root, "data-printer", mem.printer);
       if (printerHost) el = fieldByAttr(printerHost, "data-printer-field", mem.prnField);
+    } else if (mem.text) {
+      var textHost = fieldByAttr(root, "data-text", mem.text);
+      if (textHost) el = fieldByAttr(textHost, "data-text-field", mem.textField);
     }
     if (!el || typeof el.focus !== "function") return;
     el.focus();
@@ -7267,13 +7298,19 @@
     return n === 1 ? "1 preset text" : n + " preset texts";
   }
 
-  /* The list is drawn in the order it was saved, which is why this does not use
-     `textPresetsByName` — that order belongs to the dropdown, where a phrase is
-     looked up rather than managed. */
+  /* The panel and the quotation's dropdown are the same list read twice, so both
+     go through `textPresetsByName`: a phrase added here lands in alphabetical
+     place rather than at the bottom, and the two views cannot disagree. A copy
+     is returned, so `state.texts` keeps whatever order it was saved in — the
+     panel only presents it.
+
+     Renaming a row can move it, because its words are what it is sorted by. The
+     rebuild takes the caret with it (`captureFieldFocus` knows a preset row),
+     so continuing to type never lands in a different phrase. */
   function renderTexts() {
     var host = $("#textList");
     if (!host) return;
-    var list = ensureTexts();
+    var list = textPresetsByName(ensureTexts());
     var summary = document.getElementById("textsSummary");
     if (summary) summary.textContent = textsSummaryText();
     var sig = list.map(function (p) { return p.id + "=" + p.text; }).join("\u001f");
@@ -7295,18 +7332,41 @@
     restoreFieldFocus(host, mem);
   }
 
+  /* Why a typed phrase was refused, said in the same words the rule uses so a
+     person can fix it without guessing. */
+  function textRefusalReason(reason) {
+    if (reason === "spacing") return "Use one space at a time";
+    if (reason === "duplicate") return "That text is already listed";
+    if (reason === "limit") return "The list is full";
+    return "Type a phrase first";
+  }
+
+  /* Mark the Add box while its words are refused, so the reason sits on the
+     control that caused it instead of only flashing past in a toast. */
+  function markTextDraft(reason) {
+    var draft = $("#textDraft");
+    if (!draft) return;
+    var field = draft.closest(".text-add");
+    if (field) field.classList.toggle("needs-attention", !!reason);
+    if (reason) draft.setAttribute("aria-invalid", "true");
+    else draft.removeAttribute("aria-invalid");
+  }
+
   function addText(text) {
     var result = addTextPreset(ensureTexts(), text);
-    if (!result.added && !result.preset) return null;
-    state.texts = result.texts;
     if (result.added) {
+      state.texts = result.texts;
+      markTextDraft("");
       save();
       renderTexts();
       toast("Text added");
+      return result.preset;
     }
-    /* Already in the list: point at it rather than storing a second copy, so the
-       same phrase never appears twice in the dropdown. */
-    return result.preset;
+    /* Refused: the list is untouched, so say why and leave the words in the box
+       for the shop to correct. */
+    markTextDraft(result.reason);
+    toast(textRefusalReason(result.reason));
+    return null;
   }
 
   function removeTextPreset(id) {
@@ -7321,11 +7381,31 @@
     toast("Text removed");
   }
 
+  /* Mark one preset row's field while its words are refused, using the same
+     invalid style the rest of the app uses for a rejected value. */
+  function markTextRow(el, bad) {
+    if (!el) return;
+    if (bad) el.setAttribute("aria-invalid", "true");
+    else el.removeAttribute("aria-invalid");
+  }
+
+  /* Whether a typed phrase may become the preset's words, and why not. The
+     phrase is checked against the other presets, never against itself: a row
+     must not clash with the words already on it. */
+  function textRowProblem(preset, value) {
+    var problem = presetTextProblem(value);
+    if (problem) return problem;
+    if (textPresetClash(ensureTexts(), value, preset.id)) return "duplicate";
+    return "";
+  }
+
   function wireTexts() {
     var add = $("#btnAddText");
     var draft = $("#textDraft");
     var commit = function () {
       if (!draft) return;
+      /* `addText` returns null when the words were refused, so the box keeps
+         them for correction instead of clearing as if they had been added. */
       var preset = addText(draft.value);
       if (preset) { draft.value = ""; draft.focus(); }
     };
@@ -7340,7 +7420,13 @@
     var host = $("#textList");
     if (!host) return;
     /* Typing in a preset renames it in place. The line keeps its own words, so a
-       rename never reaches an order already saved. */
+       rename never reaches an order already saved.
+
+       The words are only written to the record once they pass the same rule Add
+       uses — no leading or trailing space, no double spaces, no phrase another
+       preset already holds. A rejected phrase is flagged on the row and stays
+       in the box: writing it as typed would put a bad phrase in the shared
+       record for every device, which is the one thing this handler must not do. */
     host.addEventListener("input", function (ev) {
       var el = ev.target;
       if (!(el instanceof Element)) return;
@@ -7348,7 +7434,15 @@
       var row = el.closest("[data-text]");
       var preset = row ? findTextPresetById(row.getAttribute("data-text")) : null;
       if (!preset) return;
-      preset.text = String(el.value || "");
+      var value = String(el.value || "");
+      var problem = textRowProblem(preset, value);
+      markTextRow(el, problem);
+      /* Every fault is held back from the record, including an empty box: a
+         preset of no words would be dropped by `normalizeTextPresets` on the
+         next pull and vanish without the shop asking. Leaving the row is what
+         decides — an empty box there is a removal. */
+      if (problem) return;
+      preset.text = value.trim();
       save();
     });
     host.addEventListener("focusout", function (ev) {
@@ -7358,17 +7452,28 @@
       var row = el.closest("[data-text]");
       var preset = row ? findTextPresetById(row.getAttribute("data-text")) : null;
       if (!preset) return;
-      var trimmed = String(preset.text || "").trim();
+      var typed = String(el.value || "").trim();
       /* An emptied row is a removal, the same way an empty other-cost line is:
          a preset of no words cannot be chosen and would only take up a slot. */
-      if (!trimmed) {
+      if (!typed) {
         state.texts = ensureTexts().filter(function (p) { return p.id !== preset.id; });
         save();
         renderTexts();
         return;
       }
-      preset.text = trimmed;
-      el.value = trimmed;
+      var problem = textRowProblem(preset, typed);
+      if (problem) {
+        /* Refused on leaving the row: put back the words that were last stored,
+           so the box never shows a phrase the record does not hold. */
+        markTextRow(el, true);
+        el.value = preset.text;
+        toast(textRefusalReason(problem));
+        return;
+      }
+      markTextRow(el, false);
+      preset.text = typed;
+      el.value = typed;
+      save();
     });
     host.addEventListener("click", function (ev) {
       var t = ev.target;
