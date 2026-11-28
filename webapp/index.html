@@ -676,6 +676,21 @@
     font-size:14px;font-weight:600;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;
   }
   .litem .lprod{font-size:12px;color:var(--km-muted);line-height:1.4}
+  /* A recorded cost that no longer matches today's rates. Muted rather than
+     alarming: it is information about history, not a problem to fix. */
+  .litem .lcost{font-size:12px;color:var(--km-muted);line-height:1.4;opacity:.85;border-left:2px solid var(--line);padding-left:7px;margin-top:5px;width:max-content;max-width:100%}
+  /* The disclosure: dotted, like every other explained figure in the app. */
+  .litem .lcost.sect-tip{cursor:help;text-decoration:underline dotted;text-decoration-color:color-mix(in srgb, currentColor 70%, transparent);text-underline-offset:3px}
+  .litem .lcost.sect-tip:focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:3px}
+  /* A tip that is pinned to the viewport has no width to inherit, so it is sized
+     here rather than by its parent text. */
+  .lcost .sect-tip-box{position:absolute;width:max-content;max-width:min(300px,70vw);pointer-events:none}
+  .lcost-tip-head{font-weight:650}
+  .lcost-tip-sub{font-variant-numeric:tabular-nums}
+  .lcost-tip-past{color:var(--km-muted);font-size:11.5px;margin-top:2px}
+  .lcost-tip-row{display:grid;grid-template-columns:1fr auto;gap:12px;font-variant-numeric:tabular-nums}
+  .lcost-tip-when{color:var(--km-muted)}
+  .lcost-tip-amt{text-align:right}
   .gt{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
   .gt .lab{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--km-muted);font-weight:600}
   .gt .val{font-size:24px;font-weight:680;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
@@ -773,6 +788,11 @@
   .qpaper .qpay .val{font-size:15px;font-weight:650;color:var(--ink);font-variant-numeric:tabular-nums}
   .qpaper .qpay.balance{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
   .qpaper .qpay.balance .val{font-weight:700}
+  /* The goods total, separated from the table so the down payment below it has
+     a number it is visibly half of. */
+  .qpaper .qpay.subtotal{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);align-items:baseline}
+  .qpaper .qpay.subtotal .lab{color:var(--ink-2);font-weight:650}
+  .qpaper .qpay.subtotal .val{font-size:16px;font-weight:700}
   .qpaper .qnotes{margin-top:16px;padding-top:12px;border-top:1px solid var(--line);font-size:11.5px;color:var(--km-muted);white-space:pre-wrap}
   .qpaper .qempty{padding:22px 0;color:var(--km-muted);text-align:center;font-size:12px}
   .req{color:var(--destructive);font-weight:600}
@@ -840,28 +860,60 @@
     letter-spacing:.02em;
   }
   /* Client information sits under buyer details and never reaches the preview. */
-  .client-fold,.special-fold{margin-top:14px;border-top:1px solid var(--line-2)}
-  .client-toggle,.special-toggle{
+  .client-fold,.special-fold,.fee-fold{margin-top:14px;border-top:1px solid var(--line-2)}
+  .client-toggle,.special-toggle,.fee-toggle{
     appearance:none;border:0;background:transparent;color:inherit;font:inherit;
     width:100%;display:flex;align-items:center;gap:10px;padding:12px 0;cursor:pointer;text-align:left;
   }
   .client-toggle:hover .client-toggle-label,
-  .special-toggle:hover .special-toggle-label{color:var(--ink)}
-  .client-toggle:focus-visible,.special-toggle:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
-  .client-toggle-label,.special-toggle-label{
+  .special-toggle:hover .special-toggle-label,
+  .fee-toggle:hover .fee-toggle-label{color:var(--ink)}
+  .client-toggle:focus-visible,.special-toggle:focus-visible,
+  .fee-toggle:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+  .client-toggle-label,.special-toggle-label,.fee-toggle-label{
     font-size:12px;font-weight:650;letter-spacing:.02em;text-transform:uppercase;color:var(--km-muted);
   }
-  .client-toggle .sub,.special-toggle .sub{margin-left:auto;font-size:12px;color:var(--muted-2);font-weight:400}
-  .client-toggle .chev,.special-toggle .chev{
+  .client-toggle .sub,.special-toggle .sub,.fee-toggle .sub{margin-left:auto;font-size:12px;color:var(--muted-2);font-weight:400}
+  .client-toggle .chev,.special-toggle .chev,.fee-toggle .chev{
     width:7px;height:7px;flex:none;color:var(--muted-2);
     border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;
     transform:translateY(-1px) rotate(45deg);
   }
   .client-fold.is-collapsed .client-toggle .chev,
-  .special-fold.is-collapsed .special-toggle .chev{transform:translateY(1px) rotate(-45deg)}
-  .client-body,.special-body{display:flex;flex-direction:column;gap:12px;padding:0 0 2px}
+  .special-fold.is-collapsed .special-toggle .chev,
+  .fee-fold.is-collapsed .fee-toggle .chev{transform:translateY(1px) rotate(-45deg)}
+  .client-body,.special-body,.fee-body{display:flex;flex-direction:column;gap:12px;padding:0 0 2px}
   .client-body[hidden],.client-fold.is-collapsed .client-body,
-  .special-body[hidden],.special-fold.is-collapsed .special-body{display:none}
+  .special-body[hidden],.special-fold.is-collapsed .special-body,
+  .fee-body[hidden],.fee-fold.is-collapsed .fee-body{display:none}
+  /* The Quote and Buyer cards fold from their own header, so the two panels a
+     quote is written in can be put away without losing what is in them. The
+     header keeps its height either way, so the card does not jump when it
+     closes. The button lies over the header: the whole strip is the target,
+     and the heading stays real text instead of becoming a button label. */
+  .card-h-fold{position:relative}
+  .card-h-fold:hover h2{color:var(--ink)}
+  /* The meta text and the caret travel together at the right edge, so adding
+     the caret does not push the sub into the middle of the strip. */
+  .fold-right{display:flex;align-items:center;gap:8px;margin-left:auto}
+  .card-h-hit{
+    position:absolute;inset:0;width:100%;padding:0;border:0;border-radius:inherit;
+    background:transparent;cursor:pointer;
+  }
+  .card-h-hit:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
+  /* Screen-reader-only text: the header strip is a button, so its words have to
+     live somewhere the eye does not read twice. */
+  .sr-only{
+    position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;
+    overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;
+  }
+  .fold-chev{
+    width:7px;height:7px;flex:none;margin-left:2px;color:var(--muted-2);
+    border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;
+    transform:translateY(-1px) rotate(45deg);transition:transform .15s ease;
+  }
+  .card.is-collapsed > .card-b{display:none}
+  .card.is-collapsed > .card-h-fold .fold-chev{transform:translateY(1px) rotate(-45deg)}
   .special-rows{display:flex;flex-direction:column;gap:10px}
   .special-row{display:grid;grid-template-columns:minmax(7rem,8.5rem) minmax(0,1fr) auto;gap:8px;align-items:end}
   .special-row .field{margin:0}
@@ -994,6 +1046,8 @@
   }
   .cust-stat .lab{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:650}
   .cust-stat .val{font-size:20px;font-weight:680;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.01em;margin-top:2px}
+  /* How much of the cost figure is an estimate rather than a recorded fact. */
+  .cust-stat .cust-note{font-size:11px;color:var(--km-muted);line-height:1.35;margin-top:3px}
   /* The info control sits on the right of the figure it explains. The card
      stays a status reading; the button is only the way into the breakdown. */
   .cust-stat.has-action{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -1101,6 +1155,16 @@
   }
   .issue-mark:hover{border-color:var(--amber)}
   .issue-mark:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+  /* The same gutter, finished: a green tick on a complete order. Sized and
+     placed like the count so a column of rows reads down one line. */
+  .done-mark{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:18px;height:18px;border-radius:50%;cursor:pointer;
+    color:var(--green);background:var(--green-soft);
+    border:1px solid color-mix(in oklch, var(--green) 45%, var(--line));
+  }
+  .done-mark svg{width:11px;height:11px;display:block}
+  .done-mark:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
   .issue-tip-head{display:block;font-weight:650;margin-bottom:4px}
   /* The row itself is tinted very slightly, so an unfinished order is findable
      without reading twenty numbers. Kept faint enough not to fight the status
@@ -2300,6 +2364,7 @@
           <div class="quote-actions">
             <button class="btn ghost" id="btnNewQuote" type="button">New quote</button>
             <button class="btn blue" id="btnSaveQuote" type="button">Save quote</button>
+            <button class="btn" id="btnRecalcCosts" type="button" title="Replace the recorded cost on this order's lines with today's rates">Recalculate costs</button>
           </div>
           <div class="preview-actions">
             <button class="btn" id="btnPreviewImage" type="button">Preview image</button>
@@ -2309,12 +2374,16 @@
           </div>
         </div>
         <div class="qeditor stack">
-          <section class="card">
-            <div class="card-h">
+          <section class="card" id="qQuoteCard">
+            <div class="card-h card-h-fold">
               <h2>Quote</h2>
-              <span class="sub">Saved in this browser</span>
+              <span class="fold-right">
+                <span class="sub">Saved in this browser</span>
+                <span class="fold-chev" aria-hidden="true"></span>
+              </span>
+              <button class="card-h-hit" type="button" id="qQuoteToggle" aria-expanded="true" aria-controls="qQuoteBody"><span class="sr-only">Fold the Quote panel</span></button>
             </div>
-            <div class="card-b">
+            <div class="card-b" id="qQuoteBody">
               <div class="grid-3">
                 <div class="field">
                   <label for="qNumberText">Quote no.</label>
@@ -2391,11 +2460,15 @@
             </div>
           </section>
 
-          <section class="card">
-            <div class="card-h">
+          <section class="card" id="qBuyerCard">
+            <div class="card-h card-h-fold">
               <h2>Buyer</h2>
+              <span class="fold-right">
+                <span class="fold-chev" aria-hidden="true"></span>
+              </span>
+              <button class="card-h-hit" type="button" id="qBuyerToggle" aria-expanded="true" aria-controls="qBuyerBody"><span class="sr-only">Fold the Buyer panel</span></button>
             </div>
-            <div class="card-b">
+            <div class="card-b" id="qBuyerBody">
               <div class="field" id="qBuyerField">
                 <div class="buyer-row">
                   <div class="field buyer-name">
@@ -2458,26 +2531,6 @@
               <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
                 <button class="btn" id="btnAddLine" type="button">Add line</button>
               </div>
-              <div class="grid-3" style="margin-top:12px">
-                <div class="field">
-                  <label for="qPacking">Packing</label>
-                  <div class="ctl money"><span class="pre">₱</span>
-                    <input type="number" id="qPacking" min="0" step="1" inputmode="decimal" value="0" />
-                  </div>
-                </div>
-                <div class="field">
-                  <label for="qRushFee">Rush fee</label>
-                  <div class="ctl money"><span class="pre">₱</span>
-                    <input type="number" id="qRushFee" min="0" step="1" inputmode="decimal" value="0" />
-                  </div>
-                </div>
-                <div class="field">
-                  <label for="qShipping">Shipping</label>
-                  <div class="ctl money"><span class="pre">₱</span>
-                    <input type="number" id="qShipping" min="0" step="1" inputmode="decimal" value="0" />
-                  </div>
-                </div>
-              </div>
               <div class="special-fold is-collapsed" id="qSpecialFold">
                 <button class="special-toggle" type="button" id="qSpecialToggle" aria-expanded="false" aria-controls="qSpecialBody">
                   <span class="special-toggle-label">Special requests</span>
@@ -2489,6 +2542,41 @@
                   <div>
                     <button class="btn" type="button" id="qAddSpecial">Add special request</button>
                   </div>
+                </div>
+              </div>
+              <!-- Fees on carrying the order, kept apart from the items so the
+                   down payment can be half the goods alone. This fold sits below
+                   Special requests: a special request belongs to the pieces and
+                   counts toward the down payment, while these three are charged
+                   on top of the order. -->
+              <div class="fee-fold is-collapsed" id="qFeeFold">
+                <button class="fee-toggle" type="button" id="qFeeToggle" aria-expanded="false" aria-controls="qFeeBody">
+                  <span class="fee-toggle-label">Packing, rush fee &amp; shipping</span>
+                  <span class="sub" id="qFeeSummary">None</span>
+                  <span class="chev" aria-hidden="true"></span>
+                </button>
+                <div class="fee-body" id="qFeeBody" hidden>
+                  <div class="grid-3">
+                    <div class="field">
+                      <label for="qPacking">Packing</label>
+                      <div class="ctl money"><span class="pre">₱</span>
+                        <input type="number" id="qPacking" min="0" step="1" inputmode="decimal" value="0" />
+                      </div>
+                    </div>
+                    <div class="field">
+                      <label for="qRushFee">Rush fee</label>
+                      <div class="ctl money"><span class="pre">₱</span>
+                        <input type="number" id="qRushFee" min="0" step="1" inputmode="decimal" value="0" />
+                      </div>
+                    </div>
+                    <div class="field">
+                      <label for="qShipping">Shipping</label>
+                      <div class="ctl money"><span class="pre">₱</span>
+                        <input type="number" id="qShipping" min="0" step="1" inputmode="decimal" value="0" />
+                      </div>
+                    </div>
+                  </div>
+                  <p class="note">These three are charged on top of the order and are not part of the 50% down payment.</p>
                 </div>
               </div>
               <div class="gt">
@@ -2571,17 +2659,20 @@
         </div>
         <div class="cust-stat">
           <div class="lab sect-tip tip-end" tabindex="0">Total manufacturing cost<span class="sect-tip-box" role="tooltip">
-            <span>Sum of each line's cost to make, at today's material prices and shop rates. Test quotes are left out.</span>
+            <span>Sum of each line's cost to make. A saved line uses the cost recorded when it was first saved, so changing a spool price or a product recipe does not rewrite an order already history. Test quotes are left out.</span>
+            <span>A line saved before costs were recorded uses today's material prices and shop rates. A note under this figure says how many still do; Recalculate costs on an order moves it onto today's rates.</span>
             <span>Line cost = unit cost × quantity.</span>
             <span>Unit cost = (material + machine + labor + failure) ÷ pieces that succeeded + design + hardware + finishing + packaging + other.</span>
             <span>Material is grams × ₱ per gram. Machine is print hours × the printer's hourly rate. Failure is that percentage of material, machine, and labor, and only when every planned piece succeeded.</span>
             <span>A custom item has no recipe, so it adds ₱0. Packing, rush fee, shipping, special request, and the line discount are not part of this cost.</span>
           </span></div>
           <div class="val" id="custCost">₱0.00</div>
+          <div class="cust-note" id="custCostNote" hidden></div>
         </div>
         <div class="cust-stat">
           <div class="lab sect-tip tip-end" tabindex="0">Total profit<span class="sect-tip-box" role="tooltip">
             <span>Total value minus total manufacturing cost. Test quotes are left out of both.</span>
+            <span>Like the cost above, a line uses the cost recorded when it was saved, so this figure is history rather than today's estimate.</span>
             <span>Items with no product behind them have no cost to subtract, so their full price counts as profit.</span>
           </span></div>
           <div class="val profit-val" id="custProfit">₱0.00</div>
@@ -3350,11 +3441,49 @@
       printText: typeof l.printText === "string" ? l.printText : undefined,
       /* Buyer note for this product line only. */
       notes: typeof l.notes === "string" ? l.notes : "",
+      /* What this line cost to make when it was first saved. Optional: a line
+         recorded before snapshots existed has none and is costed at today's
+         rates, which the Customers tab says out loud. Round-tripping it here is
+         what keeps it — this function rebuilds the line from a fixed key list,
+         so anything missing from it is dropped on the next save. */
+      costSnapshot: normalizeCostSnapshot(l.costSnapshot),
+      /* What this line used to cost, newest first. Read-only: it records changes
+         made by Recalculate costs and never decides what the line costs now. */
+      costHistory: normalizeCostHistory(l.costHistory),
       /* A quantity the shop asked for and the line could not give, kept so the
          allocation line can explain the refusal after the re-render that follows
          it. Cleared as soon as a value that fits is entered. */
       qtyOverflow: normalizeQtyOverflow(l.qtyOverflow)
     };
+  }
+  function normalizeCostSnapshot(raw) {
+    if (!raw || typeof raw !== "object") return undefined;
+    var productId = typeof raw.productId === "string" ? raw.productId : "";
+    if (!productId) return undefined;
+    var totalLoss = raw.totalLoss === true;
+    var unit = num(raw.unitCost, NaN);
+    if (!totalLoss && (!isFinite(unit) || unit < 0)) return undefined;
+    var at = typeof raw.at === "string" && raw.at ? raw.at : "";
+    if (!at) return undefined;
+    var snap = {
+      productId: productId,
+      unitCost: totalLoss ? null : unit,
+      totalLoss: totalLoss,
+      at: at
+    };
+    /* Only a total-loss line reads this. Writing it on every line would put a
+       field back that a normal capture deliberately leaves out. */
+    if (totalLoss) snap.batchCost = Math.max(0, num(raw.batchCost, 0));
+    return snap;
+  }
+  function normalizeCostHistory(raw) {
+    if (!Array.isArray(raw)) return [];
+    var out = [];
+    raw.forEach(function (row) {
+      var snap = normalizeCostSnapshot(row);
+      if (snap) out.push(snap);
+    });
+    return out;
   }
   /* Keep in step with lib/quote-print.mjs. */
   function normalizePrintTexts(raw) {
@@ -3583,12 +3712,12 @@
   }
 
   function quoteChargeBlockHtml(line) {
-    if (line.kind === "specialRequestGroup") {
+    if (line.kind === "specialRequestGroup" || line.kind === "feeGroup") {
       var items = Array.isArray(line.items) ? line.items : [];
       return "<div class=\"qcharge-group\"><span class=\"lab\">" + esc(line.label) + "</span>"
         + items.map(function (item) {
             return "<div class=\"qcharge-item\"><span class=\"lab\">"
-              + esc(item.note || "—")
+              + esc(item.note || item.label || "—")
               + "</span><span class=\"val\">" + money(item.amount) + "</span></div>";
           }).join("")
         + "</div>";
@@ -3596,17 +3725,20 @@
     return "<div class=\"qcharge\"><span class=\"lab\">" + esc(line.label) + "</span>"
       + "<span class=\"val\">" + money(line.amount) + "</span></div>";
   }
-  /* Half the shown total is the down payment, rounded to cents. Parentheses on
-     that amount mean it is already inside the total. Remaining balance follows
-     payment status: pending still owes the whole total, DP paid owes the total
-     minus the down payment, and fully paid owes nothing. */
-  function quotePaymentSplit(total, payStatus) {
+  /* Half the items is the down payment, rounded to cents. Packing, rush fee, and
+     shipping are fees on carrying the order, so they are not part of what gets
+     halved; they are billed in full. Parentheses on that amount mean it is
+     already inside the total. Remaining balance follows payment status: pending
+     still owes the whole total, DP paid owes the total minus the down payment,
+     and fully paid owes nothing. */
+  function quotePaymentSplit(total, payStatus, downBase) {
     var centsTotal = Math.round((Number(total) || 0) * 100);
-    var down = Math.round(centsTotal * 0.5);
+    var centsBase = Math.round((Number(downBase) || 0) * 100);
+    var down = Math.round(centsBase * 0.5);
     var pay = payStatus || "Pending";
     var balanceCents = centsTotal;
     if (pay === "Fully Paid" || pay === "Paid") balanceCents = 0;
-    else if (pay === "DP paid") balanceCents = centsTotal - down;
+    else if (pay === "DP paid") balanceCents = Math.max(0, centsTotal - down);
     return { down: down / 100, balance: balanceCents / 100 };
   }
   function suggestedUnitPrice(productId) {
@@ -3719,7 +3851,10 @@
   function completedRecords() {
     return state.quotes.filter(isCompleted);
   }
-  /* A stable description of the parts of a record that must not change. */
+  /* A stable description of the parts of a record that must not change.
+     Deliberately not every field: `costSnapshot` is bookkeeping about what the
+     work cost, not part of what the buyer agreed, so an older export that lacks
+     it still imports. Including it would make every such export fail. */
   function recordFingerprint(q) {
     return JSON.stringify({
       buyer: q.buyer || "", contact: q.contact || "", address: q.address || "",
@@ -6520,6 +6655,84 @@
     return bits.join(", ");
   }
 
+  /* What this line's recorded cost says against today's rates. Empty when the
+     two agree, because a cost that is still accurate is not news; empty too for
+     a line with no capture, which is a legacy line the Customers tab counts.
+
+     The product may be gone. Its recorded cost still stands, so the mark says so
+     instead of showing a today figure that no longer exists. */
+  function lineCostMarkText(line) {
+    if (!lineCostIsSnapshotted(line)) return "";
+    var snap = line.costSnapshot;
+    var locked = money(snap.totalLoss === true ? snap.batchCost : snap.unitCost);
+    var product = findProduct(line.productId);
+    if (!product) return "Cost " + locked + " locked · product removed";
+    var today = pieceCost(product, compute(state.inputs));
+    if (!today) return "";
+    var todayUnit = today.totalLoss === true ? today.batchCost : today.cost;
+    var was = snap.totalLoss === true ? snap.batchCost : snap.unitCost;
+    if (!isFinite(Number(todayUnit)) || !isFinite(Number(was))) return "";
+    /* Half a centavo: a difference smaller than that is rounding, not a rate
+       change worth pointing at. */
+    if (Math.abs(Number(todayUnit) - Number(was)) < 0.005) return "";
+    return "Cost " + money(was) + " locked · today " + money(todayUnit);
+  }
+  function lineCostMarkHtml(line) {
+    var text = lineCostMarkText(line);
+    if (!text) return "";
+    var tipId = "lcost-" + String(line.id || "").replace(/[^A-Za-z0-9_-]/g, "");
+    return "<div class=\"lcost sect-tip pin-tip\" tabindex=\"0\" aria-describedby=\"" + esc(tipId) + "\">"
+      + esc(text)
+      + "<span class=\"sect-tip-box\" role=\"tooltip\" id=\"" + esc(tipId) + "\">"
+      + lineCostHistoryBoxHtml(line)
+      + "</span></div>";
+  }
+
+  /* What the line's recorded cost used to be, newest first. Reading only: there
+     is no control here, because choosing an old basis would let a margin that
+     never happened be presented as this order's margin. Recalculate costs is the
+     one way a figure changes, and it is on the toolbar where it says so. */
+  function lineCostHistoryBoxHtml(line) {
+    var rows = costHistoryFor(line);
+    var snap = line.costSnapshot;
+    var head = "<span class=\"lcost-tip-head\">Recorded cost</span>";
+    if (!rows.length) {
+      return head
+        + "<span>" + esc(shortDate(snap && snap.at)) + " · " + esc(lineCostFigure(snap)) + "</span>"
+        + "<span>Recalculate costs records a new figure and keeps this one here.</span>";
+    }
+    return head
+      + "<span class=\"lcost-tip-sub\">Costed " + esc(shortDate(snap && snap.at)) + " · "
+      + esc(lineCostFigure(snap)) + "</span>"
+      + "<span class=\"lcost-tip-past\">Replaced earlier:</span>"
+      + rows.map(function (c) {
+          return "<span class=\"lcost-tip-row\">"
+            + "<span class=\"lcost-tip-when\">" + esc(shortDate(c.at)) + "</span>"
+            + "<span class=\"lcost-tip-amt\">" + esc(lineCostFigure(c)) + "</span>"
+            + "</span>";
+        }).join("");
+  }
+  function lineCostFigure(snap) {
+    if (!snap) return "—";
+    return money(snap.totalLoss === true ? snap.batchCost : snap.unitCost);
+  }
+  /* A capture's timestamp as a person reads a date. The time is included because
+     two recalculations on one day are otherwise the same row twice.
+     Bad input returns the raw string rather than "Invalid Date", which a tooltip
+     should never show. */
+  function shortDate(iso) {
+    var t = Date.parse(String(iso || ""));
+    if (!isFinite(t)) return String(iso || "");
+    var d = new Date(t);
+    var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    var h = d.getHours();
+    var mins = String(d.getMinutes()).padStart(2, "0");
+    var ampm = h >= 12 ? "PM" : "AM";
+    h = h % 12 || 12;
+    return String(d.getDate()) + " " + months[d.getMonth()] + " " + d.getFullYear()
+      + ", " + h + ":" + mins + " " + ampm;
+  }
+
   /* While the product is still in the catalog, the line shows every part as it
      is made now. The stored sentence is only the record for a product that has
      since been removed. */
@@ -7172,8 +7385,11 @@
 
   var qEls = {};
   function qInit() {
-    ["qBuyer","qDeliveryMode","qNumberText","qDate","qDeliveryDate","qNotes","qPacking","qRushFee","qShipping","qSpecialFold","qSpecialToggle","qSpecialBody","qSpecialList","qSpecialSummary","qAddSpecial","qLines","qGrand","qPreview","qLineCount","qSavedAt","qShowNumber","qShowProduction","qShowDiscount","qShowColors","qShowPrint","qShowSpecialRequest","qShowNotes","qIsTest","qDeleteSaved","qOrderStatus","qPayStatus","qDeliveryStatus","qProductionStatus","qClientFold","qClientToggle","qClientBody","qContact","qAddress","qSocials","qAddSocial"]
+    ["qBuyer","qDeliveryMode","qNumberText","qDate","qDeliveryDate","qNotes","qPacking","qRushFee","qShipping","qFeeFold","qFeeToggle","qFeeBody","qFeeSummary","qSpecialFold","qSpecialToggle","qSpecialBody","qSpecialList","qSpecialSummary","qAddSpecial","qLines","qGrand","qPreview","qLineCount","qSavedAt","qShowNumber","qShowProduction","qShowDiscount","qShowColors","qShowPrint","qShowSpecialRequest","qShowNotes","qIsTest","qDeleteSaved","qOrderStatus","qPayStatus","qDeliveryStatus","qProductionStatus","qClientFold","qClientToggle","qClientBody","qContact","qAddress","qSocials","qAddSocial","qQuoteCard","qQuoteToggle","qQuoteBody","qBuyerCard","qBuyerToggle","qBuyerBody"]
       .forEach(function (id) { qEls[id] = document.getElementById(id); });
+    /* The recorded-cost mark carries a pinned tip, because the line list is
+       rebuilt and a plain tooltip would be cut off by the panel. */
+    wirePinTips(qEls.qLines);
     /* The blank first entry is a real choice: a quote with no mode chosen must
        stay that way instead of silently claiming the first option. */
     if (qEls.qDeliveryMode) {
@@ -7288,9 +7504,32 @@
     var pay = q.payStatus || "";
     var billSettled = (pay === "Fully Paid" || pay === "Paid") ? " settled" : "";
     var downSettled = (pay === "DP paid" || billSettled) ? " settled" : "";
-    html += "<div class=\"qsum" + billSettled + "\"><span class=\"lab\">Total</span><span class=\"val\">" + money(total) + "</span></div>";
-    var split = quotePaymentSplit(total, pay);
+    /* The summary reads downward as arithmetic: what the items cost, the half
+       due now, what is added on top, and what is left. The goods subtotal is
+       printed only when fees are charged, because the down payment underneath
+       it is half of that number rather than half of the grand total, and
+       without it the two figures look inconsistent. With no fees the subtotal
+       and the total are the same number, so it is shown once. */
+    var goodsTotal = quoteDownPaymentBase(q);
+    var feeTotal = quoteFeesTotal(q);
+    var split = quotePaymentSplit(total, pay, goodsTotal);
+    if (feeTotal > 0) {
+      html += "<div class=\"qpay subtotal\"><span class=\"lab\">Items subtotal</span><span class=\"val\">" + money(goodsTotal) + "</span></div>";
+    } else {
+      html += "<div class=\"qsum" + billSettled + "\"><span class=\"lab\">Total</span><span class=\"val\">" + money(total) + "</span></div>";
+    }
     html += "<div class=\"qpay" + downSettled + "\"><span class=\"lab\">Down payment (50%)</span><span class=\"val\">(" + money(split.down) + ")</span></div>";
+    /* Packing, rush fee, and shipping sit below the down payment rather than
+       under the items: they are not goods, and next to the item table they read
+       as another line of the order. The subtotal above already shows what the
+       half is half of, so no note explains it in words. */
+    var feeBlocks = quoteFeeLines(q);
+    feeBlocks.forEach(function (line) {
+      html += quoteChargeBlockHtml(line);
+    });
+    if (feeBlocks.length) {
+      html += "<div class=\"qsum" + billSettled + "\"><span class=\"lab\">Total</span><span class=\"val\">" + money(total) + "</span></div>";
+    }
     html += "<div class=\"qpay balance" + billSettled + "\"><span class=\"lab\">Remaining balance</span><span class=\"val\">" + money(split.balance) + "</span></div>";
     if (q.showNotes === true && q.notes && q.notes.trim()) {
       html += "<div class=\"qnotes\">" + esc(q.notes.trim()) + "</div>";
@@ -7312,6 +7551,7 @@
     setIfIdle(qEls.qPacking, q.packing || 0);
     setIfIdle(qEls.qRushFee, q.rushFee || 0);
     setIfIdle(qEls.qShipping, q.shipping || 0);
+    syncFeePanel(q);
     syncSpecialPanel(q);
     if (qEls.qShowNumber && document.activeElement !== qEls.qShowNumber) {
       qEls.qShowNumber.checked = q.showNumber !== false;
@@ -7480,6 +7720,56 @@
     btn.setAttribute("aria-expanded", open ? "true" : "false");
   }
 
+  /* Packing, rush fee, and shipping sit together in one fold of their own, so
+     the Quote and Buyer panels above them can be folded away and this stays
+     one line in the card. The summary says what the three add up to. */
+  function quoteFeesSummary(q) {
+    var total = quoteFeesTotal(q);
+    if (total <= 0) return "None";
+    var parts = 0;
+    if (nonNeg(q && q.packing) > 0) parts += 1;
+    if (nonNeg(q && q.rushFee) > 0) parts += 1;
+    if (nonNeg(q && q.shipping) > 0) parts += 1;
+    return (parts === 1 ? "1 fee" : parts + " fees") + " · " + money(total);
+  }
+
+  function setFeeOpen(open) {
+    var fold = qEls.qFeeFold;
+    var body = qEls.qFeeBody;
+    var btn = qEls.qFeeToggle;
+    if (!fold || !body || !btn) return;
+    fold.classList.toggle("is-collapsed", !open);
+    body.hidden = !open;
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
+  /* The fold opens on its own when the quote already carries a fee, so a
+     quote loaded for editing never hides a charge the buyer is paying. */
+  function syncFeePanel(q) {
+    if (qEls.qFeeSummary) qEls.qFeeSummary.textContent = quoteFeesSummary(q);
+    var fold = qEls.qFeeFold;
+    if (!fold || !q) return;
+    if (fold.getAttribute("data-for-quote") === q.id) return;
+    fold.setAttribute("data-for-quote", q.id);
+    setFeeOpen(quoteFeesTotal(q) > 0);
+  }
+
+  /* The whole card folds from its header strip. The state lives on the card
+     itself, so a repaint of the editor cannot lose it. */
+  function setCardOpen(cardId, buttonId, bodyId, open, title) {
+    var card = qEls[cardId];
+    var body = qEls[bodyId];
+    var btn = qEls[buttonId];
+    if (!card || !body || !btn) return;
+    card.classList.toggle("is-collapsed", !open);
+    body.hidden = !open;
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    var label = btn.querySelector(".sr-only");
+    if (label) label.textContent = (open ? "Fold" : "Unfold") + " the " + title + " panel";
+  }
+  function setQuoteCardOpen(open) { setCardOpen("qQuoteCard", "qQuoteToggle", "qQuoteBody", open, "Quote"); }
+  function setBuyerCardOpen(open) { setCardOpen("qBuyerCard", "qBuyerToggle", "qBuyerBody", open, "Buyer"); }
+
   function readSpecialRows() {
     var root = qEls.qSpecialList;
     if (!root) return [];
@@ -7627,6 +7917,9 @@
         over, colorwaySig(sets),
         prints || (typeof l.printText === "string" ? "legacy:" + l.printText : ""),
         isLinePrintOpen(l.id) ? "1" : "0",
+        /* The cost mark compares the recorded figure with today's, so it moves
+           when a rate changes even though nothing on the line was touched. */
+        lineCostMarkText(l),
         /* The unit rebuilds the Discount control, because its step, ceiling,
            and the words a screen reader announces all follow it. */
         lineDiscountMode(l),
@@ -8761,6 +9054,7 @@
       html += "</div>";
       var made = lineProduction(l);
       if (made) html += "<div class=\"lprod\">" + esc(made) + "</div>";
+      html += lineCostMarkHtml(l);
       html += lineColorPanelHtml(l);
       html += linePrintPanelHtml(l);
       html += lineNotesHtml(l);
@@ -9096,19 +9390,25 @@
       ? rowHeights.reduce(function (a, h) { return a + h.box; }, 0)
       : 60);
     var charges = quotePreviewCharges(q);
+    var feeLines = quoteFeeLines(q);
     qCanvasFont(pctx, "400", 15);
-    var chargeExtra = charges.reduce(function (n, line) {
-      if (line.kind === "specialRequestGroup") {
-        var items = Array.isArray(line.items) ? line.items : [];
-        var itemH = items.reduce(function (h, item) {
-          var note = String(item.note || "—");
-          return h + Math.max(1, wrapQuoteName(pctx, note, contentW - 160).length) * 22;
-        }, 0);
-        return n + 24 + itemH;
-      }
-      return n + 32;
-    }, 0);
-    var sumH = 206 + chargeExtra;
+    function groupExtra(list) {
+      return list.reduce(function (n, line) {
+        if (line.kind === "specialRequestGroup" || line.kind === "feeGroup") {
+          var items = Array.isArray(line.items) ? line.items : [];
+          var itemH = items.reduce(function (h, item) {
+            var note = String(item.note || item.label || "—");
+            return h + Math.max(1, wrapQuoteName(pctx, note, contentW - 160).length) * 22;
+          }, 0);
+          return n + 24 + itemH;
+        }
+        return n + 32;
+      }, 0);
+    }
+    /* Base covers the opening rule, subtotal-or-total row, down payment,
+       balance and its rule. A fee group adds its own lines plus the closing
+       total row. */
+    var sumH = 206 + groupExtra(charges) + (feeLines.length ? groupExtra(feeLines) + 46 : 0);
     var notesH = noteLines.length ? 46 + noteLines.length * 26 : 0;
     var H = Math.round(Math.ceil((headH + toH + tableH + sumH + notesH + pad * 2) / 2) * 2);
 
@@ -9294,69 +9594,89 @@
       });
     }
 
-    // grand total — the gap above the rule matches the gap down to the amount
+    // the payment block below the table
     var totalLead = 42;
-    var totalDrop = 8;
-    qCanvasFont(ctx, "700", 15);
-    var totalLabelAscent = ctx.measureText("TOTAL").actualBoundingBoxAscent || 11;
-    qCanvasFont(ctx, "700", 34);
-    var totalAmountAscent = ctx.measureText(money(total)).actualBoundingBoxAscent || 26;
-    var totalGap = Math.max(14, Math.round(Math.min(totalLead - totalLabelAscent, totalLead + totalDrop - totalAmountAscent)));
-    y = charges.length ? y + 18 : itemsBottom + totalGap;
-    charges.forEach(function (line) {
-      if (line.kind === "specialRequestGroup") {
+    /* The charge blocks are measured to decide where the block starts; the
+       goods subtotal that follows them carries the heavy rule now. */
+    y = charges.length ? y + 18 : itemsBottom + totalLead;
+    /* One drawer for both charge groups: the special requests above the total,
+       and the order fees below the down payment. */
+    function drawChargeLines(list) {
+      list.forEach(function (line) {
+        if (line.kind === "specialRequestGroup" || line.kind === "feeGroup") {
+          ctx.fillStyle = "#64748b";
+          qCanvasFont(ctx, "600", 15);
+          ctx.textAlign = "left";
+          ctx.fillText(String(line.label || "").toUpperCase(), pad, y);
+          y += 24;
+          (Array.isArray(line.items) ? line.items : []).forEach(function (item) {
+            var note = String(item.note || item.label || "—");
+            var amountY = y;
+            ctx.fillStyle = "#475569";
+            qCanvasFont(ctx, "400", 15);
+            var noteLines = wrapQuoteName(ctx, note, contentW - 160);
+            noteLines.forEach(function (ln, i) {
+              ctx.fillText(ln, pad, y + i * 20);
+            });
+            ctx.textAlign = "right";
+            ctx.fillStyle = "#0f172a";
+            qCanvasFont(ctx, "600", 19);
+            ctx.fillText(money(item.amount), W - pad, amountY);
+            ctx.textAlign = "left";
+            y += Math.max(1, noteLines.length) * 20 + 8;
+          });
+          return;
+        }
         ctx.fillStyle = "#64748b";
         qCanvasFont(ctx, "600", 15);
         ctx.textAlign = "left";
         ctx.fillText(String(line.label || "").toUpperCase(), pad, y);
-        y += 24;
-        (Array.isArray(line.items) ? line.items : []).forEach(function (item) {
-          var note = String(item.note || "—");
-          var amountY = y;
-          ctx.fillStyle = "#475569";
-          qCanvasFont(ctx, "400", 15);
-          var noteLines = wrapQuoteName(ctx, note, contentW - 160);
-          noteLines.forEach(function (ln, i) {
-            ctx.fillText(ln, pad, y + i * 20);
-          });
-          ctx.textAlign = "right";
-          ctx.fillStyle = "#0f172a";
-          qCanvasFont(ctx, "600", 19);
-          ctx.fillText(money(item.amount), W - pad, amountY);
-          ctx.textAlign = "left";
-          y += Math.max(1, noteLines.length) * 20 + 8;
-        });
-        return;
-      }
-      ctx.fillStyle = "#64748b";
-      qCanvasFont(ctx, "600", 15);
-      ctx.textAlign = "left";
-      ctx.fillText(String(line.label || "").toUpperCase(), pad, y);
-      ctx.textAlign = "right";
-      ctx.fillStyle = "#0f172a";
-      qCanvasFont(ctx, "600", 19);
-      ctx.fillText(money(line.amount), W - pad, y);
-      ctx.textAlign = "left";
-      y += 32;
-    });
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#0f172a";
+        qCanvasFont(ctx, "600", 19);
+        ctx.fillText(money(line.amount), W - pad, y);
+        ctx.textAlign = "left";
+        y += 32;
+      });
+    }
+    drawChargeLines(charges);
     ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
     y += totalLead;
     var pay = q.payStatus || "";
     var strikeBill = pay === "Fully Paid" || pay === "Paid";
     var strikeDown = pay === "DP paid" || strikeBill;
-    ctx.fillStyle = "#64748b";
-    qCanvasFont(ctx, "700", 15);
-    ctx.fillText("TOTAL", pad, y);
-    if (strikeBill) strikeCanvasText(ctx, "TOTAL", pad, y);
-    ctx.textAlign = "right";
-    ctx.fillStyle = "#0f172a";
-    qCanvasFont(ctx, "700", 34);
-    ctx.fillText(money(total), W - pad, y + totalDrop);
-    if (strikeBill) strikeCanvasText(ctx, money(total), W - pad, y + totalDrop);
-    ctx.textAlign = "left";
-    y += 48;
-    var split = quotePaymentSplit(total, pay);
+    /* The summary reads downward as arithmetic, the way the preview does: the
+       goods, the half due now, what is charged on top, then the total. The
+       subtotal is printed only when fees are charged, because the down payment
+       is half of it rather than half of the grand total. With no fees the two
+       are the same number and it appears once. */
+    var goodsTotal = quoteDownPaymentBase(q);
+    var hasFees = feeLines.length > 0;
+    if (hasFees) {
+      ctx.fillStyle = "#64748b";
+      qCanvasFont(ctx, "600", 15);
+      ctx.fillText("ITEMS SUBTOTAL", pad, y);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#0f172a";
+      qCanvasFont(ctx, "600", 22);
+      ctx.fillText(money(goodsTotal), W - pad, y);
+      ctx.textAlign = "left";
+      y += 34;
+    } else {
+      ctx.fillStyle = "#64748b";
+      qCanvasFont(ctx, "700", 15);
+      ctx.fillText("TOTAL", pad, y);
+      if (strikeBill) strikeCanvasText(ctx, "TOTAL", pad, y);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#0f172a";
+      qCanvasFont(ctx, "700", 34);
+      ctx.fillText(money(total), W - pad, y + 8);
+      if (strikeBill) strikeCanvasText(ctx, money(total), W - pad, y + 8);
+      ctx.textAlign = "left";
+      y += 48;
+    }
+    var split = quotePaymentSplit(total, pay, goodsTotal);
     var downText = "(" + money(split.down) + ")";
     ctx.fillStyle = "#64748b";
     qCanvasFont(ctx, "600", 15);
@@ -9368,10 +9688,37 @@
     ctx.fillText(downText, W - pad, y);
     if (strikeDown) strikeCanvasText(ctx, downText, W - pad, y);
     ctx.textAlign = "left";
-    /* The rule sits halfway between the two amounts, the same space the
-       preview uses above and below its balance line. */
     var payGap = 16;
-    y += (ctx.measureText(downText).actualBoundingBoxDescent || 5) + payGap;
+    /* The descent has to be read while the amount's own font is still set, so
+       the space below the amount is measured against the face that drew it. */
+    y += ctx.measureText(downText).actualBoundingBoxDescent || 5;
+    /* The order fees sit between the down payment and the total, below the
+       goods, the same place the on-screen preview puts them. */
+    if (hasFees) {
+      y += 20;
+      drawChargeLines(feeLines);
+      y += 4;
+      /* The grand total closes the arithmetic: goods plus everything charged on
+         top. */
+      ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
+      y += 34;
+      ctx.fillStyle = "#64748b";
+      qCanvasFont(ctx, "700", 15);
+      ctx.fillText("TOTAL", pad, y);
+      if (strikeBill) strikeCanvasText(ctx, "TOTAL", pad, y);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#0f172a";
+      qCanvasFont(ctx, "700", 28);
+      ctx.fillText(money(total), W - pad, y);
+      if (strikeBill) strikeCanvasText(ctx, money(total), W - pad, y);
+      ctx.textAlign = "left";
+      y += payGap + (ctx.measureText(money(total)).actualBoundingBoxDescent || 6);
+    } else {
+      /* No fees: the total is already printed above, so the balance follows it
+         directly under the same rule the preview draws. */
+      y += payGap;
+    }
     ctx.strokeStyle = "#cbd5e1";
     ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
@@ -9622,6 +9969,9 @@
     function readQuoteCharge(input, key) {
       var q = ensureCurrentQuote();
       q[key] = nonNeg(input.value);
+      /* The fee fold's summary carries the total, so it moves with the number
+         being typed rather than waiting for the next repaint of the editor. */
+      if (qEls.qFeeSummary) qEls.qFeeSummary.textContent = quoteFeesSummary(q);
       quoteTouch();
     }
     qEls.qPacking.addEventListener("input", function () { readQuoteCharge(qEls.qPacking, "packing"); });
@@ -9640,6 +9990,24 @@
       qEls.qSpecialToggle.addEventListener("click", function () {
         var open = !(qEls.qSpecialFold && qEls.qSpecialFold.classList.contains("is-collapsed"));
         setSpecialOpen(!open);
+      });
+    }
+    if (qEls.qFeeToggle) {
+      qEls.qFeeToggle.addEventListener("click", function () {
+        var open = !(qEls.qFeeFold && qEls.qFeeFold.classList.contains("is-collapsed"));
+        setFeeOpen(!open);
+      });
+    }
+    if (qEls.qQuoteToggle) {
+      qEls.qQuoteToggle.addEventListener("click", function () {
+        var open = !(qEls.qQuoteCard && qEls.qQuoteCard.classList.contains("is-collapsed"));
+        setQuoteCardOpen(!open);
+      });
+    }
+    if (qEls.qBuyerToggle) {
+      qEls.qBuyerToggle.addEventListener("click", function () {
+        var open = !(qEls.qBuyerCard && qEls.qBuyerCard.classList.contains("is-collapsed"));
+        setBuyerCardOpen(!open);
       });
     }
     if (qEls.qAddSpecial) {
@@ -9752,7 +10120,14 @@
       .forEach(function (pair) {
         if (!qEls[pair[0]]) return;
         qEls[pair[0]].addEventListener("change", function () {
-          ensureCurrentQuote()[pair[1]] = qEls[pair[0]].value;
+          var q = ensureCurrentQuote();
+          q[pair[1]] = pair[1] === "productionStatus"
+            ? normalizeProductionStatus(qEls[pair[0]].value)
+            : qEls[pair[0]].value;
+          /* The editor's Production dropdown and the board's checkboxes are the
+             same state. Done ticks every print here too, so the two never
+             disagree about what is finished. */
+          if (pair[1] === "productionStatus" && q.productionStatus === "Done") completeAllPrints(q);
           save();
           /* The table, the production line, and the day's load all read this
              value, so they repaint with it. */
@@ -9899,6 +10274,10 @@
       delete line.colorways;
       line.printTexts = [];
       delete line.printText;
+      /* The recorded cost describes the product that was just replaced. Clearing
+         it now means the row shows no mark until the next save captures the new
+         one, rather than briefly comparing two different products. */
+      delete line.costSnapshot;
       save(); renderQuoteLines(); renderQuotePreview(); renderQuoteSavedList();
     });
 
@@ -10039,6 +10418,46 @@
       });
     });
 
+    /* The only way a recorded cost is replaced with today's. Ordinary saves never
+       touch an existing capture, so without this a legacy order stays on today's
+       rates forever and an order costed under old rates cannot be refreshed.
+
+       A completed order cannot be saved, but this is bookkeeping about what the
+       work cost, not a change to what the buyer agreed, so it writes the record
+       directly. */
+    document.getElementById("btnRecalcCosts").addEventListener("click", function () {
+      var q = ensureCurrentQuote();
+      var targets = (q.lines || []).filter(function (l) { return l && l.productId; });
+      if (!targets.length) { toast("No line has a product to cost"); return; }
+      openConfirm({
+        trigger: this,
+        title: "Recalculate costs?",
+        body: "Each line's recorded cost is replaced with today's rates. "
+          + "The prices on this quote and what the buyer pays do not change.",
+        warnText: "The figure it replaces moves into the line's cost history. Past 10 entries, the oldest middles are dropped.",
+        confirmLabel: "Recalculate",
+        onConfirm: function () {
+          var n = recaptureQuoteCosts(q);
+          /* Only the recorded cost is written back to a saved order, never the
+             rest of the line: what is on screen may include edits nobody saved,
+             and this button is not one of the ways to save them. */
+          var rec = findRecord(q.id);
+          if (rec && Array.isArray(rec.lines)) {
+            var byId = {};
+            q.lines.forEach(function (l) { if (l && l.id) byId[l.id] = l; });
+            rec.lines.forEach(function (l) {
+              var live = l && l.id ? byId[l.id] : null;
+              if (live && live.costSnapshot) l.costSnapshot = live.costSnapshot;
+            });
+          }
+          save();
+          renderQuote();
+          renderCustomers();
+          toast(n ? "Recalculated " + n + (n === 1 ? " line" : " lines") : "Nothing to recalculate");
+        }
+      });
+    });
+
     qEls.qSavedAt.addEventListener("change", function () {
       var id = qEls.qSavedAt.value;
       if (!id) return;
@@ -10110,7 +10529,13 @@
     q.deliveryStatus = DELIVERY_STATUSES[0];
     q.productionStatus = normalizeProductionStatus("");
     q.completedPrints = [];
-    (q.lines || []).forEach(function (l) { l.id = uid("l"); });
+    /* A new order is costed fresh at its own first save; the previous order's
+       recorded cost and its trail describe a different sale. */
+    (q.lines || []).forEach(function (l) {
+      l.id = uid("l");
+      l.costSnapshot = undefined;
+      l.costHistory = [];
+    });
     if (qEls.qDate) qEls.qDate.value = q.date;
     if (qEls.qDeliveryDate) qEls.qDeliveryDate.value = "";
     if (qEls.qOrderStatus) qEls.qOrderStatus.value = ORDER_STATUSES[0];
@@ -10128,7 +10553,58 @@
     q.isDraft = true;
     q.savedAt = "";
     q.number = "";
+    /* This copy is a new order, so it costs itself again at its own first save. */
+    (q.lines || []).forEach(function (l) {
+      l.id = uid("l");
+      l.costSnapshot = undefined;
+      l.costHistory = [];
+    });
     return saveQuote();
+  }
+
+  /* A line records what it cost the first time its quote is saved, and keeps
+     that figure. Only a line with no capture, or one now pointing at a different
+     product, is filled — an existing capture survives every later save, so a
+     spool price change cannot rewrite an order already sent. */
+  function captureMissingLineCosts(q) {
+    if (!q || !Array.isArray(q.lines)) return false;
+    var rates = compute(state.inputs);
+    var changed = false;
+    q.lines.forEach(function (l) {
+      if (!l || typeof l.productId !== "string" || !l.productId) return;
+      if (l.costSnapshot && l.costSnapshot.productId === l.productId) return;
+      var product = findProduct(l.productId);
+      if (!product) return;
+      var captured = captureLineCost(product, rates);
+      if (!captured) return;
+      l.costSnapshot = captured;
+      changed = true;
+    });
+    return changed;
+  }
+
+  /* Replacing a line's recorded cost with today's. Only Recalculate costs and a
+     repointed line do this, never an ordinary save.
+
+     The capture being replaced goes into the line's history first, so the
+     previous figures survive even though the live basis is overwritten. */
+  function recaptureLineCost(l) {
+    if (!l || typeof l.productId !== "string" || !l.productId) return false;
+    var product = findProduct(l.productId);
+    if (!product) return false;
+    var captured = captureLineCost(product, compute(state.inputs));
+    if (!captured) return false;
+    if (l.costSnapshot && l.costSnapshot.productId === l.productId) {
+      appendCostHistory(l, l.costSnapshot);
+    }
+    l.costSnapshot = captured;
+    return true;
+  }
+  function recaptureQuoteCosts(q) {
+    if (!q || !Array.isArray(q.lines)) return 0;
+    var n = 0;
+    q.lines.forEach(function (l) { if (recaptureLineCost(l)) n += 1; });
+    return n;
   }
 
   /* Saves the on-screen quote as a customer order. If the draft came from a
@@ -10184,10 +10660,15 @@
       q.number = nextSeriesNumber(q.isTest === true);
     }
 
+    /* Before the record is cloned: a line with no recorded cost, or one that now
+       points at a different product, takes today's cost as its own. This is the
+       only moment a capture happens — the first save of a line — so a rate
+       change afterwards cannot reach back into it. */
+    captureMissingLineCosts(q);
+
     var snapshot = normalizeQuote(JSON.parse(JSON.stringify(q)));
     snapshot.savedAt = new Date().toISOString();
     snapshot.isDraft = false;
-
     if (isUpdate) {
       for (var i = 0; i < state.quotes.length; i++) {
         if (state.quotes[i].id === snapshot.id) { state.quotes[i] = snapshot; break; }
@@ -10320,7 +10801,7 @@
 
   var cEls = {};
   function custInit() {
-    ["custBody", "custEmpty", "custCount", "custTotal", "custCost", "custProfit", "custSearch", "custTable"]
+    ["custBody", "custEmpty", "custCount", "custTotal", "custCost", "custCostNote", "custProfit", "custSearch", "custTable"]
       .forEach(function (id) { cEls[id] = document.getElementById(id); });
   }
 
@@ -11716,13 +12197,31 @@
   }
 
   /* The production state is chosen, not derived. Marking an order Done frees
-     its booked capacity, but the row stays on the board muted. */
+     its booked capacity, but the row stays on the board muted.
+
+     Done and the print checkboxes are two views of one fact, so they are kept
+     in step whichever moves first: setting Done ticks every print, and ticking
+     the last one sets Done. Un-ticking a print on a Done order puts it back to
+     Started, because there is clearly still a piece to make. */
+  function completeAllPrints(q) {
+    var keys = quotePrintKeys(q);
+    if (!keys.length) return false;
+    var before = normalizeCompletedPrints(q.completedPrints);
+    if (before.length === keys.length && keys.every(function (k) { return before.indexOf(k) >= 0; })) return false;
+    q.completedPrints = keys.slice();
+    return true;
+  }
   function setProductionStatus(quoteId, value) {
     var q = findRecord(quoteId);
     if (!q) return;
-    q.productionStatus = normalizeProductionStatus(value);
+    var next = normalizeProductionStatus(value);
+    q.productionStatus = next;
+    /* Choosing Done is a statement that the work is finished, so every print
+       is ticked with it. A quote with nothing to tick is left alone. */
+    if (next === "Done") completeAllPrints(q);
     if (state.current && state.current.id === q.id && state.current !== q) {
       state.current.productionStatus = q.productionStatus;
+      if (next === "Done") state.current.completedPrints = normalizeCompletedPrints(q.completedPrints).slice();
     }
     save();
     renderProduction();
@@ -12771,6 +13270,22 @@
       + "</span></span>";
   }
 
+  /* A completed order has nothing left to chase, so the same gutter carries a
+     green tick where the count would be. It is the finished state of the marker
+     rather than a second badge, so a row never shows both. */
+  function quoteDoneMark(q) {
+    return "<span class=\"done-mark pin-tip\" tabindex=\"0\" role=\"img\""
+      + " aria-label=\"Order complete\" aria-describedby=\"" + esc("qDone-" + String(q.id).replace(/[^A-Za-z0-9_-]/g, "")) + "\">"
+      + "<svg viewBox=\"0 0 16 16\" aria-hidden=\"true\" focusable=\"false\">"
+      + "<path d=\"M3.5 8.5l3 3 6-6.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\""
+      + " stroke-linecap=\"round\" stroke-linejoin=\"round\" />"
+      + "</svg>"
+      + "<span class=\"sect-tip-box\" role=\"tooltip\" id=\"" + esc("qDone-" + String(q.id).replace(/[^A-Za-z0-9_-]/g, "")) + "\">"
+      + "<span class=\"issue-tip-head\">Order complete</span>"
+      + "<span>Quote sent, fully paid, delivered, and production done.</span>"
+      + "</span></span>";
+  }
+
   /* Shows a pinned tip at a spot measured from its text, flipping above it when
      there is no room below. Fixed positioning is what keeps a scrolled table
      from clipping it. */
@@ -12837,6 +13352,16 @@
        cards would not add up for a reader checking the arithmetic. */
     var money_ = recordProfitStats();
     if (cEls.custCost) cEls.custCost.textContent = money(money_.cost);
+    /* Most of the book is history once quotes have been saved since snapshots
+       existed; the lines that are not are costed at today's rates, and saying so
+       is more honest than letting a mixed figure read as one number. */
+    if (cEls.custCostNote) {
+      var live = Math.max(0, Math.round(Number(money_.live) || 0));
+      cEls.custCostNote.hidden = !live;
+      cEls.custCostNote.textContent = live
+        ? live + (live === 1 ? " line" : " lines") + " still on today's rates"
+        : "";
+    }
     if (cEls.custProfit) {
       cEls.custProfit.textContent = money(money_.profit);
       /* Red only when the shop is actually losing money on the whole book. */
@@ -12879,7 +13404,7 @@
       if (issues.length) classes.push("has-issues");
       if (settled) classes.push("is-settled");
       html += "<tr data-record=\"" + esc(q.id) + "\"" + (classes.length ? " class=\"" + classes.join(" ") + "\"" : "") + ">";
-      html += "<td class=\"flag\">" + quoteIssueMark(q, issues) + "</td>";
+      html += "<td class=\"flag\">" + (settled ? quoteDoneMark(q) : quoteIssueMark(q, issues)) + "</td>";
       html += "<td class=\"qnum" + (isEditing ? " is-editing" : "") + "\">" + quoteNumberMark(q, isEditing) + "</td>";
       html += "<td class=\"buyer\">" + esc(q.buyer || "—")
         + (q.isTest === true ? "<span class=\"test-tag\">Test</span>" : "") + "</td>";

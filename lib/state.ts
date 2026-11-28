@@ -1,5 +1,5 @@
 import { sql, transaction } from "./db";
-import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteRecords, mergeSharedAssembly, mergeShowInOrderForm, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";
+import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteCostSnapshots, mergeQuoteRecords, mergeSharedAssembly, mergeShowInOrderForm, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";
 import { isCompleted, type QuoteRecord } from "./record";
 
 export const ROW_ID = "shared";
@@ -92,7 +92,11 @@ export async function writeState(
     }
 
     /* Completed orders are re-imposed unless this write explicitly deletes them. */
-    const list = mergeQuoteRecords(existingQuotes, clean.quotes ?? [], deletedQuoteIds) as QuoteRecord[];
+    const listed = mergeQuoteRecords(existingQuotes, clean.quotes ?? [], deletedQuoteIds) as QuoteRecord[];
+    /* A recorded cost is history: a page that never saw a snapshot must not
+       erase it on its next save. Kept after the record merge so it applies to
+       the records actually being written. */
+    const list = mergeQuoteCostSnapshots(existingQuotes, listed) as QuoteRecord[];
 
     /* Real quotes keep KM numbers. Test quotes keep KT numbers. A test quote
        that still has a KM number is moved onto the next free KT number, which

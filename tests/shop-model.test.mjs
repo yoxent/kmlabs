@@ -35,12 +35,22 @@ import {
   resolvePrinterId,
   pieceCost,
   quoteGrandTotal,
+  quoteDownPaymentBase,
+  quoteFeesTotal,
   quoteLineCost,
   quoteProfitSummary,
+  captureLineCost,
+  lineCostIsSnapshotted,
+  appendCostHistory,
+  costHistoryFor,
+  mergeCostHistory,
+  COST_HISTORY_LIMIT,
+  mergeQuoteCostSnapshots,
   quotesForCustomerBook,
   recordedOrderProductSummary,
   quoteLineTotal,
   quoteChargeLines,
+  quoteFeeLines,
   migrateShopState,
   spoolPerGram,
   tabAfterSync,
@@ -684,12 +694,22 @@ test("quote total adds packing and shipping once, and zero amounts add nothing",
     shipping: 15,
   };
   assert.equal(quoteGrandTotal(quote), 285);
-  assert.deepEqual(quoteChargeLines(quote), [
-    { label: "Packing", amount: 20 },
-    { label: "Shipping", amount: 15 },
+  /* Fees are their own group, printed below the down payment, not mixed in
+     with the item charges. */
+  assert.deepEqual(quoteChargeLines(quote), []);
+  assert.deepEqual(quoteFeeLines(quote), [
+    {
+      label: "Miscellaneous",
+      kind: "feeGroup",
+      items: [
+        { label: "Packing", amount: 20 },
+        { label: "Shipping", amount: 15 },
+      ],
+    },
   ]);
   assert.equal(quoteGrandTotal({ lines: quote.lines, packing: 0, shipping: 0 }), 250);
   assert.deepEqual(quoteChargeLines({ lines: quote.lines }), []);
+  assert.deepEqual(quoteFeeLines({ lines: quote.lines }), []);
 });
 
 test("a line discount comes off that line total and leaves the unit price alone", () => {
@@ -714,7 +734,7 @@ test("a line discount stays between nothing off and the whole line", () => {
   assert.equal(quoteLineTotal({ qty: 4, unitPrice: 25, discountPct: 12.5 }), 87.5);
 });
 
-test("a rush fee is an order charge between packing and shipping, not on the line", () => {
+test("a rush fee is an order fee between packing and shipping, not on the line", () => {
   assert.equal(quoteLineTotal({ qty: 2, unitPrice: 100, discountPct: 10 }), 180);
   assert.equal(quoteLineTotal({ qty: 1, unitPrice: 50 }), 50);
   const quote = {
@@ -724,15 +744,27 @@ test("a rush fee is an order charge between packing and shipping, not on the lin
     shipping: 3,
   };
   assert.equal(quoteGrandTotal(quote), 58);
-  assert.deepEqual(quoteChargeLines(quote), [
-    { label: "Packing", amount: 5 },
-    { label: "Rush fee", amount: 10 },
-    { label: "Shipping", amount: 3 },
+  assert.deepEqual(quoteFeeLines(quote), [
+    {
+      label: "Miscellaneous",
+      kind: "feeGroup",
+      items: [
+        { label: "Packing", amount: 5 },
+        { label: "Rush fee", amount: 10 },
+        { label: "Shipping", amount: 3 },
+      ],
+    },
   ]);
   assert.equal(quoteGrandTotal({ lines: quote.lines, packing: 5, rushFee: 0, shipping: 3 }), 48);
-  assert.deepEqual(quoteChargeLines({ lines: quote.lines, packing: 5, rushFee: 0, shipping: 3 }), [
-    { label: "Packing", amount: 5 },
-    { label: "Shipping", amount: 3 },
+  assert.deepEqual(quoteFeeLines({ lines: quote.lines, packing: 5, rushFee: 0, shipping: 3 }), [
+    {
+      label: "Miscellaneous",
+      kind: "feeGroup",
+      items: [
+        { label: "Packing", amount: 5 },
+        { label: "Shipping", amount: 3 },
+      ],
+    },
   ]);
   assert.equal(quoteGrandTotal({ lines: [{ qty: 1, unitPrice: 10 }], rushFee: -4 }), 10);
 });
@@ -743,7 +775,7 @@ test("blank and negative packing and shipping count as zero", () => {
   assert.deepEqual(quoteChargeLines(quote), []);
 });
 
-test("a special request is an order charge with an optional note", () => {
+test("a special request is its own charge group, apart from the order fees", () => {
   const quote = {
     lines: [{ qty: 1, unitPrice: 40 }],
     packing: 5,
@@ -752,11 +784,17 @@ test("a special request is an order charge with an optional note", () => {
   };
   assert.equal(quoteGrandTotal(quote), 57);
   assert.deepEqual(quoteChargeLines(quote), [
-    { label: "Packing", amount: 5 },
     {
       label: "Special request",
       kind: "specialRequestGroup",
       items: [{ note: "custom finish", amount: 12 }],
+    },
+  ]);
+  assert.deepEqual(quoteFeeLines(quote), [
+    {
+      label: "Miscellaneous",
+      kind: "feeGroup",
+      items: [{ label: "Packing", amount: 5 }],
     },
   ]);
   assert.deepEqual(quoteChargeLines({
@@ -765,6 +803,50 @@ test("a special request is an order charge with an optional note", () => {
     specialRequestNote: "ignored when free",
   }), []);
   assert.equal(quoteGrandTotal({ lines: [{ qty: 1, unitPrice: 10 }], specialRequest: -3 }), 10);
+});
+
+test("the down payment is half the items, and order fees stay out of it", () => {
+  const quote = {
+    lines: [{ qty: 1, unitPrice: 100 }],
+    specialRequests: [{ id: "a", amount: 20, note: "Custom text" }],
+    packing: 50,
+    rushFee: 40,
+    shipping: 60,
+  };
+  assert.equal(quoteDownPaymentBase(quote), 120);
+  assert.equal(quoteFeesTotal(quote), 150);
+  assert.equal(quoteGrandTotal(quote), 270);
+  /* Half of 120, so packing, rush fee, and shipping are billed whole. */
+  assert.equal(quoteDownPaymentBase(quote) * 0.5, 60);
+  assert.equal(quoteDownPaymentBase({ lines: quote.lines }), 100);
+  assert.equal(quoteFeesTotal({ lines: quote.lines }), 0);
+  assert.equal(quoteFeesTotal({ packing: "", rushFee: -5, shipping: 12 }), 12);
+});
+
+test("the payment summary adds up: goods plus fees is the total, and the half is of the goods", () => {
+  const withFees = {
+    lines: [{ qty: 2, unitPrice: 100 }, { qty: 1, unitPrice: 50 }],
+    specialRequests: [{ id: "a", amount: 20, note: "Custom text" }],
+    packing: 50,
+    rushFee: 40,
+    shipping: 60,
+  };
+  /* The three figures the sheet prints, in the order it prints them, so the
+     buyer can follow down the column without an explanatory note. */
+  const goods = quoteDownPaymentBase(withFees);
+  const fees = quoteFeesTotal(withFees);
+  const total = quoteGrandTotal(withFees);
+  assert.equal(goods, 270);
+  assert.equal(fees, 150);
+  assert.equal(total, 420);
+  assert.equal(goods + fees, total);
+  assert.equal(goods / 2, 135);
+
+  /* With nothing charged the subtotal and the total are one number, which is
+     why the sheet prints it once. */
+  const bare = { lines: withFees.lines };
+  assert.equal(quoteDownPaymentBase(bare), quoteGrandTotal(bare));
+  assert.equal(quoteFeesTotal(bare), 0);
 });
 
 test("several special requests share one header then list each note", () => {
@@ -1990,7 +2072,231 @@ test("a discounted line earns less without costing less, so profit falls", () =>
 
 test("no quotes summarises to zero rather than NaN", () => {
   const sum = quoteProfitSummary([], () => null, RATES2);
-  assert.deepEqual(sum, { count: 0, value: 0, cost: 0, profit: 0, uncosted: 0 });
+  assert.deepEqual(sum, { count: 0, value: 0, cost: 0, profit: 0, uncosted: 0, live: 0 });
+});
+
+/* ---------------- recorded line cost ---------------- */
+
+const DEARER_PLA = { id: "pla", name: "PLA", spoolPrice: 2000, netGrams: 1000 };
+const DEARER_RATES = deriveRates({ filaments: [DEARER_PLA] });
+
+test("a recorded cost survives a spool price change", () => {
+  const line = { qty: 2, unitPrice: 500, productId: "p1" };
+  line.costSnapshot = captureLineCost(SIMPLE_PRODUCT, RATES2);
+  const before = quoteLineCost(line, SIMPLE_PRODUCT, RATES2);
+  const after = quoteLineCost(line, SIMPLE_PRODUCT, DEARER_RATES);
+  assert.equal(after, before);
+  assert.ok(quoteLineCost(line, SIMPLE_PRODUCT, DEARER_RATES) < quoteLineCost({ qty: 2 }, SIMPLE_PRODUCT, DEARER_RATES));
+});
+
+test("a recorded cost survives an edit to the product recipe", () => {
+  const line = { qty: 2, unitPrice: 500, productId: "p1" };
+  line.costSnapshot = captureLineCost(SIMPLE_PRODUCT, RATES2);
+  /* Twice the material and twice the machine time. */
+  const heavier = Object.assign({}, SIMPLE_PRODUCT, {
+    parts: [{ id: "a", name: "Body", minutes: 60, materialId: "pla", grams: 40 }],
+  });
+  assert.equal(quoteLineCost(line, heavier, RATES2), quoteLineCost(line, SIMPLE_PRODUCT, RATES2));
+});
+
+test("a recorded cost survives the product being deleted", () => {
+  const line = { qty: 2, unitPrice: 500, productId: "p1" };
+  line.costSnapshot = captureLineCost(SIMPLE_PRODUCT, RATES2);
+  const recorded = quoteLineCost(line, SIMPLE_PRODUCT, RATES2);
+  assert.ok(recorded > 0);
+  /* The product is gone, so there is no recipe to cost against. */
+  assert.equal(quoteLineCost(line, null, RATES2), recorded);
+});
+
+test("a line with no recorded cost still costs at today's rates", () => {
+  const line = { qty: 2, productId: "p1" };
+  assert.equal(quoteLineCost(line, SIMPLE_PRODUCT, RATES2), pieceCost(SIMPLE_PRODUCT, RATES2).cost * 2);
+  assert.equal(lineCostIsSnapshotted(line), false);
+  assert.equal(lineCostIsSnapshotted({ productId: "p1", costSnapshot: captureLineCost(SIMPLE_PRODUCT, RATES2) }), true);
+});
+
+test("a recorded cost for a different product is ignored", () => {
+  const line = { qty: 1, productId: "other", costSnapshot: captureLineCost(SIMPLE_PRODUCT, RATES2) };
+  assert.equal(lineCostIsSnapshotted(line), false);
+  /* It falls back to the live product rather than applying the wrong capture. */
+  assert.equal(quoteLineCost(line, SIMPLE_PRODUCT, RATES2), pieceCost(SIMPLE_PRODUCT, RATES2).cost);
+});
+
+test("quantity still multiplies a recorded unit cost", () => {
+  const snap = captureLineCost(SIMPLE_PRODUCT, RATES2);
+  const one = quoteLineCost({ qty: 1, productId: "p1", costSnapshot: snap }, SIMPLE_PRODUCT, RATES2);
+  const three = quoteLineCost({ qty: 3, productId: "p1", costSnapshot: snap }, SIMPLE_PRODUCT, RATES2);
+  assert.equal(three, one * 3);
+});
+
+test("a total-loss batch records the batch it burned, not a unit price", () => {
+  const lossy = Object.assign({}, SIMPLE_PRODUCT, { batchQuantity: 4, successfulQuantity: 0 });
+  const snap = captureLineCost(lossy, RATES2);
+  assert.equal(snap.totalLoss, true);
+  assert.equal(snap.unitCost, null);
+  assert.ok(snap.batchCost > 0);
+  const line = { qty: 2, productId: "p1", costSnapshot: snap };
+  /* Twice the quantity does not double a batch that produced nothing. */
+  assert.equal(quoteLineCost(line, lossy, RATES2), snap.batchCost);
+});
+
+test("a normal snapshot carries no batch figure", () => {
+  /* Every byte is rewritten on every save, so a field only a total-loss line
+     reads is not stored on the others. */
+  const snap = captureLineCost(SIMPLE_PRODUCT, RATES2);
+  assert.equal(snap.totalLoss, false);
+  assert.equal("batchCost" in snap, false);
+});
+
+test("a total-loss capture with no batch figure is not treated as free", () => {
+  /* The shape a missing number would take. Returning 0 here would report the
+     line as pure profit, which is what this feature exists to prevent. */
+  const broken = { productId: "p1", totalLoss: true, unitCost: null, at: "2026-11-28T00:00:00.000Z" };
+  const line = { qty: 1, productId: "p1", costSnapshot: broken };
+  assert.equal(lineCostIsSnapshotted(line), false);
+  const lossy = Object.assign({}, SIMPLE_PRODUCT, { batchQuantity: 4, successfulQuantity: 0 });
+  /* It falls back to the live batch cost rather than costing nothing. */
+  assert.equal(quoteLineCost(line, lossy, RATES2), pieceCost(lossy, RATES2).batchCost);
+  const sum = quoteProfitSummary([{ id: "q1", lines: [line] }], () => lossy, RATES2);
+  assert.equal(sum.live, 1);
+});
+
+test("a deleted product with a recorded cost is not reported as uncosted", () => {
+  const line = { id: "l1", productId: "p1", qty: 2, unitPrice: 500 };
+  line.costSnapshot = captureLineCost(SIMPLE_PRODUCT, RATES2);
+  const sum = quoteProfitSummary([{ id: "q1", lines: [line] }], () => null, RATES2);
+  assert.equal(sum.uncosted, 0);
+  assert.ok(sum.cost > 0);
+  assert.equal(sum.live, 0);
+});
+
+test("lines still on today's rates are counted", () => {
+  const recorded = { id: "l1", productId: "p1", qty: 1, unitPrice: 500 };
+  recorded.costSnapshot = captureLineCost(SIMPLE_PRODUCT, RATES2);
+  const sum = quoteProfitSummary([{
+    id: "q1",
+    lines: [recorded, { id: "l2", productId: "p1", qty: 4, unitPrice: 500 }],
+  }], () => SIMPLE_PRODUCT, RATES2);
+  assert.equal(sum.live, 1);
+});
+
+test("a stored recorded cost is not erased by a save that omits it", () => {
+  const snap = captureLineCost(SIMPLE_PRODUCT, RATES2);
+  const stored = [{ id: "q1", lines: [{ id: "l1", productId: "p1", qty: 1, costSnapshot: snap }] }];
+  const incoming = [{ id: "q1", lines: [{ id: "l1", productId: "p1", qty: 1 }] }];
+  const merged = mergeQuoteCostSnapshots(stored, incoming);
+  assert.deepEqual(merged[0].lines[0].costSnapshot, snap);
+});
+
+test("a later recorded cost replaces an earlier one, an earlier one does not", () => {
+  const older = Object.assign(captureLineCost(SIMPLE_PRODUCT, RATES2), { at: "2026-01-01T00:00:00.000Z", unitCost: 1 });
+  const newer = Object.assign(captureLineCost(SIMPLE_PRODUCT, DEARER_RATES), { at: "2026-06-01T00:00:00.000Z", unitCost: 2 });
+  const stored = [{ id: "q1", lines: [{ id: "l1", productId: "p1", costSnapshot: older }] }];
+
+  const forward = mergeQuoteCostSnapshots(stored, [{ id: "q1", lines: [{ id: "l1", productId: "p1", costSnapshot: newer }] }]);
+  assert.equal(forward[0].lines[0].costSnapshot.unitCost, 2);
+
+  const backward = mergeQuoteCostSnapshots(
+    [{ id: "q1", lines: [{ id: "l1", productId: "p1", costSnapshot: newer }] }],
+    [{ id: "q1", lines: [{ id: "l1", productId: "p1", costSnapshot: older }] }],
+  );
+  assert.equal(backward[0].lines[0].costSnapshot.unitCost, 2);
+});
+
+test("a line repointed at another product does not inherit the old cost", () => {
+  const snap = captureLineCost(SIMPLE_PRODUCT, RATES2);
+  const stored = [{ id: "q1", lines: [{ id: "l1", productId: "p1", costSnapshot: snap }] }];
+  const incoming = [{ id: "q1", lines: [{ id: "l1", productId: "p2" }] }];
+  const merged = mergeQuoteCostSnapshots(stored, incoming);
+  assert.equal(merged[0].lines[0].costSnapshot, undefined);
+});
+
+test("a quotation with no recorded costs merges untouched", () => {
+  const stored = [{ id: "q1", lines: [{ id: "l1", productId: "p1" }] }];
+  const incoming = [{ id: "q1", lines: [{ id: "l1", productId: "p1" }] }];
+  assert.deepEqual(mergeQuoteCostSnapshots(stored, incoming), incoming);
+});
+
+/* ---------------- recorded cost history ---------------- */
+
+const snapAt = (iso, unitCost, productId = "p1") =>
+  ({ productId, unitCost, totalLoss: false, at: iso });
+
+test("a replaced capture goes into history, newest first", () => {
+  const line = { productId: "p1", costSnapshot: snapAt("2026-01-01T00:00:00.000Z", 10) };
+  appendCostHistory(line, line.costSnapshot);
+  appendCostHistory(line, snapAt("2026-02-01T00:00:00.000Z", 20));
+  assert.deepEqual(line.costHistory.map((c) => c.unitCost), [20, 10]);
+});
+
+test("recalculating when nothing moved does not grow the history", () => {
+  /* The common accidental case: press the button twice with no rate change. */
+  const line = { productId: "p1", costSnapshot: snapAt("2026-01-01T00:00:00.000Z", 10) };
+  appendCostHistory(line, line.costSnapshot);
+  assert.equal(line.costHistory.length, 1);
+  appendCostHistory(line, snapAt("2026-03-01T00:00:00.000Z", 10));
+  assert.equal(line.costHistory.length, 1, "same figures are not stored twice");
+});
+
+test("history is capped, keeping the newest and the original", () => {
+  const line = { productId: "p1" };
+  for (let i = 0; i < COST_HISTORY_LIMIT + 8; i++) {
+    appendCostHistory(line, snapAt("2026-01-" + String(i + 1).padStart(2, "0") + "T00:00:00.000Z", i));
+  }
+  assert.equal(line.costHistory.length, COST_HISTORY_LIMIT + 1);
+  /* Newest first, and the very first capture survives at the end. */
+  assert.equal(line.costHistory[0].unitCost, COST_HISTORY_LIMIT + 7);
+  assert.equal(line.costHistory[line.costHistory.length - 1].unitCost, 0);
+});
+
+test("history from another product is not shown", () => {
+  const line = {
+    productId: "p1",
+    costHistory: [snapAt("2026-01-01T00:00:00.000Z", 10, "p1"), snapAt("2026-02-01T00:00:00.000Z", 99, "p2")],
+  };
+  assert.deepEqual(costHistoryFor(line).map((c) => c.unitCost), [10]);
+});
+
+test("history is a union, so a stale page cannot delete captures", () => {
+  const stored = [snapAt("2026-01-01T00:00:00.000Z", 10), snapAt("2026-02-01T00:00:00.000Z", 20)];
+  const incoming = [snapAt("2026-02-01T00:00:00.000Z", 20)];
+  const merged = mergeCostHistory(stored, incoming);
+  assert.deepEqual(merged.map((c) => c.unitCost), [20, 10]);
+});
+
+test("a save that omits history does not erase it", () => {
+  const stored = [{
+    id: "q1",
+    lines: [{ id: "l1", productId: "p1", costSnapshot: snapAt("2026-02-01T00:00:00.000Z", 20), costHistory: [snapAt("2026-01-01T00:00:00.000Z", 10)] }],
+  }];
+  const incoming = [{ id: "q1", lines: [{ id: "l1", productId: "p1" }] }];
+  const merged = mergeQuoteCostSnapshots(stored, incoming);
+  const line = merged[0].lines[0];
+  assert.equal(line.costSnapshot.unitCost, 20, "snapshot restored");
+  assert.deepEqual(line.costHistory.map((c) => c.unitCost), [10], "history restored");
+});
+
+test("history survives even when only the history is stored", () => {
+  /* A line can carry a trail while its current capture is what a stale page
+     dropped; losing the trail as well would be worse. */
+  const stored = [{
+    id: "q1",
+    lines: [{ id: "l1", productId: "p1", costHistory: [snapAt("2026-01-01T00:00:00.000Z", 10)] }],
+  }];
+  const incoming = [{ id: "q1", lines: [{ id: "l1", productId: "p1" }] }];
+  const merged = mergeQuoteCostSnapshots(stored, incoming);
+  assert.deepEqual(merged[0].lines[0].costHistory.map((c) => c.unitCost), [10]);
+});
+
+test("a repointed line keeps no history from the old product", () => {
+  const stored = [{
+    id: "q1",
+    lines: [{ id: "l1", productId: "p1", costSnapshot: snapAt("2026-01-01T00:00:00.000Z", 10), costHistory: [snapAt("2026-01-01T00:00:00.000Z", 10)] }],
+  }];
+  const incoming = [{ id: "q1", lines: [{ id: "l1", productId: "p2" }] }];
+  const merged = mergeQuoteCostSnapshots(stored, incoming);
+  assert.equal(merged[0].lines[0].costSnapshot, undefined);
+  assert.equal(merged[0].lines[0].costHistory, undefined);
 });
 
 test("recorded orders summarise products by production status", () => {
