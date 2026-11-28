@@ -51,6 +51,18 @@ two npm scripts offer.
 
 Data lives in the process, so a restart empties it. `--seed` reloads the copy.
 
+### The Dev mode badge
+
+A server with no `POSTGRES_URL` shows a **Dev mode · test data** badge in the
+top-left corner. That covers `npm run pg:dev` and also a main-directory `npm run
+dev` with the URL unset — both are on the in-memory database, so neither is the
+live shop. The live server shows nothing.
+
+`app/page.tsx` reads `resolveDatabaseUrl()` on the server, per request, so the
+badge follows the database the server actually opened rather than how it was
+built. That is the honest signal: a build-time flag would say "dev" on a
+production build that happens to point at Postgres.
+
 ### Verify it is isolated before trusting it
 
 A PGlite instance starts at **revision 0 with no orders**; the live shop has real
@@ -65,12 +77,20 @@ live shop: API writes on :3000, SQL mutations using `.env.local` credentials, an
 data-changing scripts run against it. Reads, `:3999`, `npm test`, and migrations
 pass through.
 
+**It needs no setup.** `beforeShellExecution` in `.cursor/hooks.json` runs it on
+every command Cursor issues, so `npm run pg:dev` neither starts it nor checks it.
+
+Its tests are part of `npm test`, and are the only thing to run when changing the
+hook:
+
 ```powershell
-npm run guard:test
+npm run guard:test   # just the guard, for a faster loop
 ```
 
-Run that after changing the hook. It covers both commands that destroyed data on
-2026-11-28, so a regression there fails loudly instead of silently.
+They live in `tests/guard-live-db.test.mjs` and drive the real script through its
+real protocol, so a rule that stops matching fails the suite rather than leaving
+the shop quietly unprotected. A guard nobody would notice failing is worse than
+none, because it is trusted.
 
 ## Database migrations
 

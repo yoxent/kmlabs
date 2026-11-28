@@ -57,9 +57,11 @@ const apiWrite = /\b(fetch|curl|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|axio
   || /\bPOST\b/i.test(command);
 const hitsApi = /\/api\/(state\/write|orders|session|presence)/i.test(command);
 const targetsLive = new RegExp("(localhost|127\\.0\\.0\\.1):" + LIVE_PORT + "\\b").test(command);
-const targetsSafe = new RegExp("(localhost|127\\.0\\.0\\.1):" + SAFE_PORT + "\\b").test(command);
 
-if (hitsApi && targetsLive && apiWrite && !targetsSafe) {
+/* Any write aimed at the live port is refused, even when the same command also
+   touches :3999. An earlier version exempted a command containing the safe port,
+   which let two fetches in one line smuggle a live write past the guard. */
+if (hitsApi && targetsLive && apiWrite) {
   deny("That command writes to the live shop on port " + LIVE_PORT + ", which has real orders. "
     + "The recorded costs were destroyed this way once already.");
 }

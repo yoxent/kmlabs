@@ -94,10 +94,22 @@ trusting the payload:
 - Show on order form changes only from the value the page read
   (`mergeShowInOrderForm`). A save that omits it, or that still has an older
   value, leaves the stored tick alone
+- a recorded cost is history: `lines[].costSnapshot` and `lines[].costHistory`
+  are re-imposed when the incoming line has none (`mergeQuoteCostSnapshots`).
+  Matching falls back to the quote's `number` and to product + quantity when the
+  ids differ, because a rebuilt record keeps neither id
+- saved rate sets only grow (`mergeRateSets`), because a quote may point at one
 
 The tombstone list is **server-owned**: the client's copy is discarded and rebuilt
 as a union of what is stored plus this request's deletions. A client that drops a
 tombstone would otherwise revive the product on its next save.
+
+**Quote cost is written once and then defended.** A line's cost is captured when
+it is saved, and `quoteLineCost` reads the capture in preference to live rates.
+Recosting happens only when someone chooses a saved rate set in that quote, so
+the global Calculator rate never silently restates an old order. `quoteLineCost`,
+`mergeQuoteCostSnapshots` and `mergeRateSets` are the seams; the spec is
+`docs/superpowers/specs/2026-11-28-quote-cost-snapshot-design.md`.
 
 **Known gap:** within a *single* record, a shared scalar is still last-write-wins,
 except Show on order form, which changes only from the value the page read.

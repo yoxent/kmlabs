@@ -84,6 +84,49 @@
   .theme-opt[aria-pressed="true"]{background:var(--primary);color:var(--primary-foreground)}
   .theme-opt:focus-visible{outline:2px solid var(--km-accent);outline-offset:2px}
 
+  /* ---------- dev mode flag ---------- */
+
+  /* Shown by app/page.tsx when the server has no POSTGRES_URL, i.e. it is on the
+     in-memory database. Above every overlay (the gate is 200) because knowing
+     which shop you are in matters most before you unlock, and it must survive
+     the theme switch, so it does not use a themed variable for its own colours. */
+  .dev-flag{
+    position:fixed;top:0;left:0;z-index:300;
+    display:flex;align-items:center;gap:7px;
+    padding:6px 12px 6px 10px;
+    border-bottom-right-radius:10px;
+    background:#7c2d12;color:#fff5eb;
+    font:600 11.5px/1.2 ui-sans-serif,system-ui,sans-serif;
+    letter-spacing:.07em;text-transform:uppercase;
+    box-shadow:0 2px 10px rgb(0 0 0 / 0.28);
+    pointer-events:none;
+  }
+  .dev-flag-dot{
+    width:7px;height:7px;border-radius:999px;flex:none;
+    background:#fbbf24;
+    box-shadow:0 0 0 2px rgb(251 191 36 / 0.28);
+    animation:dev-flag-pulse 2.4s ease-in-out infinite;
+  }
+  .dev-flag-sub{
+    font-weight:500;letter-spacing:.02em;text-transform:none;
+    color:#fed7a6;padding-left:5px;border-left:1px solid rgb(255 255 255 / 0.28);
+  }
+  /* A slow pulse rather than a flash: this sits in peripheral vision for a whole
+     session and must not become something to look away from. */
+  @keyframes dev-flag-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+  @media (prefers-reduced-motion:reduce){
+    .dev-flag-dot{animation:none}
+  }
+  /* On a narrow screen the sub-label would wrap the flag across the page. */
+  @media (max-width:560px){
+    .dev-flag-sub{display:none}
+  }
+  /* Make room for the flag rather than letting it sit on the shop's own header.
+     The topbar is sticky at top:0, so padding on its inner row does not move it;
+     the bar itself has to start below the flag. */
+  .dev-shell .topbar{top:26px}
+  .dev-shell .gate{padding-top:52px}
+
   /* ---------- access gate ---------- */
   .gate{
     position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;
