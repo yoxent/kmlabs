@@ -47,25 +47,50 @@ directory is needed because Next refuses a second dev server in the same project
 --sync           copy the working tree in and regenerate, then exit
 ```
 
-### Editing code while `pg:dev` is running
+## Editing code while `pg:dev` is running
 
-`.pglite-dev/` is a **copy**, so changing a real file does not reach the server
-running out of it. Refresh it without starting another server:
+`.pglite-dev/` is a **copy**, so it starts as a snapshot of the working tree. A
+running `pg:dev` watches the real files and copies each change across, rebuilding
+the generated CSS, client script and markup when `webapp/index.html`,
+`lib/shop-model.mjs`, `styles/shadcn.css` or `assets/images/` change. Next then
+reloads the module itself. In practice: **edit a file, the server follows** —
+there is nothing to run.
 
-```powershell
-npm run pg:sync
+The watcher prints one line per batch it copies:
+
+```
+  ↻ lib/state.ts
+  ↻ webapp/index.html → rebuilt the copy
 ```
 
-Next reloads the changed modules by itself. `--sync` deliberately leaves
-`.env.local` alone: its value never changes, and rewriting it is the one way this
-could ever point somewhere it should not.
+It is `scripts/source-watch.mjs`, tested in `tests/source-watch.test.mjs`. Its
+skip list is the safety property, not a convenience: `.env.local`, `.env`,
+`node_modules`, `.next`, `.git`, `.pglite-dev` and `test-data` are never copied
+in either direction. Rewriting the copy's `.env.local` is the one way this
+directory could stop pointing at PGlite, so it is refused regardless of what a
+caller passes in.
 
-**What survives a sync.** The in-memory database now outlives a recompile, because
+**`npm run pg:sync` is still there** for the cases the watcher does not cover:
+
+- no server is running (a one-off refresh)
+- **a file was deleted** — the watcher copies changes but never removes, because
+  deleting a module under a live server breaks the page for no benefit. A sync or
+  `--fresh` settles deletions.
+- the watcher could not start (a filesystem without recursive `watch` support)
+
+Prefer either over starting a second copy on another port, which rebuilds the
+whole directory and leaves a stray server behind.
+
+Pass these through `node scripts/pglite-dev.mjs …` when you need more than the
+two npm scripts offer.
+
+**What survives.** The in-memory database outlives a recompile, because
 `lib/db.ts` caches it on `globalThis` instead of a module variable. It did not
 always: `next dev` re-evaluates `lib/` on a server-side recompile, the cache went
 with it, and the seed loaded again — so a sync that touched `lib/` silently reset
 the shop to `test-data/shop-copy.json` and lost any save made since startup. Fixed
-2026-11-29.
+2026-11-29. That fix is also what makes the automatic refresh safe: without it,
+every watcher copy of `lib/` would have wiped the test data.
 
 Two things still start a new database, and both say so:
 

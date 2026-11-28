@@ -8,16 +8,18 @@ Status: **assessment complete, Phase 0 done, no refactor started**
 > *Decisions needed* first; everything below them is detail you can reread only
 > when the relevant phase starts.
 >
-> Nothing here is decided. The Notion pages carry proposals too; a proposal in
-> either place is not an accepted decision until someone says so.
+> One decision is taken (More menu). The rest are open, and no refactor has
+> started. The Notion pages carry proposals too; a proposal in either place is
+> not an accepted decision until someone says so.
 
 ---
 
 ## Where we are
 
-Assessed on 2026-11-29 against `main` at `7b4ed56`. Since then Phase 0 landed and
-a round of shop-requested changes was made; both are committed or pending with
-this file. The refactor (Phases 1–2) has **not** started.
+Assessed on 2026-11-29 against `main` at `7b4ed56`. Since then Phase 0 landed, a
+round of shop-requested changes was made, and the dev loop was automated; all of
+it is committed or pending with this file. The refactor (Phases 1–2) has **not**
+started.
 
 What that produced:
 
@@ -57,9 +59,27 @@ the data. `scripts/prebuild.mjs` now exports `buildApp()` so the dev script can
 regenerate the copy from the HTML it just copied — copying alone is not enough,
 because the tree's own generated files can be older than its `webapp/index.html`.
 
-**Test count is 412**, of which 7 are the new UI file. The figure quoted in the
-assessment below as the baseline was itself miscounted; 412 is the measured total
-of top-level `test()` calls across `tests/`.
+**A running `pg:dev` now refreshes the copy by itself.** `scripts/source-watch.mjs`
+watches the working tree and mirrors each change into `.pglite-dev`, rebuilding
+the generated files when `webapp/index.html`, `lib/shop-model.mjs`,
+`styles/shadcn.css` or `assets/images/` change. It skips `.env.local`, `.env`,
+`node_modules`, `.next`, `.git`, `.pglite-dev` and `test-data` — rewriting the
+copy's environment file is the one way the directory could stop pointing at
+PGlite, so it is refused regardless of what a caller passes in. It copies but
+never deletes: removing a module under a live server breaks the page, so
+deletions are left to `pg:sync` or `--fresh`.
+
+This replaced a manual step that had already gone wrong once. During Phase 0 the
+page kept serving markup without the new `data-label` attributes and nothing said
+so, because an edit to the real tree does not reach a server running out of a
+copy. Restarting could not stand in for the sync either — a restart re-seeds the
+in-memory database and discards whatever was being tested. Automating it was the
+only option that kept both the server and its data intact.
+
+**Test count is 427**, of which 7 are the UI file and 8 are the watcher
+(`tests/source-watch.test.mjs`). The figure quoted in the assessment below as the
+baseline was itself miscounted; the real totals are 412 before this work and 427
+after.
 
 ### The three findings that justify doing anything
 
@@ -118,10 +138,18 @@ drifted. Defects 1 and 2 are now fixed; see Phase 0.
 |---|---|---|
 | Dark-mode price text 2.62:1 | computed `color`/`backgroundColor` off a live element, converted to WCAG | `webapp/index.html:525` |
 | Production + Calendar off-screen at 390px | `clientWidth` 360 vs `scrollWidth` 443; `getBoundingClientRect().right > innerWidth` | `:619-625`, `:2222` |
-| Card headings are 300 / 321 / 579 chars | `textContent.length` on each `<h2>` | `:2487-2493` pattern |
-| Three `<h1>` elements | `document.querySelectorAll('h1').length` | markup |
+| ~~Card headings are 300 / 321 / 579 chars~~ | **WITHDRAWN — false positive.** That was `textContent`. The `.sect-tip-box` is already `aria-hidden="true"`, so the accessible names are 40 / 43 / 29. | `:2487-2493` pattern |
+| ~~Three `<h1>` elements~~ | **WITHDRAWN.** They are in `#store`, `#gate` and `#appRoot`, which are mutually exclusive screens. Only one is ever rendered. | markup |
 | Customers loses date + all status columns on ≤520px | `display:none` rules | `:2254-2255` |
 | 20 distinct font sizes, 85 declarations ≤11.5px | regex over the style block | style block |
+
+**The lesson is worth more than the finding was.** Both withdrawn rows came from
+measuring the DOM the wrong way: `textContent` counts nodes the accessibility
+tree never sees, and element counts ignore which subtree is actually mounted.
+Before reporting an accessibility defect, read the **accessible name**
+(`Accessibility.getFullAXTree`, or walk children skipping `aria-hidden`) — not the
+text. This is the same class of error as trusting a screenshot: measuring
+something adjacent to the claim.
 
 ### Structural measurements
 
@@ -222,9 +250,22 @@ instead of returning early.
 Verification for each: a numeric DOM assertion on `:3999`, not a screenshot. See
 `.cursor/rules/browser-evidence.mdc`.
 
-**Remember `npm run pg:sync`.** `.pglite-dev` is a copy; edits to the real tree
-do not reach the server running out of it, and the page will silently keep
-serving old markup. This cost time during Phase 0.
+**`npm run pg:sync` is no longer a step you have to remember.** A running
+`pg:dev` now watches the working tree and copies each change into `.pglite-dev`
+by itself, rebuilding the generated files when `webapp/index.html`,
+`lib/shop-model.mjs`, `styles/shadcn.css` or `assets/images/` change
+(`scripts/source-watch.mjs`, 8 tests in `tests/source-watch.test.mjs`).
+
+This was added because the staleness cost a confusing round during Phase 0 — the
+page kept serving markup that no longer had the `data-label` attributes, and
+nothing said so. A restart could not stand in for the manual sync either, since a
+restart re-seeds the in-memory database and throws away the test data. Automating
+it was the only option that left both the running server and its data intact.
+
+`pg:sync` remains for the three cases the watcher does not cover: no server
+running, a **deleted** file (the watcher copies but never removes, because
+deleting a module under a live server breaks the page), and a filesystem without
+recursive `watch`.
 
 ### Phase 1 — Design contract
 
@@ -278,12 +319,17 @@ Recorded so a future session does not relitigate them:
 A fresh instance is revision 0 with no orders; if it shows real orders it found
 `.env.local` and you are editing production.
 
-**Baseline to hold:** 412 tests passing (`npm test`), `npm run guard:test` for
-anything touching the hook. Both were run at commit time: 412/412 and 10/10.
+**Baseline to hold:** 427 tests passing (`npm test`), `npm run guard:test` for
+anything touching the hook. Both were run before this commit: 427/427 and 10/10.
 
 **The tree is clean as of this commit.** The uncommitted work that existed when
 this plan was first written has been committed, so there is no inherited diff to
 sort out before starting step 1.
+
+**Editing while `pg:dev` runs needs nothing.** The watcher mirrors changes into
+the copy. If a page ever seems not to have picked up an edit, check the
+`↻` lines in the `pg:dev` output before suspecting the app — and remember that a
+**deleted** file needs `npm run pg:sync`.
 
 **Behaviour that must not shift:**
 
@@ -321,21 +367,24 @@ that path gives false confidence. Fix or delete it, do not rely on it.
 
 ## Resuming after drift
 
-1. Read *Decisions needed*. If they are still open, ask before coding.
-2. Run `npm test` — confirm 412 pass. If not, fix that first; the plan assumes
+1. Read *Decisions needed*. Decision 1 (More menu) is taken; 2, 3 and 4 are open.
+2. Run `npm test` — confirm 427 pass. If not, fix that first; the plan assumes
    this baseline.
 3. `git log --oneline -15` and `git status`. Compare against the phase table to
-   see which step, if any, is done.
+   see which step, if any, is done. **Phase 0 is done and committed**; the next
+   step is Phase 1 (design contract) or Phase 2 step 1 (`dom.js`), depending on
+   whether the refactor is approved.
 4. Re-measure rather than trust this file's numbers if a lot has changed. The
    cheap re-derivations:
    - line counts per block: find `<style>`, `<body>`, `<script>` offsets
    - function count and call edges: brace-match `^  function (\w+)` in the script
    - fan-in: regex `\b(\w+)\s*\(` inside each body, count references to known names
-   - dark contrast: read computed `color` / `backgroundColor`, convert to WCAG
-5. Start at the first unfinished phase. Do not skip Phase 0 to get to the
-   "interesting" work; the defects are what a shopkeeper notices.
+   - dark contrast: read computed `color` / `backgroundColor`, convert to WCAG —
+     and read the **accessible name**, not `textContent`, or hidden nodes will
+     look like a bug that is not there
+5. Start at the first unfinished phase.
 
-**The one-line summary if you read nothing else:** fix the four visible defects
-first, then remove the `export`-stripping so the already-clean domain module can
-be imported normally, then move `esc` out of the middle of product math. Everything
+**The one-line summary if you read nothing else:** the visible defects are fixed;
+next remove the `export`-stripping so the already-clean domain module can be
+imported normally, then move `esc` out of the middle of product math. Everything
 else is optional.

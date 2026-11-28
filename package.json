@@ -13,7 +13,7 @@
     "pg:sync": "node scripts/pglite-dev.mjs --sync --port 3999",
     "pg:fresh": "node scripts/pglite-dev.mjs --port 3999 --seed test-data/shop-copy.json --fresh",
     "guard:test": "node --test tests/guard-live-db.test.mjs",
-    "test": "node --test tests/shop-model.test.mjs tests/public-order.test.mjs tests/public-catalog.test.mjs tests/quote-print.test.mjs tests/rate-limit-policy.test.mjs tests/rate-limit.test.mjs tests/auth-gate.test.mjs tests/session.test.mjs tests/edit-claim.test.mjs tests/cost-snapshot-write-paths.test.mjs tests/ui-sorting-and-texts.test.mjs tests/guard-live-db.test.mjs"
+    "test": "node --test tests/shop-model.test.mjs tests/public-order.test.mjs tests/public-catalog.test.mjs tests/quote-print.test.mjs tests/rate-limit-policy.test.mjs tests/rate-limit.test.mjs tests/auth-gate.test.mjs tests/session.test.mjs tests/edit-claim.test.mjs tests/cost-snapshot-write-paths.test.mjs tests/ui-sorting-and-texts.test.mjs tests/source-watch.test.mjs tests/guard-live-db.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

@@ -21,6 +21,7 @@ import { existsSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { buildApp } from "./prebuild.mjs";
+import { createSourceWatcher } from "./source-watch.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes("--" + name);
@@ -100,13 +101,16 @@ if (!existsSync(modules)) {
    match its own source, and an edit would look applied when it was not.
    Regenerating here is cheap and removes the whole class of problem, sync or
    not, so it is not conditional. */
-const here = process.cwd();
-try {
-  process.chdir(dir);
-  await buildApp();
-} finally {
-  process.chdir(here);
+async function rebuildGenerated() {
+  const here = process.cwd();
+  try {
+    process.chdir(dir);
+    await buildApp();
+  } finally {
+    process.chdir(here);
+  }
 }
+await rebuildGenerated();
 
 /* The generated app files come from prebuild; copying the source is not enough.
    Skipped by --sync on purpose: overwriting .env.local on every code refresh is
@@ -138,15 +142,56 @@ if (seed) {
 if (syncOnly) {
   console.log("\nrefreshed " + dir + " from the working tree.");
   console.log("The server on :" + port + " reloads on its own; its data is untouched.");
-  console.log("Forget to pass this and the copy silently goes stale, which is what");
-  console.log("happens to .pglite-dev whenever the real files are edited.");
+  console.log("A running pg:dev now does this by itself as files change, so --sync is");
+  console.log("only needed when no server is watching (or to settle a deletion).");
   process.exit(0);
 }
 
 console.log("\nstarting the shop on http://localhost:" + port);
-console.log("  database : in-memory PGlite (nothing is written to the live shop)");console.log("  directory: " + dir);
+console.log("  database : in-memory PGlite (nothing is written to the live shop)");
+console.log("  directory: " + dir);
 console.log("  access   : " + (process.env.KMLABS_TEST_CODE || "test"));
 console.log("  data is lost when this process stops. --seed to reload a copy.\n");
+
+/* Watch the working tree so an edit reaches the running server without anyone
+   remembering `--sync`.
+
+   Without this the copy is a snapshot: the real files change, the server keeps
+   serving the old ones, and nothing says so. `--sync` fixes it only when someone
+   remembers, and restarting cannot stand in for it — a restart re-seeds the
+   in-memory database and throws away whatever was being tested. So the refresh
+   is automatic while the server runs.
+
+   What it copies and what it refuses to is in scripts/source-watch.mjs, tested
+   in tests/source-watch.test.mjs. `.env.local` is never touched: rewriting it is
+   the one way this directory could stop pointing at PGlite. */
+const watcher = createSourceWatcher({
+  root,
+  dest: dir,
+  /* The directories COPY mirrors. Root-level files are not followed; the ones
+     that matter there (next.config.mjs, tsconfig.json) are read once at start. */
+  dirs: COPY.filter((name) => name !== "public" && name !== "scripts"),
+  /* A change to either of these means the generated CSS, client script or markup
+     in the copy is now stale, so it is rebuilt rather than only copied. The model
+     is inlined into the client script and the HTML is the source of both the
+     markup and the styles, so those two are the whole list. */
+  needsBuild: [/^lib\/shop-model\.mjs$/, /^webapp\/index\.html$/, /^styles\/shadcn\.css$/, /^assets\/images\//],
+  debounceMs: 200,
+  onChange: function (change) {
+    if (!change.copied && !change.rebuild) return;
+    const touched = change.paths.length === 1 ? change.paths[0] : change.paths.length + " files";
+    if (change.rebuild) {
+      /* Rebuilding here rather than in the page keeps the browser's own reload
+         honest: it picks up a client script that already matches the HTML. */
+      rebuildGenerated()
+        .then(() => console.log("  ↻ " + touched + " → rebuilt the copy"))
+        .catch((e) => console.warn("  ! rebuild failed (" + e.message + "); run npm run pg:sync"));
+    } else {
+      console.log("  ↻ " + touched);
+    }
+  },
+});
+console.log("watching the working tree; edits reach this server without --sync.\n");
 
 const child = spawn(
   process.execPath,
@@ -155,10 +200,11 @@ const child = spawn(
 );
 
 const stop = async () => {
+  watcher.close();
   child.kill();
   await new Promise((r) => setTimeout(r, 300));
   process.exit(0);
 };
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);
-child.on("exit", (code) => process.exit(code ?? 0));
+child.on("exit", (code) => { watcher.close(); process.exit(code ?? 0); });
