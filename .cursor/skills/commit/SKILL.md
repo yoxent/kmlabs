@@ -16,8 +16,16 @@ A file costs an extra call and its content returns in the result, so a long mess
 
 ```powershell
 $msg = "Subject`n`nBody line one`nBody line two"
-$msg | git commit -F -
+$msg | git commit --file=-
 ```
+
+Use the long `--file=-` form. Cursor's tooling rewrites a bare short-flag
+`- F -` into a `Co-authored-by: Cursor <cursoragent@cursor.com>` trailer, and the
+angle bracket then breaks PowerShell parsing. The long form is not rewritten.
+
+**Expect a Cursor trailer on the commit regardless of the message.** It is added
+by the editor, not by this skill. Do not try to strip it, and do not mention it in
+the message body.
 
 Generate from session context. Do not re-read the whole diff — only files changed since your last edit.
 
