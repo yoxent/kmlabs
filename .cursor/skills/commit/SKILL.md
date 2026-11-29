@@ -5,60 +5,32 @@ disable-model-invocation: true
 ---
 # Commit this session's work
 
-## 1. Check, before writing anything
+## 1. Check first
 
-Run `npm run verify`. If it fails, show the failing step's output and **stop**.
-Do not fix anything without asking first.
+- `npm run verify` fails → show the failing step's output, **stop**, fix nothing unasked.
+- `git status --short` shows a file that is not this session's work (another session, tool output, never touched) → **stop** and name it before staging. `git add -A` takes whatever is there.
 
-Run `git status --short`. If a changed file is not this session's work — another
-session open on this directory, a tool's output, a file you never touched — stop
-and say which ones. `git add -A` sweeps in whatever is there, and a commit that
-quietly contains someone else's work is worse than a late commit.
+## 2. Message on stdin, never a temp file
 
-## 2. Write the message once
-
-Generate it from what this session did. You have the context, so do not re-derive
-it by reading the whole diff — read the diff only for files changed since your
-last edit.
-
-**Pass the message on stdin. Do not write it to a temporary file.** A file costs
-an extra tool call and its content comes back in the result, so a long message is
-paid for twice:
-
-```bash
-git commit -F - <<'MSG'
-Subject line
-
-Body.
-MSG
-```
-
-In PowerShell, build the string with `"..."` and backtick-n for newlines, then
-pipe it in — no temp file, no cleanup step:
+A file costs an extra call and its content returns in the result, so a long message is paid twice.
 
 ```powershell
 $msg = "Subject`n`nBody line one`nBody line two"
 $msg | git commit -F -
 ```
 
-## 3. What the message must say
+Generate from session context. Do not re-read the whole diff — only files changed since your last edit.
 
-- The test count **after** verifying it. Never a number recalled from earlier in
-  the session; a long session is exactly when that number is stale.
-- Anything deliberately left out or not checked. A figure that is a floor must
-  say so — a reader who is not told will assume it is complete.
-- What changed in a doc, not that it was "synced".
-- Plain ASCII: `P` for pesos rather than the sign, so nothing is mangled.
+## 3. The message must
 
-Keep the body to what a reader six months from now needs in order to trust the
-change. Explain *why* a decision was made, not a line-by-line account of the diff
-— the diff is in the commit either way.
+- State the test count **after** verifying it, never from memory.
+- Say what was left out or unchecked; a floor is stated as a floor.
+- Say what changed in a doc, not that it was "synced".
+- Use plain ASCII (`P`, not the peso sign).
+- Give the reason for a decision, not an account of the diff.
 
 ## 4. Then
 
-Stage, commit, and report the hash and the tree state.
+Stage and commit. Explicit paths if `git status` showed anything unexpected; `-A` only when the tree is entirely this session's work.
 
-Stage with explicit paths when `git status` showed anything unexpected; `git add
--A` only when the tree is entirely this session's work.
-
-**Do not push.** Pushing is the user's step.
+Report the hash and tree state. **Do not push.**
