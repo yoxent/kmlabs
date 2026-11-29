@@ -38,6 +38,7 @@ import {
   quoteDownPaymentBase,
   quoteFeesTotal,
   quoteLineCost,
+  parseMaterialText,
   quoteProfitSummary,
   captureLineCost,
   lineCostIsSnapshotted,
@@ -2060,6 +2061,92 @@ test("a total-loss batch costs the whole batch, not a unit price", () => {
   assert.equal(cost, pieceCost(lossy, RATES2).batchCost);
 });
 
+/* ---------------- a deleted product, costed from its quoted text ---------------- */
+
+test("the production text yields each segment's material and grams", () => {
+  const one = parseMaterialText("PLA 6.44g · 34min");
+  assert.deepEqual(one, [{ material: "PLA", grams: 6.44 }]);
+  const two = parseMaterialText("Case PLA 11g · 34min, Curved Text PLA 5g · 31min");
+  assert.equal(two.length, 2);
+  assert.deepEqual(two.map((s) => s.grams), [11, 5]);
+});
+
+test("hours in the text do not become grams, and thousands separators are read", () => {
+  /* A segment with only a duration has nothing to cost as material. */
+  assert.deepEqual(parseMaterialText("PLA 16g · 1 h 5 min").map((s) => s.grams), [16]);
+  assert.deepEqual(parseMaterialText("PETG 1,200g · 40min").map((s) => s.grams), [1200]);
+});
+
+test("a production text with no grams yields nothing to cost", () => {
+  assert.deepEqual(parseMaterialText(""), []);
+  assert.deepEqual(parseMaterialText("2 h 56min"), []);
+  assert.deepEqual(parseMaterialText(undefined), []);
+});
+
+test("a deleted product is costed from the grams and minutes it was quoted at", () => {
+  /* Before this, a deleted product cost ₱0 and its whole price read as profit. */
+  const line = { qty: 1, unitPrice: 95, productId: "gone", production: "PLA 6.44g · 34min" };
+  const cost = quoteLineCost(line, null, RATES2);
+  const perGram = RATES2.filaments.find((f) => f.id === "pla").perGram;
+  const expected = 6.44 * perGram + (34 / 60) * RATES2.perHour;
+  assert.ok(cost > 0, "a deleted product must not cost nothing");
+  assert.equal(Math.round(cost * 100) / 100, Math.round(expected * 100) / 100);
+});
+
+test("a deleted product with several spools costs each at its own rate", () => {
+  const rates = deriveRates({
+    filaments: [
+      { id: "pla", name: "PLA", spoolPrice: 600, netGrams: 1000 },
+      { id: "petg", name: "PETG", spoolPrice: 1500, netGrams: 1000 },
+    ],
+  });
+  const line = { qty: 1, unitPrice: 500, productId: "gone", production: "Body PLA 10g · 30min, Clip PETG 5g · 10min" };
+  const cost = quoteLineCost(line, null, rates);
+  const pla = rates.filaments.find((f) => f.id === "pla").perGram;
+  const petg = rates.filaments.find((f) => f.id === "petg").perGram;
+  const expected = 10 * pla + 5 * petg + (40 / 60) * rates.perHour;
+  assert.equal(Math.round(cost * 100) / 100, Math.round(expected * 100) / 100);
+});
+
+test("a longer spool name is not shadowed by a shorter one", () => {
+  /* "PLA" is a prefix of "PLA Matte"; the text names the matte spool. */
+  const rates = deriveRates({
+    filaments: [
+      { id: "pla", name: "PLA", spoolPrice: 600, netGrams: 1000 },
+      { id: "matte", name: "PLA Matte", spoolPrice: 1400, netGrams: 1000 },
+    ],
+  });
+  const matte = rates.filaments.find((f) => f.id === "matte").perGram;
+  const line = { qty: 1, unitPrice: 500, productId: "gone", production: "PLA Matte 10g · 0min" };
+  assert.equal(Math.round(quoteLineCost(line, null, rates) * 100) / 100, Math.round(10 * matte * 100) / 100);
+});
+
+test("a deleted product with no readable text still costs nothing, and is reported as custom", () => {
+  const line = { qty: 1, unitPrice: 200, productId: "gone", production: "2 h 56min" };
+  assert.equal(quoteLineCost(line, null, RATES2), 0);
+  const sum = quoteProfitSummary([{ id: "q1", lines: [line] }], () => null, RATES2);
+  assert.equal(sum.uncosted, 1, "no grams means no cost at all");
+  assert.equal(sum.recovered, 0);
+});
+
+test("a line recovered from its text is counted apart from a custom item", () => {
+  const gone = { id: "l1", qty: 1, unitPrice: 95, productId: "gone", production: "PLA 6.44g · 34min" };
+  const custom = { id: "l2", qty: 1, unitPrice: 50, productId: "" };
+  const sum = quoteProfitSummary([{ id: "q1", lines: [gone, custom] }], () => null, RATES2);
+  assert.equal(sum.recovered, 1, "the deleted product has a cost again");
+  assert.equal(sum.uncosted, 1, "the custom item still has none");
+  assert.equal(sum.live, 0, "neither is costed at today's product recipe");
+  assert.ok(sum.cost > 0);
+});
+
+test("a recorded cost still wins over the quoted text", () => {
+  /* The text is a fallback for a line that captured nothing, not a replacement
+     for a figure taken while the work was being done. */
+  const line = { qty: 1, unitPrice: 95, productId: "p1", production: "PLA 999g · 1min" };
+  line.costSnapshot = captureLineCost(SIMPLE_PRODUCT, RATES2);
+  assert.equal(quoteLineCost(line, null, RATES2), line.costSnapshot.unitCost);
+});
+
 test("profit is value minus cost", () => {
   const quote = { id: "q1", lines: [{ id: "l1", productId: "p1", qty: 10, unitPrice: 500 }] };
   const sum = quoteProfitSummary([quote], (id) => (id === "p1" ? SIMPLE_PRODUCT : null), RATES2);
@@ -2076,6 +2163,34 @@ test("an uncosted line counts fully as revenue and is reported, not hidden", () 
   assert.equal(sum.cost, 0);
   assert.equal(sum.profit, 300);
   assert.equal(sum.uncosted, 1);
+  /* Not a line "at today's rates": no rate produced a figure for it. Counting it
+     as live would promise a cost the shop never computed. */
+  assert.equal(sum.live, 0);
+});
+
+test("a custom line and a live line are counted apart", () => {
+  /* The card reads "N lines at today's rates", and a custom line adds ₱0. If the
+     two were pooled, a book of nothing but custom items would claim every line
+     was costed at today's rates while the total stayed at zero. */
+  const sum = quoteProfitSummary([{
+    id: "q1",
+    lines: [
+      { id: "l1", productId: "p1", qty: 1, unitPrice: 500 },
+      { id: "l2", productId: "", qty: 2, unitPrice: 100 },
+      { id: "l3", qty: 1, unitPrice: 50 },
+    ],
+  }], (id) => (id === "p1" ? SIMPLE_PRODUCT : null), RATES2);
+  assert.equal(sum.live, 1, "only the line with a product behind it");
+  assert.equal(sum.uncosted, 2, "two custom lines, one of them with no productId at all");
+});
+
+test("a custom line with zero quantity is counted in neither total", () => {
+  const sum = quoteProfitSummary([{
+    id: "q1",
+    lines: [{ id: "l1", productId: "", qty: 0, unitPrice: 100 }],
+  }], () => null, RATES2);
+  assert.equal(sum.uncosted, 0);
+  assert.equal(sum.live, 0);
 });
 
 test("a discounted line earns less without costing less, so profit falls", () => {
@@ -2094,7 +2209,7 @@ test("a discounted line earns less without costing less, so profit falls", () =>
 
 test("no quotes summarises to zero rather than NaN", () => {
   const sum = quoteProfitSummary([], () => null, RATES2);
-  assert.deepEqual(sum, { count: 0, value: 0, cost: 0, profit: 0, uncosted: 0, live: 0, estimated: 0 });
+  assert.deepEqual(sum, { count: 0, value: 0, cost: 0, profit: 0, uncosted: 0, live: 0, estimated: 0, recovered: 0 });
 });
 
 /* ---------------- recorded line cost ---------------- */

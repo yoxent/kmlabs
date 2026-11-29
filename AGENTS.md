@@ -115,6 +115,15 @@ the global Calculator rate never silently restates an old order. `quoteLineCost`
 `mergeQuoteCostSnapshots` and `mergeRateSets` are the seams; the spec is
 `docs/superpowers/specs/2026-11-28-quote-cost-snapshot-design.md`.
 
+A saved line whose product was later deleted is costed from the production text
+it kept (`"Case PLA 100g · 60min"`), not ₱0 — material at each segment's spool
+rate plus machine time. That figure is a **floor**: the text never recorded labor
+or per-piece extras, so they are left out rather than invented.
+`quoteProfitSummary` reports it as `recovered`, apart from `live` (a real product
+and today's rates) and `uncosted` (a custom item, which genuinely costs nothing).
+Do not merge those three counts into one "costed" number; they answer different
+questions and the Customers card states each separately.
+
 **Known gap:** within a *single* record, a shared scalar is still last-write-wins,
 except Show on order form, which changes only from the value the page read.
 Two people changing the same rate at once lose one value with no warning. See

@@ -16,10 +16,12 @@ Status: **assessment complete, Phase 0 done, no refactor started**
 
 ## Where we are
 
-Assessed on 2026-11-29 against `main` at `7b4ed56`. Since then Phase 0 landed, a
-round of shop-requested changes was made, and the dev loop was automated; all of
-it is committed or pending with this file. The refactor (Phases 1–2) has **not**
-started.
+Assessed on 2026-11-29 against `main` at `7b4ed56`. Since then Phase 0 landed,
+two rounds of shop-requested changes were made, and the dev loop was automated;
+the first round and the dev loop are committed as `db680e6`, `7bda04e` and
+`a590d11`. The second round (the preset guard, the labor default and warning,
+the Products count chip, and the deleted-product cost) is **uncommitted** in the
+working tree. The refactor (Phases 1–2) has **not** started.
 
 What that produced:
 
@@ -41,6 +43,46 @@ saved-quote list reads newest-first. The Products tab gained a shop-wide **Texts
 library (`state.texts`), offered as a dropdown on every part flagged Print text,
 with *Custom text* for anything not listed — the line holds a copy of the words,
 never a pointer, so editing a preset cannot rewrite a saved order.
+
+**A second round of shop-requested changes (2026-11-29).** Four things, each in
+`webapp/index.html`:
+
+1. **Removing a preset text asks first.** The `×` on a Texts row used to call
+   `removeTextPreset` straight from the click. It now goes through the shared
+   `openConfirm` dialog — the same one the Materials `Remove` button uses — and
+   the removal runs only from its commit callback. It is the *only* new guard:
+   emptying a preset row's box still removes the row without asking, because
+   that is deliberate (see the rename handler) rather than a stray click. The
+   dialog re-reads the preset with `findTextPresetById` before asking, so a row
+   already removed on another device draws no question. Held by a test in
+   `tests/ui-sorting-and-texts.test.mjs` that fails if the call returns to the
+   click path.
+2. **A new product starts with labor, not ₱0.** `DEFAULT_NEW_PRODUCT_LABOR` is
+   ₱20; a product that says ₱0 labor prices as if the work were free and quietly
+   inflates the margin. Duplicating a product with no labor fills the same value
+   instead of copying the blank. The field itself carries the warning (`.field`
+   gets `needs-attention` and the input `aria-invalid`), and it follows typing
+   in place so the caret is not lost.
+3. **The Products tab carries a count chip**, the way Customers does. Both read
+   the same `tabNoticeCount` / `tabNoticeLabel` pair, so the rail button, the
+   More button, and its menu row cannot disagree. The Products count is
+   `zeroLaborProductCount`, and its label says "no labor cost" rather than
+   "needs attention" — the second was Customers' wording leaking into a
+   different question.
+4. **A deleted product is costed from the words it was quoted with.** A saved
+   line keeps its production text ("Case PLA 100g · 60min"). When the product is
+   gone, `quoteLineCost` used to return ₱0, which moved the whole price into
+   profit. It now reads the grams and minutes back out of that text
+   (`parseMaterialText`) and costs material at each segment's own spool rate plus
+   machine time at the shop rate. That figure is a **floor**: labor and the
+   per-piece extras are left out, because the text never recorded them. It is
+   counted apart from both recorded and live figures (`recovered` in
+   `quoteProfitSummary`), and the Customers card says so in its own note.
+   Measured against the model: at ₱0.60/g and a ₱12.30/h printer, a line quoted
+   `Case PLA 100g · 60min` costs 100 × 0.60 + 1 h × 12.30 = **₱72.30** per piece
+   (₱144.60 at qty 2), and the summary reports `recovered: 1` while a custom item
+   in the same book reports `uncosted: 1`. Spec:
+   `docs/superpowers/specs/2026-11-28-quote-cost-snapshot-design.md`.
 
 **Two bugs fixed during that work, both worth remembering:**
 
@@ -76,10 +118,14 @@ copy. Restarting could not stand in for the sync either — a restart re-seeds t
 in-memory database and discards whatever was being tested. Automating it was the
 only option that kept both the server and its data intact.
 
-**Test count is 427**, of which 7 are the UI file and 8 are the watcher
-(`tests/source-watch.test.mjs`). The figure quoted in the assessment below as the
-baseline was itself miscounted; the real totals are 412 before this work and 427
-after.
+**Test count is 446**, of which 18 are the UI file and 8 are the watcher
+(`tests/source-watch.test.mjs`). Counted 2026-11-29 as declarations, and confirmed
+against the runner: `npm test` reports 446/446. The chain is worth recording
+because it has been wrong twice — 412 was quoted in the assessment, the real
+figure before the Texts work was 427, and the round after it is 446 (11 new model
+tests for the recovered-cost rule, 7 new UI tests, 1 new UI test for the preset
+guard). **A number in this file is a measurement with a date on it, not a
+constant**: re-derive it rather than trusting it.
 
 ### The three findings that justify doing anything
 
@@ -93,10 +139,14 @@ after.
    Calendar at x=401. The scrollbar is hidden, so nothing hinted that it scrolls.
    **FIXED in Phase 0** — four tabs on the rail, the rest behind a More menu. The
    stale "Six labels fit a common phone" comment is gone.
-3. **Every UI change is untested by construction.** All 412 tests are
+3. **Every UI change is untested by construction.** All 446 tests are
    `node:test` with no DOM. The only UI-adjacent tests read `webapp/index.html` as
-   a string and assert on selectors (`tests/ui-sorting-and-texts.test.mjs`). A
-   visual redesign or a structural move still cannot be verified except by hand.
+   a string and assert on selectors (`tests/ui-sorting-and-texts.test.mjs`, 18 of
+   them). A visual redesign or a structural move still cannot be verified except
+   by hand. Two of those 18 are worth knowing about as a pattern rather than a
+   count: they assert *where a call sits* (the removal must be inside
+   `onConfirm`, not before it) and *that a warning tracks typing*. Selector
+   presence would not have caught either.
 
 ### The finding that makes the plan cheap
 
@@ -157,22 +207,32 @@ Taken 2026-11-29. Line numbers drift; the ratios age slower.
 
 | Measure | Value |
 |---|---|
-| `webapp/index.html` | 16,950 lines — 2,455 CSS / 952 markup / 13,532 script |
-| Functions in the client closure | 581 |
-| Call edges / crossing section boundaries | 1,476 / 823 (56%) |
+| `webapp/index.html` | 17,184 lines — 2,483 CSS / 951 markup / 13,733 script (re-measured 2026-11-29) |
+| Functions in the client closure | 588 (re-measured; was 581) |
+| Call edges / crossing section boundaries | 1,476 / 823 (56%) — **not** re-derived, see note |
 | Direct mutual call pairs | **1** (`flushPush ↔ handleSyncFailure`) |
-| `addEventListener` / `innerHTML` writes | 192 / 47 |
-| `getElementById` / id attributes in markup | 167 / 247 |
+| `addEventListener` / `innerHTML` writes | 196 / 49 (re-measured; was 192 / 47) |
+| `getElementById` / id attributes in markup | 170 / 252 (re-measured; was 167 / 247) |
 | Functions reading `state` / mutating it | 64 / 34 |
 | Functions touching no DOM, no `state`, no `SYNC` | 324 |
-| Highest fan-in | `esc` 73, `save` 39, `findRecord` 30, `toast` 30, `money` 25 |
-| Largest functions (approx., to next top-level decl) | `wireQuote` 685, `drawQuoteCanvas` 449, `findMaterial` 368, `bootApp` 331 |
-| Functions over 100 lines | 14 |
-| Served payload | JS 719 KB / 183 KB gz · CSS 139 KB / 30 KB gz · markup 57 KB / 11 KB gz |
+| Highest fan-in | `esc` 73, `save` 39, `findRecord` 30, `toast` 30, `money` 25 — **not** re-derived, see note |
+| Largest functions (approx., to next top-level decl) | `wireQuote` 685, `drawQuoteCanvas` 449, `findMaterial` 368, `bootApp` 331 — re-measured, unchanged |
+| Functions over 100 lines | 16 (re-measured; was 14) |
+| Served payload | JS 767 KB / 191 KB gz · CSS 150 KB / 34 KB gz · markup 59 KB / 12 KB gz (re-measured) |
 
-Current line anchors, verified at commit time (re-derive, do not trust):
-`.prod-meta .price` `:536`, the phone breakpoint `:1123`, `var TABS` `:3489`,
-`syncFlushOnUnload` `:4958`, `tabbarShell` `:2629`.
+**The two "not re-derived" rows are the interesting ones.** The cheap re-derivations
+elsewhere in this file count what a regex sees; the fan-in figure was measured
+per function body with duplicates collapsed, so a naive `\besc\s*\(` over the whole
+script returns 402 — a different quantity, not a newer one. Re-deriving a number
+with a different method is how this file has twice ended up with a baseline nobody
+could reproduce. Either use the original method or mark the figure stale; do not
+quietly replace it. The cost/size rows above were re-derived with the same trivial
+counts the table already used, so they are comparable, and every one of them grew.
+
+Current line anchors, re-verified 2026-11-29 after the Texts round (re-derive, do
+not trust): `.prod-meta .price` `:536`, the phone breakpoint `:1123`,
+`var TABS` `:3519`, `syncFlushOnUnload` `:4995`, `tabbarShell` `:2658`.
+`DEFAULT_NEW_PRODUCT_LABOR` is at `:3777` if you go looking for the labor default.
 
 **Why "1 mutual pair" matters:** there is almost no cycle to untangle. Extraction
 is mechanically straightforward. The difficulty is entirely in the free variables
@@ -216,7 +276,8 @@ the work stops after step 3, the codebase is already meaningfully better.
 
 Do first, regardless of what follows. Small, independently verifiable.
 
-**Status: DONE 2026-11-29.** Verified on `:3999` with DOM assertions; 412 tests pass, guard 10/10.
+**Status: DONE 2026-11-29.** Verified on `:3999` with DOM assertions; 412 tests
+passed at the time (446 now), guard 10/10.
 
 1. ~~Give text its own accent token.~~ **Done.** `--accent-ink` no longer aliases
    `--primary`. Light `oklch(0.5 0.134 242.749)` (#0069a8, 5.90:1), dark
@@ -319,8 +380,20 @@ Recorded so a future session does not relitigate them:
 A fresh instance is revision 0 with no orders; if it shows real orders it found
 `.env.local` and you are editing production.
 
-**Baseline to hold:** 427 tests passing (`npm test`), `npm run guard:test` for
-anything touching the hook. Both were run before this commit: 427/427 and 10/10.
+**Baseline to hold:** 446 tests passing (`npm test`), `npm run guard:test` for
+anything touching the hook. Both were run before this commit: 446/446 and 10/10.
+
+**A flake that was here and is now fixed.** `tests/cost-snapshot-write-paths.test.mjs`
+→ "an incoming save that carries a cost keeps its own" used to fail roughly one run
+in five (measured: 2 in 10). It captured two snapshots back to back and compared
+them with `deepEqual`, and `captureLineCost` stamps `at` from the wall clock, so
+the two differed by a millisecond whenever the clock ticked between the calls.
+The fixture now pins the stored capture to a fixed past timestamp
+(`storedAt("2026-11-01T00:00:00.000Z")`), which also makes the rule it tests —
+"strictly newer wins" — true by construction instead of by luck. Verified: 0
+failures in 15 consecutive runs. Worth recording because of the shape of the bug,
+not the fix: the assertion was comparing a clock reading while claiming to compare
+a figure. Any future fixture that stamps itself at call time has the same defect.
 
 **The tree is clean as of this commit.** The uncommitted work that existed when
 this plan was first written has been committed, so there is no inherited diff to
@@ -368,17 +441,24 @@ that path gives false confidence. Fix or delete it, do not rely on it.
 ## Resuming after drift
 
 1. Read *Decisions needed*. Decision 1 (More menu) is taken; 2, 3 and 4 are open.
-2. Run `npm test` — confirm 427 pass. If not, fix that first; the plan assumes
+2. Run `npm test` — confirm 446 pass. If not, fix that first; the plan assumes
    this baseline.
 3. `git log --oneline -15` and `git status`. Compare against the phase table to
-   see which step, if any, is done. **Phase 0 is done and committed**; the next
-   step is Phase 1 (design contract) or Phase 2 step 1 (`dom.js`), depending on
-   whether the refactor is approved.
+   see which step, if any, is done. **Phase 0 is done and committed**, as are the
+   first Texts round and the dev-loop automation; the second Texts round may still
+   be uncommitted (see *Where we are*). After that the next step is Phase 1
+   (design contract) or Phase 2 step 1 (`dom.js`), depending on whether the
+   refactor is approved.
 4. Re-measure rather than trust this file's numbers if a lot has changed. The
-   cheap re-derivations:
+   cheap re-derivations — and the one trap, which is that a *different* method of
+   counting is not a newer number:
    - line counts per block: find `<style>`, `<body>`, `<script>` offsets
-   - function count and call edges: brace-match `^  function (\w+)` in the script
-   - fan-in: regex `\b(\w+)\s*\(` inside each body, count references to known names
+   - function count: count `^  function (\w+)` at the script's two-space indent
+   - fan-in: **the original method, per function body with duplicates collapsed.**
+     A bare `\b(\w+)\s*\(` over the whole script gives 402 for `esc` against the
+     73 in the table; that is call sites in markup strings, not callers, and
+     substituting it silently makes the table wrong. Either reproduce the original
+     measurement or leave the row marked stale.
    - dark contrast: read computed `color` / `backgroundColor`, convert to WCAG —
      and read the **accessible name**, not `textContent`, or hidden nodes will
      look like a bug that is not there

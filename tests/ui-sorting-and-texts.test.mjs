@@ -142,8 +142,128 @@ test("both the Add box and an inline rename use the shared phrase rule", () => {
   assert.match(renameBody.slice(blurAt), /el\.value = preset\.text/, "a refused rename puts the stored words back");
 });
 
+/* The × sits beside a row of editable fields and removes the preset at once, so
+   a guard is what keeps a mis-click from deleting a phrase the shop uses. It must
+   ask through the shared dialog — the same one the Materials library uses — and
+   the removal must only happen from the dialog's commit callback, never from the
+   click itself. */
+test("removing a preset text asks first", () => {
+  const start = html.indexOf('var del = t.closest("[data-del-text]");');
+  assert.ok(start > 0, "the remove button is handled");
+  const handler = html.slice(start, start + 1400);
+  assert.match(handler, /openConfirm\(\{/, "the click opens the shared confirmation");
+  assert.match(handler, /title: "Remove text\?"/);
+  assert.match(handler, /confirmLabel: "Remove text"/);
+  /* The deletion belongs inside onConfirm. If it were called before openConfirm,
+     the question would be asked after the fact and the answer would not matter. */
+  const onConfirmAt = handler.indexOf("onConfirm:");
+  const delCallAt = handler.indexOf("removeTextPreset(presetId)");
+  assert.ok(onConfirmAt > 0, "the dialog has a commit callback");
+  assert.ok(delCallAt > onConfirmAt, "the removal runs from the commit callback, not the click");
+  assert.equal(handler.indexOf("removeTextPreset("), delCallAt, "nothing else removes a preset");
+  /* A row already gone (renamed or removed on another device) must not draw a
+     dialog about a phrase the record does not hold. */
+  assert.match(handler, /findTextPresetById\(presetId\)/, "the preset is re-read before asking");
+});
+
 test("a refused phrase is explained instead of silently dropped", () => {
   assert.match(html, /function textRefusalReason\(reason\)/, "there is one place that words the reason");
   assert.match(html, /toast\(textRefusalReason\(result\.reason\)\)/, "Add says why it refused");
   assert.match(html, /draft\.setAttribute\("aria-invalid", "true"\)/, "the refused box is marked");
+});
+
+/* ---------------- a new product's labor, and a zero that warns ---------------- */
+
+test("a new product starts with labor, not with zero", () => {
+  /* Zero labor prices the product as if the work were free, and a new product is
+     the one place it is guaranteed to be an unfilled field rather than a choice. */
+  assert.match(html, /var DEFAULT_NEW_PRODUCT_LABOR = 20;/, "the default is named once");
+  assert.match(html, /laborCost: DEFAULT_NEW_PRODUCT_LABOR, laborBasis: "per_unit"/,
+    "Add product uses it");
+  assert.doesNotMatch(html, /laborCost: 22,/, "the old figure is gone rather than shadowing the constant");
+});
+
+test("duplicating a product with no labor does not copy the zero", () => {
+  assert.match(html, /laborCost: source\.laborCost \? source\.laborCost : DEFAULT_NEW_PRODUCT_LABOR/,
+    "a real figure is copied; a zero is filled with the default");
+});
+
+test("a product with no labor is marked where the field is", () => {
+  /* The warning belongs on the control that caused it, the same way a refused
+     text or a missing buyer name is marked. */
+  assert.match(html, /var laborFree = !\(Number\(p\.laborCost\) > 0\);/);
+  assert.match(html, /class=\\"field" \+ \(laborFree \? " needs-attention" : ""\) \+ "\\"/);
+  assert.match(html, /This product has no labor cost, so it prices as if the work were free\./);
+  assert.match(html, /laborFree \? " aria-invalid=\\"true\\"" : ""/);
+});
+
+test("the labor warning follows the field as it is typed", () => {
+  /* Rebuilding the card on a keystroke would drop the caret, so the mark is
+     toggled in place — and both directions have to be handled, or clearing the
+     warning would need a reload. */
+  const fnStart = html.indexOf("function refreshProductNumbers(c)");
+  assert.ok(fnStart > 0);
+  const body = html.slice(fnStart, fnStart + 2600);
+  assert.match(body, /laborField\.classList\.toggle\("needs-attention", laborFree\)/);
+  assert.match(body, /else laborInput\.removeAttribute\("aria-invalid"\)/);
+  assert.match(body, /syncTabNotice\("products"\)/, "the chip moves with the count");
+});
+
+test("the Products tab carries a count like Customers does", () => {
+  assert.match(html, /function zeroLaborProductCount\(\)/);
+  assert.match(html, /if \(id === "products"\) return zeroLaborProductCount\(\);/);
+  assert.match(html, /1 product has no labor cost/);
+  assert.match(html, /products have no labor cost/);
+  /* One rail button builder for every section, so a new count cannot be wired to
+     Customers only. */
+  assert.match(html, /function syncTabNotice\(id\)/);
+  assert.match(html, /syncTabNotice\("products"\)/);
+});
+
+test("the manufacturing cost note states one basis per line", () => {
+  /* Three bases joined with a middot read as one long sentence, and the card is
+     narrow enough to wrap it mid-phrase. */
+  assert.match(html, /var note = bits\.join\("\\n"\);/);
+  assert.match(html, /\.cust-stat \.cust-note\{[^}]*white-space:pre-line/,
+    "the note has to render the newlines it is given");
+  assert.doesNotMatch(html, /note \+= \(note \? " · " : ""\)/, "the middot join is gone");
+});
+
+test("every summary card starts its text at the same origin", () => {
+  /* The four cards sit in one row and read as a set, so their labels and figures
+     have to share a top edge. Centring the one card that carries an info button
+     put its label 16px below its neighbours'. */
+  const css = styleBlock();
+  const rule = /\.cust-stat\.has-action\{([^}]*)\}/.exec(css);
+  assert.ok(rule, "the has-action rule is present");
+  assert.match(rule[1], /align-items:flex-start/,
+    "the label block starts at the card's padding, like every other card");
+  assert.doesNotMatch(rule[1], /align-items:center/,
+    "centring the row is what pushed this card's text down");
+  /* The shared padding is what makes them share a left edge; a card that
+     overrode it would line up on only one axis. */
+  assert.match(css, /\.cust-stat\{[^}]*padding:12px 14px/);
+});
+
+test("the count inside the flag circle is nudged onto the circle's centre", () => {
+  /* A digit draws no descender, so its ink sits at the top of the font's line
+     box. Centring the line box — which is what align-items:center does — leaves
+     the digit visibly high: measured on the rendered mark it sat 1.16px above
+     the circle's centre. The nudge is what closes that gap, and it is applied to
+     the digit's own span so the done seal's SVG is untouched. */
+  const css = styleBlock();
+  const rule = /\.flag-mark > span\[aria-hidden\]\{([^}]*)\}/.exec(css);
+  assert.ok(rule, "the digit span carries the nudge");
+  const shift = /transform:translateY\(([\d.]+)em\)/.exec(rule[1]);
+  assert.ok(shift, "the nudge is a vertical transform");
+  const em = Number(shift[1]);
+  /* The measured offset at 10.5px was 1.16px, so the em value has to land near
+     it: a value that rounds to nothing would leave the digit high again. */
+  assert.ok(Math.abs(em * 10.5 - 1.16) < 0.15,
+    `the nudge should be about 0.11em, got ${em}em (${(em * 10.5).toFixed(2)}px)`);
+  /* The done mark draws an SVG, so a rule scoped to > span cannot move it. */
+  const doneAt = html.indexOf('flag-mark done-mark pin-tip');
+  assert.ok(doneAt > 0, "the done mark is still built");
+  assert.match(html.slice(doneAt, doneAt + 400), /<svg/,
+    "the done mark keeps its svg, which the span rule does not match");
 });

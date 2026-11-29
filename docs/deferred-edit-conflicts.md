@@ -18,8 +18,9 @@ client re-fetches, merges its own records into the reply, and retries once. This
 is in `lib/state.ts` (`writeState`) and `webapp/index.html` (`sendState`).
 
 **2. Record-level merging.** `mergeProducts`, `mergeQuoteRecords`,
-`mergeSharedInputs`, `mergeSharedFilaments`, `mergeSharedPrinters`, and
-`mergeSharedAssembly` protect against a page that is *behind*:
+`mergeSharedInputs`, `mergeSharedFilaments`, `mergeSharedPrinters`,
+`mergeSharedAssembly`, `mergeTextPresets` and `mergeRateSets` protect against a
+page that is *behind*:
 
 - a product the save never mentions is kept, unless its id is tombstoned
   (`mergeProducts` + `mergeTombstones`)
@@ -31,6 +32,23 @@ is in `lib/state.ts` (`writeState`) and `webapp/index.html` (`sendState`).
   (`mergeShowInOrderForm`). A save that omits the flag, or that still has an
   older value, leaves the stored tick alone. That is one field, not a general
   per-field version.
+- saved rate sets only grow (`mergeRateSets`), and preset texts survive a save
+  that omits the key (`mergeTextPresets`). Neither is a union of *removals*: a
+  list the write does send wins outright, which is what lets a removal stick.
+
+**Preset texts: a removal can come back.** Measured against the model: device A
+removes `Adulting Hurts` and saves; the store now holds only the other preset. A
+device B that was loaded before that save, still holding both, saves next — and
+the removed preset is written back. It is the same last-write-wins collision the
+rest of this file describes, one level up: the whole list is one value, so
+"removed a phrase" is not recorded anywhere that a stale save would have to
+respect. A per-record tombstone list (like `deletedProductIds`) would fix it, and
+costs the same schema question as below.
+
+That is why the confirm dialog on removing a preset says "This cannot be undone."
+It is accurate about the one device in front of the person clicking, and about a
+saved order (the line holds its own copy of the words). It is not a promise
+against a second device resurrecting the row.
 
 **Presence** (`app/api/presence`, `lib/edit-claim.mjs`) is separate and is only a
 warning. It tells the next person who has an order open. It does not arbitrate

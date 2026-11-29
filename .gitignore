@@ -43,6 +43,15 @@ test-data/
 # the throwaway server scripts/pglite-dev.mjs builds, including its own .env.local
 .pglite-dev/
 
+# the isolated copy the Playwright suite runs against (playwright.config.mjs)
+.pglite-e2e/
+
+# playwright artifacts
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
 # logs
 *.log
 npm-debug.log*

@@ -5,6 +5,16 @@
       {
         "command": "node .cursor/hooks/guard-live-db.mjs",
         "timeout": 10
+      },
+      {
+        "command": "node .cursor/hooks/guard-file-rewrite.mjs",
+        "timeout": 10
+      }
+    ],
+    "stop": [
+      {
+        "command": "node .cursor/hooks/commit-reminder.mjs",
+        "timeout": 10
       }
     ]
   }

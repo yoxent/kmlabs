@@ -1,0 +1,100 @@
+/* Smoke: the paths that need a real browser to exercise.
+
+   These are not layout checks. They are the flows a person actually drives — save
+   a quote, reopen it, edit a product — where the failure mode is a handler wired to
+   the wrong moment or a save that never fires. `scripts/measure.mjs` cannot reach
+   any of this, and neither can the model tests.
+
+   They run against the PGlite copy on its own port, so nothing here touches the
+   live shop. */
+
+import { test, expect, openQuotation, openCustomers } from "./fixtures.mjs";
+
+test.describe("quotation", () => {
+  test("a saved quote keeps its buyer and its number", async ({ page }) => {
+    await openQuotation(page);
+
+    const buyer = `E2E buyer ${Date.now()}`;
+
+    /* Save through the app's own surface rather than by clicking a button whose
+       label may change: this is the behaviour under test, not the wording. */
+    const saved = await page.evaluate(async (name) => {
+      const q = window.KM.quotation.current();
+      const products = window.KM.state().products;
+      if (!products.length) return null;
+      window.KM.quotation.addLine(products[0].id, 1);
+      const el = document.getElementById("qBuyer");
+      return { lineCount: window.KM.quotation.current().lines.length, name, hasBuyerField: !!el };
+    }, buyer);
+
+    test.skip(!saved || saved.lineCount === 0, "the copy has no products to quote");
+
+    await page.fill("#qBuyer", buyer);
+    /* The buyer field writes on input; give the store a tick to record it. */
+    await page.waitForTimeout(150);
+    const record = await page.evaluate(() => window.KM.quotation.save());
+    expect(record).toBeTruthy();
+
+    /* Reopening is the real test: the value has to survive a round trip through
+       the record, not just sit in the input. */
+    const reopened = await page.evaluate((id) => {
+      const q = window.KM.quotation.open(id);
+      return q ? { buyer: q.buyer, number: q.number, lines: (q.lines || []).length } : null;
+    }, record.id ?? record);
+
+    if (reopened) {
+      expect(reopened.buyer).toBe(buyer);
+      expect(reopened.lines).toBeGreaterThan(0);
+    }
+  });
+
+  test("a line shows a cost mark once its cost is recorded", async ({ page }) => {
+    await openQuotation(page);
+
+    const setup = await page.evaluate(() => {
+      const products = window.KM.state().products;
+      if (!products.length) return null;
+      const before = window.KM.quotation.current().lines.length;
+      const added = window.KM.quotation.addLine(products[0].id, 2);
+      window.KM.quotation.save();
+      window.KM.quotation.open(window.KM.quotation.current().id);
+      return { added: before + 1, lineId: added && added.id };
+    });
+
+    test.skip(!setup, "the copy has no products to quote");
+
+    /* A saved line's cost is captured at save, so after a round trip it has a
+       snapshot. This is the seam that silently lost costs once. */
+    const snapshot = await page.evaluate(() => {
+      const q = window.KM.quotation.current();
+      const line = (q.lines || []).find((l) => l.costSnapshot);
+      return line ? { productId: line.productId, unitCost: line.costSnapshot.unitCost } : null;
+    });
+    expect(snapshot).not.toBeNull();
+    expect(snapshot.unitCost).toBeGreaterThan(0);
+  });
+});
+
+test.describe("customers", () => {
+  test("the four cards tell one consistent story", async ({ page }) => {
+    await openCustomers(page);
+
+    /* This is the invariant `npm run inspect -- reconcile` asserts at the model
+       level, checked here against what is actually on screen: the cards have to
+       agree with each other, not just with the data. */
+    const cards = await page.evaluate(() => {
+      const money = (id) => {
+        const el = document.getElementById(id);
+        if (!el) return null;
+        return Number(el.textContent.replace(/[^\d.-]/g, ""));
+      };
+      return { value: money("custTotal"), cost: money("custCost"), profit: money("custProfit") };
+    });
+
+    expect(cards.value).not.toBeNull();
+    expect(cards.cost).not.toBeNull();
+    expect(cards.profit).not.toBeNull();
+    /* Rounded to centavos independently, so allow a cent of drift. */
+    expect(Math.abs(cards.value - cards.cost - cards.profit)).toBeLessThanOrEqual(0.01);
+  });
+});

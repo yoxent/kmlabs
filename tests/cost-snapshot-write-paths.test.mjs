@@ -16,13 +16,23 @@ const PRODUCT = {
   batchQuantity: 12, successfulQuantity: 12, laborCost: 22, printerId: "printer",
 };
 
+/* A stored capture taken a known moment in the past. The timestamp is fixed
+   rather than "now" on purpose: a fixture that stamps itself at call time can
+   land in the same millisecond as the incoming capture the test compares
+   against, and the merge rule prefers the strictly newer of the two — so the
+   test would pass or fail depending on how fast the machine was. */
+function storedAt(iso) {
+  const snap = captureLineCost(PRODUCT, RATES);
+  snap.at = iso;
+  return snap;
+}
 function stored() {
   return [{
     id: "q1",
     number: "KT00001",
     lines: [{
       id: "l1", productId: "p1", qty: 2, unitPrice: 500,
-      costSnapshot: captureLineCost(PRODUCT, RATES),
+      costSnapshot: storedAt("2026-11-01T00:00:00.000Z"),
       costHistory: [],
     }],
   }];

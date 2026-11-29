@@ -259,7 +259,7 @@ Becomes snapshot-aware, and otherwise unchanged:
 1. `qty <= 0` → `0` (as today)
 2. snapshot present **and** `snapshot.productId === l.productId` →
    `totalLoss ? batchCost : unitCost × qty`
-3. otherwise → the existing live path, including the `!product → 0` rule
+3. otherwise → the existing live path
 
 Step 2 must run **before** the `!product` check, so a deleted product keeps its
 recorded cost instead of costing ₱0.
@@ -267,11 +267,50 @@ recorded cost instead of costing ₱0.
 A snapshot whose `productId` does not match the line is ignored, not trusted: the
 line has been repointed and the old capture describes a different product.
 
+#### A deleted product with no capture is costed from its production text
+
+Step 3 used to be `!product → 0`. That is wrong for the case it hit most often: a
+line quoted, the product later deleted, and no capture (the order predates the
+snapshot change). The work really was done and the filament really was spent, so
+₱0 moved the entire price into profit.
+
+`deletedProductLineCost` now reads the grams and minutes back out of the production
+text the line kept — `"Case PLA 100g · 60min"` → material at that segment's own
+spool rate plus machine time at the shop rate:
+
+- `parseMaterialText` pulls `(materialName, grams)` pairs per segment. A comma
+  inside a number is a thousands separator, not a boundary; `h`/`min`/`d` are
+  never grams.
+- The spool is matched by **name, longest first**, so `PLA Matte` does not lose to
+  `PLA`. If no spool name appears in the segment, it falls back to the rates'
+  default per gram. (`materialIds` is *not* consulted, even though the line still
+  has it: the function receives only the segment and the rate table.)
+- `perGram` already carries the shop waste allowance, and it applies here for the
+  same reason it does anywhere else.
+- **Labor and the per-piece extras are deliberately excluded.** The text records
+  grams and minutes and nothing else, and inventing the rest would be a worse
+  error than omitting it. This figure is a **floor**, and it is labelled as one.
+
+Measured: at ₱0.60/g and a ₱12.30/h printer, `Case PLA 100g · 60min` costs
+100 × 0.60 + 12.30 = **₱72.30** per piece. A line with no readable text still
+costs ₱0 — that is a custom item, and it is a different fact from a recovered
+figure, so the two are counted apart (below).
+
 ### `quoteProfitSummary`
 
 A line with a valid snapshot is never counted in `uncosted`, even when its
-product is gone. Nothing else changes; the function already sums
-`quoteLineCost` per line.
+product is gone.
+
+A line with **no** product splits in two, and the split is the point:
+
+- readable production text → `recovered += 1`, and the line is costed from that
+  text
+- no readable text → `uncosted += 1`, and it really does contribute ₱0
+
+`live` counts only lines that *have* a product. A custom line was never costed at
+today's rates — no rate produced its figure — so counting it there overstates how
+much of the total is a live calculation. Verified: one recovered line and one
+custom line in the same book give `recovered: 1`, `uncosted: 1`, `live: 0`.
 
 ## Capture
 
@@ -394,6 +433,19 @@ The comparison calls `captureLineCost` against current rates for the same
 product; a line whose product has been deleted shows `Cost ₱12.34 when made ·
 product removed` instead of a today figure.
 
+A line with **no** capture whose product is gone but whose production text is
+readable does not show nothing — that would hide a figure the card is now
+counting. It says where the number came from instead:
+
+```
+Cost ₱72.30 from quoted production · product removed
+```
+
+The wording matters more than it looks: `when made` would claim a capture that
+does not exist. Its tooltip shows the production text itself and says labor and
+per-piece extras are left out, since there is no history to explain a figure that
+was never captured.
+
 **The mark lives in the line header, not the collapsed body.** A saved quote opens
 every line collapsed, so a mark inside `.litem-body` would be invisible until
 someone expanded a line for an unrelated reason. It also sits outside
@@ -415,13 +467,29 @@ fact:
 | none recorded | `75 lines at today's rates` |
 | filled in after the fact | `75 lines estimated` |
 | all recorded | `every order keeps the cost it was made at` |
+| any custom line | `72 lines estimated · 3 lines with no cost (custom items)` |
+
+A custom line is **not** one of the lines "at today's rates". It has no recipe,
+so no rate produced a figure for it: it adds ₱0 and its whole price reads as
+profit. `live` therefore counts only lines that have a product behind them, and
+the custom count is stated on the card instead of left to the tooltip.
 
 The tooltip at `custCost` is rewritten — it said "at today's material prices and
-shop rates", which stops being true — to explain recorded versus estimated and
-what moves when a rate does.
-says "at today's material prices and shop rates", which stops being true — to
-state that saved orders use their recorded cost, that orders saved before the
-change stay on today's rates, and how many of those there are.
+shop rates", which stops being true. It now states that saved orders use their
+recorded cost, that orders saved before the change stay on today's rates, and how
+many of those there are. A recovered figure gets its own sentence again, because
+it came from neither: it is read from the production text the line kept.
+
+The note is a list joined with newlines, and `.cust-stat .cust-note` carries
+`white-space:pre-line` so each basis sits on its own line. Run together they read
+as one long sentence, and the card is narrow enough to wrap it mid-phrase anyway.
+With all three present the note reads:
+
+```
+72 lines estimated
+3 lines with no cost (custom items)
+2 lines costed from their quoted production
+```
 
 ## Backward compatibility
 
@@ -490,6 +558,29 @@ exist because of the data loss on 2026-11-28 are in
 32. two lines for the same product keep their own costs
 33. a changed quantity is not handed a cost for a different amount
 34. `writeState` itself applies the protection, so no route can opt out
+
+**A deleted product costed from its quoted text**
+
+35. the production text yields each segment's material and grams
+36. hours in the text are not read as grams, and thousands separators are handled
+37. a production text with no grams yields nothing to cost
+38. a deleted product is costed from the grams and minutes it was quoted at
+39. several spools cost each at its own rate
+40. a longer spool name is not shadowed by a shorter one (`PLA Matte` vs `PLA`)
+41. a deleted product with no readable text still costs nothing, and is reported
+    as custom
+42. a recovered line is counted apart from a custom item
+43. a recorded cost still wins over the quoted text
+44. a custom line and a live line are counted apart
+45. a custom line with zero quantity is counted in neither total
+
+**A test that names the trap.** `an incoming save that carries a cost keeps its
+own` used to be flaky: it captured two snapshots back to back and compared them
+with `deepEqual`, and `captureLineCost` stamps `at` from the wall clock, so they
+differed by a millisecond whenever the clock ticked between the calls (measured:
+2 failures in 10 runs). The fixture now pins the stored capture to a fixed past
+timestamp via `storedAt(...)`, so the merge rule it tests — "strictly newer wins"
+— holds by construction. Verified: 0 failures in 15 runs.
 
 Then `npm test`, and by hand: save a quote, change a spool price, confirm the mark
 appears and the Customers total does not move; save the same quote from a second

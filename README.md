@@ -10,6 +10,14 @@ npm run dev
 `npm run dev` builds the shop markup, CSS, and client script from
 `webapp/index.html`, then starts Next.js on http://localhost:3000.
 
+**The generated files follow your edits while it runs.** `npm run dev` starts
+`scripts/dev.mjs`, which watches the three inputs that feed them — `webapp/index.html`,
+`styles/shadcn.css`, `lib/shop-model.mjs` — and re-runs prebuild on each save. Before
+this, prebuild ran once at startup, so editing the markup left the running server
+serving markup that no longer matched its source, with nothing saying so. Prebuild
+takes about 70ms, so the watcher costs nothing. If the watcher ever stops, the
+server stops with it rather than going quietly stale.
+
 Local dev uses an in-memory PGlite database unless `POSTGRES_URL` is set, so the
 app runs with no setup and loses its data when the process stops. Set the
 variables in `.env.example` to point at Supabase instead.
@@ -101,14 +109,6 @@ Two things still start a new database, and both say so:
 So: changes made while testing persist across code edits, but not across a server
 restart. If an experiment must survive that, export it or re-run `db:copy`.
 
-Prefer this over starting a second copy on another port, which rebuilds the whole
-directory and leaves a stray server behind.
-
-Pass these through `node scripts/pglite-dev.mjs …` when you need more than the
-two npm scripts offer.
-
-Data lives in the process, so a restart empties it. `--seed` reloads the copy.
-
 ### The Dev mode badge
 
 A server with no `POSTGRES_URL` shows a **Dev mode · test data** badge in the
@@ -170,8 +170,214 @@ the build instead of deploying code that expects a schema it does not have.
 ## Tests
 
 ```powershell
-npm test
+npm run typecheck            # 1s, 24 TypeScript files, zero dependencies
+npm test                     # every suite; prints how many it ran
+node --test tests/shop-model.test.mjs   # one file, for a faster loop
 ```
+
+`npm run typecheck` is worth running first because it is the only check that
+covers the TypeScript half of the app — the API routes, `lib/auth.ts`,
+`lib/state.ts`, `proxy.ts` — which no unit test touches. It is clean today
+and takes about a second, so a red result is a real finding rather than noise.
+
+Most of the suite is model and server logic, with `tests/shop-model.test.mjs`
+the largest file by far. Browser tests are separate — `npm run e2e`, see below —
+because they need a server and a browser and take twenty seconds rather than two. The UI
+string tests in `tests/ui-sorting-and-texts.test.mjs` read `webapp/index.html` as a
+string and assert on selectors and on where a call sits, which catches a handler
+wired to the wrong moment but cannot catch how a page looks.
+
+**The `npm test` file list is hand-maintained.** A new `tests/*.test.mjs` that is
+not added to the `test` script in `package.json` never runs, and nothing says so.
+`node --test "tests/*.test.mjs"` picks them all up if that list ever gets ahead of
+the folder.
+
+**When a test is flaky, fix the fixture.** One was: a write-path test captured two
+cost snapshots back to back and compared them with `deepEqual`, while
+`captureLineCost` stamps `at` from the wall clock — so it failed whenever the clock
+ticked between the calls (2 runs in 10). The fixture now pins the stored capture to
+a fixed past timestamp. The assertion had been comparing a clock reading while
+claiming to compare a figure; do not re-run a test like that until it passes.
+
+## Inspecting a shop record
+
+```powershell
+npm run inspect -- costs       # unit cost per product; what the book's cost is made of
+npm run inspect -- lines       # every line by costing state, with margin
+npm run inspect -- reconcile   # assert the Customers cards add up; exits 1 if not
+npm run inspect -- fields      # which keys each entity carries, for schema work
+```
+
+Read-only, and it reads `test-data/shop-copy.json` — a file, not a database. Run
+`npm run db:copy` first if that file is stale. It cannot reach the live shop by
+construction rather than by a guard.
+
+Every figure comes from `lib/shop-model.mjs`, the same code the app runs, so it
+reports what the model computes and cannot catch a bug *in* the model. The one
+thing it checks independently is that the arithmetic closes: `reconcile` re-adds
+the parts and fails if they disagree with the whole.
+
+## Measuring what the page renders
+
+```powershell
+npm run measure -- all                    # every check, against :3999
+npm run measure -- cards ink note         # or pick specific ones
+npm run measure -- responsive --url http://localhost:3000 --code test
+npm run measure -- all --json             # machine-readable
+```
+
+Exit code is 1 when a check fails, so it can gate a change. Checks: `cards` (do
+the summary cards share a text origin), `ink` (is the glyph's ink centred in its
+circle), `note` (does the cost note fit its card), `responsive` (nothing clips at
+1280/768/390 wide).
+
+**Dependency-free on purpose.** It drives the Chrome already installed over the
+DevTools Protocol, using Node's built-in `WebSocket`, and reads the PNG itself.
+Playwright would add ~300 MB and download *its own* Chromium — a different
+renderer from the one the shop is judged by, whose font metrics could differ, which
+matters when the thing being measured is font positioning.
+
+**Why it exists.** "It looks misaligned" cannot be settled by reading CSS, and box
+geometry actively lies about this: `align-items:center` reported perfectly centred
+while the digit sat 1.16px high, because a digit draws no descender and its ink
+sits at the top of the line box. Both bugs it checks for were found by measuring
+pixels after the box maths said fine.
+
+It reads the page and never writes to the shop. The one request it makes is the
+same session exchange the unlock form makes.
+
+## Browser tests
+
+```powershell
+npm run e2e            # every spec, headless
+npm run e2e:ui         # the interactive runner, for writing a new one
+npx playwright test layout.spec.mjs -g "text origin"   # one test
+```
+
+**Playwright, pointed at the Chrome already installed** (`channel: "chrome"`). It
+does not download its own browser: a different build's font metrics would answer a
+question nobody asked, and `e2e/layout.spec.mjs` measures exactly that. No
+`npx playwright install` is needed.
+
+**It never touches the live shop.** `playwright.config.mjs` starts its own
+`pglite-dev` copy on port 3998 in `.pglite-e2e/`, so that copy's `.env.local` has an
+empty `POSTGRES_URL` and PGlite is selected. Nothing reads `.env.local` from the
+real tree. `tests/e2e-isolation.test.mjs` asserts that, because it is a property of
+the config that a later edit could quietly remove.
+
+What is worth writing as a browser test here: flows a person drives (save a quote,
+edit a product) and layout claims that need pixels. What is not: anything the model
+tests already cover — those run in under two seconds, and a browser round trip for
+the same assertion is slower and flakier for no extra proof.
+
+Two statuses are expected and filtered in `e2e/fixtures.mjs`, each for a stated
+reason: `401` on `/api/state/stamp` (the app asking before it knows it is unlocked)
+and `409` on `/api/state/write` (optimistic concurrency, which the app resolves by
+re-fetching and retrying). Everything else fails the test that caused it.
+
+## Guarded against repeating a mistake
+
+Two rules in `.cursor/rules/` and one hook, each built from a failure that actually
+happened here rather than a hypothetical one:
+
+| Guard | What it prevents |
+|---|---|
+| `file-safety.mdc` | `(Get-Content x) \| Set-Content x` — truncates the file, and the `git checkout` that follows deletes a session's work |
+| `verify-by-artifact.mdc` | reporting a measurement that described the wrong thing: a hidden panel read as aligned, a fix measured by recomputing the fix |
+| `guard-file-rewrite.mjs` | the specific command, blocked deterministically before it runs |
+
+Both rules are `alwaysApply: false`, so they load only when the work is relevant.
+That matters: a rule appended to `AGENTS.md` is read on every session forever,
+whether or not it applies — which is the compounding cost that makes "learning
+systems" expensive.
+
+**Every check here was deliberately broken once and watched to fail.** The rewrite
+guard was tested against the command that emptied `package.json` and against the
+`.tmp` pattern that is the correct fix; the measurement rule cites four reports that
+looked like results and were not.
+
+## Keeping the docs true
+
+There is no "sync docs" step. Docs are updated **in the turn where the thing they
+describe changes** — a command, a rule, a behaviour — while the reason is still in
+context. A review pass at session end re-derives that from a cold start, which is the
+judgement that produced two wrong answers in one session: products called "custom
+items" that were deleted products, and a measurement of a hidden panel reported as
+alignment.
+
+What is checked mechanically, by `tests/docs-sync.test.mjs`:
+
+- every `npm run <script>` named in `README.md` exists in `package.json`
+- `README.md` does not state a test count — it drifts on every commit, so it says
+  "`npm test` prints how many it ran"
+- the workflow order documented here is `db:copy` then `pg:dev`, which is the order
+  that works
+
+What is **not** checked: whether the prose is still true. No test can decide that,
+and a checker that guessed would be the same unreliable judgement being removed.
+
+**Where things belong:**
+
+| Surface | What it is for | When it changes |
+|---|---|---|
+| `README.md` | how to run and verify this repo | when a command or workflow changes |
+| `.cursor/rules/` | how to avoid a specific class of mistake | when that mistake costs something |
+| `AGENTS.md` | standing constraints an agent must honour | rarely — it is read every session |
+| `docs/superpowers/specs/` | why a feature works the way it does | when the design changes, not the code |
+| Notion | decisions the shop has accepted | when a decision changes, not when code moves |
+
+A separate docs repo is not recommended: nothing makes two repositories move
+together, and there is no build that links them.
+
+## When to commit
+
+`.cursor/hooks/commit-reminder.mjs` runs on the `stop` event and says something when
+the tree has drifted far enough that a commit is due:
+
+- **10+ changed files**, or
+- **4+ untracked source files** (a `git diff` never shows these), or
+- **90+ minutes** since the last commit
+
+It is silent otherwise, and silent again for 45 minutes after it speaks, so a
+standing reminder does not cost tokens on every turn. `.git/commit-reminder.json`
+holds the state. The thresholds are in the file, near the top, if they are wrong for
+how you work.
+
+It only ever adds a sentence to the agent's context — it never blocks anything. A
+missed reminder costs one late commit; a hook that gets in the way costs far more.
+
+## Verifying before a commit
+
+```powershell
+npm run verify          # prebuild + typecheck + tests + reconcile, about 2.5s
+npm run hooks:install   # make it run automatically before every commit
+```
+
+`verify` runs the four things that can be checked mechanically, cheapest first, and
+stops at the first failure so the output stays short:
+
+| step | what it proves | time |
+|---|---|---|
+| prebuild | the generated files match `webapp/index.html`, styles and the model | 0.1s |
+| typecheck | the TypeScript routes and libs, which no unit test covers | 1.1s |
+| tests | the costing, session, and merge rules | 1.3s |
+| reconcile | the Customers cards still add up on real data | 0.1s |
+
+`reconcile` is skipped with a note when `test-data/shop-copy.json` is absent, because
+a fresh clone has not run `db:copy` and that is not a fault in the tree.
+
+**The hook is one file, no dependency.** `npm run hooks:install` copies
+`scripts/pre-commit.sh` into `.git/hooks/pre-commit`. Husky solves a problem this
+repo does not have — surviving `npm install` on a team — at the cost of a package and
+a directory of shell files. The source lives in the repo so it can be reviewed and
+installed on a clone; a hook written straight into `.git/hooks` is tracked by nothing.
+Skip it once with `git commit --no-verify`.
+
+**What `verify` does not do:** run the browser suite (twenty seconds, needs a server)
+and decide whether the docs still match the code. The second is a judgement, and a
+judgement made at session end from a cold start is the one this repo has already got
+wrong — update the doc in the turn where the rule changes, while the reason is
+loaded. There is no need to review every doc to find out which one moved.
 
 ## Access
 

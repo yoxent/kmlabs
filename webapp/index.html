@@ -1250,10 +1250,15 @@
   .cust-stat .lab{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:650}
   .cust-stat .val{font-size:20px;font-weight:680;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.01em;margin-top:2px}
   /* How much of the cost figure is an estimate rather than a recorded fact. */
-  .cust-stat .cust-note{font-size:11px;color:var(--km-muted);line-height:1.35;margin-top:3px}
+  .cust-stat .cust-note{font-size:11px;color:var(--km-muted);line-height:1.35;margin-top:3px;white-space:pre-line}
   /* The info control sits on the right of the figure it explains. The card
-     stays a status reading; the button is only the way into the breakdown. */
-  .cust-stat.has-action{display:flex;align-items:center;justify-content:space-between;gap:10px}
+     stays a status reading; the button is only the way into the breakdown.
+     Everything starts at the card's own padding, the same place the other three
+     cards start: centring the row instead let this card's label sit 16px lower
+     than its siblings', because a card taller than the text pushed the text down
+     while its neighbours' text already began at the top. */
+  .cust-stat.has-action{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+  .cust-stat.has-action .cust-stat-main{align-self:flex-start}
   .cust-stat-main{min-width:0}
   /* An SVG mark, not a letter: a glyph's ink box reads off-centre in a round
      button. Beats .btn.icon on padding so the mark can sit on the true centre. */
@@ -1383,7 +1388,21 @@
   .flag-mark{
     display:inline-flex;align-items:center;justify-content:center;flex:none;
     width:20px;height:20px;border-radius:50%;
+    /* A digit has no descender, so its ink sits at the top of the font's line
+       box: the box the browser centres is taller than the ink by the descender
+       it never uses. Measured on the rendered mark, centring the line box left
+       the digit 1.16px above the circle's centre. A negative block-start
+       padding on the digit pulls the ink down by the unused descent, which is
+       what the eye reads as centred. Kept in em so the mark scales with its
+       font. line-height:1 still matters: it makes the line box predictable. */
     font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1;
+  }
+  .flag-mark > span[aria-hidden]{
+    display:block;
+    /* Pulled down by the measured offset of the digit's ink, not the whole
+       unused descent: 1.16px at 10.5px is 0.11em, and the ink is what the eye
+       reads as the mark's centre. Em so the mark scales with its font. */
+    transform:translateY(0.11em);
   }
   /* Only two states draw a mark now. An order that is simply in progress leaves
      the cell empty: a third circle beside two pressable ones reads as a control
@@ -3132,6 +3151,7 @@
             <span>Unit cost = (material + machine + labor + failure) ÷ pieces that succeeded + design + hardware + finishing + packaging + other.</span>
             <span>Material is grams × ₱ per gram. Machine is print hours × the printer's hourly rate. Failure is that percentage of material, machine, and labor, and only when every planned piece succeeded.</span>
             <span>A custom item has no recipe, so it adds ₱0. Packing, rush fee, shipping, special request, and the line discount are not part of this cost.</span>
+            <span>A product deleted after it was quoted still has its grams and minutes in the line's production text. That line is costed from them — material at each spool's rate plus machine time — which is a floor: labor and the per-piece extras it never recorded are left out.</span>
           </span></div>
           <div class="val" id="custCost">₱0.00</div>
           <div class="cust-note" id="custCostNote" hidden></div>
@@ -3762,6 +3782,13 @@
   function blankOtherCost() {
     return { id: uid("o"), name: "", amount: 0 };
   }
+
+  /* What a brand-new product's labor starts at. A product that says ₱0 labor
+     costs as if the work were free, which silently inflates the suggested price's
+     margin; starting at the shop's usual figure makes the field something to
+     correct rather than something to notice. Only new products get this — a saved
+     product keeps whatever it was set to, including a deliberate zero. */
+  var DEFAULT_NEW_PRODUCT_LABOR = 20;
 
   function normalizeProduct(p, filaments, laborRate, printers) {
     if (!p || typeof p !== "object") return null;
@@ -5809,21 +5836,35 @@
     return "";
   }
 
-  /* A folded section still has to be able to say it has work waiting. The
-     Customers count is the only one today, but the rail button, the More button
-     and the menu row all read from the same number. */
+  /* A count on a section that has work waiting: what the number means, said in
+     words for the button's accessible name and its tooltip. One table so the
+     rail button, the More button and the menu row cannot drift apart. */
+  function tabNoticeCount(id) {
+    if (id === "customers") return flaggedCustomerCount();
+    if (id === "products") return zeroLaborProductCount();
+    return 0;
+  }
+  function tabNoticeLabel(id, n) {
+    if (id === "products") {
+      return n === 1 ? "1 product has no labor cost" : n + " products have no labor cost";
+    }
+    return n === 1 ? "1 order needs attention" : n + " orders need attention";
+  }
+
+  /* A folded section still has to be able to say it has work waiting. The rail
+     button, the More button and the menu row all read from the same number. */
   function syncTabMoreNotices() {
     var menu = $("#tabmoreMenu");
     if (!menu) return;
     var rows = menu.querySelectorAll("[data-tab-notice]");
     for (var i = 0; i < rows.length; i++) {
       var id = rows[i].getAttribute("data-tab-notice");
-      var n = id === "customers" ? flaggedCustomerCount() : 0;
+      var n = tabNoticeCount(id);
       if (n) {
         rows[i].hidden = false;
         rows[i].textContent = String(n);
-        rows[i].parentNode.setAttribute("aria-label", overflowLabel(id) + ", " + (n === 1 ? "1 order needs attention" : n + " orders need attention"));
-        rows[i].parentNode.setAttribute("title", n === 1 ? "1 order needs attention" : n + " orders need attention");
+        rows[i].parentNode.setAttribute("aria-label", overflowLabel(id) + ", " + tabNoticeLabel(id, n));
+        rows[i].parentNode.setAttribute("title", tabNoticeLabel(id, n));
       } else {
         rows[i].hidden = true;
         rows[i].textContent = "";
@@ -5839,10 +5880,10 @@
     var hidden = overflowTabs();
     var openIsFolded = hidden.some(function (t) { return t.id === state.tab; });
     if (openIsFolded) {
-      var custN = state.tab === "customers" ? flaggedCustomerCount() : 0;
+      var openN = tabNoticeCount(state.tab);
       count.hidden = false;
       count.textContent = overflowLabel(state.tab);
-      btn.setAttribute("aria-label", "More sections, currently " + overflowLabel(state.tab) + (custN ? ", " + custN + " orders need attention" : ""));
+      btn.setAttribute("aria-label", "More sections, currently " + overflowLabel(state.tab) + (openN ? ", " + tabNoticeLabel(state.tab, openN) : ""));
     } else {
       count.hidden = true;
       count.textContent = "";
@@ -5955,16 +5996,31 @@
     return n;
   }
 
+  /* Products priced as if labor were free. A zero is a real choice for a product
+     that genuinely takes no hands-on time, but it is far more often a field that
+     was never filled, so the count is a prompt rather than a claim of error. */
+  function zeroLaborProductCount() {
+    var n = 0;
+    var products = (state && state.products) || [];
+    for (var i = 0; i < products.length; i++) {
+      if (products[i] && !(Number(products[i].laborCost) > 0)) n++;
+    }
+    return n;
+  }
+
   /* The Customers tab carries the same signal as the row marks. Rebuilding the
      bar wipes the chip, and so does a list render, so both call this. On a narrow
      screen Customers is folded into More, so the same count has to reach that
      button and its menu row — otherwise the warning disappears exactly where the
-     tab is hardest to find. */
-  function syncCustomerTabNotice() {
-    syncTabMoreNotices();
-    var btn = document.getElementById("tab-customers");
+     tab is hardest to find.
+
+     Products carries a chip for the same kind of reason: a product with no labor
+     cost prices as if the work were free, and that is invisible until someone
+     opens the card. */
+  function syncTabNotice(id) {
+    var btn = document.getElementById("tab-" + id);
     if (!btn) return;
-    var n = flaggedCustomerCount();
+    var n = tabNoticeCount(id);
     var mark = btn.querySelector(".tab-notice");
     if (!n) {
       if (mark) mark.remove();
@@ -5972,7 +6028,7 @@
       btn.removeAttribute("title");
       return;
     }
-    var label = n === 1 ? "1 order needs attention" : n + " orders need attention";
+    var label = tabNoticeLabel(id, n);
     if (!mark) {
       mark = document.createElement("span");
       mark.className = "tab-notice";
@@ -5980,8 +6036,13 @@
       btn.appendChild(mark);
     }
     mark.textContent = String(n);
-    btn.setAttribute("aria-label", "Customers, " + label);
+    btn.setAttribute("aria-label", TABS.filter(function (t) { return t.id === id; }).map(function (t) { return t.label; })[0] + ", " + label);
     btn.setAttribute("title", label);
+  }
+  function syncCustomerTabNotice() {
+    syncTabMoreNotices();
+    syncTabNotice("customers");
+    syncTabNotice("products");
   }
 
   function applyTab() {
@@ -7480,7 +7541,24 @@
       if (!(t instanceof Element)) return;
       var del = t.closest("[data-del-text]");
       if (!del) return;
-      removeTextPreset(del.getAttribute("data-del-text"));
+      /* The × is a small target in a row of editable fields, and a preset is
+         gone for good once removed — an emptied box already removes a row by
+         itself, so a stray click must not do the same without asking. The
+         question is the same one the Materials library asks; the words a saved
+         order holds are its own copy, so only the library is at stake.
+         The preset is read again here rather than trusted from the attribute:
+         the row may have been renamed since it was drawn, or already removed
+         on another device. `removeTextPreset` re-checks at commit time. */
+      var presetId = del.getAttribute("data-del-text");
+      var preset = findTextPresetById(presetId);
+      if (!preset) return;
+      openConfirm({
+        trigger: del,
+        title: "Remove text?",
+        body: "Remove <strong>" + esc(preset.text) + "</strong> from the preset texts?",
+        confirmLabel: "Remove text",
+        onConfirm: function () { removeTextPreset(presetId); }
+      });
     });
     var card = $("#textsCard");
     var toggle = $("#textsToggle");
@@ -7530,8 +7608,22 @@
 
       var bd = el.querySelector("[data-breakdown=\"" + p.id + "\"]");
       if (bd) bd.innerHTML = productBreakdownHtml(t);
+
+      /* The labor warning follows the field as it is typed. Toggled in place
+         rather than rebuilt, so the caret stays in the box the shop is editing. */
+      var laborFree = !(Number(p.laborCost) > 0);
+      var laborInput = document.getElementById("pl-" + p.id);
+      if (laborInput) {
+        var laborField = laborInput.closest(".field");
+        if (laborField) laborField.classList.toggle("needs-attention", laborFree);
+        if (laborFree) laborInput.setAttribute("aria-invalid", "true");
+        else laborInput.removeAttribute("aria-invalid");
+      }
     });
     syncProductNameFlags();
+    /* The chip counts products, so it has to move with the field that changes
+       the count rather than waiting for a whole render. */
+    syncTabNotice("products");
   }
 
   /* Ids and open/closed state. Typed values stay out of this, so a keystroke
@@ -7744,10 +7836,17 @@
         + esc(p.id) + ":successfulQuantity\" value=\"" + p.successfulQuantity + "\" /></div></div>";
       html += "</div>";
       html += "<div class=\"field-panel labor-section\">";
-      html += "<div class=\"field\"><label for=\"pl-" + esc(p.id) + "\">" + fieldTip("Labor", "The labor for this product, in pesos. The basis says whether that amount is for one piece or for the whole batch.") + "</label>"
+      /* A product that costs nothing for labor prices as if the work were free.
+         The field says so where the figure lives, the same way a refused text or
+         a missing buyer name does, rather than only in a totals card the shop has
+         to go looking for. */
+      var laborFree = !(Number(p.laborCost) > 0);
+      html += "<div class=\"field" + (laborFree ? " needs-attention" : "") + "\"><label for=\"pl-" + esc(p.id) + "\">" + fieldTip("Labor", "The labor for this product, in pesos. The basis says whether that amount is for one piece or for the whole batch.") + "</label>"
         + "<div class=\"ctl money\"><span class=\"pre\">₱</span>"
         + "<input type=\"number\" id=\"pl-" + esc(p.id) + "\" min=\"0\" step=\"0.01\" data-field=\"product:"
-        + esc(p.id) + ":laborCost\" value=\"" + p.laborCost + "\" aria-label=\"Labor cost\" /></div></div>";
+        + esc(p.id) + ":laborCost\" value=\"" + p.laborCost + "\" aria-label=\"Labor cost\""
+        + (laborFree ? " aria-invalid=\"true\"" : "") + " /></div>"
+        + "<p class=\"attn\">This product has no labor cost, so it prices as if the work were free.</p></div>";
       html += "<div class=\"field\"><label for=\"plb-" + esc(p.id) + "\">" + fieldTip("Basis", "Per piece multiplies the labor by the quantity per batch. This batch is the labor for the whole run and is not multiplied.") + "</label><div class=\"ctl\">"
         + "<select id=\"plb-" + esc(p.id) + "\" data-field=\"product:" + esc(p.id) + ":laborBasis\" aria-label=\"Labor basis\">"
         + basisOptions(p.laborBasis)
@@ -7987,7 +8086,19 @@
      The product may be gone. Its recorded cost still stands, so the mark says so
      instead of showing a today figure that no longer exists. */
   function lineCostMarkText(line) {
-    if (!lineCostIsSnapshotted(line)) return "";
+    if (!lineCostIsSnapshotted(line)) {
+      /* A line whose product is gone but whose production text still names grams
+         and minutes is costed from that text. The figure is a floor, not a
+         capture, so it says where it came from rather than passing as recorded. */
+      if (line && line.productId && !findProduct(line.productId)) {
+        var parsed = parseMaterialText(line && line.production);
+        if (parsed.length) {
+          var recoveredUnit = quoteLineCost(line, null, compute(state.inputs)) / Math.max(1, num(line.qty, 1));
+          return "Cost " + money(recoveredUnit) + " from quoted production · product removed";
+        }
+      }
+      return "";
+    }
     var snap = line.costSnapshot;
     var locked = money(snap.totalLoss === true ? snap.batchCost : snap.unitCost);
     var markWord = snap.estimated === true ? "estimated" : "when made";
@@ -8027,6 +8138,14 @@
     var rows = costHistoryFor(line);
     var snap = line.costSnapshot;
     var head = "<span class=\"lcost-tip-head\">What it cost to make</span>";
+    /* A recovered figure has no capture behind it. Saying what it was read from
+       is the whole explanation, and pretending it has a history would be worse
+       than having none. */
+    if (!lineCostIsSnapshotted(line)) {
+      return head
+        + "<span>" + esc(String(line && line.production || "").trim()) + "</span>"
+        + "<span class=\"lcost-tip-basis\">The product was removed, so this figure is read from the production text the line kept: grams at each spool's rate plus machine time. It leaves out labor and the per-piece extras, which that text never recorded.</span>";
+    }
     var estimateNote = snap && snap.estimated === true
       ? "<span class=\"lcost-tip-basis\">This figure was filled in after the fact, using the rates in force when it was recorded, not when the order was made.</span>"
       : "";
@@ -8596,7 +8715,11 @@
     var copy = {
       id: uid("p"),
       name: copyProductName(source.name),
-      laborCost: source.laborCost,
+      /* A copy of a product with no labor would inherit the free-labor blind
+         spot, so the default fills it the same way a new product does. A source
+         with a real figure copies that figure, which is the whole point of
+         duplicating. */
+      laborCost: source.laborCost ? source.laborCost : DEFAULT_NEW_PRODUCT_LABOR,
       laborBasis: source.laborBasis,
       batchQuantity: source.batchQuantity,
       successfulQuantity: source.successfulQuantity,
@@ -8652,7 +8775,7 @@
   $("#btnAddProduct").addEventListener("click", function () {
     var p = {
       id: uid("p"), name: "_New product",
-      laborCost: 22, laborBasis: "per_unit", roundPrice: true,
+      laborCost: DEFAULT_NEW_PRODUCT_LABOR, laborBasis: "per_unit", roundPrice: true,
       showInOrderForm: false,
       printerId: resolvePrinterId("", printersFromInputs(state.inputs)),
       design: 0, hardware: 0, finishing: 0, packaging: 0, other: 0,
@@ -15206,16 +15329,35 @@
     if (cEls.custCostNote) {
       var live = Math.max(0, Math.round(Number(money_.live) || 0));
       var estimated = Math.max(0, Math.round(Number(money_.estimated) || 0));
+      var uncosted = Math.max(0, Math.round(Number(money_.uncosted) || 0));
+      var recovered = Math.max(0, Math.round(Number(money_.recovered) || 0));
       /* The basis, said on the card rather than in a tip. A confident number with
-         no stated basis reads as a fact, and this one is an estimate. */
-      var note = "";
+         no stated basis reads as a fact, and this one is an estimate. One basis
+         per line: three of them run together read as a single long sentence and
+         the card is narrow enough to wrap it mid-phrase anyway. */
+      var bits = [];
       if (live) {
-        note = live + (live === 1 ? " line" : " lines") + " at today's rates";
+        bits.push(live + (live === 1 ? " line" : " lines") + " at today's rates");
       }
       if (estimated) {
-        note += (note ? " · " : "") + estimated + (estimated === 1 ? " line" : " lines")
-          + " estimated";
+        bits.push(estimated + (estimated === 1 ? " line" : " lines") + " estimated");
       }
+      /* A custom line has no recipe, so it adds ₱0 and its price reads as pure
+         profit. Saying how many there are is what stops the total from looking
+         more complete than it is. */
+      if (uncosted) {
+        bits.push(uncosted + (uncosted === 1 ? " line" : " lines")
+          + " with no cost (" + (uncosted === 1 ? "custom item" : "custom items") + ")");
+      }
+      /* A deleted product whose quoted production text still names grams and
+         minutes is costed from that text. It is a floor, not a capture, so the
+         card says where the figure came from rather than letting it read as a
+         recorded cost. */
+      if (recovered) {
+        bits.push(recovered + (recovered === 1 ? " line" : " lines")
+          + " costed from " + (recovered === 1 ? "its" : "their") + " quoted production");
+      }
+      var note = bits.join("\n");
       cEls.custCostNote.hidden = !note;
       cEls.custCostNote.textContent = note;
     }

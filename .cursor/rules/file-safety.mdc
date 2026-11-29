@@ -1,0 +1,79 @@
+---
+description: Never rewrite a file through a pipe that reads and writes the same path, and never edit a tracked file without a way back
+alwaysApply: false
+---
+
+# File safety: never write a file the way that truncates it
+
+On 2026-11-29 a single command destroyed `package.json` in this repo:
+
+```powershell
+(Get-Content package.json -Raw) -replace 'old', 'new' | Set-Content package.json
+```
+
+`Set-Content` opens the destination for writing — truncating it — before
+`Get-Content` has finished reading the same path. The file became 0 bytes. The
+recovery (`git checkout -- package.json`) then reverted to the last commit and
+silently discarded every edit made in that session: five new npm scripts and six
+new test files had to be reconstructed from the lock file.
+
+The damage was not the truncation. It was that the first "fix" lost more than the
+bug did.
+
+## Never do this
+
+Any pipeline where the same path is both input and output:
+
+```powershell
+# all of these truncate
+(Get-Content $f -Raw) -replace 'a','b' | Set-Content $f
+(Get-Content $f) | Where-Object {...} | Out-File $f
+Get-Content $f | ForEach-Object {...} | Set-Content $f
+```
+
+It looks safe because the read appears first. It is not: PowerShell opens the
+write handle during pipeline construction.
+
+## Do this instead
+
+**Edit with a tool, not a pipe.** The `StrReplace` and `Write` tools read, modify,
+and write in one operation with no window where the file is short.
+
+**When a shell rewrite is genuinely needed, write beside the file and move:**
+
+```powershell
+$tmp = "$f.tmp"
+(Get-Content $f -Raw) -replace 'a','b' | Set-Content $tmp
+# check the result before it replaces anything
+if ((Get-Item $tmp).Length -gt 0) { Move-Item -Force $tmp $f } else { Remove-Item $tmp; throw "empty result" }
+```
+
+`Move-Item -Force` over the original is atomic on one volume. A crash leaves either
+the old file or the new one, never a truncated one.
+
+**Validate a structured file before it replaces the original.** For JSON,
+`ConvertFrom-Json` or `JSON.parse` on the `.tmp` first — a truncation that produces
+invalid JSON is caught here rather than at the next build.
+
+## Before editing a tracked file
+
+Ask whether there is a way back. If the working tree has uncommitted work, a
+`git checkout` of that file is **not** a rollback — it is a bigger deletion. Check
+`git status` for the file first, and prefer `git diff` to see what would be lost.
+
+Never run `git checkout -- .`, `git reset --hard`, or `git clean` on a tree with
+uncommitted changes you did not create.
+
+## Recovering from a bad write
+
+In order, stopping at the first that works:
+
+1. **Undo in place.** If the change was small, re-apply the inverse. No history lost.
+2. **Restore from the editor's buffer** if the file is open and its content is visible.
+3. **`git checkout -- <file>` only when `git status` shows that file unmodified before
+   the incident** — otherwise you are deleting work, not restoring it.
+4. **Reconstruct from a sibling source.** `package-lock.json` held the dependency
+   list that `package.json` had lost; the test file list was in the `test` script.
+
+State which one you used when reporting the fix, so the user knows what was and was
+not recovered.

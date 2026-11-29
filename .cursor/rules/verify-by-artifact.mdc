@@ -1,0 +1,77 @@
+---
+description: Verify a fix by measuring the rendered artifact, not by recomputing it, and treat impossible measurements as bugs
+alwaysApply: false
+---
+
+# Verify by artifact, not by recomputation
+
+Four of nine mistakes in one session were the same shape: a number was produced,
+looked plausible, and described the wrong thing. None of them were arithmetic
+errors — the arithmetic was fine. The input was wrong, and nothing checked it.
+
+## The failures, exactly
+
+**1. A hidden panel measured as perfectly aligned.** Every summary card returned
+`(0, 0)` because the tab had not switched yet. Four cards at identical coordinates
+is not alignment, it is an unrendered page. It was reported as a pass.
+
+**2. A fix was measured by recomputing the fix.** The digit in a circle was nudged
+down with `transform: translateY(0.11em)`. The verification read
+`getBoundingClientRect()`, which **already includes transforms**, then computed where
+the ink "should" be — so it measured the nudge twice and reported `1.155px` error on
+a page that was correct. Only reading the pixels showed `0.000px`.
+
+**3. A scale factor was derived from a proxy.** The same check divided by the
+element's box to get its pixels-per-CSS-pixel, but the box was rounded to a fraction.
+That half-pixel disagreement surfaced as a `0.5px` misalignment that was not on the
+page. Deriving the centre from the image itself removed the whole class of error.
+
+**4. An API was assumed to accept a type it does not.** `screenshot({ scale: 8 })`
+needs `"css" | "device"`; a number is silently ignored and returns a 1× image. The
+check then reported "no ink found" rather than "the wrong scale was requested".
+
+## The rules
+
+**Measure the artifact you changed.** If the change is a CSS transform, a font
+metric, a paint, or a rasterisation, the evidence is the rendered pixels. Reading
+back the same DOM property you wrote is circular — it restates your assumption.
+
+**Derive ground truth from the artifact, not from a box you also positioned.** When
+measuring inside a captured image, find the reference point *in the image*. A
+coordinate carried over from the DOM can be off by the rounding of the very thing
+under test.
+
+**Treat an impossible measurement as a bug in the measurement.** Ask what the value
+would look like if the page were not loaded, or the selector matched nothing, or a
+unit was ignored:
+
+| Suspicious result | What it usually means |
+| --- | --- |
+| every element at `(0, 0)` | the container is hidden |
+| all-zero widths or heights | the panel is not laid out |
+| exactly the value of your own adjustment | you are measuring your fix twice |
+| "not found" right after a change | selector, scale, or clipping wrong |
+| a round number where a fraction is expected | a default was used |
+
+Every one of those was reported as a real result at some point in this session.
+
+**Confirm an API accepts what you are passing.** A silently ignored option does not
+throw; it returns something plausible. If a value has a documented union type, pass
+that type.
+
+**Make the check fail loudly.** A measurement script that reports `0` for an
+unloaded page is worse than one that crashes, because a green run is taken as
+evidence. The card check in `scripts/measure.mjs` fails when every card measures
+`(0, 0)`, and its comment says why.
+
+## Before reporting a measured result
+
+- Is the thing being measured the thing that changed?
+- Would this number be different if the page were blank or the element missing?
+- Has this check ever been seen to fail? A check that has never failed has not been
+  shown to work.
+
+The last one matters most. Every script in `scripts/` was deliberately broken once
+and watched to fail — a layout nudge reverted to confirm `dy -1.150px`, a type error
+injected to confirm `verify: FAILED at typecheck`. That is what turned them from
+decoration into evidence.
