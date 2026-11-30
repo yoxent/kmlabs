@@ -84,6 +84,117 @@ One list of named rate slots that behaves like saved games:
 - a slot also carries what each product costs to make, so the suggested selling
   price it restores is the one it saved
 
+## Every price input on the three tabs
+
+Read off the live DOM of the three tabs, not from memory, and checked one by one
+against what a slot stores. This is the list that decides whether a slot can be
+trusted with a price, so it is exhaustive on purpose.
+
+### Calculator — `state.inputs` (scalars)
+
+| Field | Enters a price? | In a slot |
+|---|---|---|
+| `kwh` | yes — machine time | yes, already |
+| `wastePct` | yes — per-piece grams | yes, already |
+| `failurePct` | yes — batch loss | yes, already |
+| `targetMarginPct` | yes — suggested price | yes, already |
+| `taxPct` | yes — suggested price | yes, already |
+| `platformFeePct` | yes — suggested price | yes, already |
+| `platformFixedFee` | yes — suggested price | yes, already |
+| `promoPct` | yes — suggested price | yes, already |
+| `wholesaleDiscountPct` | yes — wholesale price | yes, already |
+| `capacityHoursPerDay` | **no — scheduling only** | no, deliberately |
+| `productionSoonDays` | **no — heads-up window** | no, deliberately |
+
+A slot holds `inputs` wholesale, so the last two ride along in the stored copy
+without deciding anything. That is stated here rather than left to a reader to
+wonder about: a scheduling setting inside a rate slot is bytes, not a rate.
+
+### Calculator — printers (`state.inputs.printers[]`)
+
+| Field | Enters a price? | In a slot |
+|---|---|---|
+| `watts`, `purchasePrice`, `lifeHours`, `maintPerHour` | yes — machine rate per hour | yes, already |
+| `name` | no | already, because `rateSetInputs` keeps it for reading |
+| **the list itself** — adding or removing a printer | **yes** — a removal re-points every product to the fallback | **yes**: the slot's list replaces the live one (see below) |
+
+### Materials — spools (`state.inputs.filaments[]`)
+
+| Field | Enters a price? | In a slot |
+|---|---|---|
+| `spoolPrice`, `netGrams` | yes — cost per gram | yes |
+| `name` | no, but it identifies the spool in the breakdown | already |
+| `colors[]` (name, hex, in stock) | **no — it is the order form's palette** | **never**: a palette is not a price, and a load must not add or remove colours |
+| **the list itself** — adding a spool | yes, as a new material | grows only; a load never removes a spool |
+| **the list itself** — removing a spool | **yes** — every requirement using it is re-pointed to another spool | grows only; see the asymmetry below |
+
+### Products (`state.products[]`)
+
+Every field that reaches `pieceCost`, and nothing else:
+
+| Field | Enters a price? | In a slot |
+|---|---|---|
+| `laborCost` + `laborBasis` | yes | yes |
+| `design`, `hardware`, `finishing`, `packaging` | yes — per piece | yes |
+| `otherCosts[].amount` | yes — per piece | yes, without names |
+| `batchQuantity`, `successfulQuantity` | yes — they divide the batch | yes |
+| `materialRequirements[].grams`, `.materialId`, `.measurementBasis` | yes | yes, by row id |
+| `parts[].minutes`, `.basis` | yes — machine time | yes, by row id |
+| `parts[].assemblyMin` | **no — schedule only** | **no**, deliberately; see below |
+| `printerId` | yes — which machine rate applies | yes |
+| `name`, labels, `isPrintText`, palettes, `showInOrderForm`, `roundPrice` | **no** | never |
+| `handsOnMin` | **yes, but only when `laborCost` is absent** — a legacy field `storedLabor` converts once and then stores `laborCost` | no: a normalised product always carries `laborCost`, so the slot stores the figure that is actually used |
+
+Verified by instrumenting `pieceCost` with a proxy that records every property it
+reads, rather than by reading the source:
+
+```
+batchQuantity        laborBasis           packaging
+design               laborCost            printerId
+finishing            materialRequirements[].grams        successfulQuantity
+hardware             materialRequirements[].materialId
+otherCosts[].amount  materialRequirements[].measurementBasis
+                     parts[].minutes
+                     parts[].measurementBasis
+```
+
+Two things that list settles, and that a reader would otherwise get wrong:
+
+- **`parts[].assemblyMin` is not read.** Hand work after the print counts toward
+  the production schedule and the latest start, never toward the machine rate or
+  the piece cost. A slot that stored it would be storing something no price
+  depends on, and the spec's own rule is that a slot holds what enters a price.
+  It stays out — and because that is a judgement someone may disagree with, it is
+  named here rather than left as a silent omission.
+- **`otherCosts[].name` is read but does not matter.** `otherCostLines` copies the
+  name into its result for the breakdown, and the name never reaches the cost
+  arithmetic. It is the reason the slot can drop names without losing money.
+
+### The two asymmetries, stated
+
+**Adding a spool or printer is a rate; removing one is not undoable by a slot.**
+A removal re-points every product that used it, which is a real price change — but
+the libraries only ever grow by design (`mergeSharedFilaments`,
+`mergeSharedPrinters`), and a slot that could delete a spool would delete a
+palette with it. So:
+
+- a load applies the slot's prices to matching spools and **adds** spools the slot
+  has that the shop does not
+- a load **never removes** a spool or printer
+- the removal is still captured, because it re-points products: the slot records
+  each product's `materialId` and `printerId`, so **loading a slot puts those
+  back**
+
+That last point is what makes removal safe to accept. The spool stays in the
+library, but every product returns to the spool the slot recorded, so the costs
+are what the slot said they were.
+
+**Removing a row from a product is a rate; removing a spool from the library is
+not.** A product's material requirement row can be deleted by a slot because it
+lives inside the product and its absence changes the piece cost. A library spool
+cannot, because a palette hangs off it. Both facts are consequences of where the
+data lives, and both are listed so a later change does not quietly break one.
+
 ## Products are part of a rate
 
 The Calculator's own tips say so: "Labor is a cost on each product, per piece or
@@ -98,7 +209,7 @@ slot.products = [
     otherCosts: [ { id, amount } ],          // name is not a rate — see below
     batchQuantity, successfulQuantity,
     materials: [ { id, materialId, grams, basis } ],
-    parts:     [ { id, minutes, assemblyMin, basis } ] },
+    parts:     [ { id, minutes, basis } ] },  // assemblyMin is schedule, not price
   ...
 ]
 ```
@@ -323,56 +434,96 @@ place and a second copy would drift. It does not type a phrase to confirm; the
 only destructive act inside it (overwrite) goes through `openConfirm` with the
 order count named.
 
-### What starts a draft
+### What starts a draft — one rule, not a list
 
-Today only the Calculator and Materials fields call `rateMarkEdited()`. With
-products in scope, the Products tab has to join them, or a product edit would be
-saved silently and "include products" would be true of the slot and false of the
-draft.
+Enumerating fields is how a field gets forgotten, and a forgotten field is a wrong
+price. So the definition is written once and used in three places:
 
-The boundary is the costing fields listed above, not the whole product. These
-call `rateMarkEdited()`:
+**A change starts a draft exactly when it changes `rateInputKey()`.**
 
-| Location | Fields |
-|---|---|
-| Products tab, product card | labor cost and basis, design, hardware, finishing, packaging, any other line's amount, batch and successful quantity |
-| Products tab, material row | grams, material, per-piece / this-batch basis |
-| Products tab, part row | minutes, assembly minutes, and their basis, printer |
+That single key is already in the spec, and it must be:
 
-These do not, because a slot does not carry them: name, labels, `isPrintText`,
-colour palettes, `showInOrderForm`, `roundPrice`, adding or removing a product,
-adding or removing a material or part row.
+- what marks a draft (`RATE_BASE !== rateInputKey()`)
+- what a slot stores (`rateSetInputs` + `rateSetProducts`)
+- what Discard restores
 
-**Adding an `Other` line is the exception, and it is decided by the amount, not
-by the click.** `blankOtherCost()` starts a row at `amount: 0`, so the moment it
-is added it is not a rate; the moment a figure is typed into it, it is. The rule:
+If those three are the same function, "we forgot to mark this edit" and "we forgot
+to save this field" become impossible: a field either enters the key and is
+tracked end to end, or does not enter the key and cannot be a rate.
 
-| The row | Draft | Reaches the slot |
+The practical consequence is that the marking is **derived, not wired per
+control**. Every entry point — Calculator fields, spool fields, printer fields,
+product fields, the Remove buttons, the Add buttons — goes through the same
+`save()` path, and `rateMarkEdited()` compares the new key against `RATE_BASE`
+instead of being called by hand from each handler.
+
+That replaces a list that was already wrong in this spec: I had excluded removing
+a material or part row, and a removal deletes grams or minutes, which moves the
+piece cost. Under the key rule it is covered without anyone remembering it.
+
+Which changes are in the key, from the audit above:
+
+| Change | In the key | Draft |
 |---|---|---|
-| added, amount still 0 | no | — |
-| added, amount typed | **yes**, `Other on <product> added` | yes, with that amount |
-| **removed** | **yes** | yes — its absence is the change |
+| any Calculator scalar that feeds a cost | yes | yes |
+| a printer's watts, price, life, maintenance | yes | yes |
+| a spool's price or net grams | yes | yes |
+| a product's labour, design, hardware, finishing, packaging, other amounts, batch | yes | yes |
+| a product's grams, material, minutes, printer | yes | yes |
+| **removing** a material or part row from a product | yes — the row is gone | yes |
+| **removing** a spool or printer from the library | yes — products re-point | yes |
+| **adding** a row that starts at zero grams or minutes | yes, but the cost has not moved | **no**, until a figure is typed |
+| renaming anything, `isPrintText`, palettes, `showInOrderForm`, `roundPrice` | no | no |
+| `assemblyMin` | no — no price reads it | no |
+| `capacityHoursPerDay`, `productionSoonDays` | no | no |
 
-Removal counts because it moves the cost too (measured: ₱58.05 → ₱48.05), and a
-slot that cannot record a removal cannot record the figure a piece costs.
+The "adding a row at zero" line is the only subtle one, and it falls out of the
+rule rather than being an exception: a zero gram or a zero-peso row does not change
+any product's cost, so the key does not move. Type a figure and it does.
 
-This is the one structural edit that marks a draft, and it does so because the
-money is in it. Materials and parts rows stay excluded: adding one starts at zero
-grams or minutes, and a removal is a recipe decision the shop makes on the
-product, not a price. That asymmetry is deliberate and is stated here so it is not
-mistaken for an oversight.
+### Tests that enforce the rule instead of the list
 
-Two consequences to accept rather than discover later:
+Two model tests hold the line, and they are worth more than any enumeration:
 
-- adding a row and typing nothing leaves no draft, so nothing asks to be saved —
-  correct, and it keeps the bar from nagging about an empty row
-- a row added and left at zero is **not** in the slot, so loading an older slot
-  will not create it. It stays on the product as an empty line, costing nothing
+- **in**: for each field in a slot's shape, changing it changes `rateSetFingerprint`
+- **out**: for each field not in it, changing it leaves `rateSetFingerprint` and
+  every product's computed cost unchanged
 
-Adding a row is a deliberate structural edit whose figures default to zero, and a
-slot can only describe rows it saved; marking it would open a draft that could
-not be saved without inventing figures. Removing a product is likewise a
-deletion, not a rate.
+The second test is the one that catches a *later* addition. If someone adds a
+price field to a product and does not add it to the slot, the "out" test still
+passes (the fingerprint ignores it) — so it cannot catch omission by itself.
+The pair that does is a fixture listing **every field `pieceCost` reads**, asserted
+against the slot's shape: add a field to `pieceCost` without adding it to the
+slot, and that assertion fails.
+
+The fixture is built the same way this spec's inventory was: a proxy around a
+product that records every property `pieceCost` reads. A test that derives the list
+from the code cannot drift from the code.
+
+```js
+/* Reads the product through a proxy and returns the property paths pieceCost
+   touched, as sorted strings. The slot's shape is asserted against this. */
+function propertiesReadByPieceCost(product, rates) { ... }
+
+test("a slot holds every product field the cost reads", () => {
+  const read = propertiesReadByPieceCost(FIXTURE_PRODUCT, FIXTURE_RATES);
+  const inSlot = Object.keys(productRateSetShape(FIXTURE_PRODUCT));
+  assert.deepEqual(read.filter((k) => !IGNORABLE.has(k)).sort(), inSlot.sort());
+});
+```
+
+Two model tests hold the line, and they are worth more than any enumeration:
+
+- **in**: for each field in a slot's shape, changing it changes `rateSetFingerprint`
+- **out**: for each field not in it, changing it leaves `rateSetFingerprint` and
+  every product's computed cost unchanged
+
+The second test is the one that catches a *later* addition. If someone adds a
+price field to a product and does not add it to the slot, the "out" test still
+passes (the fingerprint ignores it) — so it cannot catch omission by itself.
+The pair that does is a fixture listing **every field `pieceCost` reads**, asserted
+against the slot's shape: add a field to `pieceCost` without adding it to the
+slot, and that assertion fails.
 
 ### The draft bar
 
