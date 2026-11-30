@@ -806,30 +806,44 @@ does not already have that id appears in the breakdown as an unnamed line with
 the right money. Renaming it afterwards is a Products-tab edit, and the slot keeps
 the amount.
 
-### Renaming a product propagates to every slot, by construction
+### Renaming a product propagates on `Update`, like every other change
 
-A slot stores no product names — see *What a slot does not carry* — so a rename
-cannot disagree between slots. The rows are matched by `id`, and the name is read
-from the live product every time a slot is displayed.
+`edits_live: on_update` applies to renames too. A rename is an edit to the product,
+so it sits in the draft with everything else and reaches other slots when the person
+presses `Update Dec2026` — not before.
 
-That makes the requested behaviour true without any propagation code:
+The request was explicit about this, and it is the right call: a rename that
+propagated instantly would be one field in the three tabs behaving differently from
+every other, and a mis-typed name would reach every slot and every quote's printed
+breakdown before anyone could see it was wrong. `Revert` also has to be able to undo
+a rename, which is only possible if the rename is pending in the first place.
 
-| Action | Effect on `Dec2026` | Effect on `Nov2026` |
+So `name` is **in the draft** (`state.rateDraft`) and, by the rule in *What starts an
+edit*, therefore **in `rateInputKey()`**:
+
+| Action | Before `Update` | After `Update Dec2026` |
 |---|---|---|
-| rename `Katinko 3g Hinge Type Case - Curve` | row shows the new name | row shows the new name |
-| edit its labour | row shows the new labour | unchanged |
-| add an `Other` line | row shows the line | **unchanged** — no new line |
-| add a whole product | row appears | **does not appear** |
+| rename `Katinko … Curve` | header shows `● unsaved changes`; every slot still shows the old name | every slot shows the new name |
+| edit its labour | pending | written |
+| add an `Other` line | pending | written to `Dec2026` only |
+| add a whole product | pending | appears in `Dec2026` only |
 
-The last two rows are the "do not add new items or arrays" rule, and they also fall
-out of the design: a slot only describes the rows it stored, and nothing in the
-model copies one slot's rows into another. `productsWithRateSet` applies a slot to
-the **live** product list; it never writes between slots.
+Two things stay true, and only the last two rows differ from "everything
+propagates":
 
-So there is deliberately **no propagation function**. A rename is a property of the
-product, not of any slot, and the moment a slot stored a name there would be two
-answers to "what is this product called" and a merge to keep them in step. This is
-the same reasoning that keeps `otherCosts` names out (`G10`'s neighbour below).
+- **a rename reaches every slot at once on `Update`**, because no slot stores a
+  name — the rows are matched by `id`, and the name lives on the product
+- **adding a row or a product reaches only the slot being updated**, because
+  nothing copies one slot's rows into another: `productsWithRateSet` applies a slot
+  to the **live** product list and never writes between slots
+
+That is the "do not add new items or arrays" rule, and it needs no special case — it
+is what the model already does. A rename is a property of the product, so every slot
+sees it; a new row is a property of one slot's description, so only that slot has it.
+
+This corrects an earlier reading of this spec, which had renames showing through
+immediately. That would have contradicted `on_update` for the one field that is most
+visible on a buyer's quotation.
 
 ### G21 — A renamed product is fine, but a *deleted* one has no name left
 
@@ -850,19 +864,62 @@ worse than unhelpful — it is the one row in the sheet most likely to matter,
 because a deleted product is exactly the line whose cost comes from the quoted
 production text (`deletedProductLineCost`).
 
-Fix: the slot stores a **display label** for each product and each row, dropped the
-moment it stops being needed:
+Fix: the slot stores a **display label** for each product, refreshed on `Update`:
 
-- `products[]` gains `label` — the product's name at the time the slot was written
-- the label is used **only** for display in the View sheet, and only when the live
-  product cannot be found
+- `products[]` gains `label` — the product's name as it stood when the slot was
+  last updated
+- the label is used **only** for display in the View sheet, and **only** when the
+  live product cannot be found
 - it is never applied to a live product, never compared in the fingerprint, and
-  never merged between slots — so a rename still shows through everywhere, and the
-  requested propagation is untouched
+  never merged between slots
+
+A slot's label therefore goes stale the moment a rename is typed and until `Update`
+is pressed — which is correct, and the same as every other figure in the slot. It is
+a record of what the slot said, not a live lookup.
 
 That is the same shape as `costSnapshot.basis`: a frozen label for reading, kept out
-of every calculation. The cost is bounded and known — six product names is roughly
-120 bytes per slot, so ~7 KB at 60 slots, against the 3,658 the figures already take.
+of every calculation. The cost is bounded — six product names is roughly 120 bytes
+per slot, so ~7 KB at 60 slots, against the 3,658 the figures already take.
+
+A row inside a product (`materials[]`, `parts[]`) is left without a label. A missing
+requirement row already has no figure of its own to explain, and a slot's product
+`label` plus its grams is enough to read the row.
+
+### G21 — A renamed product is fine, but a *deleted* one has no name left
+
+The construction above has one hole, and it is in the View sheet rather than in any
+figure.
+
+A slot stores `id`s. `productRateSet` labels its rows by looking the id up in the
+live list. If the shop has since **deleted** that product, there is nothing to look
+up, and the sheet can only print the id:
+
+```
+Products   6 · labour, grams and minutes
+  p9b391abbaf7d409b    labour ₱22.00/pc · 0.87 g · 22.5 min
+```
+
+Measured: a slot whose product is gone labels its row with the raw id. That is
+worse than unhelpful — it is the one row in the sheet most likely to matter,
+because a deleted product is exactly the line whose cost comes from the quoted
+production text (`deletedProductLineCost`).
+
+Fix: the slot stores a **display label** for each product, refreshed on `Update`:
+
+- `products[]` gains `label` — the product's name as it stood when the slot was
+  last updated
+- the label is used **only** for display in the View sheet, and **only** when the
+  live product cannot be found
+- it is never applied to a live product, never compared in the fingerprint, and
+  never merged between slots
+
+A slot's label therefore goes stale the moment a rename is typed and until `Update`
+is pressed — which is correct, and the same as every other figure in the slot. It is
+a record of what the slot said, not a live lookup.
+
+That is the same shape as `costSnapshot.basis`: a frozen label for reading, kept out
+of every calculation. The cost is bounded — six product names is roughly 120 bytes
+per slot, so ~7 KB at 60 slots, against the 3,658 the figures already take.
 
 A row inside a product (`materials[]`, `parts[]`) is left without a label. A missing
 requirement row already has no figure of its own to explain, and a slot's product
@@ -873,19 +930,25 @@ requirement row already has no figure of its own to explain, and a slot's produc
 These are the product's definition, not its rates, and applying a slot must never
 touch them:
 
-- `name`, `label`, and every part's name
+- every part's name and label
 - `isPrintText`, colour palettes, `showInOrderForm`, `roundPrice`
 - `packaging`'s wrap description, if one is added later
 
-Applying a slot that stored a product's name would rename products. The rule is
-stated as a list rather than "everything else" so a later field is a decision
-someone makes, not a silent inclusion.
+Two things sit nearby and are easy to confuse with this list, so they are separated:
 
-One narrow exception, and it is not a contradiction: a slot does store a product's
-name as a **`label` for display only** (`G21`), used when the live product can no
-longer be found. It is never applied to a live product, never fingerprinted, never
-merged — so a rename still shows through every slot, and this list still holds for
-everything that decides a figure.
+**A product's `name` is not carried, but it is *pending*.** It is part of the draft
+(`state.rateDraft`) and therefore in `rateInputKey()`, so a rename marks unsaved
+changes and reaches every slot at `Update` — see *Renaming a product propagates on
+`Update`*. That is a draft rule, not a stored field: no slot's own figures contain a
+name for a live product.
+
+**A display `label` is carried, and it is never applied.** `G21` stores the name a
+slot last saw, used only to label a row whose product has since been deleted. It is
+read-only, out of the fingerprint, and never written onto a product.
+
+So the rule for this list is: nothing here is applied to a live product by opening
+or updating a slot. A name travels the other way — from the product, through the
+draft, to every slot's display.
 
 ### Matching a slot's products to the live ones
 
@@ -1159,7 +1222,8 @@ Which changes are in the key, from the audit above:
 | **removing** a material or part row from a product | yes — the row is gone | yes |
 | **removing** a spool or printer from the library | yes — products re-point | yes |
 | **adding** a row that starts at zero grams or minutes | yes, but the cost has not moved | **no**, until a figure is typed |
-| renaming anything, `isPrintText`, palettes, `showInOrderForm`, `roundPrice` | no | no |
+| a product's **name** | **yes** — it must be pending so `Update` propagates it (see *Renaming a product propagates on `Update`*) | yes |
+| `isPrintText`, palettes, `showInOrderForm`, `roundPrice` | no | no |
 | `assemblyMin` | no — no price reads it | no |
 | `capacityHoursPerDay`, `productionSoonDays` | no | no |
 
@@ -1576,45 +1640,51 @@ The flow:
 
 Renaming and labels:
 
-69. renaming a product changes no slot's figures, and every slot reports the new
-    name — asserted on two slots at once, because the request was that a rename
-    reaches the others (`G21`'s neighbour)
-70. a slot applied to the live list never adds a product or a row the slot holds
+69. a rename is pending: after typing one, `rateInputKey` differs from the stored
+    slot, and no slot's `label` has changed yet
+70. `Update` writes the rename, after which every slot reports the new name —
+    asserted on two slots at once, because the request was that a rename reaches
+    the others
+71. `Revert` after a rename restores the old name, which is only possible because
+    the rename was pending rather than applied
+72. a slot applied to the live list never adds a product or a row the slot holds
     that the live list does not
-71. `productsWithRateSet` never writes a `label` onto a live product
-72. `label` is excluded from `rateSetFingerprint`, so a rename is not a rate change
-73. a slot whose product was deleted shows the product's stored `label`, not its id
-74. a slot saved before this change, with no `label`, falls back to the id rather
+73. `productsWithRateSet` never writes a `label` onto a live product
+74. `label` is excluded from `rateSetFingerprint`, so a rename is not a rate change
+75. a slot whose product was deleted shows the product's stored `label`, not its id
+76. a slot saved before this change, with no `label`, falls back to the id rather
     than showing nothing
 
 Deleting a product:
 
-75. deleting a product on the Products tab leaves every slot's product row intact,
+77. deleting a product on the Products tab leaves every slot's product row intact,
     and leaves `rateSets` byte-identical apart from a save that does not touch it
-76. applying a slot that names a deleted product skips that row and does not bring
+78. applying a slot that names a deleted product skips that row and does not bring
     the product back
-77. a product re-created with a tombstoned id is refused, so a slot cannot be used
+79. a product re-created with a tombstoned id is refused, so a slot cannot be used
     to resurrect one
-78. applying a slot never removes a `materials` or `parts` row from a live product
-79. there is no per-row delete on a slot: `upsertRateSet` never produces a slot with
+80. applying a slot never removes a `materials` or `parts` row from a live product
+81. there is no per-row delete on a slot: `upsertRateSet` never produces a slot with
     a product's rows stripped by an apply
 
 Client behaviour worth a browser test (`e2e/`), because this is the reported bug
 and the flow it is replaced by:
 
-80. changing a spool price and pressing nothing leaves the stored slot unchanged —
+82. changing a spool price and pressing nothing leaves the stored slot unchanged —
     read it back from the server and compare
-81. pressing `Update Dec2026` writes the figure, and the header's unsaved marker
+83. pressing `Update Dec2026` writes the figure, and the header's unsaved marker
     clears
-82. changing a rate on the Calculator, moving to Materials for a spool price and
+84. changing a rate on the Calculator, moving to Materials for a spool price and
     to Products for a labour figure, then pressing `Update` once, writes all three
-83. a tab change never asks anything, whatever is pending
-84. `View` shows a slot's figures and leaves the open slot, the header and the
+85. a tab change never asks anything, whatever is pending
+86. `View` shows a slot's figures and leaves the open slot, the header and the
     Materials table exactly as they were
-85. renaming a product on the Products tab, then `View`ing two different slots,
-    shows the new name in both without pressing `Update`
+87. renaming a product on the Products tab marks unsaved changes, and `View`ing two
+    slots still shows the old name in both until `Update` is pressed — then both
+    show the new name
+88. pressing `Revert` after a rename puts the old name back
 
-Test 80 is the one that replaces the regression guard this spec started with: it
+Test 82 is the one that replaces the regression guard this spec started with: it
 asserts the promise directly against the server, rather than inferring it from the
 library's count.
 
@@ -1644,8 +1714,10 @@ Beyond `npm test`, by hand on `npm run pg:dev`:
   slot changed underneath it rather than silently keeping stale stored figures
 - confirm a public order placed while a draft is pending is priced at the stored
   figures, not the draft's
-- rename a product and confirm the new name appears in `View` for every slot,
-  without pressing `Update` and without changing any slot's figures
+- rename a product and confirm the header marks unsaved changes, then `Update` and
+  confirm the new name appears in `View` for **every** slot
+- rename a product, press `Revert`, and confirm the old name is back on the Products
+  tab and in every slot
 - delete a product, then `View` a slot that holds it and confirm the row still
   shows the product's name rather than a raw id
 - delete a product, then `View` both `Dec2026` and `Nov2026` and confirm **both**
