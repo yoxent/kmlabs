@@ -5683,15 +5683,16 @@
     if (!sel) return;
     var q = state.current || {};
     var sets = Array.isArray(state.rateSets) ? state.rateSets : [];
-    /* "Not chosen" is only honest when there is no slot to choose: an order from
-       before the library existed, or one whose slot was deleted. With slots
-       available, a quote on none is stamped onto the newest so the toolbar never
-       reads as if the order had no basis. */
-    var chosen = q.rateSetId && findRateSetById(sets, q.rateSetId) ? q.rateSetId : "";
-    if (!chosen && sets.length && q.rateSetId !== "" && q.isDraft !== false) {
-      chosen = newestRateSetId();
+    /* A draft with no basis takes the newest slot, so the toolbar never opens on
+       "Not chosen" while there is a slot to choose. A saved order keeps whatever it
+       names, including nothing — an order priced before the library existed must not
+       be quietly repointed at rates it was never costed at. */
+    if (q.isDraft && !q.rateSetId && sets.length) {
+      q.rateSetId = newestRateSetId();
+      q.rateSetAt = q.rateSetAt || new Date().toISOString();
     }
-    var html = chosen && findRateSetById(sets, chosen) ? "" : "<option value=\"\">Not chosen</option>";
+    var chosen = q.rateSetId && findRateSetById(sets, q.rateSetId) ? q.rateSetId : "";
+    var html = chosen ? "" : "<option value=\"\">Not chosen</option>";
     sets.forEach(function (s) {
       if (!s || !s.inputs) return;
       var label = rateSetLabel(s);
@@ -12461,6 +12462,14 @@
     function beginNewQuote() {
       var cur = ensureCurrentQuote();
       if (quoteIsBlank(cur)) {
+        /* A blank quote is reused rather than replaced, but it still needs a basis:
+           the newest slot, which is what `newQuote()` would have stamped. */
+        if (!cur.rateSetId && newestRateSetId()) {
+          cur.rateSetId = newestRateSetId();
+          cur.rateSetAt = new Date().toISOString();
+          save();
+          renderQuote();
+        }
         var same = quoteDisplayNumber(cur);
         toast("New quote " + same);
         return;
