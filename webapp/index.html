@@ -3935,6 +3935,12 @@
     if (!p || typeof p !== "object") return null;
     var labor = storedLabor(p, laborRate);
     var otherCosts = normalizeOtherCosts(p);
+    /* Seed from the lines and keep any parked names a slot apply left behind.
+       Dropping this map on load is what made Buffer vanish after Dec→Nov→reload. */
+    var otherCostNames = otherCostNamesFrom({
+      otherCosts: otherCosts,
+      otherCostNames: p.otherCostNames
+    });
     return {
       id: typeof p.id === "string" && p.id ? p.id : uid("p"),
       name: typeof p.name === "string" && p.name.trim() ? p.name : "Untitled product",
@@ -3946,6 +3952,7 @@
       hardware: nonNeg(p.hardware),
       finishing: nonNeg(p.finishing),
       otherCosts: otherCosts,
+      otherCostNames: otherCostNames,
       other: otherCostSum(otherCosts),
       packaging: nonNeg(p.packaging),
       roundPrice: p.roundPrice === true,
@@ -9240,7 +9247,13 @@
       if (!oprod2) return;
       var oline = findOtherCost(oprod2, bits[2]);
       if (!oline) return;
-      if (bits[3] === "name") oline.name = el.value;
+      if (bits[3] === "name") {
+        oline.name = el.value;
+        /* Keep the parked map in step so a save before the next slot apply still
+           remembers the name for lines another slot may omit. */
+        if (!oprod2.otherCostNames || typeof oprod2.otherCostNames !== "object") oprod2.otherCostNames = {};
+        oprod2.otherCostNames[oline.id] = el.value;
+      }
       if (bits[3] === "amount") {
         oline.amount = nonNeg(el.value);
         syncOtherTotal(oprod2);

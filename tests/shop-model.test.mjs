@@ -60,6 +60,7 @@ import {
   rateSetProducts,
   inputsWithRateSet,
   productsWithRateSet,
+  otherCostNamesFrom,
   withProductBaseline,
   rateSetUsage,
   rateSetProductChanges,
@@ -3095,6 +3096,67 @@ test("an other line only the slot has arrives with an empty name", () => {
   assert.deepEqual(out.otherCosts.map((l) => l.id), ["o2"]);
   assert.equal(out.otherCosts[0].name, "");
   assert.equal(out.otherCosts[0].amount, 7);
+});
+
+/* Measured against the Products tab: Dec carries o2 ("Buffer"), Nov does not.
+   Opening Nov used to drop the name with the row; opening Dec again brought the
+   amount back blank. Names are product data, so a line the shop already named
+   must keep that name across a round trip through a slot that omits it. */
+test("an other line's name survives a slot that omits it and comes back", () => {
+  const live = [{
+    id: "p1",
+    otherCosts: [
+      { id: "o1", name: "Katinko 2", amount: 15 },
+      { id: "o2", name: "Buffer", amount: 5 },
+    ],
+  }];
+  const dec = [productRateSet({
+    id: "p1",
+    otherCosts: [
+      { id: "o1", amount: 15 },
+      { id: "o2", amount: 5 },
+    ],
+  })];
+  const nov = [productRateSet({
+    id: "p1",
+    otherCosts: [{ id: "o1", amount: 15 }],
+  })];
+  const onNov = productsWithRateSet(live, nov);
+  assert.deepEqual(onNov[0].otherCosts.map((l) => l.id), ["o1"]);
+  const back = productsWithRateSet(onNov, dec)[0];
+  assert.equal(back.otherCosts.find((l) => l.id === "o1").name, "Katinko 2");
+  assert.equal(back.otherCosts.find((l) => l.id === "o2").name, "Buffer");
+  assert.equal(back.otherCosts.find((l) => l.id === "o2").amount, 5);
+});
+
+/* normalizeProduct rebuilds a product from a fixed field list. If it drops
+   otherCostNames, a reload while Nov is open forgets Buffer and Dec comes back
+   blank — the same bug as before, one save later. */
+test("parked other names still apply after a reload that kept only otherCostNames", () => {
+  const afterNov = {
+    id: "p1",
+    otherCosts: [{ id: "o1", name: "Katinko 2", amount: 15 }],
+    otherCostNames: { o1: "Katinko 2", o2: "Buffer" },
+  };
+  const kept = otherCostNamesFrom({
+    otherCosts: afterNov.otherCosts,
+    otherCostNames: afterNov.otherCostNames,
+  });
+  assert.equal(kept.o2, "Buffer");
+  const reloaded = {
+    id: "p1",
+    otherCosts: afterNov.otherCosts,
+    otherCostNames: kept,
+  };
+  const dec = [productRateSet({
+    id: "p1",
+    otherCosts: [
+      { id: "o1", amount: 15 },
+      { id: "o2", amount: 5 },
+    ],
+  })];
+  const back = productsWithRateSet([reloaded], dec)[0];
+  assert.equal(back.otherCosts.find((l) => l.id === "o2").name, "Buffer");
 });
 
 test("a slot missing its products half takes a baseline from the live catalogue", () => {
