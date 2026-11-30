@@ -286,3 +286,12 @@ test("the count inside the flag circle is nudged onto the circle's centre", () =
   assert.match(html.slice(doneAt, doneAt + 400), /<svg/,
     "the done mark keeps its svg, which the span rule does not match");
 });
+
+test("calculator field is target markup with room above 99", async () => {
+  const src = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.match(src, /key:"targetMarkupPct"/);
+  assert.match(src, /label:"Target markup"/);
+  assert.match(src, /targetMarkupPct:122/);
+  assert.doesNotMatch(src, /key:"targetMarginPct"/);
+  assert.match(src, /viewTile\("Markup"/);
+});
