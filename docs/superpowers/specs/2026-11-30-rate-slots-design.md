@@ -563,6 +563,137 @@ number to revisit is not "how many slots" but "how much of the record a library 
 take" — and that is a measurement to take once real data has accumulated, not a
 guess to make now.
 
+### G14 — Where do pending edits actually live? The flow does not say, and this is the crux
+
+`edits_live: on_update` is a promise about the shared record — the tabs must not
+write to it before `Update`. But `save()` writes `JSON.stringify(state)` and pushes
+it, so as long as the edited figures sit in `state.inputs` and `state.products`, a
+keystroke still reaches every device.
+
+**Keeping them in `state.inputs` and relying on `Update` does not work**, and it is
+worth recording why, because it is the obvious first idea:
+
+- `mergeSharedInputs` only preserves a stored key that the incoming payload
+  **omits**. An incoming `kwh` of 25 deliberately replaces a stored 16 — that is
+  what it is for. Measured: a write carrying pending edits leaves `state.inputs
+  .kwh` at 25, not 16
+- so any write that happens while edits are pending publishes them, including a
+  write from an unrelated edit elsewhere on the app
+
+`state.current` is the working precedent: `writeState` deletes it before writing
+(`lib/state.ts`), so a quote draft never travels. That mechanism is the one to reuse.
+
+So the model needs **two copies**, stated explicitly:
+
+| Copy | Where | When it moves |
+|---|---|---|
+| the **open slot**, being edited | a device-local draft, **stripped by `writeState`** the way `current` is | this device only, until `Update` |
+| the **stored slot** in `state.rateSets` | shared record | on `Update` |
+
+And the three tabs must show the edited copy, not `state.inputs`. That is the
+largest change in this design and it needs to be said plainly: the Calculator,
+Materials and Products views read whichever copy the tabs are bound to, and the
+suggested price on a product card is computed from that copy too.
+
+**Decision: a `state.rateDraft` holding `{ slotId, inputs, products }`, stripped by
+`writeState` alongside `current`.** The tabs render from it whenever it is present.
+`Update` copies its halves over the stored slot in `state.rateSets` and clears it;
+`Revert` clears it and re-reads the slot.
+
+Naming it as its own key rather than overloading `state.inputs` is the whole point:
+one key is shared and one is local, and a later reader must be able to tell which is
+which without tracing the pull and push paths.
+
+### G15 — A pull while edits are pending
+
+`G14`'s draft has to survive a background pull without being clobbered, and without
+the pull's own figures being mistaken for the draft.
+
+`pullIsSafe` already refuses a pull while a quote draft is dirty or `rateIsDirty()`.
+The draft presence becomes that flag, with the same effect: **no pull while
+`state.rateDraft` exists.**
+
+But there is a new case the old model did not have: another device `Update`s the
+slot this one has open. The rule:
+
+- the draft **wins on screen**: it is what this person is working on
+- the header says so — `Dec2026 changed on another device` — and `Revert` discards
+  the draft to take the stored version
+- `Update` writes the draft over it, which is the same last-write-wins collision
+  `G6` documents for a slot, now visible in the header rather than silent
+
+Without this the person would be typing into figures another device replaced, with
+nothing on screen to say so.
+
+### G16 — The quotation's `Rates` picker and the header's slot are the same control
+
+The spec says they are "the same idea" and never says which. They cannot both exist
+as independent selectors: a quote naming slot B while the header says slot A is a
+screen where the two `Rates` labels disagree.
+
+Decided: **the quotation toolbar's picker is the header's.** Choosing a slot there
+does both jobs at once, because they are one act — the shop decides "these are the
+rates" and that is what the order costs at.
+
+The existing confirm stays, because the quote's recorded cost *is* about to move,
+and it already names the slot. What changes is that the same click also opens the
+slot for editing, which is what the header promises.
+
+If that proves confusing in use, the fallback is the opposite: the quote picker only
+sets the basis and does not open the slot, and the two controls stay separate. That
+is a UI decision to settle when it is built, and it is recorded here as one rather
+than left ambiguous.
+
+### G17 — `View` shows stored figures, but the row beside it shows pending ones
+
+`View` on the slot that is *open* shows the stored figures (`G14`), which will not
+match the Electricity field visible behind the sheet. That is correct and needs
+saying, or it reads as a bug:
+
+- the sheet's heading says `Dec2026 · saved 30 Nov 2026, 1:48 PM` and, when this
+  slot has edits pending, adds `· edits on this device are not saved yet`
+- the row in the picker shows the same marker, so a person can tell which slot is
+  mid-edit from the list
+
+### G18 — `Update` when the stored slot is gone
+
+`G9` covered this for overwrite. Under the flow it is reachable a second way: the
+open slot is deleted on another device, then this one presses `Update`. The
+`slotId` names nothing branch re-appends the slot with its id, which is right — the
+person asked to write those figures there — but the header should say what happened
+rather than let the slot reappear unexplained: the toast reads
+`Updated Dec2026 · saved again as a new slot`.
+
+### G19 — The public order form must not read pending edits
+
+Already stated in `G3` (price from the newest slot). It gains a sharper reason:
+with `G14`, the edited copy is device-local, so a server-side public order cannot
+see it even by accident. The rule becomes checkable: `public-order.mjs` receives
+`shopState` with no edited copy in it, so `buildLines` reading `shopState.inputs`
+is reading the *last updated* figures — which is only correct if `Update` is what
+writes `state.inputs`.
+
+That is the coupling to watch: if `G14` ever leaves pending edits in
+`state.inputs`, a customer orders at them. A test asserts the public order sees the
+stored slot's figures while a device has edits pending.
+
+### G20 — Discarding a slot edit does not restore a deleted spool
+
+`Revert` restores both halves through `productsWithRateSet` and
+`inputsWithRateSet`, and both **only grow**. So a spool deleted on the Materials tab
+during a pending edit is not brought back by `Revert` — the spool row itself lives
+in `state.inputs.filaments`, which the edited copy is a *view* of.
+
+Under `G14` this is settled by the edited copy being the whole of `inputs`, not a
+diff: `Revert` copies the stored slot's figures back onto it, and a spool the stored
+slot does not name is left alone — the same rule `inputsWithRateSet` already
+states. So a spool deleted mid-edit stays deleted after Revert, and the spec says so
+rather than implying a full undo.
+
+To get it back, the person uses the Materials tab, where the removal always was a
+library decision. Making `Revert` resurrect it would delete the palette that a
+removal was asked to leave behind.
+
 ## Products are part of a rate
 
 The Calculator's own tips say so: "Labor is a cost on each product, per piece or
@@ -1278,21 +1409,39 @@ The flow:
     two slots are independent afterwards
 59. editing the open slot does not change the stored slot, any other slot, or any
     quote's cost, until `Update`
+60. `writeState` strips `rateDraft` the way it strips `current`, so a write while
+    edits are pending stores no draft (`G14`)
+61. a write carrying a pending `rateDraft` leaves `state.inputs` at the stored
+    figures — the measured trap in `G14`: an incoming `kwh` replaces a stored one,
+    so a draft in `state.inputs` would publish itself
+62. a pending draft survives a pull, and the header reports that the stored slot
+    changed underneath it (`G15`)
+63. `Revert` clears the draft, so the tabs show the stored figures again (`G14`)
+64. `Update` moves the draft into `state.rateSets` and clears it, in that order, so
+    there is no moment where both hold different figures (`G14`)
+65. a public order built while a device holds a draft sees the stored slot's
+    figures, never the draft's (`G19`)
+66. choosing a slot in the quotation toolbar opens that slot, so the header and the
+    quote name the same slot (`G16`)
+67. `rateSetDigest` on the open slot with a draft reports the **stored** figures and
+    marks that edits are pending (`G17`)
+68. `Update` on a slot deleted elsewhere re-appends it under its own id and says
+    so (`G18`)
 
 Client behaviour worth a browser test (`e2e/`), because this is the reported bug
 and the flow it is replaced by:
 
-60. changing a spool price and pressing nothing leaves the stored slot unchanged —
+69. changing a spool price and pressing nothing leaves the stored slot unchanged —
     read it back from the server and compare
-61. pressing `Update Dec2026` writes the figure, and the header's unsaved marker
+70. pressing `Update Dec2026` writes the figure, and the header's unsaved marker
     clears
-62. changing a rate on the Calculator, moving to Materials for a spool price and
+71. changing a rate on the Calculator, moving to Materials for a spool price and
     to Products for a labour figure, then pressing `Update` once, writes all three
-63. a tab change never asks anything, whatever is pending
-64. `View` shows a slot's figures and leaves the open slot, the header and the
+72. a tab change never asks anything, whatever is pending
+73. `View` shows a slot's figures and leaves the open slot, the header and the
     Materials table exactly as they were
 
-Test 60 is the one that replaces the regression guard this spec started with: it
+Test 69 is the one that replaces the regression guard this spec started with: it
 asserts the promise directly against the server, rather than inferring it from the
 library's count.
 
@@ -1315,6 +1464,13 @@ Beyond `npm test`, by hand on `npm run pg:dev`:
   figures, not the pending ones, and that nothing on the tabs changed
 - delete the newest slot and confirm the app opens the next newest rather than
   showing nothing
+- enter edits, then use a second browser tab to save something unrelated (a quote,
+  a product name), and confirm the first tab's stored slot is still the old figures
+  and its draft is intact — this is the `G14` trap checked end to end
+- enter edits, `Update` in a second tab, and confirm the first tab reports that the
+  slot changed underneath it rather than silently keeping stale stored figures
+- confirm a public order placed while a draft is pending is priced at the stored
+  figures, not the draft's
 - press Recalculate costs on that quote and confirm the figure does not change,
   because it recosted at the quote's own slot
 - press New quote and confirm the toolbar reads `Rates: Dec2026` selected, not
