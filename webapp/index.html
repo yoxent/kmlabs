@@ -9532,9 +9532,13 @@
   }
 
   function quoteRows(q) {
+    /* The buyer sees one price when the discount column is off, so that price
+       is what one piece costs after the discount. With the column on, the
+       listed price stays and the discount is stated beside it. */
+    var foldDiscount = !(q && q.showDiscount === true);
     return (q.lines || []).map(function (l) {
       return {
-        name: l.name, qty: l.qty, unit: l.unitPrice,
+        name: l.name, qty: l.qty, unit: foldDiscount ? discountedUnitPrice(l) : l.unitPrice,
         /* The discount travels as the line itself, because a percent and a
            flat amount need different words and a flag could not say how wide
            the column has to be. */
@@ -18436,8 +18440,9 @@
           return ctx.measureText(String(text)).width;
         };
         var rows = q.lines.map(function (l) {
-          var boxes = quoteAmountBoxes(lay.columns, money(l.unitPrice), money(lineTotal(l)), measure, lineDiscountText(l));
-          return { name: l.name, unitPrice: money(l.unitPrice), discount: lineDiscountText(l), lineTotal: money(lineTotal(l)), boxes: boxes };
+          var unitShown = q.showDiscount === true ? l.unitPrice : discountedUnitPrice(l);
+          var boxes = quoteAmountBoxes(lay.columns, money(unitShown), money(lineTotal(l)), measure, lineDiscountText(l));
+          return { name: l.name, unitPrice: money(unitShown), discount: lineDiscountText(l), lineTotal: money(lineTotal(l)), boxes: boxes };
         });
         return {
           contentWidth: contentW, gutter: lay.gutter,
