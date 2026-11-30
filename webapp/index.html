@@ -801,7 +801,7 @@
   .rate-view-empty{margin:0;padding:10px 12px;font-size:12.5px;color:var(--km-muted)}
   /* Choosing which saved rates an order costs at. Sits with the quote actions,
      because it changes what the order cost, not what the buyer pays. */
-  .rate-set-pick{display:flex;align-items:center;gap:6px;min-width:0}
+  .rate-set-pick{display:flex;align-items:center;gap:6px;min-width:0;margin-left:auto}
   .rate-set-lab{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--km-muted);font-weight:650;white-space:nowrap}
   .rate-set-pick select{max-width:15rem;font-size:12.5px;padding:5px 24px 5px 8px;border-radius:var(--radius-md)}
   /* the compact bar reports the batch calculator, so it stays on that tab */
@@ -2758,6 +2758,7 @@
       <span class="rate-header-dirty" id="rateHeaderDirty" hidden></span>
       <div class="rate-header-actions">
         <button class="btn ghost" type="button" id="rateHeaderView">View</button>
+        <button class="btn ghost" type="button" id="rateHeaderRename">Rename</button>
         <button class="btn ghost" type="button" id="rateHeaderManage">Manage…</button>
         <button class="btn ghost" type="button" id="btnRateNew">New rate slot</button>
         <button class="btn ghost" type="button" id="rateHeaderRevert">Revert</button>
@@ -5267,6 +5268,12 @@
       var mineCurrent = state.current;
       var mineProducts = state.products;
       var mineInputs = state.inputs;
+      /* Names this device has, so a rename made here is not undone by the retry:
+         the reply carries the stored names, which are the ones this page changed. */
+      var mineRateNames = {};
+      rateSetsList().forEach(function (s) {
+        if (s && s.id) mineRateNames[s.id] = typeof s.name === "string" ? s.name : "";
+      });
       var toggledOrderForm = {};
       (mineProducts || []).forEach(function (p) {
         if (!p || !p.id) return;
@@ -5322,6 +5329,14 @@
         state.products = mineProducts;
         state.inputs = mineInputs;
         state.current = mineCurrent;
+      }
+      /* A rename is this device's own edit and the reply cannot know about it, so
+         the local name is put back over whatever the stored slot is called. */
+      if (Array.isArray(state.rateSets)) {
+        state.rateSets = state.rateSets.map(function (s) {
+          if (!s || !s.id || !Object.prototype.hasOwnProperty.call(mineRateNames, s.id)) return s;
+          return Object.assign({}, s, { name: mineRateNames[s.id] });
+        });
       }
       writeStored(JSON.stringify(state));
       renderQuote();
@@ -5637,15 +5652,24 @@
     });
   }
 
+  /* Renaming changes only the name. `upsertRateSet` is not used here on purpose:
+     it moves `at` forward, which would claim the figures changed when only the
+     label did, and the label is not part of what a slot's date describes. */
   function rateRenameSlot(id, name) {
-    var slot = findRateSetById(rateSetsList(), id);
-    if (!slot) return null;
-    var written = upsertRateSet(rateSetsList(), slot.inputs, name, slot.id, slot.products);
-    state.rateSets = written.rateSets;
+    var list = rateSetsList();
+    var at = -1;
+    for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === id) { at = i; break; }
+    if (at < 0) return null;
+    var clean = typeof name === "string" ? name.trim() : "";
+    if (!clean) return null;
+    var renamed = Object.assign({}, list[at], { name: clean });
+    var next = list.slice();
+    next[at] = renamed;
+    state.rateSets = next;
     save();
     syncRateBar();
     syncRateSetPicker();
-    return written.set;
+    return renamed;
   }
 
   function rateDeleteSlot(id) {
@@ -16203,6 +16227,20 @@
             if (rateDiscard()) toast("Changes discarded");
           }
         });
+      });
+    }
+
+    var renameBtn = document.getElementById("rateHeaderRename");
+    if (renameBtn) {
+      renameBtn.addEventListener("click", function () {
+        var slot = openSlot();
+        if (!slot) { toast("No rate slot is open"); return; }
+        var given = window.prompt("Name this rate slot.", rateSetLabel(slot));
+        if (given === null) return;
+        var clean = String(given).trim();
+        if (!clean) { toast("A slot needs a name"); return; }
+        rateRenameSlot(slot.id, clean);
+        toast("Renamed to " + clean);
       });
     }
 

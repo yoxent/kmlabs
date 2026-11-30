@@ -91,3 +91,27 @@ test("Recalculate costs is gone, and the Rates dropdown is the one path", () => 
   assert.match(handler, /applyRateSetToQuote\(wanted\)/, "the dropdown still recosts");
   assert.match(handler, /cost history/, "and says the old figure is kept");
 });
+
+test("the header can rename the open slot", () => {
+  assert.ok(html.includes('id="rateHeaderRename"'), "the header offers Rename");
+  const start = html.indexOf('document.getElementById("rateHeaderRename")');
+  assert.ok(start > 0, "and it is wired");
+  const body = html.slice(start, start + 700);
+  assert.match(body, /rateRenameSlot\(slot\.id, clean\)/, "which calls the one rename function");
+});
+
+test("a rename does not move the slot's date", () => {
+  /* `upsertRateSet` moves `at` forward, which would claim the figures changed when
+     only the label did. `rateRenameSlot` writes the name directly instead. */
+  const start = html.indexOf("function rateRenameSlot(id, name)");
+  assert.ok(start > 0, "rateRenameSlot is still in the client");
+  const next = html.indexOf("\n  function ", start + 10);
+  const body = html.slice(start, next > 0 ? next : start + 900);
+  assert.ok(!body.includes("upsertRateSet"), "a rename must not go through upsertRateSet");
+  assert.match(body, /name: clean/, "it changes the name only");
+});
+
+test("the quotation's costed-at pick aligns to the toolbar's right edge", () => {
+  const rule = html.slice(html.indexOf(".rate-set-pick{"), html.indexOf(".rate-set-pick{") + 160);
+  assert.match(rule, /margin-left:auto/, "the pick is pushed right, not left-aligned");
+});
