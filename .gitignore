@@ -69,3 +69,6 @@ Desktop.ini
 
 # local scratch
 run-local-command
+
+# agent worktrees
+.worktrees/

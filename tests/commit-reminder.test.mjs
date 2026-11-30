@@ -20,8 +20,24 @@ import { tmpdir } from "node:os";
 
 const HOOK = join(process.cwd(), ".cursor", "hooks", "commit-reminder.mjs");
 
+/* When these tests run inside `npm run verify` during a real pre-commit, the
+   parent git has set GIT_INDEX_FILE (and friends) to the commit in progress. A
+   scratch `git commit` that inherits them writes into that index and deletes
+   every tracked path from the commit being attempted. Strip the vars so the
+   scratch repo is a real one. */
+function gitEnv() {
+  const env = { ...process.env };
+  delete env.GIT_DIR;
+  delete env.GIT_WORK_TREE;
+  delete env.GIT_INDEX_FILE;
+  delete env.GIT_OBJECT_DIRECTORY;
+  delete env.GIT_ALTERNATE_OBJECT_DIRECTORIES;
+  delete env.GIT_QUARANTINE_PATH;
+  return env;
+}
+
 function git(cwd, args) {
-  const out = spawnSync("git", args, { cwd, encoding: "utf8" });
+  const out = spawnSync("git", args, { cwd, encoding: "utf8", env: gitEnv() });
   assert.equal(out.status, 0, `git ${args.join(" ")} failed: ${out.stderr}`);
   return out.stdout.trim();
 }
@@ -45,6 +61,7 @@ function remind(cwd) {
     cwd,
     input: JSON.stringify({ hook_event_name: "stop" }),
     encoding: "utf8",
+    env: gitEnv(),
   });
   assert.equal(out.status, 0, `the hook must always exit 0, got ${out.status}: ${out.stderr}`);
   const text = (out.stdout || "").trim();

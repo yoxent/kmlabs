@@ -1336,6 +1336,22 @@
   .demand-card{width:min(520px,100%);display:flex;flex-direction:column;max-height:min(640px,calc(100vh - 40px))}
   .demand-card .modal-body{flex:none}
   .demand-scroll{flex:1 1 auto;min-height:0;overflow:auto;margin-top:4px}
+  .cost-card .cost-panels{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:10px;
+    align-items:start;
+  }
+  .cost-card .cost-panels .field-panel{margin:0}
+  .cost-card .cost-mismatch{
+    margin-top:10px;
+    font-size:12px;
+    color:var(--km-muted);
+    line-height:1.4;
+  }
+  @media (max-width:720px){
+    .cost-card .cost-panels{grid-template-columns:1fr}
+  }
   .demand-section{margin-top:16px}
   .demand-section h3{
     display:flex;align-items:baseline;justify-content:space-between;gap:12px;
@@ -3219,18 +3235,26 @@
           <div class="lab">Total value</div>
           <div class="val" id="custTotal">₱0.00</div>
         </div>
-        <div class="cust-stat">
-          <div class="lab sect-tip tip-end" tabindex="0">Total manufacturing cost<span class="sect-tip-box" role="tooltip">
-            <span>Sum of each line's cost to make. An order keeps the cost it was made at, so changing a spool price or a product recipe does not rewrite its profit. Test quotes are left out.</span>
-            <span>An order saved before costs were recorded is costed at today's rates, and the card says how many lines that covers. Those figures move when the rates move.</span>
-            <span>Line cost = unit cost × quantity.</span>
-            <span>Unit cost = (material + machine + labor + failure) ÷ pieces that succeeded + design + hardware + finishing + packaging + other.</span>
-            <span>Material is grams × ₱ per gram. Machine is print hours × the printer's hourly rate. Failure is that percentage of material, machine, and labor, and only when every planned piece succeeded.</span>
-            <span>A custom item has no recipe, so it adds ₱0. Packing, rush fee, shipping, special request, and the line discount are not part of this cost.</span>
-            <span>A product deleted after it was quoted still has its grams and minutes in the line's production text. That line is costed from them — material at each spool's rate plus machine time — which is a floor: labor and the per-piece extras it never recorded are left out.</span>
-          </span></div>
-          <div class="val" id="custCost">₱0.00</div>
-          <div class="cust-note" id="custCostNote" hidden></div>
+        <div class="cust-stat has-action">
+          <div class="cust-stat-main">
+            <div class="lab sect-tip tip-end" tabindex="0">Total manufacturing cost<span class="sect-tip-box" role="tooltip">
+              <span>Sum of each line's cost to make. An order keeps the cost it was made at, so changing a spool price or a product recipe does not rewrite its profit. Test quotes are left out.</span>
+              <span>An order saved before costs were recorded is costed at today's rates, and the card says how many lines that covers. Those figures move when the rates move.</span>
+              <span>Line cost = unit cost × quantity.</span>
+              <span>Unit cost = (material + machine + labor + failure) ÷ pieces that succeeded + design + hardware + finishing + packaging + other.</span>
+              <span>Material is grams × ₱ per gram. Machine is print hours × the printer's hourly rate. Failure is that percentage of material, machine, and labor, and only when every planned piece succeeded.</span>
+              <span>A custom item has no recipe, so it adds ₱0. Packing, rush fee, shipping, special request, and the line discount are not part of this cost.</span>
+              <span>A product deleted after it was quoted still has its grams and minutes in the line's production text. That line is costed from them — material at each spool's rate plus machine time — which is a floor: labor and the per-piece extras it never recorded are left out.</span>
+            </span></div>
+            <div class="val" id="custCost">₱0.00</div>
+            <div class="cust-note" id="custCostNote" hidden></div>
+          </div>
+          <button class="btn icon cust-info" type="button" id="custCostInfo" aria-haspopup="dialog" aria-controls="costOverlay" aria-label="Manufacturing cost breakdown">
+            <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false">
+              <circle cx="7" cy="3.25" r="1.35" fill="currentColor" />
+              <rect x="6" y="5.75" width="2" height="6.5" rx="1" fill="currentColor" />
+            </svg>
+          </button>
         </div>
         <div class="cust-stat">
           <div class="lab sect-tip tip-end" tabindex="0">Total profit<span class="sect-tip-box" role="tooltip">
@@ -3426,6 +3450,18 @@
     <div class="demand-scroll" id="demandBody"></div>
     <div class="modal-actions">
       <button class="btn" type="button" id="demandClose">Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="costOverlay" hidden>
+  <div class="modal-card demand-card cost-card" id="costCard" role="dialog" aria-modal="true"
+       aria-labelledby="costTitle" aria-describedby="costLead" tabindex="-1">
+    <h2 class="modal-title" id="costTitle">Manufacturing cost breakdown</h2>
+    <p class="modal-body" id="costLead"></p>
+    <div class="demand-scroll" id="costBody"></div>
+    <div class="modal-actions">
+      <button class="btn" type="button" id="costClose">Close</button>
     </div>
   </div>
 </div>
@@ -5451,6 +5487,20 @@
     var id = readOpenSlotId();
     if (!id) return null;
     return findRateSetById(rateSetsList(), id);
+  }
+
+  function costBreakdownFallback() {
+    var slot = openSlot();
+    if (slot && slot.inputs) {
+      return {
+        rates: deriveRates(slot.inputs),
+        products: Array.isArray(state.products) ? state.products : []
+      };
+    }
+    return {
+      rates: compute(state.inputs),
+      products: Array.isArray(state.products) ? state.products : []
+    };
   }
 
   /* The figures the tabs show and edit. They are `state.inputs` and
@@ -15703,6 +15753,7 @@
       cEls.custProfit.classList.toggle("is-loss", money_.profit < 0);
     }
     if (demandModal.open) renderDemandSummary();
+    if (costModal.open) renderCostBreakdown();
 
     syncCustSortHeaders();
     /* The figures above count the whole book, so the list has to say when it is
@@ -15883,6 +15934,91 @@
     if (trigger && typeof trigger.focus === "function") trigger.focus();
   }
 
+  var costModal = { open: false, trigger: null };
+  var costEls = {};
+
+  function renderCostBreakdown() {
+    if (!costEls.body) return;
+    var sets = rateSetsList();
+    var summary = quoteManufacturingBreakdown(
+      state.quotes,
+      findProduct,
+      function (id) { return findRateSetById(sets, id); },
+      costBreakdownFallback()
+    );
+    var lead = demandCount(summary.orders, "order", "orders")
+      + " · recomputed from each quote's rate slot. Test quotes are left out.";
+    if (summary.slotsWithoutProducts) {
+      lead += " Product figures for slots that did not record them use today's recipes.";
+    }
+    costEls.lead.textContent = lead;
+
+    var html = "<div class=\"cost-panels\">";
+    html += "<div class=\"field-panel\"><p class=\"mini-h\">Totals</p>"
+      + "<div class=\"kv\"><span>Total filament</span><b>" + esc(gramsLoose(summary.grams)) + "</b></div>"
+      + "<div class=\"kv\"><span>Total print time</span><b>" + esc(minutes(summary.minutes)) + "</b></div>"
+      + "<div class=\"kv\"><span>Manufacturing cost</span><b>" + esc(money(summary.recomputedCost)) + "</b></div>"
+      + "</div>";
+
+    html += "<div class=\"field-panel\"><p class=\"mini-h\">Cost breakdown</p><table><tbody>";
+    function alwaysCostRow(label, amount) {
+      return "<tr><td>" + esc(label) + "</td><td>" + esc(money(amount || 0)) + "</td></tr>";
+    }
+    function costRowIfPositive(label, amount) {
+      if (!amount) return "";
+      return "<tr><td>" + esc(label) + "</td><td>" + esc(money(amount)) + "</td></tr>";
+    }
+    html += alwaysCostRow("Material", summary.material);
+    html += alwaysCostRow("Machine time", summary.machine);
+    html += alwaysCostRow("Labor", summary.labor);
+    html += costRowIfPositive("Design / setup", summary.design);
+    html += costRowIfPositive("Hardware / inserts", summary.hardware);
+    html += costRowIfPositive("Finishing / consumables", summary.finishing);
+    html += costRowIfPositive("Packaging", summary.packaging);
+    Object.keys(summary.otherByLabel || {}).sort().forEach(function (label) {
+      html += costRowIfPositive(label, summary.otherByLabel[label]);
+    });
+    html += costRowIfPositive("Other", summary.other);
+    html += alwaysCostRow("Failure allowance", summary.failure);
+    html += costRowIfPositive("Recorded (product removed)", summary.removed);
+    html += "<tr class=\"sum\"><td>Manufacturing cost</td><td>"
+      + esc(money(summary.recomputedCost)) + "</td></tr>";
+    html += "</tbody></table></div></div>";
+
+    var cardCost = recordProfitStats().cost;
+    if (Math.abs(cents(summary.recomputedRaw) - cents(cardCost)) >= 0.005) {
+      html += "<p class=\"cost-mismatch\">Recomputed total is " + esc(money(summary.recomputedCost))
+        + "; the card shows " + esc(money(cardCost))
+        + ". A line keeps the cost it was saved at — Updating a rate slot later, or a quote with no slot, can move the split without rewriting the card.</p>";
+    }
+    costEls.body.innerHTML = html;
+  }
+
+  function costFocusable() {
+    return Array.prototype.filter.call(
+      costEls.card.querySelectorAll("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])"),
+      function (el) { return !el.disabled && el.offsetParent !== null; }
+    );
+  }
+
+  function openCostBreakdown(trigger) {
+    if (!costEls.overlay) return;
+    costModal.open = true;
+    costModal.trigger = trigger || null;
+    renderCostBreakdown();
+    costEls.overlay.hidden = false;
+    costEls.close.focus();
+  }
+
+  function closeCostBreakdown() {
+    if (!costModal.open) return;
+    costModal.open = false;
+    costEls.overlay.hidden = true;
+    var trigger = costModal.trigger;
+    costModal.trigger = null;
+    if (trigger && typeof trigger.focus === "function") trigger.focus();
+  }
+
   function wireCustomers() {
     wirePinTips(cEls.custBody);
     demandEls.overlay = document.getElementById("demandOverlay");
@@ -15913,6 +16049,37 @@
       if (ev.shiftKey) {
         if (active === first || !demandEls.card.contains(active)) { ev.preventDefault(); last.focus(); }
       } else if (active === last || !demandEls.card.contains(active)) {
+        ev.preventDefault(); first.focus();
+      }
+    });
+    costEls.overlay = document.getElementById("costOverlay");
+    costEls.card = document.getElementById("costCard");
+    costEls.lead = document.getElementById("costLead");
+    costEls.body = document.getElementById("costBody");
+    costEls.close = document.getElementById("costClose");
+    costEls.info = document.getElementById("custCostInfo");
+    if (costEls.info) {
+      costEls.info.addEventListener("click", function () {
+        openCostBreakdown(costEls.info);
+      });
+    }
+    if (costEls.close) costEls.close.addEventListener("click", closeCostBreakdown);
+    if (costEls.overlay) {
+      costEls.overlay.addEventListener("mousedown", function (ev) {
+        if (ev.target === costEls.overlay) closeCostBreakdown();
+      });
+    }
+    document.addEventListener("keydown", function (ev) {
+      if (!costModal.open) return;
+      if (ev.key === "Escape") { ev.preventDefault(); closeCostBreakdown(); return; }
+      if (ev.key !== "Tab") return;
+      var items = costFocusable();
+      if (!items.length) { ev.preventDefault(); costEls.card.focus(); return; }
+      var first = items[0], last = items[items.length - 1];
+      var active = document.activeElement;
+      if (ev.shiftKey) {
+        if (active === first || !costEls.card.contains(active)) { ev.preventDefault(); last.focus(); }
+      } else if (active === last || !costEls.card.contains(active)) {
         ev.preventDefault(); first.focus();
       }
     });
