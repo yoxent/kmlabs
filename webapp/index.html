@@ -755,15 +755,15 @@
   .rate-rows .rate-row{padding:8px 0}
 
   /* ---------- rate slot view: a read-only sheet of what a slot holds ---------- */
-  /* A wider card than the confirm default: this is a report, and two columns of
-     figures do not fit in 440px. */
-  #confirmCard.is-rate-view{width:min(600px,100%)}
+  /* Wider than the confirm default: this is a report, and the three-column panels
+     (spool, cost, product figures) were truncating at 600px on a large screen. */
+  #confirmCard.is-rate-view{width:min(880px,100%)}
   .rate-view{display:flex;flex-direction:column;gap:14px;margin-top:12px}
   .rate-view-head{display:flex;flex-direction:column;gap:2px}
   .rate-view-name{margin:0;font-size:15px;font-weight:680;color:var(--ink)}
   .rate-view-meta{margin:0;font-size:12px;color:var(--km-muted)}
   /* The five figures a shop checks first, as tiles rather than sentences. */
-  .rate-view-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px}
+  .rate-view-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
   .rate-tile{
     display:flex;flex-direction:column;gap:1px;padding:9px 11px;border-radius:var(--radius-lg);
     background:var(--surface-2);border:1px solid var(--line-2);
@@ -779,23 +779,31 @@
     background:var(--surface-2);border-bottom:1px solid var(--line-2);
     font-size:11px;letter-spacing:.06em;text-transform:uppercase;font-weight:700;color:var(--km-muted);
   }
-  /* The column labels sit in their own row under the title, sharing the row grid,
-     so each one lands over the column it names at any card width. */
+  /* The row grid is shared by the rows and their column labels, so they can never
+     drift apart. `--rate-num` is the width of each numeric column; the rest goes to
+     the name, which is the only one that benefits from a wider card. */
+  .rate-view-panel{--rate-num:118px}
+  /* One grid per panel, shared by its rows AND its label row, so a header can never
+     sit over the wrong column. Four columns is a product row, whose last cell holds
+     "65.0 min · ₱36.00" and so needs more room than a bare number. */
+  .rate-view-panel[data-cols="2"] .rate-view-row,
+  .rate-view-panel[data-cols="2"] .rate-view-cols{grid-template-columns:minmax(0,1fr) var(--rate-num)}
+  .rate-view-panel[data-cols="3"] .rate-view-row,
+  .rate-view-panel[data-cols="3"] .rate-view-cols{grid-template-columns:minmax(0,1fr) var(--rate-num) var(--rate-num)}
+  .rate-view-panel[data-cols="4"] .rate-view-row,
+  .rate-view-panel[data-cols="4"] .rate-view-cols{grid-template-columns:minmax(0,1fr) var(--rate-num) 92px 140px}
+  .rate-view-row{display:grid;grid-template-columns:minmax(0,1fr) var(--rate-num);gap:14px;align-items:baseline;padding:7px 12px;font-size:12.5px}
+  .rate-view-row + .rate-view-row{border-top:1px solid var(--line-2)}
+  /* Every value right-aligned, so a column of figures reads down one edge. */
+  .rate-view-row .rate-view-v{text-align:right}
+  /* The label row under a panel title, on the same tracks as its rows. */
   .rate-view-cols{
-    display:grid;grid-template-columns:minmax(0,1fr) 104px 84px;gap:10px;
+    display:grid;grid-template-columns:minmax(0,1fr) var(--rate-num);gap:14px;
     padding:5px 12px;border-bottom:1px solid var(--line-2);
     font-size:10px;letter-spacing:.04em;text-transform:uppercase;color:var(--km-muted);font-weight:650;
   }
   .rate-view-cols span{text-align:right}
   .rate-view-cols span:first-child{text-align:left}
-  .rate-view-row{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:baseline;padding:7px 12px;font-size:12.5px}
-  .rate-view-row + .rate-view-row{border-top:1px solid var(--line-2)}
-  /* Three columns so spool price and cost per gram line up down the panel. The
-     widths match `.rate-view-head-cols` above them, or the header would not sit
-     over the column it names. */
-  .rate-view-row.is-three{grid-template-columns:minmax(0,1fr) 104px 84px}
-  .rate-view-row.is-three .rate-view-v:nth-child(2){text-align:right}
-  .rate-view-row.is-three .rate-view-v:last-child{text-align:right}
   .rate-view-k{color:var(--ink-2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .rate-view-v{color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
   .rate-view-v.num{font-weight:600}
@@ -5890,7 +5898,7 @@
         var d = rateSetDigest(slot);
         var facts = ["Saved " + shortDate(slot.at)];
         facts.push(d.materials.length
-          ? "₱" + nf(Math.round(d.materials[0].perGram * 100000) / 100, 2) + " per 100g"
+          ? "₱" + nf(perHundredGrams(d.materials[0].perGram), 2) + " per 100g"
           : "no materials recorded");
         facts.push(usage ? usage + (usage === 1 ? " order costs" : " orders cost") + " at these rates" : "no order uses it yet");
         nameEl.title = facts.join(" · ");
@@ -16429,7 +16437,7 @@
       var bits = [];
       var d = rateSetDigest(s);
       bits.push("₱" + nf(d.calculator.kwh, 2) + "/kWh");
-      if (d.materials.length) bits.push("₱" + nf(Math.round(d.materials[0].perGram * 100000) / 100, 2) + "/100g");
+      if (d.materials.length) bits.push("₱" + nf(perHundredGrams(d.materials[0].perGram), 2) + "/100g");
       bits.push(shortDate(s.at));
       if (usage) bits.push(usage + (usage === 1 ? " order" : " orders"));
       var isOpen = current && current.id === s.id;
@@ -16558,7 +16566,7 @@
     parts.push(viewTile("Failure", nf(d.calculator.failurePct, 2), "%"));
     parts.push(viewTile("Margin", nf(d.calculator.targetMarginPct, 2), "%"));
     if (d.materials.length) {
-      parts.push(viewTile("PLA per 100g", "₱" + nf(Math.round(d.materials[0].perGram * 100000) / 100, 2), ""));
+      parts.push(viewTile("PLA per 100g", "₱" + nf(perHundredGrams(d.materials[0].perGram), 2), ""));
     }
     parts.push("</div>");
 
@@ -16582,15 +16590,17 @@
         /* Weight in kg, matching the Materials field it was typed into; cost per
            100g stays in grams because that is the figure a quote compares. */
         return [m.name, "₱" + nf(m.spoolPrice, 2) + " / " + kgText(m.netGrams) + " kg",
-          "₱" + nf(Math.round(m.perGram * 100000) / 100, 2) + "/100g"];
+          "₱" + nf(perHundredGrams(m.perGram), 2) + "/100g"];
       });
       parts.push(viewPanel("Materials", matRows, { three: true, head: ["", "Spool", "Cost"] }));
     }
 
-    /* Products: one row each, with the three figures that make its cost. */
+    /* Products: one row each, with the figures that make its cost. Four columns,
+       because the wider card has room and cramming grams, minutes and other into
+       one cell is what made the old sheet unreadable. */
     if (!d.productsRecorded) {
       parts.push("<div class=\"rate-view-panel\">"
-        + "<div class=\"rate-view-panel-h\"><span>Products</span></div>"
+        + "<div class=\"rate-view-panel-h\"><span class=\"rate-view-panel-t\">Products</span></div>"
         + "<p class=\"rate-view-empty\">Products — not recorded in this slot.</p></div>");
     } else {
       var prodRows = d.products.map(function (p) {
@@ -16599,10 +16609,14 @@
         var live = findProduct(p.id);
         var name = live && live.name ? live.name : (p.label || p.id);
         return [name,
-          "labor ₱" + nf(p.laborCost, 2) + "/" + (p.laborBasis === "per_batch" ? "batch" : "pc"),
-          nf(p.grams, 2) + " g · " + nf(p.minutes, 1) + " min" + (p.otherTotal ? " · other ₱" + nf(p.otherTotal, 2) : "")];
+          "₱" + nf(p.laborCost, 2) + (p.laborBasis === "per_batch" ? "/batch" : "/pc"),
+          nf(p.grams, 2) + " g",
+          nf(p.minutes, 1) + " min" + (p.otherTotal ? " · ₱" + nf(p.otherTotal, 2) : "")];
       });
-      parts.push(viewPanel("Products", prodRows, { three: true, head: ["", "Labor", "Per piece"] }));
+      parts.push(viewPanel("Products", prodRows, {
+        cols: ["", "Labor", "Per piece", "Print"],
+        head: ["", "Labor", "Per piece", "Print"]
+      }));
     }
 
     parts.push("</div>");
@@ -16631,11 +16645,13 @@
       + "</div>";
   }
 
-  /* A titled panel of rows. Rows are `[label, value]` or, with `three`, three
-     columns so prices and costs line up down the panel. */
+  /* A titled panel of rows. `cols` is how many columns the rows use: 2 by default
+     (label, value), 3 for spool/cost, 4 for a product's figures. The label row and
+     the rows share one grid class, so a header can never sit over the wrong column. */
   function viewPanel(title, rows, opts) {
     var o = opts || {};
-    var html = "<div class=\"rate-view-panel\">";
+    var cols = o.cols ? o.cols.length : (o.three ? 3 : 2);
+    var html = "<div class=\"rate-view-panel\" data-cols=\"" + cols + "\">";
     html += "<div class=\"rate-view-panel-h\"><span class=\"rate-view-panel-t\">" + esc(title) + "</span></div>";
     if (o.head) {
       /* Its own row, sharing the row grid: a label inside the title row could not
@@ -16648,22 +16664,14 @@
       html += "<p class=\"rate-view-empty\">Nothing recorded here.</p></div>";
       return html;
     }
-    if (o.three) {
-      html += rows.map(function (r) {
-        return "<div class=\"rate-view-row is-three\">"
-          + "<span class=\"rate-view-k\">" + esc(r[0]) + "</span>"
-          + "<span class=\"rate-view-v\">" + esc(r[1]) + "</span>"
-          + "<span class=\"rate-view-v num\">" + esc(r[2]) + "</span>"
-          + "</div>";
+    html += rows.map(function (r) {
+      var cells = r.map(function (cell, i) {
+        return i === 0
+          ? "<span class=\"rate-view-k\">" + esc(cell) + "</span>"
+          : "<span class=\"rate-view-v num\">" + esc(cell) + "</span>";
       }).join("");
-    } else {
-      html += rows.map(function (r) {
-        return "<div class=\"rate-view-row\">"
-          + "<span class=\"rate-view-k\">" + esc(r[0]) + "</span>"
-          + "<span class=\"rate-view-v num\">" + esc(r[1]) + "</span>"
-          + "</div>";
-      }).join("");
-    }
+      return "<div class=\"rate-view-row\">" + cells + "</div>";
+    }).join("");
     html += "</div>";
     return html;
   }
