@@ -115,9 +115,18 @@ against `pieceCost`, an other line is live money, not decoration:
 
 Removing a line moves the cost, so the list has to be replaced rather than
 merged by id: a slot missing a line is a slot where that line did not exist.
+
 Names are dropped from the copy because `otherCostLines` sums `amount` and never
-reads `name` — a slot carrying names would be bytes that decide nothing, and it
-would rename the shop's lines on a load.
+reads `name`, so a name in a slot would be bytes that decide nothing. Storing
+them would also need `productsWithRateSet` to rename live lines, and a rate load
+should not rename the shop's rows. Measured: 148 bytes per slot, 8.9 KB at 60
+slots, for something no figure reads.
+
+The cost of leaving them out is stated plainly: a slot stores each line as
+`{ id, amount }` with no name, so a line loaded from a slot into a product that
+does not already have that id appears in the breakdown as an unnamed line with
+the right money. Renaming it afterwards is a Products-tab edit, and the slot keeps
+the amount.
 
 ### What a slot does not carry
 
@@ -213,6 +222,23 @@ Per product id:
 Within a product, `materials` and `parts` are matched by row id. A row the slot
 names takes the slot's figures; a row only live keeps its own; a row only in the
 slot is skipped, for the same reason a whole product is.
+
+**`otherCosts` is the exception: the slot's list replaces the live one.** It is
+not matched row by row:
+
+| Live | Slot | After a load |
+|---|---|---|
+| line "Cabochon glass" ₱36 | same id, ₱25 | ₱25 |
+| line "Cabochon glass" ₱36 | absent | **gone** |
+| — | a line the live product has no row for | added, with the slot's amount and an empty name |
+
+Row-by-row matching cannot express "this line was deleted", and deletion is a
+real change to what a piece costs. A slot is a complete statement about a
+product's other costs, so loading it has to be able to say a line is not there.
+
+The row is identified by id when the ids match, so a load does not churn the
+Products tab's DOM; a slot line whose id is unknown is appended with that id, and
+its name is left empty because the slot does not store names.
 
 Name, labels, flags, palettes and `roundPrice` on the live product are untouched,
 always.
@@ -317,6 +343,32 @@ These do not, because a slot does not carry them: name, labels, `isPrintText`,
 colour palettes, `showInOrderForm`, `roundPrice`, adding or removing a product,
 adding or removing a material or part row.
 
+**Adding an `Other` line is the exception, and it is decided by the amount, not
+by the click.** `blankOtherCost()` starts a row at `amount: 0`, so the moment it
+is added it is not a rate; the moment a figure is typed into it, it is. The rule:
+
+| The row | Draft | Reaches the slot |
+|---|---|---|
+| added, amount still 0 | no | — |
+| added, amount typed | **yes**, `Other on <product> added` | yes, with that amount |
+| **removed** | **yes** | yes — its absence is the change |
+
+Removal counts because it moves the cost too (measured: ₱58.05 → ₱48.05), and a
+slot that cannot record a removal cannot record the figure a piece costs.
+
+This is the one structural edit that marks a draft, and it does so because the
+money is in it. Materials and parts rows stay excluded: adding one starts at zero
+grams or minutes, and a removal is a recipe decision the shop makes on the
+product, not a price. That asymmetry is deliberate and is stated here so it is not
+mistaken for an oversight.
+
+Two consequences to accept rather than discover later:
+
+- adding a row and typing nothing leaves no draft, so nothing asks to be saved —
+  correct, and it keeps the bar from nagging about an empty row
+- a row added and left at zero is **not** in the slot, so loading an older slot
+  will not create it. It stays on the product as an empty line, costing nothing
+
 Adding a row is a deliberate structural edit whose figures default to zero, and a
 slot can only describe rows it saved; marking it would open a draft that could
 not be saved without inventing figures. Removing a product is likewise a
@@ -367,6 +419,45 @@ slot, and an abandoned draft should not quietly rewrite 72 orders.
 Discard keeps its current meaning and scope: it puts the pre-edit rates back.
 It does not delete a slot, and it does not un-capture a cost.
 
+### Walking a slot across tabs — the scenario this is for
+
+The shape the shop actually works in: change electricity on the Calculator, save
+a slot, then go to Materials and save that same slot again with a new spool price,
+then to Products and save it a third time with new labor and a new other cost.
+
+Today that is impossible, because `guardRateDraft` asks before a tab change
+(`webapp/index.html`, the `[data-tab-btn]` handler). Every move from Materials to
+Products would force a decision about the draft.
+
+The bar is that a draft is not a property of a tab. It is one set of pending
+figures, and the tabs are places to change different parts of it. So:
+
+- **a tab change no longer asks.** The draft survives it, and the bar travels
+  with it, because the bar already sits outside every panel.
+- the guards that remain are the ones that would genuinely lose work: leaving the
+  app (`beforeunload`), and **Reset to defaults**. Those keep `guardRateDraft`.
+- `rateDraftBarText` names what is pending across all three, so a person returning
+  to the Calculator sees `Materials changed, and Labor on Katinko 3g Hinge Type
+  Case - Curve.` rather than only the last tab's edits.
+
+That makes the three-step save one draft with one exit:
+
+| Step | Tab | Action | Slot after |
+|---|---|---|---|
+| 1 | Calculator | kWh changed → Save to slot… → **New slot** "Dec2026" | kWh 17, every product's figures as they were |
+| 2 | Materials | PLA price changed → Save to slot… → **Overwrite** Dec2026 | + the new spool price, labour figures carried through untouched |
+| 3 | Products | labour changed, other line priced → Save to slot… → **Overwrite** Dec2026 | + the labour and the other amount |
+
+Each overwrite replaces the slot's whole description, so step 2's slot keeps the
+product figures step 1 stored — an overwrite *is* the whole state, taken at the
+moment it is saved. Nothing has to be merged between steps because the live shop
+already holds all three changes.
+
+If the person instead goes 1 → 3 → 2, the answer is the same: whichever tab they
+are on when they save, the slot records what the shop currently costs. That is
+the simplest rule that matches "save these rates", and it avoids a slot that
+remembers a figure the shop no longer shows.
+
 ### The Saved rates card
 
 A card at the top of the Calculator tab (`#panel-calculator`, beside the existing
@@ -390,9 +481,11 @@ to slot…**: it opens the slot dialog and runs `onLeave` only once a slot was
 chosen. Backing out of the dialog returns the person to the guard's decision
 rather than dropping them somewhere unexpected.
 
-Tab switching, the tab rail's arrow keys, Reset to defaults and `beforeunload`
-all keep going through `guardRateDraft`, so there is still exactly one place that
-decides what happens to a draft.
+It is reached from two places only: **Reset to defaults**, and `beforeunload`.
+Tab switching no longer asks (see *Walking a slot across tabs*), so the tab rail's
+click and arrow-key handlers drop their `guardRateDraft` call and call `setTab`
+directly. There is still exactly one function that decides what happens to a
+draft it is asked about; it is simply no longer asked about moving between tabs.
 
 ### The overwrite confirm
 
@@ -424,6 +517,18 @@ products }` or:
 
 The products half of the key is the costing fields only, in the same normalised
 form the slot stores, so a rename does not open a draft.
+
+**`rateDiscard` has to restore both halves.** Today it does
+`state.inputs = before` and re-renders. With products in the baseline it must also
+put every product's costing fields back, through the same `productsWithRateSet`
+the Load path uses — one function, so Discard and Load cannot come to disagree
+about what "these figures" means. Then it re-renders the Products tab, because a
+reverted labor figure is visible there.
+
+Discard deliberately still does **not** undo the live rates' prior history: it
+restores the baseline figures and leaves any slot library entry alone. A slot was
+chosen deliberately; unsaving it is the slot dialog's job, not a side effect of
+Discard.
 
 ## Tests
 
@@ -463,6 +568,20 @@ Loading products back:
 24. an other line the slot does not carry is gone after a load — the list is
     replaced, not merged, because removing a line moves the cost (measured:
     ₱58.05 → ₱48.05)
+25. an other line the slot carries that the product does not have is added, with
+    the slot's amount and no name
+26. loading a slot twice in a row changes nothing the second time
+
+The reported scenario, end to end, as model tests:
+
+27. a slot saved with kWh 17, then loaded, has every product's own figures
+    unchanged (saving rates does not alter a product)
+28. overwriting a slot with a new spool price keeps one entry and the old
+    labour figures for every product
+29. overwriting a slot after a new other line is given a cost stores that amount,
+    and loading it back restores the line's money
+30. an overwrite from a later state replaces the whole description: a figure
+    changed in an earlier step is what the slot ends up holding
 
 Client behaviour worth a browser tests (`e2e/`), because it is the reported bug
 and the new boundary:
@@ -473,6 +592,13 @@ and the new boundary:
 26. editing a product's labour cost opens the draft bar; editing its name does not
 27. cancelling the slot dialog captures no cost onto a saved order that had none,
     and choosing a slot does — the two paths differ by exactly that write
+28. adding an Other line at ₱0 does not open a draft; typing a cost into it does;
+    removing a line that had a cost does too
+29. the three-tab scenario: change a rate on the Calculator, move to Materials and
+    change a spool price, move to Products and change a labor figure, and confirm
+    the draft bar is still up at the end and one save writes all three
+30. a tab change with a draft open does not ask anything, and the bar is still
+    visible on the new tab
 
 That first test is the regression guard for the defect: it fails against the
 current code (measured: library 3 → 4) and passes once the dialog owns the
@@ -499,3 +625,7 @@ Beyond `npm test`, by hand on `npm run pg:dev`:
   it affects, rather than only the orders
 - cancel the slot dialog and confirm an order that had no recorded cost still has
   none, then choose a slot and confirm it now has one
+- walk the three-step scenario for real: kWh on Calculator → New slot "Dec2026" →
+  Materials PLA price → Overwrite → Products labor and a new Other cost →
+  Overwrite → reload the page and confirm Dec2026 holds all three, then Load it
+  and confirm the figures come back on all three tabs
