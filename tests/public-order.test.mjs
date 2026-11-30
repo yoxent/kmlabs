@@ -221,3 +221,61 @@ test("an unknown social platform is refused", () => {
   assert.equal(built.ok, false);
   assert.match(built.message, /platform/);
 });
+
+/* A web order is the one quote nobody picks a basis for, so it must take the
+   shop's newest slot rather than whatever the live figures happen to be. These
+   assert the money, not just the wiring: a slot at 2000 a spool must price the
+   order twice as high as one at 1000. */
+
+const slotAt = (spoolPrice, products) => ({
+  id: "rs" + spoolPrice,
+  name: "Rates " + spoolPrice,
+  at: "2026-11-18T00:00:00.000Z",
+  inputs: {
+    filaments: [{ id: "pla", name: "PLA", spoolPrice, netGrams: 1000 }],
+    targetMarginPct: 40,
+    wastePct: 0,
+    failurePct: 0,
+  },
+  products: products || [],
+});
+
+test("a public order is priced from the newest slot, not from live inputs", () => {
+  const liveAt2000 = JSON.parse(JSON.stringify(shop));
+  liveAt2000.inputs.filaments[0].spoolPrice = 2000;
+  liveAt2000.rateSets = [slotAt(1000)];
+  const built = order({}, liveAt2000);
+  assert.equal(built.ok, true);
+  assert.equal(built.quote.rateSetId, "rs1000", "the order names the slot it used");
+
+  /* The same order against live inputs at 2000 must cost what a 1000 spool costs. */
+  const control = order({}, shop);
+  assert.equal(
+    built.quote.lines[0].costSnapshot.unitCost.toFixed(4),
+    control.quote.lines[0].costSnapshot.unitCost.toFixed(4),
+    "the slot priced it, not the live spool price",
+  );
+});
+
+test("a public order takes the newest slot when the shop has several", () => {
+  const state = JSON.parse(JSON.stringify(shop));
+  state.rateSets = [slotAt(1000), slotAt(2000)];
+  const built = order({}, state);
+  assert.equal(built.quote.rateSetId, "rs2000");
+  const withFirst = order({}, Object.assign({}, state, { rateSets: [slotAt(1000)] }));
+  assert.ok(
+    built.quote.lines[0].costSnapshot.unitCost > withFirst.quote.lines[0].costSnapshot.unitCost,
+    "the dearer slot prices the order higher",
+  );
+});
+
+test("a public order with no slots is priced from live inputs and names none", () => {
+  /* The honest exception: there is no slot to name, so the live figures price it
+     and the quote says so by leaving the id empty. */
+  const state = JSON.parse(JSON.stringify(shop));
+  state.rateSets = [];
+  const built = order({}, state);
+  assert.equal(built.ok, true);
+  assert.equal(built.quote.rateSetId, "");
+  assert.ok(built.quote.lines[0].costSnapshot.unitCost > 0);
+});
