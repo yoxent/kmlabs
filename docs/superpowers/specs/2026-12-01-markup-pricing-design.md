@@ -1,7 +1,7 @@
 # Target markup instead of target margin
 
 Date: 2026-12-01
-Status: approved design
+Status: implemented
 
 ## Problem
 
