@@ -4547,7 +4547,16 @@
       return s && typeof s === "object" && s.inputs && typeof s.inputs === "object"
         && typeof s.id === "string" && s.id;
     }).map(function (s) {
-      return { id: s.id, name: typeof s.name === "string" ? s.name : "", at: typeof s.at === "string" ? s.at : "", inputs: s.inputs };
+      /* Every key a slot uses must be listed here. This rebuilds each entry from a
+         fixed shape, so a field missing from the list is dropped on the very next
+         save — the product half would silently stop being stored. */
+      return {
+        id: s.id,
+        name: typeof s.name === "string" ? s.name : "",
+        at: typeof s.at === "string" ? s.at : "",
+        inputs: s.inputs,
+        products: Array.isArray(s.products) ? s.products : []
+      };
     });
     /* Preset printed texts are the shop's own list, so a malformed entry is
        dropped rather than trusted. An absent key is a normal upgrade from a
@@ -6285,6 +6294,9 @@
     });
     document.body.setAttribute("data-tab", active);
     syncTabMoreNotices();
+    /* The Saved rates card belongs to the Calculator panel, so it is painted when
+       that panel becomes visible rather than only at boot. */
+    if (active === "calculator" && typeof renderSavedRates === "function") renderSavedRates();
     /* Keep asking the shared database for a newer shop record on every tab. */
     if (typeof refreshSync === "function") refreshSync();
     if (typeof presenceStart === "function" && state.current) presenceStart();
@@ -17314,13 +17326,16 @@
   renderTabBar();
   wireTabs();
   /* The tabs always show a named slot, so a shop with none gets one from the
-     figures it already has before anything is drawn. */
+     figures it already has before anything is drawn.
+
+     `modalInit` comes first: the header and the Saved rates card can open a dialog
+     on their first click, and `openConfirm` reads the elements it fills in. */
+  modalInit();
   ensureOpenRateSlot();
   wireRateSlots();
   renderSavedRates();
   applyTab();
   qInit();
-  modalInit();
   custInit();
   syncInit();
   if (!state.current) {
