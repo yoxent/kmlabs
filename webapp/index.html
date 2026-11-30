@@ -12952,6 +12952,58 @@
         });
       });
 
+    /* A quantity the box is still holding. Empty and zero are mid-edit: the
+       field has to be clearable, the way the price box is, so a minimum is
+       applied when the edit ends rather than on the next key. */
+    function lineQtyFromField(raw) {
+      var text = String(raw == null ? "" : raw).trim();
+      if (!/^\d+$/.test(text)) return null;
+      var n = parseInt(text, 10);
+      if (!isFinite(n) || n < 1) return null;
+      return n;
+    }
+    /* Totals and the line's own labels follow the quantity without rebuilding
+       the row. A rebuild replaces the input, and a number input cannot take
+       the caret back, so the next key lands nowhere. Way quantities are left
+       for the edit to finish: trimming them on a digit the user is about to
+       replace would throw away a split they had not meant to change. */
+    function refreshLineQty(line, q, settleWays) {
+      var row = fieldByAttr(qEls.qLines, "data-line", line.id);
+      if (row) {
+        var shown = String(Math.max(0, Math.round(num(line.qty, 0))));
+        var qtyEl = row.querySelector(".litem-qty");
+        if (qtyEl) qtyEl.textContent = "×" + shown;
+        var lt = row.querySelector(".lt");
+        if (lt) lt.textContent = money(lineTotal(line));
+        syncShownUnitPrice(row, line, q);
+        var fixed = row.querySelector(".colorway-qty-fixed b");
+        if (fixed) fixed.textContent = shown;
+        if (settleWays) {
+          var ways = colorwaySetsFor(line, lineColorParts(line)).sets;
+          if (ways.length > 1) {
+            ways.forEach(function (way) {
+              var input = row.querySelector("[data-colorway-qty=\"" + way.id + "\"]");
+              if (!input || document.activeElement === input) return;
+              var ceiling = colorwayQtyCeiling(line.qty, ways, way.id);
+              var value = String(Math.max(0, Math.round(num(way.qty, 0))));
+              input.max = String(ceiling);
+              input.setAttribute("aria-label", "Quantity for this color set, up to " + ceiling);
+              if (input.value !== value) input.value = value;
+            });
+            var alloc = row.querySelector(".colorway-alloc");
+            if (alloc) alloc.outerHTML = colorwayAllocationHtml(line, colorwayAllocation(line.qty, ways));
+          }
+        }
+        var peekEl = row.querySelector(".litem-peek");
+        if (peekEl) peekEl.innerHTML = lineItemPeekHtml(line);
+      }
+      qEls.qGrand.textContent = money(quoteTotal(q));
+      /* The signature has to move with the quantity. The next refresh of the
+         list would otherwise see a stale row and rebuild it, which is the
+         same lost field this is avoiding. */
+      if (qEls.qLines) qEls.qLines.setAttribute("data-line-sig", quoteLineViewSignature(q));
+    }
+
     qEls.qLines.addEventListener("input", function (ev) {
       var el = ev.target;
       if (!el || !el.dataset || !el.dataset.qline) return;
@@ -12997,17 +13049,13 @@
         return;
       }
       if (f === "qty") {
-        line.qty = Math.max(1, Math.round(num(el.value, 1)));
-        /* Lowering the order below what the ways already hold would leave more
-           pieces promised than bought. The last way gives up the difference,
-           which is the row the user is least likely to be looking at. */
-        trimColorwaysToLineQty(line);
-        /* A refusal is about the old total. Changing the order changes what fits,
-           so the old complaint no longer describes anything true. */
-        clearQtyOverflow(line, "");
-        /* The ways are capped by this number, so their ceilings and the
-           allocation notice have to be repainted with it. */
-        save(); renderQuoteLines(); renderQuotePreview(); renderQuoteSavedList();
+        var nextQty = lineQtyFromField(el.value);
+        if (nextQty == null || line.qty === nextQty) return;
+        line.qty = nextQty;
+        refreshLineQty(line, q, false);
+        save();
+        renderQuotePreview();
+        renderQuoteSavedList();
         return;
       }
       else if (f === "unitPrice") {
@@ -13097,6 +13145,26 @@
         return;
       }
       if (!el.dataset.qline) return;
+      /* Leaving the quantity box is the commit. Until then the digits belong
+         to the field, including an empty one. A blank or a zero becomes one
+         piece, and a lower order gives quantity back from the last colour set. */
+      if (el.dataset.lf === "qty") {
+        var qtyQuote = ensureCurrentQuote();
+        var qtyLine = null;
+        qtyQuote.lines.forEach(function (l) { if (l.id === el.dataset.qline) qtyLine = l; });
+        if (!qtyLine) return;
+        var committed = lineQtyFromField(el.value);
+        qtyLine.qty = committed == null ? 1 : committed;
+        trimColorwaysToLineQty(qtyLine);
+        clearQtyOverflow(qtyLine, "");
+        var canonical = String(qtyLine.qty);
+        if (el.value !== canonical) el.value = canonical;
+        refreshLineQty(qtyLine, qtyQuote, true);
+        save();
+        renderQuotePreview();
+        renderQuoteSavedList();
+        return;
+      }
       /* The unit is a select, so it lands here. Switching carries the money
          across, then the row is rebuilt so the input's step, ceiling, and
          label follow the new unit. */
