@@ -100,7 +100,9 @@ test("the header can rename the open slot", () => {
   assert.ok(html.includes('id="rateHeaderRename"'), "the header offers Rename");
   const start = html.indexOf('document.getElementById("rateHeaderRename")');
   assert.ok(start > 0, "and it is wired");
-  const body = html.slice(start, start + 700);
+  const body = html.slice(start, start + 900);
+  assert.match(body, /askRateSlotName\(/, "Rename asks in the app's dialog");
+  assert.equal(body.includes("window.prompt"), false, "Rename does not use the browser prompt");
   assert.match(body, /rateRenameSlot\(slot\.id, clean\)/, "which calls the one rename function");
 });
 

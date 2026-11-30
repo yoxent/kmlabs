@@ -187,6 +187,15 @@ test("the unit price field is read-only when the price is derived, and the write
   assert.ok(guard > 0 && assign > guard, "a derived line refuses a stale write");
 });
 
+test("a catalog line is read-only before a slot is chosen", () => {
+  const body = fnBody(html, "lineUnitPriceReadOnly(line, quote)");
+  assert.match(body, /quoteIsLocked\(quote\)/, "a completed order stays read-only");
+  assert.match(body, /derivedUnitPrice\(line, quote\) !== null/, "a priced line stays read-only");
+  assert.match(body, /productForQuoteLine\(line, quote\)/, "a catalog line is read-only even with no slot");
+  assert.match(body, /totalLoss/, "a total-loss batch stays editable");
+  assert.equal(body.includes("line.unitPrice ="), false, "read-only does not write a new price");
+});
+
 test("opening a quote that names no slot does not write its price", () => {
   /* A quote with no slot keeps the price that was typed. Deriving from the
      toolbar would preview a rate nobody picked, and writing it would change

@@ -933,10 +933,12 @@
   .litem-body{display:flex;flex-direction:column;gap:8px}
   .litem.is-collapsed .litem-body{display:none}
   .litem-top{display:block}
-  /* A derived price keeps the field's border and drops the ink, so the box is
-     still there and the number does not read as something to type. */
+  /* A price the shop owns keeps the field's border and drops the ink, so the
+     box is still there and the number does not read as something to type.
+     Hover and focus stay on that same line, with no accent ring. */
   .litem-nums input[readonly]{
     color:var(--km-muted);background:transparent;cursor:default;
+    border:1px solid var(--field-line);
   }
   .litem-nums input[readonly]:hover,
   .litem-nums input[readonly]:focus{border-color:var(--field-line);box-shadow:none}
@@ -5649,7 +5651,16 @@
   }
 
   function lineUnitPriceReadOnly(line, quote) {
-    return quoteIsLocked(quote) || derivedUnitPrice(line, quote) !== null;
+    if (quoteIsLocked(quote)) return true;
+    if (derivedUnitPrice(line, quote) !== null) return true;
+    /* No slot yet: the stored price stays on screen and is still not something
+       to type. Discount is how a buyer pays less. A custom item, a removed
+       product, and a total-loss batch have no recipe, so those stay editable. */
+    var product = productForQuoteLine(line, quote);
+    if (!product) return false;
+    var totals = pieceCost(product, ratesForQuote(quote));
+    if (!totals || totals.totalLoss) return false;
+    return isFinite(Number(totals.priceAtMargin));
   }
 
   /* The figures a slot stores, from what is on the tabs right now. Only what a
@@ -16335,7 +16346,7 @@
      Tab is trapped. Callers pass a label for the thing and a commit callback,
      which runs only on an explicit click of the red button. */
   var modalEls = {};
-  var modalState = { open: false, onConfirm: null, onAlt: null, onClose: null, trigger: null, confirmText: "" };
+  var modalState = { open: false, onConfirm: null, onAlt: null, onClose: null, trigger: null, confirmText: "", inputMode: "" };
 
   function modalInit() {
     ["confirmOverlay", "confirmCard", "confirmTitle", "confirmBody", "confirmWarn",
@@ -16352,6 +16363,9 @@
     modalEls.confirmType.addEventListener("keydown", function (ev) {
       if (ev.key !== "Enter") return;
       ev.preventDefault();
+      /* A name is free text. Enter saves it. A typed confirmation still has to
+         match the phrase, or Enter would confirm a half-written DELETE. */
+      if (modalState.inputMode === "name") { closeConfirm(true); return; }
       if (modalEls.confirmType.value.trim() === modalState.confirmText) closeConfirm(true);
     });
     modalEls.confirmOverlay.addEventListener("mousedown", function (ev) {
@@ -16415,13 +16429,25 @@
     modalEls.confirmWarn.hidden = opts.warn === false;
     modalEls.confirmWarn.textContent = opts.warnText || "This cannot be undone.";
     modalState.confirmText = typeof opts.confirmText === "string" ? opts.confirmText : "";
-    modalEls.confirmType.value = "";
-    modalEls.confirmTypeWrap.hidden = !modalState.confirmText;
-    modalEls.confirmTypeLabel.textContent = modalState.confirmText
-      ? "Type " + modalState.confirmText + " to confirm" : "Type DELETE to confirm";
-    modalEls.confirmType.placeholder = modalState.confirmText || "DELETE";
-    modalEls.confirmType.setAttribute("aria-label", modalEls.confirmTypeLabel.textContent);
-    syncConfirmPhrase();
+    /* A name field reuses the typed-confirmation input. It is prefilled and
+       free, so the button is not waiting for a phrase to match. */
+    modalState.inputMode = opts.inputValue != null ? "name" : "";
+    if (modalState.inputMode === "name") {
+      modalEls.confirmTypeWrap.hidden = false;
+      modalEls.confirmTypeLabel.textContent = opts.inputLabel || "Name";
+      modalEls.confirmType.value = String(opts.inputValue);
+      modalEls.confirmType.placeholder = opts.inputPlaceholder || "Rate slot name";
+      modalEls.confirmType.setAttribute("aria-label", modalEls.confirmTypeLabel.textContent);
+      modalEls.confirmOk.disabled = false;
+    } else {
+      modalEls.confirmType.value = "";
+      modalEls.confirmTypeWrap.hidden = !modalState.confirmText;
+      modalEls.confirmTypeLabel.textContent = modalState.confirmText
+        ? "Type " + modalState.confirmText + " to confirm" : "Type DELETE to confirm";
+      modalEls.confirmType.placeholder = modalState.confirmText || "DELETE";
+      modalEls.confirmType.setAttribute("aria-label", modalEls.confirmTypeLabel.textContent);
+      syncConfirmPhrase();
+    }
     modalEls.confirmOverlay.hidden = false;
     document.body.style.overflow = "hidden";
     /* A typed confirmation takes the caret. Otherwise a third action, when
@@ -16429,7 +16455,10 @@
        never destroys anything. A dialog that hides Cancel has no safe default to
        rest on, so the card itself takes focus: its Close button is then the first
        Tab stop rather than being skipped over. */
-    if (modalState.confirmText) modalEls.confirmType.focus();
+    if (modalState.inputMode === "name") {
+      modalEls.confirmType.focus();
+      modalEls.confirmType.select();
+    } else if (modalState.confirmText) modalEls.confirmType.focus();
     else if (!modalEls.confirmAlt.hidden) modalEls.confirmAlt.focus();
     else if (!modalEls.confirmCancel.hidden) modalEls.confirmCancel.focus();
     else modalEls.confirmCard.focus();
@@ -16490,11 +16519,13 @@
     var alt = modalState.onAlt;
     var onClose = modalState.onClose;
     var trigger = modalState.trigger;
+    var typed = modalEls.confirmType ? String(modalEls.confirmType.value || "") : "";
     modalState.open = false;
     modalState.onConfirm = null;
     modalState.onAlt = null;
     modalState.onClose = null;
     modalState.trigger = null;
+    modalState.inputMode = "";
     modalEls.confirmOverlay.hidden = true;
     /* A wider card is set per dialog. Clearing it here stops the rate view's width
        leaking onto every confirm that follows it. */
@@ -16510,7 +16541,7 @@
       try { trigger.focus(); } catch (e) { /* trigger may be gone after re-render */ }
     }
     if (confirmed === "alt") { if (alt) alt(); if (onClose) onClose(); return; }
-    if (confirmed && cb) cb();
+    if (confirmed && cb) cb(typed);
     /* Runs last, so it sees whatever the committed callback left behind. */
     if (onClose) onClose();
   }
@@ -16615,12 +16646,11 @@
       renameBtn.addEventListener("click", function () {
         var slot = openSlot();
         if (!slot) { toast("No rate slot is open"); return; }
-        var given = window.prompt("Name this rate slot.", rateSetLabel(slot));
-        if (given === null) return;
-        var clean = String(given).trim();
-        if (!clean) { toast("A slot needs a name"); return; }
-        rateRenameSlot(slot.id, clean);
-        toast("Renamed to " + clean);
+        askRateSlotName(this, "Rename rate slot", rateSetLabel(slot), function (clean) {
+          if (!clean) { toast("A slot needs a name"); return; }
+          rateRenameSlot(slot.id, clean);
+          toast("Renamed to " + clean);
+        }, "Rename");
       });
     }
 
@@ -16693,12 +16723,32 @@
     });
   }
 
-  /* A name, asked before anything is written. There is no unnamed slot: a row with
-     no name is one nobody can identify in the picker. */
-  function askRateSlotName(trigger, title, done) {
-    var given = window.prompt("Name this rate slot.", defaultRateSetName());
-    if (given === null) return;
-    done(String(given).trim() || defaultRateSetName());
+  /* A name, asked in the app's own dialog before anything is written. The
+     browser prompt is blocked in some browsers, so this never uses it. An
+     empty answer is handed back empty; the caller decides whether that is a
+     refusal or a reason to use the suggested name. */
+  function askRateSlotName(trigger, title, seed, done, confirmLabel) {
+    var fallback = "";
+    if (typeof seed === "function") {
+      done = seed;
+      seed = defaultRateSetName();
+      fallback = seed;
+      confirmLabel = confirmLabel || "Save name";
+    }
+    openConfirm({
+      trigger: trigger,
+      title: title || "Name this rate slot",
+      body: "The name is what the header and the picker show.",
+      warn: false,
+      quietConfirm: true,
+      confirmLabel: confirmLabel || "Save name",
+      inputLabel: "Name",
+      inputValue: seed == null ? "" : String(seed),
+      onConfirm: function (given) {
+        var clean = String(given || "").trim();
+        if (done) done(clean || fallback);
+      }
+    });
   }
 
   /* Open…: the slot list, with View on each row and Rename / Delete in reach. */
@@ -16776,12 +16826,11 @@
       var rid = rename.getAttribute("data-rate-rename");
       var slot = findRateSetById(rateSetsList(), rid);
       if (!slot) return true;
-      var given = window.prompt("Name this rate slot.", rateSetLabel(slot));
-      if (given === null) return true;
-      var clean = String(given).trim();
-      if (!clean) return true;
-      rateRenameSlot(rid, clean);
-      toast("Renamed to " + clean);
+      askRateSlotName(rename, "Rename rate slot", rateSetLabel(slot), function (clean) {
+        if (!clean) return true;
+        rateRenameSlot(rid, clean);
+        toast("Renamed to " + clean);
+      }, "Rename");
       return true;
     }
     var del = t.closest("[data-rate-delete]");
