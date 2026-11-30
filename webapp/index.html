@@ -1372,6 +1372,11 @@
     color:var(--km-muted);
     line-height:1.4;
   }
+  /* Reservation tips sit on list rows; the list cannot clip them. */
+  .cost-card .demand-list{overflow:visible}
+  .cost-card .demand-name .sect-tip:focus-visible{
+    outline:2px solid var(--ring);outline-offset:2px;border-radius:3px;
+  }
   .demand-section{margin-top:16px}
   .demand-section h3{
     display:flex;align-items:baseline;justify-content:space-between;gap:12px;
@@ -7920,7 +7925,8 @@
     var loss = !!(t && t.totalLoss);
     var rows = [
       ["Material", loss ? t.batchMaterial : t.material],
-      ["Machine time", loss ? t.batchMachine : t.machine],
+      ["Electricity", loss ? t.batchElectricity : t.electricity],
+      ["Machine cost", loss ? t.batchMachineCost : t.machineCost],
       ["Labor", loss ? t.batchLabor : t.labor]
     ];
     if (!loss) {
@@ -16616,6 +16622,12 @@
         + "<span class=\"demand-name\">" + esc(label) + "</span>"
         + "<span class=\"demand-qty\">" + esc(value) + "</span></li>";
     }
+    function costListRowWithTip(label, value, tip) {
+      return "<li>"
+        + "<span class=\"demand-name\"><span class=\"sect-tip\" tabindex=\"0\">" + esc(label)
+        + "<span class=\"sect-tip-box\" role=\"tooltip\">" + esc(tip) + "</span></span></span>"
+        + "<span class=\"demand-qty\">" + esc(value) + "</span></li>";
+    }
     function alwaysCostRow(label, amount) {
       return costListRow(label, money(amount || 0));
     }
@@ -16627,12 +16639,28 @@
     var html = "<section class=\"demand-section\"><h3>Totals</h3><ul class=\"demand-list\">";
     html += costListRow("Total filament", gramsLoose(summary.grams));
     html += costListRow("Total print time", minutes(summary.minutes));
+    html += costListRowWithTip(
+      "Filament cost",
+      money(summary.material),
+      "What those grams cost at each quote's rates. Set this aside to restock filament."
+    );
+    html += costListRowWithTip(
+      "Electricity",
+      money(summary.electricity),
+      "Power used for the print hours. Set this aside for the electricity bill."
+    );
+    html += costListRowWithTip(
+      "Machine cost",
+      money(summary.machineCost),
+      "Printer wear and maintenance for those hours. Set this aside for the machines."
+    );
     html += costListRow("Manufacturing cost", money(summary.recomputedCost));
     html += "</ul></section>";
 
     html += "<section class=\"demand-section\"><h3>Cost breakdown</h3><ul class=\"demand-list\">";
     html += alwaysCostRow("Material", summary.material);
-    html += alwaysCostRow("Machine time", summary.machine);
+    html += alwaysCostRow("Electricity", summary.electricity);
+    html += alwaysCostRow("Machine cost", summary.machineCost);
     html += alwaysCostRow("Labor", summary.labor);
     html += costRowIfPositive("Design / setup", summary.design);
     html += costRowIfPositive("Hardware / inserts", summary.hardware);

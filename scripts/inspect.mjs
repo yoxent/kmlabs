@@ -143,8 +143,12 @@ function cmdCosts(ctx) {
     + `${summary.recovered} from quoted production · ${summary.uncosted} with no cost`);
 
   /* The split below re-adds each line's own components, which is the part a
-     single total cannot show: which of the five inputs the money went to. */
-  const byCat = { material: 0, machine: 0, labor: 0, failure: 0, extras: 0, recovered: 0 };
+     single total cannot show: which of the five inputs the money went to.
+
+     A line with a costSnapshot is already settled on the card. Restating it
+     from today's pieceCost would invent a different total, so those lines stay
+     opaque under `recorded` and the sum still equals the card. */
+  const byCat = { material: 0, machine: 0, labor: 0, failure: 0, extras: 0, recovered: 0, recorded: 0 };
   for (const q of book) {
     for (const line of q.lines || []) {
       const qty = Math.max(0, Number(line && line.qty) || 0);
@@ -152,6 +156,10 @@ function cmdCosts(ctx) {
       const product = ctx.findProduct(line.productId);
       if (!product) {
         if (parseMaterialText(line && line.production).length) byCat.recovered += quoteLineCost(line, null, rates);
+        continue;
+      }
+      if (lineCostIsSnapshotted(line)) {
+        byCat.recorded += quoteLineCost(line, product, rates);
         continue;
       }
       const c = pieceCost(product, rates);
@@ -164,9 +172,12 @@ function cmdCosts(ctx) {
     }
   }
   out.push(heading("WHAT THE COST IS MADE OF"));
-  const split = [["material", "machine", "labor", "failure", "extras", "recovered-from-text"]];
-  split.push([money(byCat.material), money(byCat.machine), money(byCat.labor), money(byCat.failure), money(byCat.extras), money(byCat.recovered)]);
-  out.push(table(split, ["r", "r", "r", "r", "r", "r"]));
+  const split = [["material", "machine", "labor", "failure", "extras", "recovered-from-text", "recorded"]];
+  split.push([
+    money(byCat.material), money(byCat.machine), money(byCat.labor), money(byCat.failure),
+    money(byCat.extras), money(byCat.recovered), money(byCat.recorded),
+  ]);
+  out.push(table(split, ["r", "r", "r", "r", "r", "r", "r"]));
   const sum = Object.values(byCat).reduce((a, b) => a + b, 0);
   out.push(`\n  sum ${money(sum)}   vs card ${money(summary.cost)}   ${Math.abs(sum - summary.cost) < 0.005 ? "match" : "MISMATCH"}`);
   return out.join("\n");
