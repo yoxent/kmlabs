@@ -724,17 +724,24 @@
     border-color:transparent;
   }
   .tabpanel[hidden]{display:none}
-  /* A rate edit pending commit. Amber, because it is a warning about work not
-     yet decided, not an error. It spans the page so it is not missed while
-     scrolled down a long material list. */
-  .rate-draft{
-    display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+  /* Which rate slot the three tabs are showing, and whether it has edits. Always
+     visible, because the tabs always show a slot: the name is the answer to "which
+     rates am I looking at", and `Update` is what publishes an edit. */
+  .rate-header{
+    display:flex;align-items:center;gap:10px;flex-wrap:wrap;
     margin:0 0 14px;padding:10px 14px;border-radius:var(--radius-lg);
-    background:var(--amber-soft);border:1px solid color-mix(in oklch, var(--amber) 45%, var(--line));
+    background:var(--surface-2);border:1px solid var(--line);
   }
-  .rate-draft[hidden]{display:none}
-  .rate-draft-what{margin:0;font-size:13px;line-height:1.45;color:var(--ink-2);min-width:0}
-  .rate-draft-actions{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+  .rate-header-lab{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--km-muted);font-weight:650;white-space:nowrap}
+  .rate-header-pickwrap{display:flex;min-width:0}
+  .rate-header-pickwrap select{max-width:16rem;font-size:12.5px;padding:5px 24px 5px 8px;border-radius:var(--radius-md)}
+  .rate-header-name{font-size:13px;font-weight:600;color:var(--ink-2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rate-header-dirty{
+    font-size:12px;color:var(--amber-ink);background:var(--amber-soft);
+    border-radius:999px;padding:3px 9px;white-space:nowrap;cursor:help;
+  }
+  .rate-header-dirty[hidden]{display:none}
+  .rate-header-actions{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
   /* Choosing which saved rates an order costs at. Sits with the quote actions,
      because it changes what the order cost, not what the buyer pays. */
   .rate-set-pick{display:flex;align-items:center;gap:6px;min-width:0}
@@ -2681,24 +2688,33 @@
       </div>
     </div>
 
-    <!-- A rate edit is a draft until it is committed. This bar is outside every
-         panel so it stays visible on whichever tab the person moves to, and the
-         figures it would record stay in view while they decide. -->
-    <div class="rate-draft" id="rateDraftBar" role="status" hidden>
-      <p class="rate-draft-what" id="rateDraftText"></p>
-      <div class="rate-draft-actions">
-        <button class="btn primary" type="button" id="btnRateSave">Save rates</button>
-        <button class="btn ghost" type="button" id="btnRateDiscard">Discard changes</button>
+    <!-- The three tabs always show one rate slot, so this header always names it.
+         Outside every panel so it stays visible on whichever tab the person is on.
+         `unsaved changes` is the pending draft; Update is what publishes it. -->
+    <div class="rate-header" id="rateHeader">
+      <span class="rate-header-lab">Rates</span>
+      <label class="rate-header-pickwrap">
+        <span class="sr-only">Open rate slot</span>
+        <select id="rateHeaderPick" aria-label="Open rate slot"></select>
+      </label>
+      <span class="rate-header-name" id="rateHeaderName"></span>
+      <span class="rate-header-dirty" id="rateHeaderDirty" hidden></span>
+      <div class="rate-header-actions">
+        <button class="btn ghost" type="button" id="btnRateOpen">Open…</button>
+        <button class="btn ghost" type="button" id="btnRateNew">New rate slot</button>
+        <button class="btn ghost" type="button" id="rateHeaderRevert">Revert</button>
+        <button class="btn primary" type="button" id="rateHeaderUpdate">Update</button>
       </div>
     </div>
 
     <section class="tabpanel" id="panel-calculator" role="tabpanel" aria-labelledby="tab-calculator" tabindex="0" hidden>
-    <div class="calc-tools">
-      <button class="btn ghost" id="btnReset" type="button">Reset to defaults</button>
-    </div>
     <p class="note" style="margin:0 0 14px">Machine, production loss, and pricing. The Machine card keeps one electricity rate for the shop and one block of rates for each printer. Labor is a cost on each product, per piece or for the batch. Spool prices live on Materials. A product records each material and its grams, the print time, and which printer those minutes use. The quotation shows that production and the price calculated from these rates.</p>
     <div class="layout">
       <div class="rate-strip" id="rateStrip"></div>
+      <section class="card" id="savedRatesCard">
+        <div class="card-h"><h2>Saved rates</h2></div>
+        <div class="card-b" id="savedRatesBody"></div>
+      </section>
       <div class="stack">
         <section class="card" data-calc-panel="machine">
           <div class="card-h">
@@ -4199,6 +4215,10 @@
   /* A draft has no number of its own until it is saved; the number shown is
      always nextQuoteNumber(), so it can never drift from the records. */
   function newQuote() {
+    /* A quote costs at a slot, so a new one starts on the newest rather than on
+       nothing. An empty library is the one honest exception: there is no slot to
+       name, and the order costs at whatever the tabs hold. */
+    var startSet = newestRateSetId();
     return normalizeQuote({
       id: uid("q"),
       number: formatQuoteNumber(1),
@@ -4207,6 +4227,8 @@
       notes: "",
       lines: [],
       showProduction: false,
+      rateSetId: startSet,
+      rateSetAt: startSet ? new Date().toISOString() : "",
       isDraft: true
     });
   }
@@ -4292,7 +4314,7 @@
   function suggestedUnitPrice(productId) {
     var p = findProduct(productId);
     if (!p) return 0;
-    var t = productTotals(p, compute(state.inputs));
+    var t = productTotals(p, tabRates());
     return isFinite(Number(sellingPrice(p, t))) ? Number(sellingPrice(p, t)) : 0;
   }
   function quoteFileName(q, ext) {
@@ -4830,6 +4852,10 @@
     var remoteRec = localDraft ? cloneQuote(quoteIn(incoming.quotes, localDraft.id)) : null;
     incoming.current = draftAfterAdopt(localDraft, localRec, remoteRec);
     incoming.tab = tabAfterSync(state && state.tab, incoming.tab, tabExists);
+    /* The rate draft is this device's pending work. A pull never replaces it: a
+       pull only lands when nothing is pending (`pullIsSafe`), so carrying it over
+       keeps the figures being edited exactly as they were. */
+    if (state && state.rateDraft) incoming.rateDraft = state.rateDraft;
     state = incoming;
     rememberOrderFormBase(state.products);
     var movedNumbers = rehomeTestQuoteNumbers();
@@ -4912,11 +4938,10 @@
       if (data && data.state) adoptServerState(data.state);
       SYNC.ackedGen = SYNC.editGen;
       SYNC.remoteDirty = false;
-      /* The rates on screen are now the stored ones, so that is the state a
-         Discard should return to. Seeded rather than committed: a pull must not
-         clear a stored draft, or a reload would lose the pre-edit figures before
-         the restore can read them. */
-      if (!RATE_DIRTY) rateSeedBaseline();
+      /* A pull is skipped while a rate draft is open (`pullIsSafe`), so the figures
+         being edited are never replaced by the stored ones. All that is left to do
+         here is repaint the header, in case the slot library itself moved. */
+      syncRateBar();
       renderSyncStatus();
       if (pendingDeletedIds.length) syncPush();
       return true;
@@ -5019,7 +5044,9 @@
         }, pendingDeletedIds.length
           ? { deletedQuoteIds: pendingDeletedIds.slice() } : {},
           pendingDeletedProductIds.length
-          ? { deletedProductIds: pendingDeletedProductIds.slice() } : {})),
+          ? { deletedProductIds: pendingDeletedProductIds.slice() } : {},
+          pendingDeletedRateSetIds.length
+          ? { deletedRateSetIds: pendingDeletedRateSetIds.slice() } : {})),
         keepalive: true
       }).catch(function () { /* nothing useful to do during unload */ });
     } catch (e) { /* best effort */ }
@@ -5131,19 +5158,37 @@
     return changed;
   }
 
+  /* The figures a write must publish. While a rate draft is open, the shared record
+     keeps the slot's committed figures — the draft's halves — and the working copy
+     stays on this device. That is what makes `Update` mean something, and it needs
+     no field handler to know about slots.
+
+     The open quote's own `current` is stripped by `writeState`, so this only has to
+     cover `inputs` and `products`. */
+  function stateForWrite() {
+    var draft = state.rateDraft;
+    if (!draft) return Object.assign({}, state, { products: productsForWrite(state.products) });
+    return Object.assign({}, state, {
+      inputs: draft.inputs,
+      products: productsForWrite(productsWithRateSet(state.products, draft.products || []))
+    });
+  }
+
   async function sendState(retried) {
     var sentGen = SYNC.editGen;
     var sentProducts = productsForWrite(state.products);
+    var body = stateForWrite();
     var res = await fetch("/api/state/write", {
       method: "POST",
       credentials: "same-origin",
       headers: syncHeaders(),
-      body: JSON.stringify(Object.assign({}, state, {
-        products: sentProducts,
+      body: JSON.stringify(Object.assign({}, body, {
         baseRevision: SYNC.revision === null ? 0 : SYNC.revision
       }, pendingDeletedIds.length ? { deletedQuoteIds: pendingDeletedIds.slice() } : {},
         pendingDeletedProductIds.length
-          ? { deletedProductIds: pendingDeletedProductIds.slice() } : {})),
+          ? { deletedProductIds: pendingDeletedProductIds.slice() } : {},
+        pendingDeletedRateSetIds.length
+          ? { deletedRateSetIds: pendingDeletedRateSetIds.slice() } : {})),
       cache: "no-store"
     });
     SYNC.tried = true;
@@ -5246,7 +5291,20 @@
          device is still holding unsaved work. Their own save() already queued
          the next push and the dirty flag stays set until that one lands. */
     } else {
+      /* The reply carries the figures this write published. While a rate draft is
+         open those are the slot's committed figures, not the ones being edited, so
+         the working copy is put back over them. Without this an ordinary save
+         would silently undo the edit on screen — the exact loss `Update` exists to
+         prevent. */
+      var editingInputs = state.rateDraft ? state.inputs : null;
+      var editingProducts = state.rateDraft ? state.products : null;
+      var editingDraft = state.rateDraft;
       if (data && data.state) adoptServerState(data.state);
+      if (editingDraft) {
+        state.rateDraft = editingDraft;
+        state.inputs = editingInputs;
+        state.products = editingProducts;
+      }
       SYNC.ackedGen = sentGen;
       /* The server accepted exactly what is on screen, so nothing is unsaved. */
       setDirty(false);
@@ -5270,158 +5328,193 @@
     syncPush();
   }
 
-  /* ---------------- rate edits: a draft until committed ---------------- */
+  /* ---------------- rate slots: the three tabs always show one ----------------
 
-  /* The Calculator and Materials fields decide what every quote cost, so an edit
-     to them is not a keystroke to swallow silently. It opens a draft:
+     The shop works a slot at a time, like a quotation: open one, edit it, press
+     Update. So there is no anonymous working copy — what the Calculator, Materials
+     and Products tabs show is always a named slot.
 
-     - `RATE_BASE` is the rates in force when the draft opened, which is the only
-       moment the pre-edit figures exist. A snapshot taken later can only see the
-       new ones, and would file them as history.
-     - `RATE_DIRTY` says a draft is open. Until Save or Discard, closing the tab,
-       switching tab, or pressing Reset asks first, and Discard puts `RATE_BASE`
-       back.
+     `state.rateDraft` is the pending version of that slot, held per device and
+     stripped by `writeState` the same way `state.current` is. That is what makes
+     `Update` mean something: a keystroke writes to the draft, and every other
+     device — and every quote costing at the slot — sees nothing until Update.
 
-     Products still reprice live while the draft is open, because that is a
-     preview of the edit, not a change to it. Quotes never move either way. */
-  var RATE_BASE = null;
-  var RATE_DIRTY = false;
-  /* Per device, like the palette and fold preferences: a draft belongs to the
-     machine it was made on and is not part of the shared shop record.
+     Keeping the edits in `state.inputs` instead would publish them on any write,
+     because `mergeSharedInputs` replaces a key the payload sends. */
 
-     It has to persist. A reload would otherwise leave the new rates in place
-     with no memory of the old ones, and the next Save would record the new
-     figures as if they were history — the exact failure this feature prevents. */
-  var RATE_DRAFT_KEY = "kmlabs-rate-draft";
+  /* The slot the tabs are showing, per device like the palette and fold
+     preferences. A UI position, not shop data. */
+  var RATE_OPEN_KEY = "kmlabs-rate-open";
 
-  function readRateDraft() {
+  function readOpenSlotId() {
+    try { return localStorage.getItem(RATE_OPEN_KEY) || ""; } catch (e) { return ""; }
+  }
+  function writeOpenSlotId(id) {
     try {
-      var raw = localStorage.getItem(RATE_DRAFT_KEY);
-      var parsed = raw ? JSON.parse(raw) : null;
-      if (!parsed || typeof parsed !== "object") return null;
-      if (typeof parsed.base !== "string" || !parsed.base) return null;
-      return parsed;
-    } catch (e) { return null; }
-  }
-  function writeRateDraft(base, dirty) {
-    try {
-      if (!dirty || !base) localStorage.removeItem(RATE_DRAFT_KEY);
-      else localStorage.setItem(RATE_DRAFT_KEY, JSON.stringify({ base: base, at: new Date().toISOString() }));
-    } catch (e) { /* a full or blocked store must not break the app */ }
-  }
-  /* The parts of `inputs` a draft governs. Filament colours and printers are
-     included because both change what a piece costs. */
-  function rateInputKey() {
-    return JSON.stringify({ inputs: state.inputs });
+      if (id) localStorage.setItem(RATE_OPEN_KEY, id);
+      else localStorage.removeItem(RATE_OPEN_KEY);
+    } catch (e) { /* private mode: the in-memory value still covers this page */ }
   }
 
-  /* Called on arrival and after every commit: this is the state a Discard
-     returns to. */
-  /* Called on arrival and after every commit: this is the state a Discard
-     returns to. Clears any stored draft, because a commit settles it. */
-  function rateMarkCommitted() {
-    RATE_BASE = rateInputKey();
-    RATE_DIRTY = false;
-    writeRateDraft(null, false);
-    syncRateBar();
+  function rateSetsList() {
+    return Array.isArray(state.rateSets) ? state.rateSets : [];
   }
 
-  /* Boot only: adopt the rates on disk as the baseline WITHOUT clearing a stored
-     draft. The clearing in rateMarkCommitted would otherwise delete the very
-     draft the next call is about to restore. */
-  function rateSeedBaseline() {
-    RATE_BASE = rateInputKey();
-    RATE_DIRTY = false;
-    syncRateBar();
+  function openSlot() {
+    var id = readOpenSlotId();
+    if (!id) return null;
+    return findRateSetById(rateSetsList(), id);
   }
 
-  /* Called by any field that feeds costing, after it has written the new value. */
-  function rateMarkEdited() {
-    if (!RATE_DIRTY) {
-      RATE_DIRTY = true;
-      writeRateDraft(RATE_BASE, true);
-      syncRateBar();
-    }
+  /* The figures the tabs show and edit. They are `state.inputs` and
+     `state.products` unchanged: those are the working copy, and every existing
+     field handler already writes to them.
+
+     What protects the shared record is the write path, not an accessor. While
+     `state.rateDraft` is present it holds the figures the *server* must keep, and
+     `sendState` sends those in place of the working copy. So an edit stays on this
+     device until Update without any field handler knowing slots exist. */
+  function shownInputs() {
+    return state.inputs;
   }
 
-  /* A reload with a draft open comes back here rather than pretending nothing
-     happened. The stored baseline is what Save will record. */
-  function rateRestoreDraft() {
-    var saved = readRateDraft();
-    if (!saved) return false;
-    /* The rates on disk must differ from the baseline, or the draft is stale —
-       another device committed the same figures while this one was closed. */
-    if (saved.base === rateInputKey()) {
-      writeRateDraft(null, false);
-      return false;
-    }
-    RATE_BASE = saved.base;
-    RATE_DIRTY = true;
-    syncRateBar();
-    return true;
+  function shownProducts() {
+    return state.products;
   }
 
+  /* The rates the three tabs price at: what is on screen, draft included. Used by
+     everything on Products, Materials and the Calculator, and by nothing on the
+     Quotation tab — a quote costs at the slot it names, never at what this device
+     happens to be editing. */
+  function tabRates() {
+    return compute(shownInputs());
+  }
+
+  /* A quote's own basis: the slot it names, or the live figures when it names none
+     (an order from before the library existed). Never the pending draft. */
+  function ratesForQuote(quote) {
+    var id = quote && typeof quote.rateSetId === "string" ? quote.rateSetId : "";
+    var set = id ? findRateSetById(rateSetsList(), id) : null;
+    if (set && set.inputs) return deriveRates(set.inputs);
+    var slot = openSlot();
+    if (!id && slot && slot.inputs) return deriveRates(slot.inputs);
+    return compute(state.inputs);
+  }
+
+  /* The figures a slot stores, from what is on the tabs right now. Only what a
+     price reads, plus the display label. */
+  function currentSlotFigures() {
+    return {
+      inputs: rateSetInputs(shownInputs()),
+      products: rateSetProducts(shownProducts())
+    };
+  }
+
+  function rateSlotFingerprint(figures) {
+    return rateSetFingerprint(figures.inputs) + "|" + JSON.stringify(productRateSetFingerprint(figures.products));
+  }
+
+  /* True when the working copy holds figures the open slot does not have. */
   function rateIsDirty() {
-    return RATE_DIRTY && RATE_BASE !== null;
+    var slot = openSlot();
+    if (!slot) return false;
+    if (!state.rateDraft) return false;
+    return rateSlotFingerprint(currentSlotFigures()) !== rateSlotFingerprint(state.rateDraft);
   }
 
-  /* What changed, in the words of the fields themselves, so the dialog can say
-     it rather than "unsaved changes". */
+  /* What the header says changed, in the words of the fields themselves. */
   function rateDirtySummary() {
-    if (!rateIsDirty()) return "";
-    var before = null;
-    try { before = JSON.parse(RATE_BASE).inputs; } catch (e) { before = null; }
-    if (!before) return "Rate changes";
+    var draft = state.rateDraft;
+    if (!draft) return "";
+    var before = draft.inputs || {};
+    var now = state.inputs || {};
     var names = [];
     FIELDS.forEach(function (f) {
-      if (Number(before[f.key]) !== Number(state.inputs[f.key])) names.push(f.label);
+      if (Number(before[f.key]) !== Number(now[f.key])) names.push(f.label);
     });
     var beforeFils = filamentsFromInputs(before);
-    var nowFils = filamentsFromInputs(state.inputs);
+    var nowFils = filamentsFromInputs(now);
     if (JSON.stringify(beforeFils) !== JSON.stringify(nowFils)) names.push("Materials");
     var beforePrs = printersFromInputs(before);
-    var nowPrs = printersFromInputs(state.inputs);
+    var nowPrs = printersFromInputs(now);
     if (JSON.stringify(beforePrs) !== JSON.stringify(nowPrs)) names.push("Printers");
+    var changed = rateSetProductChanges(state.products, { products: draft.products || [] });
+    if (changed) names.push(changed === 1 ? "1 product" : changed + " products");
     if (!names.length) return "Rate changes";
     if (names.length > 3) return names.length + " rate fields";
     return names.join(", ");
   }
 
-  /* Puts the rates back the way they were when the draft opened. Products
-     reprice from them again; nothing else is touched. */
+  /* Called by any field that feeds costing, after it has written its new value.
+     The tabs write to `state.inputs` and `state.products` as they always have; what
+     this adds is the *stored* figures those edits must not publish. So the draft
+     holds the open slot's committed figures, and the write path sends them in place
+     of the working copy. */
+  function rateMarkEdited() {
+    var slot = openSlot();
+    if (!slot) return;
+    /* The stored description of the slot, as the server must keep it until Update. */
+    state.rateDraft = {
+      slotId: slot.id,
+      inputs: rateSetInputs(slot.inputs || {}),
+      products: Array.isArray(slot.products) ? slot.products : []
+    };
+    syncRateBar();
+  }
+
+  /* Undo the edit's effect on the shared record: copy the slot's committed figures
+     back onto the working copy. */
+  function restoreFromDraft() {
+    var draft = state.rateDraft;
+    if (!draft) return false;
+    state.inputs = inputsWithRateSet(state.inputs, draft.inputs);
+    if (Array.isArray(draft.products) && draft.products.length) {
+      state.products = productsWithRateSet(state.products, draft.products);
+    }
+    return true;
+  }
+
+  /* Opening a different slot: the draft goes, and the tabs show the new one. */
+  function openRateSlot(id, opts) {
+    var slot = findRateSetById(rateSetsList(), id);
+    if (!slot) return false;
+    writeOpenSlotId(slot.id);
+    state.rateDraft = null;
+    if (!opts || opts.save !== false) save();
+    syncInputs();
+    syncFilamentLibrary();
+    syncPrinterLibrary();
+    render();
+    syncRateBar();
+    syncRateSetPicker();
+    return true;
+  }
+
+  /* Revert: throw the edits away and re-read the slot. */
   function rateDiscard() {
-    if (!rateIsDirty()) return false;
-    var before = null;
-    try { before = JSON.parse(RATE_BASE).inputs; } catch (e) { before = null; }
-    if (!before) return false;
-    state.inputs = before;
-    rateMarkCommitted();
+    if (!state.rateDraft) return false;
+    restoreFromDraft();
+    state.rateDraft = null;
     save();
     syncInputs();
     syncFilamentLibrary();
     syncPrinterLibrary();
     render();
+    syncRateBar();
+    renderSavedRates();
     return true;
   }
 
-  /* The committed path: capture the pre-edit rates onto every saved order that
-     has no cost of its own, then accept the new rates.
-
-     The capture uses `before`, deliberately, not `state.inputs`. */
-  /* Committing the Calculator: the rates on screen become a saved set, and the
-     library grows by one.
-
-     This is what the shop asked for — a library of named rate sets it can point
-     a quote at later. It deliberately does NOT touch any saved quote: changing
-     the shop's rates is a change for orders made from now on, and an old order
-     moves only when someone picks a set in that quote.
-
-     Quotes that have never recorded a cost keep the old behaviour of being filled
-     at the rates they were made under, so history does not silently reprice. */
+  /* Update: write the working copy into the open slot. The figures being left
+     behind are captured onto any order that has no cost of its own, exactly as
+     before, and the draft is cleared so the write publishes the new figures. */
   function rateCommit(name) {
-    if (!rateIsDirty()) { toast("No rate changes to save"); return { captured: 0, set: null }; }
-    var before = null;
-    try { before = JSON.parse(RATE_BASE).inputs; } catch (e) { before = null; }
+    var slot = openSlot();
+    if (!slot) { toast("No rate slot is open"); return { captured: 0, set: null }; }
+    if (!rateIsDirty()) { toast("No changes to update"); return { captured: 0, set: slot }; }
+    var figures = currentSlotFigures();
+    var draft = state.rateDraft;
+    var before = draft && draft.inputs ? draft.inputs : (slot.inputs || null);
     var captured = 0;
     if (before) {
       var baseline = deriveRates(before);
@@ -5429,35 +5522,149 @@
       captured = result.captured;
       if (captured) state.quotes = result.quotes;
     }
-    /* The rates being left behind are a set too. Without this the very first
-       change has no earlier set to pick, and the original rates would be lost. */
-    if (before) addRateSet(before, "");
-    var added = addRateSet(state.inputs, name);
-    rateMarkCommitted();
+    var wanted = typeof name === "string" && name.trim() ? name : slot.name;
+    var written = upsertRateSet(rateSetsList(), figures.inputs, wanted, slot.id, figures.products);
+    state.rateSets = written.rateSets;
+    /* The working copy already holds these figures; clearing the draft is what
+       lets the next write publish them. */
+    state.rateDraft = null;
     save();
     renderQuoteLines();
     renderCustomers();
     syncRateBar();
     syncRateSetPicker();
-    return { captured: captured, set: added };
+    return { captured: captured, set: written.set };
   }
 
-  /* A starting name for a rate set: today's date, which is what the shop calls
-     "the rates we had in November". The figures are appended by the label when
-     the name is left blank, so this is only a suggestion. */
+  /* New rate slot: ask where its figures start, then name it and open it. */
+  function newRateSlot(startFrom, name) {
+    var figures = startFrom && startFrom.inputs
+      ? { inputs: startFrom.inputs, products: startFrom.products || [] }
+      : { inputs: rateSetInputs(defaultRateInputs()), products: rateSetProducts(state.products) };
+    var created = upsertRateSet(rateSetsList(), figures.inputs, name, "", figures.products);
+    state.rateSets = created.rateSets;
+    state.rateDraft = null;
+    writeOpenSlotId(created.set.id);
+    state.inputs = inputsWithRateSet(state.inputs, created.set.inputs);
+    if (figures.products.length) state.products = productsWithRateSet(state.products, figures.products);
+    save();
+    syncInputs();
+    syncFilamentLibrary();
+    syncPrinterLibrary();
+    render();
+    syncRateBar();
+    syncRateSetPicker();
+    return created.set;
+  }
+
+  /* The shop's standard figures, which is what New rate slot's defaults branch
+     produces. This is the figures `Reset to defaults` used to write. */
+  function defaultRateInputs() {
+    return Object.assign({}, DEFAULTS, {
+      filaments: filamentsFromInputs(DEFAULTS),
+      printers: printersFromInputs(DEFAULTS)
+    });
+  }
+
+  function rateRenameSlot(id, name) {
+    var slot = findRateSetById(rateSetsList(), id);
+    if (!slot) return null;
+    var written = upsertRateSet(rateSetsList(), slot.inputs, name, slot.id, slot.products);
+    state.rateSets = written.rateSets;
+    save();
+    syncRateBar();
+    syncRateSetPicker();
+    renderSavedRates();
+    return written.set;
+  }
+
+  function rateDeleteSlot(id) {
+    state.rateSets = rateSetsList().filter(function (s) { return s && s.id !== id; });
+    rememberDeletedRateSet(id);
+    if (readOpenSlotId() === id) {
+      /* Open the newest that is left, so the tabs always show a slot. */
+      var next = rateSetsList()[rateSetsList().length - 1];
+      writeOpenSlotId(next ? next.id : "");
+      if (next) state.inputs = inputsWithRateSet(state.inputs, next.inputs);
+    }
+    state.rateDraft = null;
+    save();
+    syncInputs();
+    syncFilamentLibrary();
+    syncPrinterLibrary();
+    render();
+    syncRateBar();
+    syncRateSetPicker();
+    renderSavedRates();
+  }
+
+  /* Sets deleted on this device, queued like the product tombstones so a page
+     that still holds the set cannot write it back. */
+  var DELETED_RATE_SETS_KEY = "kmlabs.deletedRateSetIds";
+  var pendingDeletedRateSetIds = [];
+  (function loadPendingRateSetDeletes() {
+    try {
+      var raw = localStorage.getItem(DELETED_RATE_SETS_KEY);
+      var list = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(list)) return;
+      pendingDeletedRateSetIds = list.filter(function (id) { return typeof id === "string" && id; });
+    } catch (e) { pendingDeletedRateSetIds = []; }
+  })();
+
+  function persistPendingRateSetDeletes() {
+    try {
+      if (!pendingDeletedRateSetIds.length) localStorage.removeItem(DELETED_RATE_SETS_KEY);
+      else localStorage.setItem(DELETED_RATE_SETS_KEY, JSON.stringify(pendingDeletedRateSetIds));
+    } catch (e) { /* private mode: the in-memory list still covers this page */ }
+  }
+
+  function rememberDeletedRateSet(id) {
+    if (!id || pendingDeletedRateSetIds.indexOf(id) >= 0) return;
+    pendingDeletedRateSetIds.push(id);
+    persistPendingRateSetDeletes();
+  }
+
+  /* The most recent slot, which is what a new quote starts on. */
+  function newestRateSetId() {
+    var list = rateSetsList();
+    return list.length ? list[list.length - 1].id : "";
+  }
+
+  /* A starting name for a slot: today's date, which is what the shop calls
+     "the rates we had in November". */
   function defaultRateSetName() {
     var d = new Date();
     var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     return "Rates " + d.getDate() + " " + months[d.getMonth()] + " " + d.getFullYear();
   }
 
-  /* Adds a copy of these rates to the library, unless the same rates are already
-     there. Returns the set. */
-  function addRateSet(inputs, name) {
-    var result = upsertRateSet(state.rateSets, inputs, name);
-    state.rateSets = result.rateSets;
-    return result.set;
+  /* First run: a shop with no slot has no name to show, so the figures on the
+     tabs become one. Stored, not virtual: it can be renamed, updated, and a quote
+     can name it. */
+  function ensureOpenRateSlot() {
+    if (rateSetsList().length) {
+      /* A stored id can point at a slot that is gone: another device deleted it, or
+         the database was reseeded. Falling back to the newest keeps the tabs
+         showing a slot, which is what the header promises. */
+      var open = openSlot();
+      if (!open) {
+        var newest = rateSetsList()[rateSetsList().length - 1];
+        writeOpenSlotId(newest.id);
+        state.inputs = inputsWithRateSet(state.inputs, newest.inputs);
+        if (Array.isArray(newest.products) && newest.products.length) {
+          state.products = productsWithRateSet(state.products, newest.products);
+        }
+        return true;
+      }
+      return false;
+    }
+    var figures = { inputs: rateSetInputs(state.inputs), products: rateSetProducts(state.products) };
+    var created = upsertRateSet([], figures.inputs, defaultRateSetName(), "", figures.products);
+    state.rateSets = created.rateSets;
+    writeOpenSlotId(created.set.id);
+    return true;
   }
+
 
   /* The sets a person can choose from, newest last. The one the open quote is on
      is selected; a quote with no set shows "not chosen" rather than pretending to
@@ -5467,7 +5674,15 @@
     if (!sel) return;
     var q = state.current || {};
     var sets = Array.isArray(state.rateSets) ? state.rateSets : [];
-    var html = "<option value=\"\">Not chosen</option>";
+    /* "Not chosen" is only honest when there is no slot to choose: an order from
+       before the library existed, or one whose slot was deleted. With slots
+       available, a quote on none is stamped onto the newest so the toolbar never
+       reads as if the order had no basis. */
+    var chosen = q.rateSetId && findRateSetById(sets, q.rateSetId) ? q.rateSetId : "";
+    if (!chosen && sets.length && q.rateSetId !== "" && q.isDraft !== false) {
+      chosen = newestRateSetId();
+    }
+    var html = chosen && findRateSetById(sets, chosen) ? "" : "<option value=\"\">Not chosen</option>";
     sets.forEach(function (s) {
       if (!s || !s.inputs) return;
       var label = rateSetLabel(s);
@@ -5475,7 +5690,7 @@
       html += "<option value=\"" + esc(s.id) + "\">" + esc(label) + " · " + esc(when) + "</option>";
     });
     sel.innerHTML = html;
-    sel.value = q.rateSetId && findRateSetById(sets, q.rateSetId) ? q.rateSetId : "";
+    sel.value = chosen;
     /* A quote on no set has nothing to switch to, so the control is not offered
        as if it were a choice. */
     sel.disabled = !sets.length;
@@ -5507,44 +5722,45 @@
     return result.changed;
   }
 
-  /* The visible state of a draft: a bar that says what is pending and offers the
-     two ways out. Kept out of the cards so it cannot be missed while scrolled. */
+  /* The header above the three tabs: which slot is open, whether it has edits, and
+     the two exits. It replaces the draft bar, and because the slot is always named
+     there is no moment where "what will this save" is ambiguous. */
   function syncRateBar() {
-    var bar = document.getElementById("rateDraftBar");
-    if (!bar) return;
+    var host = document.getElementById("rateHeader");
+    if (!host) return;
+    var slot = openSlot();
     var dirty = rateIsDirty();
-    bar.hidden = !dirty;
-    if (!dirty) return;
-    var what = rateDraftBarText();
-    var text = document.getElementById("rateDraftText");
-    if (text) text.textContent = what;
-  }
+    var nameEl = document.getElementById("rateHeaderName");
+    var sel = document.getElementById("rateHeaderPick");
+    var dirtyEl = document.getElementById("rateHeaderDirty");
+    var updateBtn = document.getElementById("rateHeaderUpdate");
+    var revertBtn = document.getElementById("rateHeaderRevert");
 
-  function rateDraftBarText() {
-    var summary = rateDirtySummary();
-    var pend = pendingOrderCount();
-    /* Plain words. "Snapshot" and "unsaved" are both wrong here: the rates are
-       already live for every device, and what is pending is the record of what
-       the older orders cost. */
-    if (!pend) {
-      return summary + " changed. Every order already keeps the cost it was made at.";
-    }
-    return summary + " changed. " + pend + (pend === 1 ? " order still needs" : " orders still need")
-      + " its cost recorded before the new rates are used.";
-  }
+    var label = slot ? rateSetLabel(slot) : "No rate slot";
+    if (nameEl) nameEl.textContent = label;
 
-  /* Orders whose cost has never been recorded. Counted per order rather than per
-     line, because that is the unit the shop thinks in. */
-  function pendingOrderCount() {
-    var n = 0;
-    (state.quotes || []).forEach(function (q) {
-      if (!q || q.isTest === true || !Array.isArray(q.lines)) return;
-      var pending = q.lines.some(function (l) {
-        return l && typeof l.productId === "string" && l.productId && !lineCostIsSnapshotted(l);
+    if (sel) {
+      var list = rateSetsList();
+      var html = "";
+      list.forEach(function (s) {
+        if (!s || !s.inputs) return;
+        html += "<option value=\"" + esc(s.id) + "\">" + esc(rateSetLabel(s)) + "</option>";
       });
-      if (pending) n += 1;
-    });
-    return n;
+      sel.innerHTML = html;
+      sel.value = slot ? slot.id : "";
+      sel.disabled = list.length < 1;
+    }
+
+    if (dirtyEl) {
+      dirtyEl.hidden = !dirty;
+      dirtyEl.textContent = dirty ? "unsaved changes" : "";
+      dirtyEl.title = dirty ? rateDirtySummary() : "";
+    }
+    if (updateBtn) {
+      updateBtn.disabled = !slot || !dirty;
+      updateBtn.textContent = slot ? "Update " + label : "Update";
+    }
+    if (revertBtn) revertBtn.disabled = !dirty;
   }
 
   /* ---------------- customers refresh ---------------- */
@@ -7181,7 +7397,9 @@
   /* ---------------- render calculator ---------------- */
 
   function render() {
-    var c = compute(state.inputs);
+    /* What the tabs price at is what they are showing, which is the draft while one
+       is pending. A quote never reads this: it reads `ratesForQuote`. */
+    var c = tabRates();
     syncFilamentLibrary();
     syncPrinterLibrary();
     renderTexts();
@@ -8085,7 +8303,8 @@
 
      The product may be gone. Its recorded cost still stands, so the mark says so
      instead of showing a today figure that no longer exists. */
-  function lineCostMarkText(line) {
+  function lineCostMarkText(line, quote) {
+    var basis = ratesForQuote(quote);
     if (!lineCostIsSnapshotted(line)) {
       /* A line whose product is gone but whose production text still names grams
          and minutes is costed from that text. The figure is a floor, not a
@@ -8093,7 +8312,7 @@
       if (line && line.productId && !findProduct(line.productId)) {
         var parsed = parseMaterialText(line && line.production);
         if (parsed.length) {
-          var recoveredUnit = quoteLineCost(line, null, compute(state.inputs)) / Math.max(1, num(line.qty, 1));
+          var recoveredUnit = quoteLineCost(line, null, basis) / Math.max(1, num(line.qty, 1));
           return "Cost " + money(recoveredUnit) + " from quoted production · product removed";
         }
       }
@@ -8104,7 +8323,7 @@
     var markWord = snap.estimated === true ? "estimated" : "when made";
     var product = findProduct(line.productId);
     if (!product) return "Cost " + locked + " " + markWord + " · product removed";
-    var today = pieceCost(product, compute(state.inputs));
+    var today = pieceCost(product, basis);
     if (!today) return "";
     var todayUnit = today.totalLoss === true ? today.batchCost : today.cost;
     var was = snap.totalLoss === true ? snap.batchCost : snap.unitCost;
@@ -8119,8 +8338,8 @@
     var whenMade = snap.estimated === true ? "estimated" : "when made";
     return "Cost " + money(was) + " " + whenMade + " · today " + money(todayUnit);
   }
-  function lineCostMarkHtml(line) {
-    var text = lineCostMarkText(line);
+  function lineCostMarkHtml(line, quote) {
+    var text = lineCostMarkText(line, quote);
     if (!text) return "";
     var tipId = "lcost-" + String(line.id || "").replace(/[^A-Za-z0-9_-]/g, "");
     return "<div class=\"lcost sect-tip pin-tip\" tabindex=\"0\" aria-describedby=\"" + esc(tipId) + "\">"
@@ -8543,8 +8762,12 @@
         syncOtherTotal(oprod2);
       }
     }
+    /* A product's costing fields are part of what a rate slot holds, so editing
+       one is a pending edit like a spool price. A name is too — it travels to
+       every slot on Update — but nothing else on a product does. */
+    rateMarkEdited();
     save();
-    refreshProductNumbers(compute(state.inputs));
+    refreshProductNumbers(tabRates());
   });
 
   plist.addEventListener("change", function (ev) {
@@ -8556,7 +8779,7 @@
       if (!rprod) return;
       rprod.roundPrice = !!el.checked;
       save();
-      refreshProductNumbers(compute(state.inputs));
+      refreshProductNumbers(tabRates());
       return;
     }
     if (bits[0] === "product" && bits[2] === "showInOrderForm") {
@@ -8580,8 +8803,9 @@
       var lprod = findProduct(bits[1]);
       if (!lprod) return;
       lprod.laborBasis = el.value;
+      rateMarkEdited();
       save();
-      refreshProductNumbers(compute(state.inputs));
+      refreshProductNumbers(tabRates());
       return;
     }
     if (bits[0] === "product" && bits[2] === "printerId") {
@@ -8590,8 +8814,9 @@
       var knownPrinter = printersFromInputs(state.inputs).some(function (printer) { return printer.id === el.value; });
       if (!knownPrinter) return;
       printerProd.printerId = el.value;
+      rateMarkEdited();
       save();
-      refreshProductNumbers(compute(state.inputs));
+      refreshProductNumbers(tabRates());
       return;
     }
     if (bits[0] === "material" && bits[3] === "material") {
@@ -8602,8 +8827,9 @@
       var knownMaterial = filamentsFromInputs(state.inputs).some(function (f) { return f.id === el.value; });
       if (!knownMaterial) return;
       req.materialId = el.value;
+      rateMarkEdited();
       save();
-      refreshProductNumbers(compute(state.inputs));
+      refreshProductNumbers(tabRates());
       return;
     }
     if (bits[0] === "part" && bits[3] === "assemblyBasis") {
@@ -8614,7 +8840,7 @@
       if (!aPart) return;
       aPart.assemblyBasis = el.value;
       save();
-      refreshProductNumbers(compute(state.inputs));
+      refreshProductNumbers(tabRates());
       return;
     }
     if ((bits[0] === "material" || bits[0] === "part") && bits[3] === "basis") {
@@ -8630,19 +8856,20 @@
         if (!bpart) return;
         bpart.durationBasis = el.value;
       }
+      rateMarkEdited();
       save();
-      refreshProductNumbers(compute(state.inputs));
+      refreshProductNumbers(tabRates());
     }
   });
 
   $("#search").addEventListener("input", function (ev) {
     ui.search = ev.target.value;
-    renderProducts(compute(state.inputs));
+    renderProducts(tabRates());
   });
   $("#productSort").addEventListener("click", function () {
     ui.productSort = ui.productSort === "za" ? "az" : "za";
     syncProductSortButton();
-    renderProducts(compute(state.inputs));
+    renderProducts(tabRates());
   });
   $("#productFold").addEventListener("click", function () {
     var items = visibleProducts();
@@ -8652,7 +8879,7 @@
       if (expand) ui.open[p.id] = true;
       else delete ui.open[p.id];
     });
-    renderProducts(compute(state.inputs));
+    renderProducts(tabRates());
   });
 
   /* Names match after trim, ignoring case. A duplicated product always gets a
@@ -8798,7 +9025,7 @@
   function quoteText(productId) {
     var p = findProduct(productId);
     if (!p) return "";
-    var t = productTotals(p, compute(state.inputs));
+    var t = productTotals(p, tabRates());
     var share = pieceShare(p);
     var lines = [];
     lines.push("KM Labs PH");
@@ -9403,7 +9630,7 @@
         isLinePrintOpen(l.id) ? "1" : "0",
         /* The cost mark compares the recorded figure with today's, so it moves
            when a rate changes even though nothing on the line was touched. */
-        lineCostMarkText(l),
+        lineCostMarkText(l, q),
         /* The unit rebuilds the Discount control, because its step, ceiling,
            and the words a screen reader announces all follow it. */
         lineDiscountMode(l),
@@ -9455,11 +9682,11 @@
          rate change would leave the old figure on screen. */
       var costEl = row.querySelector(".lcost");
       if (costEl) {
-        var fresh = lineCostMarkHtml(l);
+        var fresh = lineCostMarkHtml(l, state.current);
         if (fresh) costEl.outerHTML = fresh;
         else costEl.remove();
       } else {
-        var freshMark = lineCostMarkHtml(l);
+        var freshMark = lineCostMarkHtml(l, state.current);
         if (freshMark) {
           var mainEl = row.querySelector(".litem-main");
           if (mainEl) mainEl.insertAdjacentHTML("beforeend", freshMark);
@@ -10548,7 +10775,7 @@
       html += "<div class=\"litem-peek\">" + lineItemPeekHtml(l) + "</div>";
       /* Outside the peek on purpose: the peek hides while the line is open, and
          this has to read the same either way. */
-      html += lineCostMarkHtml(l);
+      html += lineCostMarkHtml(l, q);
       html += "</div>";
       html += "<button class=\"btn icon btn-x danger\" type=\"button\" data-qdel=\"" + esc(l.id) + "\" aria-label=\"Remove line\">×</button>";
       html += "</div>";
@@ -12446,14 +12673,17 @@
      spool price change cannot rewrite an order already sent. */
   function captureMissingLineCosts(q) {
     if (!q || !Array.isArray(q.lines)) return false;
-    var rates = compute(state.inputs);
+    /* The quote's own basis: a new line is costed at the slot the order is on, not
+       at whatever this device happens to be editing. */
+    var rates = ratesForQuote(q);
+    var setId = q && typeof q.rateSetId === "string" ? q.rateSetId : "";
     var changed = false;
     q.lines.forEach(function (l) {
       if (!l || typeof l.productId !== "string" || !l.productId) return;
       if (l.costSnapshot && l.costSnapshot.productId === l.productId) return;
       var product = findProduct(l.productId);
       if (!product) return;
-      var captured = captureLineCost(product, rates);
+      var captured = captureLineCost(product, rates, setId ? { rateSetId: setId } : undefined);
       if (!captured) return;
       l.costSnapshot = captured;
       changed = true;
@@ -12466,11 +12696,15 @@
 
      The capture being replaced goes into the line's history first, so the
      previous figures survive even though the live basis is overwritten. */
-  function recaptureLineCost(l) {
+  function recaptureLineCost(l, quote) {
     if (!l || typeof l.productId !== "string" || !l.productId) return false;
     var product = findProduct(l.productId);
     if (!product) return false;
-    var captured = captureLineCost(product, compute(state.inputs));
+    /* Recalculate re-costs at the quote's own slot, so pressing it after a rate
+       edit cannot move an order's cost. Moving an order onto new rates is a
+       deliberate act in that quote's toolbar, not a button that quietly does it. */
+    var setId = quote && typeof quote.rateSetId === "string" ? quote.rateSetId : "";
+    var captured = captureLineCost(product, ratesForQuote(quote), setId ? { rateSetId: setId } : undefined);
     if (!captured) return false;
     if (l.costSnapshot && l.costSnapshot.productId === l.productId) {
       appendCostHistory(l, l.costSnapshot);
@@ -12481,7 +12715,7 @@
   function recaptureQuoteCosts(q) {
     if (!q || !Array.isArray(q.lines)) return 0;
     var n = 0;
-    q.lines.forEach(function (l) { if (recaptureLineCost(l)) n += 1; });
+    q.lines.forEach(function (l) { if (recaptureLineCost(l, q)) n += 1; });
     return n;
   }
 
@@ -15831,80 +16065,100 @@
     return blockers;
   }
 
-  $("#btnReset").addEventListener("click", function () {
-    /* Calculator rates only. Products, the open quote, and saved orders stay. */
-    var doReset = function () {
-      state.inputs = Object.assign({}, DEFAULTS, {
-        filaments: filamentsFromInputs(DEFAULTS),
-        printers: printersFromInputs(DEFAULTS)
-      });
-      var resetPrinters = state.inputs.printers;
-      state.products.forEach(function (p) {
-        p.printerId = resolvePrinterId(p.printerId, resetPrinters);
-      });
-      save();
-      syncInputs();
-      render();
-      toast("Rates reset to defaults");
-    };
+  /* Reset to defaults leaves as a separate action: it is now the "shop defaults"
+     branch of New rate slot, so producing those figures no longer bypasses the
+     library. The old button is kept out of the markup below. */
+
+  /* ---------------- rate slots: the header, the dialog and the guard ---------- */
+
+  /* One question, asked in the three places that would abandon pending edits.
+     Three answers, because a draft can be abandoned for the wrong reason: Update
+     publishes it, Discard throws it away, Stay keeps the person where they are. */
+  function guardRateDraft(trigger, onLeave, opts) {
+    if (!rateIsDirty()) { onLeave(); return; }
+    opts = opts || {};
+    var slot = openSlot();
+    var label = slot ? rateSetLabel(slot) : "this slot";
     openConfirm({
-      trigger: this,
-      title: "Reset calculator rates?",
-      body: "Filament prices, printer profiles, and pricing rates return to the shop defaults. Products, quotes, and customer orders stay as they are.",
-      confirmLabel: "Reset rates",
-      warnText: rateIsDirty()
-        ? "The rate changes you have not saved are thrown away. Every product reprices from the defaults."
-        : "Every product reprices from these rates.",
+      trigger: trigger,
+      title: opts.title || "You have unsaved changes",
+      body: esc(rateDirtySummary()) + " changed on "
+        + (state.tab === "materials" ? "Materials" : state.tab === "products" ? "Products" : "the Calculator")
+        + ". Update " + esc(label) + " to keep them, or discard them.",
+      warnText: "Update writes them into " + label + ", which every quote costing at it will use.",
+      confirmLabel: "Update " + label,
+      altLabel: "Discard changes",
+      cancelLabel: "Stay",
       onConfirm: function () {
-        doReset();
-        rateMarkCommitted();
+        var result = rateCommit();
+        if (result.captured) {
+          toast(result.captured + (result.captured === 1 ? " order now keeps" : " orders now keep")
+            + " the cost it was made at");
+        } else if (result.set) {
+          toast("Updated " + rateSetLabel(result.set));
+        }
+        onLeave();
+      },
+      onAlt: function () {
+        rateDiscard();
+        toast("Changes discarded");
+        onLeave();
       }
     });
-  });
+  }
 
-  /* ---------------- rate draft: the two exits and the guard ---------------- */
-
-  function wireRateDraft() {
-    var saveBtn = document.getElementById("btnRateSave");
-    var discardBtn = document.getElementById("btnRateDiscard");
-    if (saveBtn) {
-      saveBtn.addEventListener("click", function () {
-        /* A name is optional, and the dialog says so. Naming is what lets the shop
-           pick this set later from a quote; the derived label is used otherwise. */
-        var suggested = defaultRateSetName();
-        var given = window.prompt(
-          "Name these rates, so you can pick them in a quote later.\n"
-          + "Leave it blank to name them by their figures.",
-          suggested
-        );
-        /* Cancelling the name prompt is not cancelling the save: the rates still
-           need committing. Only an explicit empty string means "no name". */
-        var result = rateCommit(given === null ? "" : given);
-        var label = result.set ? rateSetLabel(result.set) : "the new rates";
-        toast(result.captured
-          ? "Saved " + label + ". " + result.captured
-            + (result.captured === 1 ? " order now keeps" : " orders now keep") + " the cost it was made at."
-          : "Saved " + label + ".");
+  function wireRateSlots() {
+    var pick = document.getElementById("rateHeaderPick");
+    if (pick) {
+      pick.addEventListener("change", function () {
+        var wanted = pick.value;
+        if (!wanted || (openSlot() && wanted === openSlot().id)) return;
+        guardRateDraft(pick, function () {
+          if (openRateSlot(wanted)) toast("Opened " + rateSetLabel(openSlot()));
+        });
       });
     }
-    if (discardBtn) {
-      discardBtn.addEventListener("click", function () {
+
+    var openBtn = document.getElementById("btnRateOpen");
+    if (openBtn) openBtn.addEventListener("click", function () { openRateSlotPicker(this); });
+
+    var newBtn = document.getElementById("btnRateNew");
+    if (newBtn) newBtn.addEventListener("click", function () { newRateSlotFlow(this); });
+
+    var revertBtn = document.getElementById("rateHeaderRevert");
+    if (revertBtn) {
+      revertBtn.addEventListener("click", function () {
         openConfirm({
           trigger: this,
-          title: "Put the old rates back?",
-          body: "The rates go back to what they were before you changed them. "
-            + "Products reprice from the old rates again. Orders are not touched.",
-          confirmLabel: "Put them back",
-          warnText: "The changes you made since are thrown away.",
+          title: "Discard these changes?",
+          body: "The figures go back to what " + esc(openSlot() ? rateSetLabel(openSlot()) : "the slot") + " holds. "
+            + "Orders are not touched.",
+          confirmLabel: "Discard changes",
+          warnText: "Everything you changed since the last Update is thrown away.",
           onConfirm: function () {
-            if (rateDiscard()) toast("Old rates put back");
+            if (rateDiscard()) toast("Changes discarded");
           }
         });
       });
     }
 
+    var updateBtn = document.getElementById("rateHeaderUpdate");
+    if (updateBtn) {
+      updateBtn.addEventListener("click", function () {
+        var result = rateCommit();
+        var label = result.set ? rateSetLabel(result.set) : "the slot";
+        var usage = result.set ? rateSetUsage(state.quotes, result.set.id) : 0;
+        var msg = "Updated " + label;
+        if (usage) msg += " · " + usage + (usage === 1 ? " order costs at it" : " orders cost at it");
+        toast(result.captured
+          ? msg + ". " + result.captured
+            + (result.captured === 1 ? " order now keeps" : " orders now keep") + " the cost it was made at."
+          : msg + ".");
+      });
+    }
+
     /* Closing or reloading mid-draft. The browser only shows its own wording, so
-       this is the one guard that cannot explain itself; the bar is what does. */
+       this is the one guard that cannot explain itself; the header is what does. */
     window.addEventListener("beforeunload", function (ev) {
       if (!rateIsDirty()) return;
       ev.preventDefault();
@@ -15913,44 +16167,226 @@
     });
   }
 
-  /* Asked before anything that would leave the draft behind. Returns true when
-     the caller may go ahead, and runs `onLeave` once the person has decided.
-
-     Three answers, because a draft can be abandoned for the wrong reason: Save
-     commits it at the pre-edit rates, Discard puts the old rates back, and Stay
-     keeps the person where they are. */
-  function guardRateDraft(trigger, onLeave, opts) {
-    if (!rateIsDirty()) { onLeave(); return; }
-    opts = opts || {};
-    var pend = pendingOrderCount();
+  /* New rate slot: where do its figures start, then what is it called. */
+  function newRateSlotFlow(trigger) {
+    var slot = openSlot();
+    var startFromOpen = function () {
+      askRateSlotName(trigger, "New rate slot", function (name) {
+        var created = newRateSlot({ inputs: slot.inputs, products: slot.products || [] }, name);
+        toast("Created " + rateSetLabel(created));
+      });
+    };
+    var startFromDefaults = function () {
+      askRateSlotName(trigger, "New rate slot", function (name) {
+        var created = newRateSlot(null, name);
+        toast("Created " + rateSetLabel(created));
+      });
+    };
+    if (!slot) { startFromDefaults(); return; }
     openConfirm({
       trigger: trigger,
-      title: opts.title || "The rates have changed",
-      body: esc(rateDirtySummary()) + " changed on "
-        + (state.tab === "materials" ? "Materials" : "the Calculator")
-        + ". "
-        + (pend
-            ? pend + (pend === 1 ? " order still needs" : " orders still need")
-              + " the cost it was made at recorded before these new rates are used."
-            : "Every order already keeps the cost it was made at."),
-      /* Save is the safe default: it is the choice that loses nothing. */
-      warnText: "Save keeps the cost of every order at the rates you started from, then uses the new rates.",
-      confirmLabel: "Save rates",
-      altLabel: "Put back old rates",
-      cancelLabel: "Stay",
-      onConfirm: function () {
-        var result = rateCommit();
-        if (result.captured) {
-          toast(result.captured + (result.captured === 1 ? " order now keeps" : " orders now keep")
-            + " the cost it was made at");
-        }
-        onLeave();
-      },
-      onAlt: function () {
-        rateDiscard();
-        toast("Old rates put back");
-        onLeave();
+      title: "New rate slot",
+      body: "Start from the shop defaults, or from a copy of <strong>" + esc(rateSetLabel(slot))
+        + "</strong>? A copy carries its figures, and the two slots are independent afterwards.",
+      warn: false,
+      confirmLabel: "Copy " + rateSetLabel(slot),
+      altLabel: "Shop defaults",
+      cancelLabel: "Cancel",
+      onConfirm: startFromOpen,
+      onAlt: function () { startFromDefaults(); }
+    });
+  }
+
+  /* A name, asked before anything is written. There is no unnamed slot: a row with
+     no name is one nobody can identify in the picker. */
+  function askRateSlotName(trigger, title, done) {
+    var given = window.prompt("Name this rate slot.", defaultRateSetName());
+    if (given === null) return;
+    done(String(given).trim() || defaultRateSetName());
+  }
+
+  /* Open…: the slot list, with View on each row and Rename / Delete in reach. */
+  function openRateSlotPicker(trigger) {
+    var list = rateSetsList();
+    if (!list.length) { toast("No rate slots yet"); return; }
+    var current = openSlot();
+    var rows = list.map(function (s) {
+      var usage = rateSetUsage(state.quotes, s.id);
+      var bits = [];
+      var d = rateSetDigest(s);
+      bits.push("₱" + nf(d.calculator.kwh, 2) + "/kWh");
+      if (d.materials.length) bits.push("₱" + nf(Math.round(d.materials[0].perGram * 100000) / 100, 2) + "/100g");
+      bits.push(shortDate(s.at));
+      if (usage) bits.push(usage + (usage === 1 ? " order" : " orders"));
+      var isOpen = current && current.id === s.id;
+      return "<li class=\"rate-row\" data-rate-row=\"" + esc(s.id) + "\">"
+        + "<span class=\"rate-row-name\">" + esc(rateSetLabel(s)) + (isOpen ? " · open" : "") + "</span>"
+        + "<span class=\"rate-row-figs\">" + esc(bits.join(" · ")) + "</span>"
+        + "<span class=\"rate-row-acts\">"
+        + "<button class=\"btn small\" type=\"button\" data-rate-view=\"" + esc(s.id) + "\">View</button>"
+        + "<button class=\"btn small\" type=\"button\" data-rate-open=\"" + esc(s.id) + "\">Open</button>"
+        + "<button class=\"btn small\" type=\"button\" data-rate-rename=\"" + esc(s.id) + "\">Rename</button>"
+        + "<button class=\"btn small danger\" type=\"button\" data-rate-delete=\"" + esc(s.id) + "\">Delete</button>"
+        + "</span></li>";
+    }).join("");
+    openConfirm({
+      trigger: trigger,
+      title: "Rate slots",
+      body: "<ul class=\"rate-rows\">" + rows + "</ul>",
+      warn: false,
+      confirmLabel: "Close",
+      cancelLabel: "Close",
+      onConfirm: function () { /* the row buttons do the work */ }
+    });
+    wireSavedRateRows(modalEls.confirmCard);
+ }
+
+  /* The Saved rates card on the Calculator tab: the library, with the open slot
+     marked. Opening, viewing and managing all go through the same rows as the
+     picker, so there is one set of actions rather than two that can drift. */
+  function renderSavedRates() {
+    var host = document.getElementById("savedRatesBody");
+    if (!host) return;
+    var list = rateSetsList();
+    if (!list.length) {
+      host.innerHTML = "<p class=\"note\">No rate slots yet. <strong>New rate slot</strong> "
+        + "starts one from the shop defaults.</p>";
+      return;
+    }
+    var current = openSlot();
+    host.innerHTML = "<ul class=\"rate-rows\">" + list.map(function (s) {
+      var d = rateSetDigest(s);
+      var usage = rateSetUsage(state.quotes, s.id);
+      var bits = ["₱" + nf(d.calculator.kwh, 2) + "/kWh"];
+      if (d.materials.length) bits.push("₱" + nf(Math.round(d.materials[0].perGram * 100000) / 100, 2) + "/100g");
+      bits.push(shortDate(s.at));
+      if (usage) bits.push(usage + (usage === 1 ? " order" : " orders"));
+      var isOpen = current && current.id === s.id;
+      return "<li class=\"rate-row" + (isOpen ? " is-open" : "") + "\">"
+        + "<span class=\"rate-row-name\">" + esc(rateSetLabel(s)) + (isOpen ? " · open" : "") + "</span>"
+        + "<span class=\"rate-row-figs\">" + esc(bits.join(" · ")) + "</span>"
+        + "<span class=\"rate-row-acts\">"
+        + "<button class=\"btn small\" type=\"button\" data-rate-view=\"" + esc(s.id) + "\">View</button>"
+        + "<button class=\"btn small\" type=\"button\" data-rate-open=\"" + esc(s.id) + "\">Open</button>"
+        + "<button class=\"btn small\" type=\"button\" data-rate-rename=\"" + esc(s.id) + "\">Rename</button>"
+        + "<button class=\"btn small danger\" type=\"button\" data-rate-delete=\"" + esc(s.id) + "\">Delete</button>"
+        + "</span></li>";
+    }).join("") + "</ul>";
+    wireSavedRateRows(host);
+  }
+
+  function wireSavedRateRows(host) {
+    if (!host || host.getAttribute("data-wired") === "1") return;
+    host.setAttribute("data-wired", "1");
+    host.addEventListener("click", function (ev) {
+      var t = ev.target;
+      if (!(t instanceof Element)) return;
+      var view = t.closest("[data-rate-view]");
+      if (view) { openRateSlotView(view.getAttribute("data-rate-view")); return; }
+      var open = t.closest("[data-rate-open]");
+      if (open) {
+        var wanted = open.getAttribute("data-rate-open");
+        guardRateDraft(open, function () {
+          if (openRateSlot(wanted)) { renderSavedRates(); toast("Opened " + rateSetLabel(openSlot())); }
+        });
+        return;
       }
+      var rename = t.closest("[data-rate-rename]");
+      if (rename) {
+        var rid = rename.getAttribute("data-rate-rename");
+        var slot = findRateSetById(rateSetsList(), rid);
+        if (!slot) return;
+        var given = window.prompt("Name this rate slot.", rateSetLabel(slot));
+        if (given === null) return;
+        var clean = String(given).trim();
+        if (!clean) return;
+        rateRenameSlot(rid, clean);
+        toast("Renamed to " + clean);
+        return;
+      }
+      var del = t.closest("[data-rate-delete]");
+      if (del) {
+        var did = del.getAttribute("data-rate-delete");
+        var target = findRateSetById(rateSetsList(), did);
+        if (!target) return;
+        var usage = rateSetUsage(state.quotes, did);
+        openConfirm({
+          trigger: del,
+          title: "Delete " + rateSetLabel(target) + "?",
+          body: usage
+            ? usage + (usage === 1 ? " saved order costs" : " saved orders cost") + " at these rates. Their recorded costs stay as they are."
+            : "This removes the slot from the library. Orders are not touched.",
+          confirmLabel: "Delete slot",
+          warnText: "The figures cannot be recovered from this slot.",
+          onConfirm: function () {
+            rateDeleteSlot(did);
+            toast("Deleted " + rateSetLabel(target));
+          }
+        });
+      }
+    });
+  }
+
+  /* View: everything a slot holds, grouped by the tab that wrote it. Read-only, so
+     checking one never means opening it. */
+  function openRateSlotView(id) {
+    var slot = findRateSetById(rateSetsList(), id);
+    if (!slot) return;
+    var d = rateSetDigest(slot);
+    var usage = rateSetUsage(state.quotes, id);
+    var parts = [];
+    parts.push("<div class=\"rate-view\">");
+    parts.push("<p class=\"rate-view-head\">" + esc(d.name) + " · saved " + esc(shortDate(d.at))
+      + (usage ? " · " + usage + (usage === 1 ? " order costs at these rates" : " orders cost at these rates") : "")
+      + "</p>");
+
+    parts.push("<h3>Calculator</h3><dl class=\"rate-view-list\">");
+    parts.push("<dt>Electricity</dt><dd>₱" + nf(d.calculator.kwh, 2) + "/kWh</dd>");
+    parts.push("<dt>Waste / purge</dt><dd>" + nf(d.calculator.wastePct, 2) + "%</dd>");
+    parts.push("<dt>Failure / reprint</dt><dd>" + nf(d.calculator.failurePct, 2) + "%</dd>");
+    parts.push("<dt>Target margin</dt><dd>" + nf(d.calculator.targetMarginPct, 2) + "%</dd>");
+    parts.push("<dt>Percentage tax</dt><dd>" + nf(d.calculator.taxPct, 2) + "%</dd>");
+    parts.push("<dt>Platform fee</dt><dd>" + nf(d.calculator.platformFeePct, 2) + "% + ₱" + nf(d.calculator.platformFixedFee, 2) + "</dd>");
+    parts.push("<dt>Promo</dt><dd>" + nf(d.calculator.promoPct, 2) + "%</dd>");
+    d.printers.forEach(function (p) {
+      parts.push("<dt>Printer</dt><dd>" + esc(p.name) + " · " + nf(p.watts, 0) + " W · ₱" + nf(p.purchasePrice, 0)
+        + " · " + nf(p.lifeHours, 0) + " h · ₱" + nf(p.maintPerHour, 2) + "/h</dd>");
+    });
+    parts.push("</dl>");
+
+    parts.push("<h3>Materials</h3><dl class=\"rate-view-list\">");
+    d.materials.forEach(function (m) {
+      parts.push("<dt>" + esc(m.name) + "</dt><dd>₱" + nf(m.spoolPrice, 2) + " / " + nf(m.netGrams, 0) + " g · ₱"
+        + nf(Math.round(m.perGram * 100000) / 100, 2) + "/100g</dd>");
+    });
+    parts.push("</dl>");
+
+    parts.push("<h3>Products</h3>");
+    if (!d.productsRecorded) {
+      parts.push("<p class=\"rate-view-note\">Products — not recorded in this slot.</p>");
+    } else {
+      parts.push("<dl class=\"rate-view-list\">");
+      d.products.forEach(function (p) {
+        /* The stored label is used only when the live product is gone, so a rename
+           shows through every slot instead of being frozen here. */
+        var live = findProduct(p.id);
+        var name = live && live.name ? live.name : (p.label || p.id);
+        parts.push("<dt>" + esc(name) + "</dt><dd>labor ₱" + nf(p.laborCost, 2) + "/" + (p.laborBasis === "per_batch" ? "batch" : "pc")
+          + " · " + nf(p.grams, 2) + " g · " + nf(p.minutes, 1) + " min"
+          + (p.otherTotal ? " · other ₱" + nf(p.otherTotal, 2) : "") + "</dd>");
+      });
+      parts.push("</dl>");
+    }
+    parts.push("</div>");
+
+    openConfirm({
+      trigger: null,
+      title: "View " + d.name,
+      body: parts.join(""),
+      warn: false,
+      confirmLabel: "Close",
+      cancelLabel: "Close",
+      onConfirm: function () { /* read-only */ }
     });
   }
 
@@ -16877,12 +17313,11 @@
   wireTexts();
   renderTabBar();
   wireTabs();
-  /* The baseline a Discard returns to is whatever the shop loaded with. Seeded
-     without clearing storage, then any draft left open by a reload is restored
-     over it, so the old figures it holds are not lost. */
-  rateSeedBaseline();
-  rateRestoreDraft();
-  wireRateDraft();
+  /* The tabs always show a named slot, so a shop with none gets one from the
+     figures it already has before anything is drawn. */
+  ensureOpenRateSlot();
+  wireRateSlots();
+  renderSavedRates();
   applyTab();
   qInit();
   modalInit();
@@ -16922,7 +17357,7 @@
   /* small public surface for verification and debugging */
   window.KM = {
     compute: function (overrides) { return compute(Object.assign({}, state.inputs, overrides || {})); },
-    productTotals: function (id) { return productTotals(findProduct(id), compute(state.inputs)); },
+    productTotals: function (id) { return productTotals(findProduct(id), tabRates()); },
     defaults: Object.assign({}, DEFAULTS),
     state: function () { return JSON.parse(JSON.stringify(state)); },
     storageKey: STORE_KEY,
@@ -17124,7 +17559,7 @@
       },
       clickOk: function () { document.getElementById('confirmOk').click(); },
       clickCancel: function () { document.getElementById('confirmCancel').click(); },
-      resetClick: function () { document.getElementById('btnReset').click(); },
+      resetClick: function () { document.getElementById('btnRateNew').click(); },
       importPayload: function (obj) {
         /* the same rule the real import handler uses */
         var norm = normalizeState(typeof obj === 'string' ? JSON.parse(obj) : obj);
