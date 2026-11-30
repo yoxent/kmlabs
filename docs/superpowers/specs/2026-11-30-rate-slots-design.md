@@ -340,6 +340,33 @@ defect being fixed, so it is stated as a rule rather than left to the widget: no
 code path in the slot dialog calls `rateCommit` or `addRateSet` unless a slot was
 specifically chosen.
 
+### What "nothing is written" does and does not cover
+
+It cannot cover the live rates, and it does not pretend to. A rate edit calls
+`save()` on every keystroke, so by the time the bar is up the new figures are
+already the shop's figures on every device. Measured: changing the PLA spool
+price from 900 to 950 moved the server revision 6884 → 6885 with the draft still
+open. Cancelling the slot dialog cannot undo that, and offering a button that
+implied it could would be a lie.
+
+So the rule is stated in terms of what the button owns:
+
+| Thing | When it lands | Cancel's effect |
+|---|---|---|
+| the live rates | on each keystroke, before the dialog | unchanged — cancel does not revert them |
+| the saved slot | only when a slot is chosen | **nothing is written** |
+| cost captured onto older orders | when a slot is chosen | **nothing is captured** |
+
+The third row is a decision, not a side effect. `snapshotQuoteCosts` fills in the
+cost of orders saved before costs were recorded, using the rates in force before
+the edit. Those figures must be captured while the old rates are still known, so
+"after a slot is chosen" is the last moment that works — but it is still the
+right moment, because a capture is history the shop asked for by keeping the
+slot, and an abandoned draft should not quietly rewrite 72 orders.
+
+Discard keeps its current meaning and scope: it puts the pre-edit rates back.
+It does not delete a slot, and it does not un-capture a cost.
+
 ### The Saved rates card
 
 A card at the top of the Calculator tab (`#panel-calculator`, beside the existing
@@ -444,10 +471,13 @@ and the new boundary:
     the live rates keep the edit, the library keeps its count, and the draft bar
     stays up
 26. editing a product's labour cost opens the draft bar; editing its name does not
+27. cancelling the slot dialog captures no cost onto a saved order that had none,
+    and choosing a slot does — the two paths differ by exactly that write
 
 That first test is the regression guard for the defect: it fails against the
 current code (measured: library 3 → 4) and passes once the dialog owns the
-commit.
+commit. The third test exists because "writes nothing" is only true if it is
+checked; it is the difference between the two ways out of the dialog.
 
 ## Verification
 
@@ -467,3 +497,5 @@ Beyond `npm test`, by hand on `npm run pg:dev`:
   name stays, and the product card's heading is unchanged
 - overwrite a slot and confirm the dialog names both the orders and the products
   it affects, rather than only the orders
+- cancel the slot dialog and confirm an order that had no recorded cost still has
+  none, then choose a slot and confirm it now has one
