@@ -1362,22 +1362,20 @@
   .btn.icon.cust-info:hover{color:var(--ink)}
   .demand-card{width:min(520px,100%);display:flex;flex-direction:column;max-height:min(640px,calc(100vh - 40px))}
   .demand-card .modal-body{flex:none}
-  .demand-scroll{flex:1 1 auto;min-height:0;overflow:auto;margin-top:4px}
-  .cost-card .cost-panels{
-    display:grid;
-    grid-template-columns:1fr 1fr;
-    gap:10px;
-    align-items:start;
-  }
-  .cost-card .cost-panels .field-panel{margin:0}
+  .demand-scroll{flex:1 1 auto;min-height:0;overflow:auto;margin-top:4px;padding-right:8px}
+  /* Cost modal reuses demand sections/lists so shell and body share one rhythm. */
+  .cost-card .demand-list li.is-total .demand-name,
+  .cost-card .demand-list li.is-total .demand-qty{font-weight:680;color:var(--ink)}
   .cost-card .cost-mismatch{
-    margin-top:10px;
+    margin-top:12px;
     font-size:12px;
     color:var(--km-muted);
     line-height:1.4;
   }
-  @media (max-width:720px){
-    .cost-card .cost-panels{grid-template-columns:1fr}
+  /* Reservation tips sit on list rows; the list cannot clip them. */
+  .cost-card .demand-list{overflow:visible}
+  .cost-card .demand-name .sect-tip:focus-visible{
+    outline:2px solid var(--ring);outline-offset:2px;border-radius:3px;
   }
   .demand-section{margin-top:16px}
   .demand-section h3{
@@ -7929,7 +7927,8 @@
     var loss = !!(t && t.totalLoss);
     var rows = [
       ["Material", loss ? t.batchMaterial : t.material],
-      ["Machine time", loss ? t.batchMachine : t.machine],
+      ["Electricity", loss ? t.batchElectricity : t.electricity],
+      ["Machine cost", loss ? t.batchMachineCost : t.machineCost],
       ["Labor", loss ? t.batchLabor : t.labor]
     ];
     if (!loss) {
@@ -16620,23 +16619,50 @@
     }
     costEls.lead.textContent = lead;
 
-    var html = "<div class=\"cost-panels\">";
-    html += "<div class=\"field-panel\"><p class=\"mini-h\">Totals</p>"
-      + "<div class=\"kv\"><span>Total filament</span><b>" + esc(gramsLoose(summary.grams)) + "</b></div>"
-      + "<div class=\"kv\"><span>Total print time</span><b>" + esc(minutes(summary.minutes)) + "</b></div>"
-      + "<div class=\"kv\"><span>Manufacturing cost</span><b>" + esc(money(summary.recomputedCost)) + "</b></div>"
-      + "</div>";
-
-    html += "<div class=\"field-panel\"><p class=\"mini-h\">Cost breakdown</p><table><tbody>";
+    function costListRow(label, value, extraClass) {
+      return "<li" + (extraClass ? " class=\"" + extraClass + "\"" : "") + ">"
+        + "<span class=\"demand-name\">" + esc(label) + "</span>"
+        + "<span class=\"demand-qty\">" + esc(value) + "</span></li>";
+    }
+    function costListRowWithTip(label, value, tip) {
+      return "<li>"
+        + "<span class=\"demand-name\"><span class=\"sect-tip\" tabindex=\"0\">" + esc(label)
+        + "<span class=\"sect-tip-box\" role=\"tooltip\">" + esc(tip) + "</span></span></span>"
+        + "<span class=\"demand-qty\">" + esc(value) + "</span></li>";
+    }
     function alwaysCostRow(label, amount) {
-      return "<tr><td>" + esc(label) + "</td><td>" + esc(money(amount || 0)) + "</td></tr>";
+      return costListRow(label, money(amount || 0));
     }
     function costRowIfPositive(label, amount) {
       if (!amount) return "";
-      return "<tr><td>" + esc(label) + "</td><td>" + esc(money(amount)) + "</td></tr>";
+      return costListRow(label, money(amount));
     }
+
+    var html = "<section class=\"demand-section\"><h3>Totals</h3><ul class=\"demand-list\">";
+    html += costListRow("Total filament", gramsLoose(summary.grams));
+    html += costListRow("Total print time", minutes(summary.minutes));
+    html += costListRowWithTip(
+      "Filament cost",
+      money(summary.material),
+      "What those grams cost at each quote's rates. Set this aside to restock filament."
+    );
+    html += costListRowWithTip(
+      "Electricity",
+      money(summary.electricity),
+      "Power used for the print hours. Set this aside for the electricity bill."
+    );
+    html += costListRowWithTip(
+      "Machine cost",
+      money(summary.machineCost),
+      "Printer wear and maintenance for those hours. Set this aside for the machines."
+    );
+    html += costListRow("Manufacturing cost", money(summary.recomputedCost));
+    html += "</ul></section>";
+
+    html += "<section class=\"demand-section\"><h3>Cost breakdown</h3><ul class=\"demand-list\">";
     html += alwaysCostRow("Material", summary.material);
-    html += alwaysCostRow("Machine time", summary.machine);
+    html += alwaysCostRow("Electricity", summary.electricity);
+    html += alwaysCostRow("Machine cost", summary.machineCost);
     html += alwaysCostRow("Labor", summary.labor);
     html += costRowIfPositive("Design / setup", summary.design);
     html += costRowIfPositive("Hardware / inserts", summary.hardware);
@@ -16648,9 +16674,8 @@
     html += costRowIfPositive("Other", summary.other);
     html += alwaysCostRow("Failure allowance", summary.failure);
     html += costRowIfPositive("Recorded (product removed)", summary.removed);
-    html += "<tr class=\"sum\"><td>Manufacturing cost</td><td>"
-      + esc(money(summary.recomputedCost)) + "</td></tr>";
-    html += "</tbody></table></div></div>";
+    html += costListRow("Manufacturing cost", money(summary.recomputedCost), "is-total");
+    html += "</ul></section>";
 
     var cardCost = recordProfitStats().cost;
     if (Math.abs(cents(summary.recomputedRaw) - cents(cardCost)) >= 0.005) {

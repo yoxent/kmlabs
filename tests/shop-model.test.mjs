@@ -30,6 +30,7 @@ import {
   hslToRgb,
   colorNameFor,
   normalizeMaterialRequirement,
+  printerHourlySplit,
   printerPerHour,
   printersFromInputs,
   resolvePrinterId,
@@ -476,6 +477,57 @@ test("a stored labor cost replaces hands-on minutes", () => {
     laborBasis: "per_unit",
   }, rates);
   assert.equal(piece.labor, 5);
+});
+
+test("printerHourlySplit adds to printerPerHour", () => {
+  const printer = { watts: 150, purchasePrice: 50000, lifeHours: 5000, maintPerHour: 2 };
+  const kwh = 16;
+  const split = printerHourlySplit(printer, kwh);
+  assert.equal(split.electricityPerHour, 150 / 1000 * 16);
+  assert.equal(split.machineCostPerHour, 50000 / 5000 + 2);
+  assert.equal(split.perHour, split.electricityPerHour + split.machineCostPerHour);
+  assert.equal(printerPerHour(printer, kwh), split.perHour);
+});
+
+test("printerRates exposes the hourly split on each printer", () => {
+  const rates = deriveRates({
+    watts: 150, kwh: 16, printerPrice: 50000, lifeHours: 5000, maintPerHour: 2,
+    wastePct: 0, pricePerKg: 1000,
+  });
+  const p = rates.printers[0];
+  assert.equal(p.electricityPerHour + p.machineCostPerHour, p.perHour);
+});
+
+test("pieceCost electricity and machineCost sum to machine", () => {
+  const rates = deriveRates({
+    watts: 150, kwh: 16, printerPrice: 50000, lifeHours: 5000, maintPerHour: 2,
+    wastePct: 0, failurePct: 0, pricePerKg: 1000, laborRate: 0,
+  });
+  const piece = pieceCost({
+    batchQuantity: 1,
+    successfulQuantity: 1,
+    parts: [{ minutes: 60, durationBasis: "per_batch" }],
+    laborCost: 0,
+    materialRequirements: [],
+  }, rates);
+  assert.equal(piece.electricity + piece.machineCost, piece.machine);
+  assert.equal(piece.batchElectricity + piece.batchMachineCost, piece.batchMachine);
+  assert.equal(piece.batchElectricity, rates.printers[0].electricityPerHour);
+  assert.equal(piece.batchMachineCost, rates.printers[0].machineCostPerHour);
+});
+
+test("unsplittable perHour rates put all money on machineCost", () => {
+  const rates = { perHour: 12, failurePct: 0, laborPerMinute: 0, filaments: [], pricing: {} };
+  const piece = pieceCost({
+    batchQuantity: 1,
+    successfulQuantity: 1,
+    parts: [{ minutes: 30, durationBasis: "per_batch" }],
+    laborCost: 0,
+    materialRequirements: [],
+  }, rates);
+  assert.equal(piece.electricity, 0);
+  assert.equal(piece.machineCost, 6);
+  assert.equal(piece.machine, 6);
 });
 
 test("a saved machine with no printer list is one printer at the same hourly rate", () => {
@@ -3151,6 +3203,13 @@ function moneyCents(n) {
   return Math.round((Number(n) || 0) * 100) / 100;
 }
 
+function assertMachineSplitSum(electricity, machineCost, machine) {
+  assert.ok(
+    Math.abs((electricity + machineCost) - machine) <= 0.01,
+    `electricity+machineCost should match machine: ${electricity}+${machineCost} vs ${machine}`
+  );
+}
+
 test("manufacturing breakdown of an empty book is zeros", () => {
   const out = quoteManufacturingBreakdown([], () => null, () => null, {
     rates: RATES2,
@@ -3160,6 +3219,8 @@ test("manufacturing breakdown of an empty book is zeros", () => {
   assert.equal(out.grams, 0);
   assert.equal(out.minutes, 0);
   assert.equal(out.material, 0);
+  assert.equal(out.electricity, 0);
+  assert.equal(out.machineCost, 0);
   assert.equal(out.machine, 0);
   assert.equal(out.labor, 0);
   assert.equal(out.removed, 0);
@@ -3196,7 +3257,7 @@ test("manufacturing breakdown scales pieceCost by qty at the quote's rate slot",
   assert.equal(out.grams, (t.grams / t.successfulQuantity) * 3);
   assert.equal(out.minutes, (t.minutes / t.successfulQuantity) * 3);
   const labelSum = Object.values(out.otherByLabel).reduce((a, v) => a + v, 0);
-  assert.equal(out.recomputedCost, out.material + out.machine + out.labor + out.design
+  assert.equal(out.recomputedCost, out.material + out.electricity + out.machineCost + out.labor + out.design
     + out.hardware + out.finishing + out.packaging + out.other + out.failure + out.removed + labelSum);
   assert.equal(out.slotsWithoutProducts, false);
 });
@@ -3269,6 +3330,86 @@ test("a custom line adds nothing to the manufacturing breakdown", () => {
   );
   assert.equal(out.recomputedCost, 0);
   assert.equal(out.recordedCost, 0);
+});
+
+test("manufacturing breakdown exposes electricity and machineCost that sum to machine", () => {
+  const src = {
+    filaments: [PLA],
+    watts: 150, kwh: 16, printerPrice: 50000, lifeHours: 5000, maintPerHour: 2,
+    wastePct: 0, failurePct: 0, laborRate: 0,
+  };
+  const product = Object.assign({}, SIMPLE_PRODUCT, {
+    parts: [{ minutes: 60, durationBasis: "per_batch" }],
+    laborCost: 0,
+  });
+  const slot = {
+    id: "rs1", name: "Slot", at: "2026-11-01T00:00:00.000Z",
+    inputs: rateSetInputs(src),
+    products: rateSetProducts([product]),
+  };
+  const quote = {
+    id: "q1", rateSetId: "rs1",
+    lines: [{ id: "l1", productId: product.id, qty: 2, unitPrice: 100 }],
+  };
+  const out = quoteManufacturingBreakdown(
+    [quote],
+    (id) => (id === product.id ? product : null),
+    (id) => (id === "rs1" ? slot : null),
+    { rates: deriveRates(src), products: [product] },
+  );
+  assertMachineSplitSum(out.electricity, out.machineCost, out.machine);
+  assert.ok(out.electricity > 0);
+  assert.ok(out.machineCost > 0);
+});
+
+test("deleted-product floor uses the first printer rate, not id printer", () => {
+  const src = {
+    filaments: [PLA],
+    wastePct: 0,
+    failurePct: 0,
+    laborRate: 0,
+    kwh: 10,
+    printers: [
+      { id: "prnA", name: "A", watts: 2000, purchasePrice: 0, lifeHours: 1, maintPerHour: 0 },
+      { id: "printer", name: "Shop", watts: 0, purchasePrice: 0, lifeHours: 1, maintPerHour: 5 },
+    ],
+  };
+  const rates = deriveRates(src);
+  assert.equal(rates.printers[0].id, "prnA");
+  assert.equal(resolvePrinterId("", rates.printers), "printer");
+  const line = { qty: 1, production: "Case PLA 100g · 60min" };
+  const out = quoteManufacturingBreakdown(
+    [{ id: "q1", lines: [line] }],
+    () => null,
+    () => null,
+    { rates, products: [] },
+  );
+  const first = rates.printers[0];
+  const floorMachine = moneyCents(first.electricityPerHour + first.machineCostPerHour);
+  const wrongMachine = moneyCents(rates.printers[1].perHour);
+  assert.equal(floorMachine, moneyCents(rates.perHour));
+  assert.notEqual(floorMachine, wrongMachine);
+  assertMachineSplitSum(out.electricity, out.machineCost, out.machine);
+  assert.equal(out.machine, floorMachine);
+  assert.equal(out.electricity, moneyCents(first.electricityPerHour));
+  assert.equal(out.machineCost, moneyCents(first.machineCostPerHour));
+});
+
+test("deleted-product recovered floor puts combined perHour on machineCost", () => {
+  const line = {
+    qty: 1,
+    production: "Case PLA 100g · 60min",
+  };
+  const rates = deriveRates({ filaments: [PLA], watts: 0, kwh: 0, printerPrice: 0, lifeHours: 1, maintPerHour: 10, wastePct: 0 });
+  const out = quoteManufacturingBreakdown(
+    [{ id: "q1", lines: [line] }],
+    () => null,
+    () => null,
+    { rates: rates, products: [] },
+  );
+  assert.equal(out.electricity, 0);
+  assert.equal(out.machineCost, out.machine);
+  assert.ok(out.machine > 0);
 });
 
 test("a total-loss line adds batch components once, not times qty", () => {

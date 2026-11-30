@@ -264,6 +264,12 @@ test("every summary card starts its text at the same origin", () => {
   assert.match(css, /\.cust-stat\{[^}]*padding:12px 14px/);
 });
 
+test("customers cost Totals reservation tips are present in source", () => {
+  assert.match(html, /Set this aside to restock filament/);
+  assert.match(html, /Set this aside for the electricity bill/);
+  assert.match(html, /Set this aside for the machines/);
+});
+
 test("the count inside the flag circle is nudged onto the circle's centre", () => {
   /* A digit draws no descender, so its ink sits at the top of the font's line
      box. Centring the line box — which is what align-items:center does — leaves
