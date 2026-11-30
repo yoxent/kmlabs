@@ -73,13 +73,78 @@ twin on the very next save.
 
 One list of named rate slots that behaves like saved games:
 
-- edit a rate on the Calculator **or** the Materials tab and it becomes a draft
+- edit a rate on the Calculator, the Materials tab, **or a product's costing
+  fields** and it becomes a draft
 - **Save to slot** writes the draft into a slot, new or existing
 - **Load** puts a slot's rates back on screen, so a slot can be edited and
   overwritten
 - **Cancel** at any point writes nothing at all
 - a slot's name and figures can be changed without the library ending up with
   two entries that claim to be the same thing
+- a slot also carries what each product costs to make, so the suggested selling
+  price it restores is the one it saved
+
+## Products are part of a rate
+
+The Calculator's own tips say so: "Labor is a cost on each product, per piece or
+for the batch." A slot that restores electricity and spool prices but not the
+labor basis would restore a suggested price that never existed.
+
+So a slot grows a second half, keyed by product id:
+
+```
+slot.products = [
+  { id, laborCost, laborBasis, design, hardware, finishing, packaging,
+    otherCosts: [ { id, amount } ],          // name is not a rate — see below
+    batchQuantity, successfulQuantity,
+    materials: [ { id, materialId, grams, basis } ],
+    parts:     [ { id, minutes, assemblyMin, basis } ] },
+  ...
+]
+```
+
+`otherCosts` is included, with its **amounts** but not its names. Measured
+against `pieceCost`, an other line is live money, not decoration:
+
+| change | cost |
+|---|---|
+| base product | ₱58.05 |
+| the one other line removed | ₱48.05 |
+| its amount 10 → 25 | ₱73.05 |
+| a second line of ₱7 added | ₱65.05 |
+
+Removing a line moves the cost, so the list has to be replaced rather than
+merged by id: a slot missing a line is a slot where that line did not exist.
+Names are dropped from the copy because `otherCostLines` sums `amount` and never
+reads `name` — a slot carrying names would be bytes that decide nothing, and it
+would rename the shop's lines on a load.
+
+### What a slot does not carry
+
+These are the product's definition, not its rates, and a load must not touch them:
+
+- `name`, `label`, and every part's name
+- `isPrintText`, colour palettes, `showInOrderForm`, `roundPrice`
+- `packaging`'s wrap description, if one is added later
+
+A slot that stored a product's name would rename products on overwrite. The rule
+is stated as a list rather than "everything else" so a later field is a decision
+someone makes, not a silent inclusion.
+
+### Matching a slot's products to the live ones
+
+By `id`. A product the slot names has its costing fields set on the live product.
+A product the slot does not name is **left at its current figures** — it did not
+exist when the slot was saved, and inventing figures for it would be worse than
+leaving it alone. A product in the slot that the live list no longer has is
+skipped: the shop deleted it, and a load does not resurrect a product.
+
+### Size
+
+Measured on the copy's 6 products: 3,658 bytes per slot for the product half,
+against 2,393 for `inputs`. At the 60-slot cap that is ~363 KB added to a record
+that already reaches ~2.2 MB at 1000 orders. The cap stays at 60: this is linear,
+bounded, and not the largest thing in the row.
 
 ## Non-goals
 
@@ -89,28 +154,68 @@ One list of named rate slots that behaves like saved games:
   `costSnapshot` are untouched; this only changes how the library is edited.
 - No undo stack. Overwrite keeps the previous figures in the confirm dialog's
   wording ("PLA ₱800 → ₱900"), not in storage.
-- No change to `state.version`, and no migration. `rateSets` keeps its shape.
+- A slot does not carry what defines a product — names, labels, print-text
+  flags, palettes, `showInOrderForm`, `roundPrice` — so loading one never renames
+  or reshapes a product. See *What a slot does not carry*.
+- No change to `state.version`, and no migration. `rateSets` keeps its shape; a
+  set with no `products` half is a slot saved before this change, and loads its
+  rates only.
 
 ## Model changes (`lib/shop-model.mjs`)
 
 ### `upsertRateSet` gains an explicit slot
 
 Today it matches on fingerprint, which is right for "save these rates" and wrong
-for "overwrite this slot". It gains an optional `slotId`:
+for "overwrite this slot". It gains an optional `slotId` and the product half:
 
 ```js
-upsertRateSet(rateSets, inputs, name, slotId)
+upsertRateSet(rateSets, inputs, name, slotId, products)
 ```
 
 | Call | Behaviour |
 |---|---|
 | `slotId` empty | today's behaviour: match identical figures, else append |
-| `slotId` names an existing set | **replace that set's `inputs`** (and `name` when one is given), keep its `id` and move `at` to now |
+| `slotId` names an existing set | **replace that set's `inputs` and `products`** (and `name` when one is given), keep its `id` and move `at` to now |
 | `slotId` names nothing | append a new set with `slotId` as its id, so an offline overwrite keeps the identity the page intended |
 
 `at` moves to now on overwrite: the set's figures changed, and a date that
 stayed put would claim the old figures. `name` is left alone when the caller
 passes `""`, because an overwrite should not silently drop a name the shop chose.
+
+The "same rates again" check compares **both halves**. Two saves with the same
+electricity but different labour are different slots; today's fingerprint would
+call them the same and quietly keep the first.
+
+### `rateSetProducts(products)` — the product half of a slot
+
+The inverse of `rateSetInputs`, extracting only the costing fields listed under
+*Products are part of a rate*. It drops names, flags, and palettes, normalises
+each figure with the same readers `pieceCost` uses, and keys rows by id so two
+saves order them the same way. `rateSetFingerprint` extends to include it.
+
+Two rules, because they decide what "the same rates" means:
+
+- a product **absent** from the list is not comparable by name or index, only by
+  id, so a slot saved before a product existed does not read as a change
+- `otherCosts` is compared and stored **without** names, so renaming a line does
+  not make a slot look different
+
+### `productsWithRateSet(products, slotProducts)` — loading one back
+
+Per product id:
+
+| Case | Result |
+|---|---|
+| product in both | its costing fields are replaced by the slot's |
+| product only live | left at its current figures |
+| product only in the slot | skipped; a load does not resurrect a deleted product |
+
+Within a product, `materials` and `parts` are matched by row id. A row the slot
+names takes the slot's figures; a row only live keeps its own; a row only in the
+slot is skipped, for the same reason a whole product is.
+
+Name, labels, flags, palettes and `roundPrice` on the live product are untouched,
+always.
 
 ### `mergeRateSets` keeps one entry per id
 
@@ -192,10 +297,42 @@ place and a second copy would drift. It does not type a phrase to confirm; the
 only destructive act inside it (overwrite) goes through `openConfirm` with the
 order count named.
 
+### What starts a draft
+
+Today only the Calculator and Materials fields call `rateMarkEdited()`. With
+products in scope, the Products tab has to join them, or a product edit would be
+saved silently and "include products" would be true of the slot and false of the
+draft.
+
+The boundary is the costing fields listed above, not the whole product. These
+call `rateMarkEdited()`:
+
+| Location | Fields |
+|---|---|
+| Products tab, product card | labor cost and basis, design, hardware, finishing, packaging, any other line's amount, batch and successful quantity |
+| Products tab, material row | grams, material, per-piece / this-batch basis |
+| Products tab, part row | minutes, assembly minutes, and their basis, printer |
+
+These do not, because a slot does not carry them: name, labels, `isPrintText`,
+colour palettes, `showInOrderForm`, `roundPrice`, adding or removing a product,
+adding or removing a material or part row.
+
+Adding a row is a deliberate structural edit whose figures default to zero, and a
+slot can only describe rows it saved; marking it would open a draft that could
+not be saved without inventing figures. Removing a product is likewise a
+deletion, not a rate.
+
 ### The draft bar
 
 `Save rates` becomes `Save to slot…` and opens the dialog. `Discard changes`
-stays. `rateDraftBarText` keeps its wording.
+stays. `rateDraftBarText` keeps its wording except that its summary can name a
+product: `Labor on Pop Grip changed. …`, using the product's name, because "Labor
+changed" does not say which of six products.
+
+`rateDirtySummary` gains the same treatment for product figures. It compares the
+`products` snapshot in `RATE_BASE` against the live list, field by field, and
+names up to two products plus a count:
+`Labor on Pop Grip, grams on Switch Clicker, and 2 more products changed.`
 
 **Cancel now means cancel.** Closing the dialog, pressing Escape, or clicking the
 backdrop leaves the draft exactly as it was and writes nothing. This is the
@@ -232,16 +369,34 @@ decides what happens to a draft.
 
 ### The overwrite confirm
 
-Overwriting a slot whose id is referenced by a saved order is destructive to
-history, so it asks first:
+Overwriting a slot reverts two things at once — the shop rates and every
+product's costing figures — so it asks first and names both counts:
 
 | Situation | Dialog |
 |---|---|
-| no saved order at that slot | `Overwrite <name>?` · body names the figures that change · no warn line |
+| nothing depends on the slot | `Overwrite <name>?` · body lists the figures that change · no warn line |
 | N saved orders at that slot | same, plus `N saved orders are recorded at these rates. Their recorded costs do not change, but the old figures will not be recoverable from this slot.` |
+| M products' figures would change | same, plus `M products return to the figures this slot saved.` |
 
-The order count is `rateSetUsage(quotes, slotId)`, a small model function so the
-number is testable rather than counted in a render pass.
+The counts are `rateSetUsage(quotes, slotId)` and `rateSetProductChanges(products, slot)`,
+both small model functions so the numbers are tested rather than counted in a
+render pass. `rateSetProductChanges` compares only the costing fields a slot
+carries, so a product whose name was edited is not counted as changed.
+
+### `rateInputKey` has to include products
+
+`RATE_BASE` is the draft's baseline — what Discard returns to and what the draft
+is compared against. It is built by `rateInputKey()`, which today returns
+`{ inputs }`. If products are part of a rate, the baseline must be `{ inputs,
+products }` or:
+
+- Discard would put the spool prices back and leave every product edit standing,
+  which is the worst of both
+- a product-only edit would never open a draft at all, because the bar is shown
+  when `RATE_BASE !== rateInputKey()`
+
+The products half of the key is the costing fields only, in the same normalised
+form the slot stores, so a rename does not open a draft.
 
 ## Tests
 
@@ -263,14 +418,36 @@ Model (`tests/shop-model.test.mjs`):
     spool at its current price, rather than deleting it
 14. `inputsWithRateSet` keeps the palette on a spool it names
 
-Client behaviour worth a browser test (`e2e/`), because it is the reported bug:
+Products in a slot:
 
-15. editing a spool price, pressing Save to slot…, and cancelling writes nothing:
+15. `rateSetProducts` keeps the costing fields and drops name, flags and palettes
+16. `rateSetProducts` drops an other line's name but keeps its amount
+17. two saves with the same electricity but different labour make two slots
+18. a product-only change makes a different fingerprint
+
+Loading products back:
+
+19. `productsWithRateSet` restores labour, grams, minutes, and each other amount
+20. it leaves a product the slot does not name at its current figures
+21. it does not resurrect a product the shop deleted
+22. it leaves a live product's name, `isPrintText`, palette and `roundPrice`
+    alone, including when the slot's copy holds different values
+23. a part the slot does not name keeps its own minutes
+24. an other line the slot does not carry is gone after a load — the list is
+    replaced, not merged, because removing a line moves the cost (measured:
+    ₱58.05 → ₱48.05)
+
+Client behaviour worth a browser tests (`e2e/`), because it is the reported bug
+and the new boundary:
+
+25. editing a spool price, pressing Save to slot…, and cancelling writes nothing:
     the live rates keep the edit, the library keeps its count, and the draft bar
     stays up
+26. editing a product's labour cost opens the draft bar; editing its name does not
 
-That test is the regression guard for the defect: it fails against the current
-code (measured: library 3 → 4) and passes once the dialog owns the commit.
+That first test is the regression guard for the defect: it fails against the
+current code (measured: library 3 → 4) and passes once the dialog owns the
+commit.
 
 ## Verification
 
@@ -284,3 +461,9 @@ Beyond `npm test`, by hand on `npm run pg:dev`:
 - reload, and confirm the overwritten figures are still the ones on screen (this
   is what `mergeRateSets` gets wrong today)
 - Load a slot, confirm the Materials spool palettes are still there
+- change a product's labor, press Save to slot…, Load that slot from the card,
+  and confirm the labor figure and the suggested selling price are both back
+- rename a product and edit its grams, then Load a slot: the grams revert, the
+  name stays, and the product card's heading is unchanged
+- overwrite a slot and confirm the dialog names both the orders and the products
+  it affects, rather than only the orders
