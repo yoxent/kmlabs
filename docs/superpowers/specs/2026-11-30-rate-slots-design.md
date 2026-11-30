@@ -885,46 +885,6 @@ A row inside a product (`materials[]`, `parts[]`) is left without a label. A mis
 requirement row already has no figure of its own to explain, and a slot's product
 `label` plus its grams is enough to read the row.
 
-### G21 — A renamed product is fine, but a *deleted* one has no name left
-
-The construction above has one hole, and it is in the View sheet rather than in any
-figure.
-
-A slot stores `id`s. `productRateSet` labels its rows by looking the id up in the
-live list. If the shop has since **deleted** that product, there is nothing to look
-up, and the sheet can only print the id:
-
-```
-Products   6 · labour, grams and minutes
-  p9b391abbaf7d409b    labour ₱22.00/pc · 0.87 g · 22.5 min
-```
-
-Measured: a slot whose product is gone labels its row with the raw id. That is
-worse than unhelpful — it is the one row in the sheet most likely to matter,
-because a deleted product is exactly the line whose cost comes from the quoted
-production text (`deletedProductLineCost`).
-
-Fix: the slot stores a **display label** for each product, refreshed on `Update`:
-
-- `products[]` gains `label` — the product's name as it stood when the slot was
-  last updated
-- the label is used **only** for display in the View sheet, and **only** when the
-  live product cannot be found
-- it is never applied to a live product, never compared in the fingerprint, and
-  never merged between slots
-
-A slot's label therefore goes stale the moment a rename is typed and until `Update`
-is pressed — which is correct, and the same as every other figure in the slot. It is
-a record of what the slot said, not a live lookup.
-
-That is the same shape as `costSnapshot.basis`: a frozen label for reading, kept out
-of every calculation. The cost is bounded — six product names is roughly 120 bytes
-per slot, so ~7 KB at 60 slots, against the 3,658 the figures already take.
-
-A row inside a product (`materials[]`, `parts[]`) is left without a label. A missing
-requirement row already has no figure of its own to explain, and a slot's product
-`label` plus its grams is enough to read the row.
-
 ### What a slot does not carry
 
 These are the product's definition, not its rates, and applying a slot must never
