@@ -69,10 +69,13 @@ import {
   ratesFromSet,
   mergeRateSets,
   recostQuoteAtSet,
+  recostQuotesNamedAtSet,
   quotesForCustomerBook,
   recordedOrderProductSummary,
   quoteManufacturingBreakdown,
   quoteLineTotal,
+  discountedUnitPrice,
+  convertLineDiscount,
   quoteChargeLines,
   quoteFeeLines,
   migrateShopState,
@@ -90,6 +93,8 @@ import {
   quotesByNumberDesc,
   quoteMatchesQuery,
   colorsByName,
+  productsByName,
+  productNameMatches,
   normalizeTextPresets,
   textPresetsByName,
   findTextPreset,
@@ -759,6 +764,33 @@ test("a line discount comes off that line total and leaves the unit price alone"
   assert.equal(quoteLineTotal(quote.lines[0]), 180);
   assert.equal(quoteLineTotal(quote.lines[1]), 50);
   assert.equal(quoteGrandTotal(quote), 265);
+});
+
+test("a discount changes the unit price the box shows and not the price that was stored", () => {
+  const flat = { qty: 1, unitPrice: 189, discountMode: "amount", discountAmount: 40 };
+  assert.equal(discountedUnitPrice(flat), 149);
+  assert.equal(flat.unitPrice, 189);
+  /* A peso amount beside the unit price is per piece, so two pieces each lose 40. */
+  const each = { qty: 2, unitPrice: 189, discountMode: "amount", discountAmount: 40 };
+  assert.equal(discountedUnitPrice(each), 149);
+  assert.equal(quoteLineTotal(each), 298);
+  const whole = { qty: 2, unitPrice: 189, discountMode: "amount", discountAmount: 40, discountScope: "total" };
+  assert.equal(discountedUnitPrice(whole), 169);
+  assert.equal(quoteLineTotal(whole), 338);
+  const percent = { qty: 1, unitPrice: 189, discountPct: 10 };
+  assert.equal(discountedUnitPrice(percent), 170.1);
+  assert.equal(discountedUnitPrice({ qty: 1, unitPrice: 189, discountAmount: 0 }), 189);
+  assert.equal(discountedUnitPrice({ qty: 3, unitPrice: 100, discountPct: 0 }), 100);
+  assert.equal(quoteLineTotal({ qty: 1, unitPrice: 80, discountMode: "amount", discountAmount: 200 }), 0);
+});
+
+test("switching to a peso discount keeps it per piece and keeps what the buyer pays", () => {
+  const line = { qty: 4, unitPrice: 100, discountMode: "pct", discountPct: 10 };
+  convertLineDiscount(line, "amount");
+  assert.equal(line.discountMode, "amount");
+  assert.equal(line.discountScope, "piece");
+  assert.equal(line.discountAmount, 10);
+  assert.equal(quoteLineTotal(line), 360);
 });
 
 test("a line discount stays between nothing off and the whole line", () => {
@@ -2401,6 +2433,17 @@ test("a line that already has a cost is not re-captured", () => {
   assert.deepEqual(result.quotes[0].lines[0].costSnapshot, existing);
 });
 
+test("an order already on the slot being updated is not filled at the old rates", () => {
+  const quotes = [
+    { id: "on", rateSetId: "slot", lines: [{ id: "l1", productId: "p1", qty: 1, unitPrice: 500 }] },
+    { id: "off", lines: [{ id: "l2", productId: "p1", qty: 1, unitPrice: 500 }] },
+  ];
+  const result = snapshotQuoteCosts(quotes, findP1, RATES2, "slot");
+  assert.equal(result.quotes[0].lines[0].costSnapshot, undefined);
+  assert.ok(result.quotes[1].lines[0].costSnapshot);
+  assert.equal(result.captured, 1);
+});
+
 test("a line whose product is gone is left alone rather than invented", () => {
   const quotes = [{ id: "q1", lines: [{ id: "l1", productId: "missing", qty: 1, unitPrice: 500 }] }];
   const result = snapshotQuoteCosts(quotes, findP1, RATES2);
@@ -2614,6 +2657,56 @@ test("a line whose product is gone keeps the cost it had", () => {
   const moved = recostQuoteAtSet(quote, set17, () => null);
   assert.equal(moved.changed, 0);
   assert.deepEqual(moved.quote.lines[0].costSnapshot, snap);
+});
+
+test("updating a slot recosts the orders that name it and keeps the old figure", () => {
+  const withPrinter = (kwh) => ({
+    filaments: [PLA],
+    kwh: kwh,
+    printers: [{ id: "printer", name: "A1", watts: 350, purchasePrice: 30000, lifeHours: 5000, maintPerHour: 2 }],
+  });
+  const printed = {
+    ...SIMPLE_PRODUCT,
+    id: "p2",
+    parts: [{ id: "a", name: "Body", minutes: 120, materialId: "pla", grams: 20 }],
+    printerId: "printer",
+  };
+  const idle = {
+    ...SIMPLE_PRODUCT,
+    id: "p3",
+    parts: [{ id: "a", name: "Body", minutes: 0, materialId: "pla", grams: 20 }],
+  };
+  const before = upsertRateSet([], withPrinter(17), "Before").set;
+  const after = upsertRateSet([], withPrinter(30), "After", before.id).set;
+  const other = upsertRateSet([], withPrinter(17), "Other").set;
+  const find = (id) => (id === "p2" ? printed : id === "p3" ? idle : null);
+  const named = {
+    id: "on",
+    rateSetId: before.id,
+    lines: [
+      { id: "moved", productId: "p2", qty: 2, unitPrice: 500, costSnapshot: captureLineCost(printed, ratesFromSet(before)) },
+      { id: "still", productId: "p3", qty: 1, unitPrice: 80, costSnapshot: captureLineCost(idle, ratesFromSet(before)) },
+    ],
+  };
+  const elsewhere = {
+    id: "off",
+    rateSetId: other.id,
+    lines: [{ id: "other", productId: "p2", qty: 1, unitPrice: 500, costSnapshot: captureLineCost(printed, ratesFromSet(other)) }],
+  };
+  const was = named.lines[0].costSnapshot.unitCost;
+  const idleCost = named.lines[1].costSnapshot.unitCost;
+  const otherCost = elsewhere.lines[0].costSnapshot.unitCost;
+  const result = recostQuotesNamedAtSet([named, elsewhere], after, find);
+  assert.equal(result.recosted, 1);
+  assert.equal(result.quotes[1], elsewhere, "an order on another slot is not rewritten");
+  const moved = result.quotes[0].lines[0];
+  const still = result.quotes[0].lines[1];
+  assert.notEqual(moved.costSnapshot.unitCost, was);
+  assert.equal(moved.costHistory[0].unitCost, was);
+  assert.equal(moved.unitPrice, 500);
+  assert.equal(still.costSnapshot.unitCost, idleCost);
+  assert.equal(still.costHistory, undefined);
+  assert.equal(elsewhere.lines[0].costSnapshot.unitCost, otherCost);
 });
 
 test("rate sets merge as a union, so a stale page cannot erase the library", () => {
@@ -3582,6 +3675,20 @@ test("two colours with one name keep a fixed order between renders", () => {
 test("an unset or malformed palette sorts to an empty list", () => {
   assert.deepEqual(colorsByName(null), []);
   assert.deepEqual(colorsByName(undefined), []);
+});
+
+test("products are listed by name, and a query matches that name", () => {
+  const catalog = [
+    { id: "b", name: "Switch Clicker" },
+    { id: "a", name: "Callelily" },
+    { id: "c", name: "Katinko 3g" },
+  ];
+  assert.deepEqual(productsByName(catalog).map((p) => p.name), ["Callelily", "Katinko 3g", "Switch Clicker"]);
+  assert.deepEqual(productsByName(null), []);
+  assert.equal(productNameMatches("Katinko 3g Hinge", "  KAT "), true);
+  assert.equal(productNameMatches("Callelily", "kat"), false);
+  assert.equal(productNameMatches("Custom item", ""), true);
+  assert.equal(productNameMatches("Custom item", "   "), true);
 });
 
 /* ---------------- the saved-quote search box ---------------- */

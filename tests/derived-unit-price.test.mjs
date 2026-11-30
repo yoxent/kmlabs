@@ -133,6 +133,8 @@ test("a locked order's hint is the agreed price, not the suggestion", () => {
   const hint = fnBody(html, "unitPriceHint(line, quote)");
   assert.ok(hint.indexOf("quoteIsLocked") < hint.indexOf("Suggested price at "), "the lock is decided before the suggestion");
   assert.match(hint, /Agreed price/);
+  assert.match(hint, /After the discount/, "a discount is named when the box is no longer the suggested price");
+  assert.ok(hint.indexOf("unitPriceIsDiscounted") < hint.indexOf("Suggested price at "), "the discount is decided before the plain suggestion");
 });
 
 test("the client's quoteIsLocked matches isCompleted for the same status triples", () => {
@@ -204,6 +206,16 @@ test("opening a quote that names no slot does not write its price", () => {
   assert.match(price, /if \(!id\) return null/);
   const body = fnBody(html, "renderQuoteLines()");
   assert.equal(body.slice(0, 500).includes("save()"), false, "redrawing the lines does not save the order");
+});
+
+test("the quote line's product list is a search box", () => {
+  const body = fnBody(html, "renderQuoteLines()");
+  assert.match(body, /data-product-search/);
+  assert.equal(body.includes("data-lf=\"productId\""), false, "the item field is no longer a native select");
+  const rows = fnBody(html, "productPickRows(query)");
+  assert.match(rows, /productsByName\(state\.products\)/);
+  assert.match(rows, /productNameMatches\(p\.name, query\)/);
+  assert.equal(rows.includes("Custom item"), false, "the list is only the catalog");
 });
 
 test("the client does not declare its own sellingPrice", () => {

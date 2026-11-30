@@ -398,6 +398,8 @@
     flex:none;width:auto;min-width:2.9rem;padding:8px 20px 8px 8px;font-size:13px;
     background-position:calc(100% - 12px) calc(50% - 1px), calc(100% - 7px) calc(50% - 1px);
   }
+  .ctl.disc select[data-lf="discountScope"]{min-width:6.5rem}
+  .ctl.disc select[hidden]{display:none}
   .ctl.disc input{padding-right:10px}
   input:hover,select:hover{border-color:var(--line-hover)}
   input:focus,select:focus{outline:none;border-color:var(--km-accent);box-shadow:var(--focus)}
@@ -947,7 +949,7 @@
     display:grid;
     /* The discount column carries a %/₱ select in front of its number, so it
        needs about a select's width more than the other fields. */
-    grid-template-columns:minmax(3.4rem,0.55fr) minmax(5rem,0.9fr) minmax(6.9rem,1.15fr) minmax(5.2rem,0.9fr);
+    grid-template-columns:minmax(3.4rem,0.5fr) minmax(5rem,0.8fr) minmax(13.5rem,1.7fr) minmax(4.8rem,0.75fr);
     gap:8px;align-items:end;
   }
   .litem [data-qdel]{justify-self:end}
@@ -4074,9 +4076,11 @@
       name: typeof l.name === "string" && l.name.trim() ? l.name : "Item",
       qty: Math.max(1, Math.round(num(l.qty, 1))),
       unitPrice: Math.max(0, num(l.unitPrice, 0)),
-      /* What the discount is measured in: a percent of the line (what every
-         line meant before a flat amount existed) or a peso amount off it. */
+      /* What the discount is measured in: a percent of the price, or a peso
+         amount. A peso amount is per piece unless discountScope says the whole
+         quantity. */
       discountMode: l.discountMode === "amount" ? "amount" : "pct",
+      discountScope: l.discountScope === "total" ? "total" : "piece",
       discountPct: clampLineDiscount(l.discountPct),
       discountAmount: clampLineDiscountAmount(l.discountAmount),
       production: typeof l.production === "string" ? l.production : "",
@@ -4380,7 +4384,8 @@
   function lineDiscountText(l) {
     if (lineDiscountMode(l) === "amount") {
       var off = clampLineDiscountAmount(l && l.discountAmount);
-      return off ? "−" + money(off) : "—";
+      if (!off) return "—";
+      return "−" + money(off) + (lineDiscountScope(l) === "piece" ? " each" : "");
     }
     var n = clampLineDiscount(l && l.discountPct);
     if (!n) return "—";
@@ -4563,7 +4568,7 @@
       isTest: q.isTest === true,
       rushFee: Math.max(0, num(q.rushFee, 0)),
       lines: (q.lines || []).map(function (l) {
-        return [l.name, l.qty, l.unitPrice, lineDiscountMode(l), l.discountPct, l.discountAmount, quoteColorText(l), l.printText || ""];
+        return [l.name, l.qty, l.unitPrice, lineDiscountMode(l), lineDiscountScope(l), l.discountPct, l.discountAmount, quoteColorText(l), l.printText || ""];
       }),
       total: Math.round(quoteTotal(q) * 100) / 100
     });
@@ -5641,13 +5646,62 @@
     return "current rates";
   }
 
+  function unitPriceIsDiscounted(line) {
+    if (!line) return false;
+    var listed = Math.max(0, num(line.unitPrice, 0));
+    return Math.round(discountedUnitPrice(line) * 100) !== Math.round(listed * 100);
+  }
+
   function unitPriceHint(line, quote) {
-    /* A locked order shows the price that was agreed, even when today's
-       suggestion is a different number. The suggestion is only named when the
-       field is actually following it. */
-    if (quoteIsLocked(quote)) return "Agreed price";
-    if (derivedUnitPrice(line, quote) !== null) return "Suggested price at " + quotePriceSlotLabel(quote);
-    return "";
+    /* The number in the box is the suggested or agreed price, until a discount
+       is written. Then it is that price after the discount, and the tip has to
+       say so or it names a figure the box is no longer showing. */
+    var locked = quoteIsLocked(quote);
+    var suggested = !locked && derivedUnitPrice(line, quote) !== null;
+    if (!unitPriceIsDiscounted(line)) {
+      if (locked) return "Agreed price";
+      if (suggested) return "Suggested price at " + quotePriceSlotLabel(quote);
+      return "";
+    }
+    var listed = money(Math.max(0, num(line && line.unitPrice, 0)));
+    var where = "";
+    if (lineDiscountMode(line) === "amount") {
+      where = lineDiscountScope(line) === "piece" ? " per piece" : " off the total quantity";
+    }
+    var lead = "After the discount" + where + ".";
+    if (locked) return lead + " Agreed price is " + listed + ".";
+    if (suggested) return lead + " Suggested price at " + quotePriceSlotLabel(quote) + " is " + listed + ".";
+    return lead + " The price before it is " + listed + ".";
+  }
+
+  /* The read-only unit price and its tip follow the discount without rebuilding
+     the row, so typing in the discount box does not drop the caret. */
+  function syncShownUnitPrice(row, line, quote) {
+    if (!row || !line) return;
+    var priceInput = row.querySelector('input[data-lf="unitPrice"]');
+    if (priceInput && priceInput.readOnly) priceInput.value = String(discountedUnitPrice(line));
+    var field = priceInput && priceInput.closest(".field");
+    var label = field && field.querySelector("label");
+    if (!label) return;
+    var hint = unitPriceHint(line, quote);
+    var box = label.querySelector(".sect-tip-box");
+    if (!hint) {
+      if (box) box.remove();
+      label.classList.remove("sect-tip");
+      label.removeAttribute("tabindex");
+      if (priceInput) priceInput.removeAttribute("aria-describedby");
+      return;
+    }
+    if (!box) {
+      box = document.createElement("span");
+      box.className = "sect-tip-box";
+      box.id = "uphint-" + line.id;
+      label.appendChild(box);
+    }
+    box.textContent = hint;
+    label.classList.add("sect-tip");
+    if (!label.hasAttribute("tabindex")) label.tabIndex = 0;
+    if (priceInput) priceInput.setAttribute("aria-describedby", box.id);
   }
 
   function lineUnitPriceReadOnly(line, quote) {
@@ -5776,28 +5830,41 @@
     return true;
   }
 
-  /* Update: write the working copy into the open slot. The figures being left
-     behind are captured onto any order that has no cost of its own, exactly as
-     before, and the draft is cleared so the write publishes the new figures. */
+  /* Update: write the working copy into the open slot. Orders that have no
+     cost of their own, and are not already on this slot, keep a capture of the
+     figures being replaced. Orders that name this slot are recosted at the
+     figures just written, and the cost they had stays in each line's history.
+     A keystroke does not do this. Only Update does, and only when the slot
+     actually changed. */
   function rateCommit(name) {
     var slot = openSlot();
-    if (!slot) { toast("No rate slot is open"); return { captured: 0, set: null }; }
-    if (!rateIsDirty()) { toast("No changes to update"); return { captured: 0, set: slot }; }
+    if (!slot) { toast("No rate slot is open"); return { captured: 0, recosted: 0, set: null }; }
+    if (!rateIsDirty()) { toast("No changes to update"); return { captured: 0, recosted: 0, set: slot }; }
     var figures = currentSlotFigures();
     /* The rates being replaced are the STORED ones: orders with no capture of
        their own must be filled at the prices they were made under, which is what
-       the slot still holds until this Update lands. */
+       the slot still holds until this Update lands. An order already on this
+       slot is left out of that fill, because the next step recosts it at the
+       new figures. */
     var before = slot.inputs || null;
     var captured = 0;
     if (before) {
       var baseline = deriveRates(before);
-      var result = snapshotQuoteCosts(state.quotes, findProduct, baseline);
+      var result = snapshotQuoteCosts(state.quotes, findProduct, baseline, slot.id);
       captured = result.captured;
       if (captured) state.quotes = result.quotes;
     }
     var wanted = typeof name === "string" && name.trim() ? name : slot.name;
     var written = upsertRateSet(rateSetsList(), figures.inputs, wanted, slot.id, figures.products);
     state.rateSets = written.rateSets;
+    var followed = written.set
+      ? recostQuotesNamedAtSet(state.quotes, written.set, findProduct)
+      : { quotes: state.quotes, recosted: 0 };
+    state.quotes = followed.quotes;
+    if (state.current && written.set && state.current.rateSetId === written.set.id) {
+      var drafted = recostQuotesNamedAtSet([state.current], written.set, findProduct);
+      if (drafted.recosted) state.current = drafted.quotes[0];
+    }
     /* The working copy already holds these figures; clearing the draft is what
        lets the next write publish them. */
     state.rateDraft = null;
@@ -5806,7 +5873,7 @@
     renderCustomers();
     syncRateBar();
     syncRateSetPicker();
-    return { captured: captured, set: written.set };
+    return { captured: captured, recosted: followed.recosted, set: written.set };
   }
 
   /* New rate slot: ask where its figures start, then name it and open it. */
@@ -10001,6 +10068,7 @@
         /* The unit rebuilds the Discount control, because its step, ceiling,
            and the words a screen reader announces all follow it. */
         lineDiscountMode(l),
+        lineDiscountScope(l),
         String(l.notes || "")].join("\u001f");
     }).join("\u001e");
     return (quoteIsLocked(q) ? "locked" : "open") + "\u0000" + prods + "\u0000" + pals + "\u0000" + texts + "\u0000" + lines;
@@ -10028,8 +10096,9 @@
         var lf = nodes[i].getAttribute("data-lf");
         if (lf === "productId") setIfIdle(nodes[i], l.productId || "");
         else if (lf === "qty") setIfIdle(nodes[i], l.qty);
-        else if (lf === "unitPrice") setIfIdle(nodes[i], l.unitPrice);
+        else if (lf === "unitPrice") setIfIdle(nodes[i], lineUnitPriceReadOnly(l, q) ? discountedUnitPrice(l) : l.unitPrice);
         else if (lf === "discountMode") setIfIdle(nodes[i], lineDiscountMode(l));
+        else if (lf === "discountScope") setIfIdle(nodes[i], lineDiscountScope(l));
         else if (lf === "discount") setIfIdle(nodes[i], lineDiscountValue(l));
       }
       var lt = row.querySelector(".lt");
@@ -11115,6 +11184,321 @@
     else delete LINE_ITEM_OPEN[id];
   }
 
+  /* The item box that is open, and the rows it is showing. One list at a time:
+     opening a second line closes the first. */
+  var PRODUCT_PICK = { lineId: "", active: -1, rows: [] };
+
+  /* What the closed box says. The list only offers catalog products, so a line
+     with none yet keeps its own name until one is chosen. A removed product
+     does the same, rather than the box going blank. */
+  function lineProductLabel(line) {
+    if (!line) return "";
+    var p = line.productId ? findProduct(line.productId) : null;
+    if (p) return p.name || "Untitled";
+    return line.name || "";
+  }
+
+  /* The catalog, A to Z. A typed query keeps a row only when its name contains
+     those words. */
+  function productPickRows(query) {
+    return productsByName(state.products).filter(function (p) {
+      return productNameMatches(p.name, query);
+    }).map(function (p) {
+      return { id: p.id, name: p.name || "Untitled" };
+    });
+  }
+
+  function productPickRoot(lineId) {
+    return fieldByAttr(qEls.qLines, "data-product-pick", lineId);
+  }
+
+  function setProductPickOpen(lineId, open) {
+    var root = productPickRoot(lineId);
+    if (!root) return;
+    if (open && PRODUCT_PICK.lineId && PRODUCT_PICK.lineId !== lineId) closeProductPick(true);
+    root.setAttribute("data-open", open ? "true" : "false");
+    var list = root.querySelector("[data-product-list]");
+    var box = root.querySelector("[data-product-search]");
+    var caret = root.querySelector("[data-product-toggle]");
+    if (list) list.hidden = !open;
+    if (box) box.setAttribute("aria-expanded", open ? "true" : "false");
+    if (caret) {
+      caret.setAttribute("aria-expanded", open ? "true" : "false");
+      caret.setAttribute("aria-label", open ? "Hide the products" : "Show the products");
+    }
+    if (open) PRODUCT_PICK.lineId = lineId;
+    else if (PRODUCT_PICK.lineId === lineId) {
+      PRODUCT_PICK.lineId = "";
+      PRODUCT_PICK.active = -1;
+      PRODUCT_PICK.rows = [];
+      if (box) box.removeAttribute("aria-activedescendant");
+    }
+  }
+
+  function closeProductPick(restore) {
+    var id = PRODUCT_PICK.lineId;
+    if (!id) return;
+    var root = productPickRoot(id);
+    setProductPickOpen(id, false);
+    if (!restore || !root) return;
+    var box = root.querySelector("[data-product-search]");
+    if (!box) return;
+    var line = null;
+    ensureCurrentQuote().lines.forEach(function (l) { if (l.id === id) line = l; });
+    box.value = lineProductLabel(line);
+    box.classList.add("is-idle");
+  }
+
+  function renderProductPickList(lineId, query) {
+    var root = productPickRoot(lineId);
+    if (!root) return;
+    var list = root.querySelector("[data-product-list]");
+    var box = root.querySelector("[data-product-search]");
+    if (!list) return;
+    var line = null;
+    ensureCurrentQuote().lines.forEach(function (l) { if (l.id === lineId) line = l; });
+    PRODUCT_PICK.rows = productPickRows(query);
+    if (PRODUCT_PICK.active >= PRODUCT_PICK.rows.length) PRODUCT_PICK.active = PRODUCT_PICK.rows.length ? 0 : -1;
+    if (PRODUCT_PICK.active < 0 && PRODUCT_PICK.rows.length) PRODUCT_PICK.active = 0;
+    if (!PRODUCT_PICK.rows.length) {
+      list.innerHTML = "<li class=\"saved-empty\" role=\"presentation\">No product matches.</li>";
+      if (box) box.removeAttribute("aria-activedescendant");
+      return;
+    }
+    var selected = line && line.productId ? line.productId : "";
+    list.innerHTML = PRODUCT_PICK.rows.map(function (row, i) {
+      var on = i === PRODUCT_PICK.active;
+      var optId = "prod-opt-" + lineId + "-" + (row.id || "custom");
+      return "<li class=\"saved-opt" + (on ? " is-active" : "") + "\" role=\"option\""
+        + " id=\"" + esc(optId) + "\""
+        + " data-product-opt=\"" + esc(row.id) + "\""
+        + " aria-selected=\"" + (row.id === selected ? "true" : "false") + "\">"
+        + esc(row.name) + "</li>";
+    }).join("");
+    if (box) {
+      var active = PRODUCT_PICK.rows[PRODUCT_PICK.active];
+      if (active) box.setAttribute("aria-activedescendant", "prod-opt-" + lineId + "-" + (active.id || "custom"));
+      else box.removeAttribute("aria-activedescendant");
+    }
+  }
+
+  function moveProductPickActive(delta) {
+    if (!PRODUCT_PICK.lineId || !PRODUCT_PICK.rows.length) return;
+    var next = PRODUCT_PICK.active + delta;
+    if (next < 0) next = PRODUCT_PICK.rows.length - 1;
+    if (next >= PRODUCT_PICK.rows.length) next = 0;
+    PRODUCT_PICK.active = next;
+    var root = productPickRoot(PRODUCT_PICK.lineId);
+    var box = root && root.querySelector("[data-product-search]");
+    renderProductPickList(PRODUCT_PICK.lineId, box ? box.value : "");
+    var row = root && root.querySelector(".saved-opt.is-active");
+    if (row && row.scrollIntoView) {
+      try { row.scrollIntoView({ block: "nearest" }); } catch (e) { /* older browsers */ }
+    }
+  }
+
+  function openProductPick(lineId) {
+    if (!lineId || PRODUCT_PICK.lineId === lineId) return;
+    var root = productPickRoot(lineId);
+    if (!root) return;
+    var box = root.querySelector("[data-product-search]");
+    setProductPickOpen(lineId, true);
+    if (box) {
+      box.value = "";
+      box.classList.remove("is-idle");
+    }
+    PRODUCT_PICK.active = 0;
+    renderProductPickList(lineId, "");
+    moveProductPickActive(0);
+  }
+
+  /* Choosing a product. The same product again only closes the list: applying
+     it would wipe the colours and the recorded cost of a line that did not
+     change. */
+  function chooseLineProduct(lineId, pid) {
+    var q = ensureCurrentQuote();
+    var line = null;
+    q.lines.forEach(function (l) { if (l.id === lineId) line = l; });
+    var next = typeof pid === "string" ? pid : "";
+    if (!line || (line.productId || "") === next) {
+      closeProductPick(true);
+      var root = productPickRoot(lineId);
+      var box = root && root.querySelector("[data-product-search]");
+      if (box) box.blur();
+      return;
+    }
+    closeProductPick(false);
+    applyLineProduct(line, next);
+  }
+
+  function applyLineProduct(line, pid) {
+    var q = ensureCurrentQuote();
+    line.productId = pid || "";
+    var p = line.productId ? findProduct(line.productId) : null;
+    if (p) {
+      line.name = p.name;
+      /* A locked order keeps the price that was agreed. An open one is
+         repriced from the slot when the row is drawn. */
+      if (!quoteIsLocked(q)) line.unitPrice = suggestedUnitPrice(line.productId);
+      line.production = productionSummary(p);
+      line.materialIds = materialIdsFor(p);
+    } else {
+      line.production = "";
+      line.materialIds = [];
+    }
+    /* Colours belong to the parts of the product that was chosen. A colour
+       left over from the previous product names a part this one does not
+       have, and a colour way of the old parts is not a colour way of these, so
+       both are cleared rather than carried onto the new item. */
+    line.colors = [];
+    delete line.colorways;
+    line.printTexts = [];
+    delete line.printText;
+    /* The recorded cost describes the product that was just replaced. Clearing
+       it now means the row shows no mark until the next save captures the new
+       one, rather than briefly comparing two different products. */
+    delete line.costSnapshot;
+    save();
+    renderQuoteLines();
+    renderQuotePreview();
+    renderQuoteSavedList();
+  }
+
+  /* The item box: a text field that filters, a list that answers it. Opening
+     clears the box, because the words already there name the chosen product
+     and the first keystroke would otherwise search for that product. Closing
+     without a choice puts those words back. */
+  function wireProductPicker() {
+    if (!qEls.qLines) return;
+
+    qEls.qLines.addEventListener("focusin", function (ev) {
+      var t = ev.target;
+      if (!(t instanceof Element)) return;
+      var box = t.closest("[data-product-search]");
+      if (!box) return;
+      openProductPick(box.getAttribute("data-product-search") || "");
+    });
+
+    /* A click on a box that already has focus — after Escape, for instance —
+       has to open the list too. Focus does not fire a second time. */
+    qEls.qLines.addEventListener("click", function (ev) {
+      var t = ev.target;
+      if (!(t instanceof Element)) return;
+      var box = t.closest("[data-product-search]");
+      if (!box) return;
+      openProductPick(box.getAttribute("data-product-search") || "");
+    });
+
+    qEls.qLines.addEventListener("input", function (ev) {
+      var t = ev.target;
+      if (!(t instanceof Element) || !t.hasAttribute("data-product-search")) return;
+      var id = t.getAttribute("data-product-search") || "";
+      if (PRODUCT_PICK.lineId !== id) setProductPickOpen(id, true);
+      t.classList.remove("is-idle");
+      PRODUCT_PICK.active = 0;
+      renderProductPickList(id, t.value);
+    });
+
+    qEls.qLines.addEventListener("keydown", function (ev) {
+      var t = ev.target;
+      if (!(t instanceof Element) || !t.hasAttribute("data-product-search")) return;
+      var id = t.getAttribute("data-product-search") || "";
+      if (ev.key === "ArrowDown") {
+        ev.preventDefault();
+        if (PRODUCT_PICK.lineId !== id) { openProductPick(id); return; }
+        moveProductPickActive(1);
+        return;
+      }
+      if (ev.key === "ArrowUp") {
+        ev.preventDefault();
+        if (PRODUCT_PICK.lineId !== id) { openProductPick(id); return; }
+        moveProductPickActive(-1);
+        return;
+      }
+      if (ev.key === "Enter") {
+        if (PRODUCT_PICK.lineId !== id) return;
+        ev.preventDefault();
+        var row = PRODUCT_PICK.rows[PRODUCT_PICK.active];
+        if (!row) return;
+        chooseLineProduct(id, row.id);
+        return;
+      }
+      if (ev.key === "Escape") {
+        if (PRODUCT_PICK.lineId !== id) return;
+        ev.preventDefault();
+        closeProductPick(true);
+        return;
+      }
+      if (ev.key === "Tab") closeProductPick(true);
+    });
+
+    qEls.qLines.addEventListener("mousedown", function (ev) {
+      var t = ev.target;
+      if (!(t instanceof Element)) return;
+      var row = t.closest("[data-product-opt]");
+      if (!row) return;
+      ev.preventDefault();
+      var pick = row.closest("[data-product-pick]");
+      if (!pick) return;
+      chooseLineProduct(pick.getAttribute("data-product-pick") || "", row.getAttribute("data-product-opt") || "");
+    });
+
+    qEls.qLines.addEventListener("mousemove", function (ev) {
+      if (!PRODUCT_PICK.lineId) return;
+      var t = ev.target;
+      if (!(t instanceof Element)) return;
+      var row = t.closest("[data-product-opt]");
+      if (!row) return;
+      var pick = row.closest("[data-product-pick]");
+      if (!pick || pick.getAttribute("data-product-pick") !== PRODUCT_PICK.lineId) return;
+      var id = row.getAttribute("data-product-opt") || "";
+      var i = -1;
+      PRODUCT_PICK.rows.forEach(function (r, n) { if ((r.id || "") === id) i = n; });
+      if (i < 0 || i === PRODUCT_PICK.active) return;
+      PRODUCT_PICK.active = i;
+      var box = pick.querySelector("[data-product-search]");
+      renderProductPickList(PRODUCT_PICK.lineId, box ? box.value : "");
+    });
+
+    qEls.qLines.addEventListener("click", function (ev) {
+      var t = ev.target;
+      if (!(t instanceof Element)) return;
+      var caret = t.closest("[data-product-toggle]");
+      if (!caret) return;
+      var id = caret.getAttribute("data-product-toggle") || "";
+      var root = productPickRoot(id);
+      var box = root && root.querySelector("[data-product-search]");
+      if (PRODUCT_PICK.lineId === id) {
+        closeProductPick(true);
+        if (box) box.blur();
+        return;
+      }
+      if (box) box.focus();
+      openProductPick(id);
+    });
+
+    qEls.qLines.addEventListener("focusout", function (ev) {
+      var t = ev.target;
+      if (!(t instanceof Element) || !t.hasAttribute("data-product-search")) return;
+      var id = t.getAttribute("data-product-search") || "";
+      setTimeout(function () {
+        if (PRODUCT_PICK.lineId !== id) return;
+        var root = productPickRoot(id);
+        if (root && root.contains(document.activeElement)) return;
+        closeProductPick(true);
+      }, 0);
+    });
+
+    document.addEventListener("mousedown", function (ev) {
+      if (!PRODUCT_PICK.lineId) return;
+      var t = ev.target;
+      if (!(t instanceof Element)) return;
+      var root = productPickRoot(PRODUCT_PICK.lineId);
+      if (root && root.contains(t)) return;
+      closeProductPick(true);
+    });
+  }
+
   function renderQuoteLines() {
     var q = ensureCurrentQuote();
     /* Open orders show the suggested price at the slot on screen. A locked
@@ -11128,9 +11512,11 @@
       return;
     }
     var mem = captureFieldFocus(qEls.qLines);
-    var opts = state.products.map(function (p) {
-      return "<option value=\"" + esc(p.id) + "\">" + esc(p.name) + "</option>";
-    }).join("");
+    /* A rebuild throws away the open list. Forgetting that it was open would
+       make the next focus think it still is, and the box would never open. */
+    PRODUCT_PICK.lineId = "";
+    PRODUCT_PICK.active = -1;
+    PRODUCT_PICK.rows = [];
     var html = "";
     q.lines.forEach(function (l, i) {
       var open = isLineItemOpen(l.id);
@@ -11153,8 +11539,18 @@
       html += "</div>";
       html += "<div class=\"litem-body\" id=\"litem-body-" + esc(l.id) + "\">";
       html += "<div class=\"litem-top\">";
-      html += "<div class=\"field\"><label>Item</label><select data-qline=\"" + esc(l.id) + "\" data-lf=\"productId\" aria-label=\"Product for line " + (i + 1) + "\">"
-        + "<option value=\"\">Custom item</option>" + opts + "</select></div>";
+      /* A text box that filters, like the saved-quote field. A native select
+         cannot be typed into, and the catalog is read by name. */
+      html += "<div class=\"field\"><label>Item</label>"
+        + "<div class=\"ctl saved-pick\" data-product-pick=\"" + esc(l.id) + "\" data-open=\"false\">"
+        + "<input type=\"text\" data-product-search=\"" + esc(l.id) + "\" role=\"combobox\" autocomplete=\"off\""
+        + " aria-expanded=\"false\" aria-controls=\"product-list-" + esc(l.id) + "\" aria-autocomplete=\"list\""
+        + " aria-label=\"Product for line " + (i + 1) + "\" placeholder=\"Search a product\""
+        + " class=\"is-idle\" value=\"" + esc(lineProductLabel(l)) + "\" />"
+        + "<button class=\"saved-pick-caret\" type=\"button\" data-product-toggle=\"" + esc(l.id) + "\""
+        + " aria-label=\"Show the products\" aria-expanded=\"false\"><span class=\"caret\" aria-hidden=\"true\"></span></button>"
+        + "<ul class=\"saved-pick-list\" id=\"product-list-" + esc(l.id) + "\" data-product-list role=\"listbox\" aria-label=\"Products\" hidden></ul>"
+        + "</div></div>";
       html += "</div>";
       html += "<div class=\"litem-nums\">";
       /* The line's quantity is the order, so it stays editable even when it is
@@ -11166,17 +11562,21 @@
         + " aria-label=\"Quantity\" /></div>";
       var priceHint = unitPriceHint(l, q);
       var priceReadOnly = lineUnitPriceReadOnly(l, q);
+      var priceShown = priceReadOnly ? discountedUnitPrice(l) : l.unitPrice;
       html += "<div class=\"field\"><label" + (priceHint ? " class=\"sect-tip\" tabindex=\"0\"" : "") + ">Unit price"
         + (priceHint ? "<span class=\"sect-tip-box\" id=\"uphint-" + esc(l.id) + "\">" + esc(priceHint) + "</span>" : "")
         + "</label><div class=\"ctl money\"><span class=\"pre\">₱</span>"
-        + "<input type=\"number\" min=\"0\" step=\"1\" data-qline=\"" + esc(l.id) + "\" data-lf=\"unitPrice\" value=\"" + l.unitPrice + "\" aria-label=\"Unit price\""
+        + "<input type=\"number\" min=\"0\" step=\"" + (priceReadOnly ? "0.01" : "1") + "\" data-qline=\"" + esc(l.id) + "\" data-lf=\"unitPrice\" value=\"" + priceShown + "\" aria-label=\"Unit price\""
         + (priceHint ? " aria-describedby=\"uphint-" + esc(l.id) + "\"" : "")
         + (priceReadOnly ? " readonly" : "")
         + " /></div></div>";
-      /* The discount is money off this line's total, written either as a
-         percent or as a flat amount. The unit is a select so the figure is
-         never ambiguous, and it carries the value across when it changes. */
+      /* A percent is the same per piece as for the line. A peso amount is per
+         piece unless the select after the number says it covers the whole quantity. */
       var discountAmountMode = lineDiscountMode(l) === "amount";
+      var discountEach = lineDiscountScope(l) === "piece";
+      var discountLabel = discountAmountMode
+        ? (discountEach ? "Pesos off each piece" : "Pesos off the total quantity")
+        : "Percent off the price";
       html += "<div class=\"field\"><label>Discount</label><div class=\"ctl disc\">"
         + "<select data-qline=\"" + esc(l.id) + "\" data-lf=\"discountMode\" aria-label=\"Discount unit for line " + (i + 1) + "\">"
         + "<option value=\"pct\"" + (discountAmountMode ? "" : " selected") + ">%</option>"
@@ -11184,7 +11584,12 @@
         + "</select>"
         + "<input type=\"number\" min=\"0\"" + (discountAmountMode ? " step=\"0.01\"" : " max=\"100\" step=\"0.1\"")
         + " data-qline=\"" + esc(l.id) + "\" data-lf=\"discount\" value=\"" + lineDiscountValue(l) + "\""
-        + " aria-label=\"" + (discountAmountMode ? "Peso amount off this line total" : "Percent off this line total") + "\" />"
+        + " aria-label=\"" + discountLabel + "\" />"
+        + "<select data-qline=\"" + esc(l.id) + "\" data-lf=\"discountScope\" aria-label=\"Whether the peso discount is per piece or for the total quantity\""
+        + (discountAmountMode ? "" : " hidden") + ">"
+        + "<option value=\"piece\"" + (discountEach ? " selected" : "") + ">Per piece</option>"
+        + "<option value=\"total\"" + (discountEach ? "" : " selected") + ">Total qty</option>"
+        + "</select>"
         + "</div></div>";
       html += "<div class=\"field\"><label>Line total</label><div class=\"lt\">" + money(lineTotal(l)) + "</div></div>";
       html += "</div>";
@@ -11197,11 +11602,6 @@
     });
     qEls.qLines.innerHTML = html;
     qEls.qLines.setAttribute("data-line-sig", sig);
-    // reflect the stored productId after the select exists
-    q.lines.forEach(function (l) {
-      var sel = fieldByAttr(qEls.qLines, "data-qline", l.id);
-      if (sel && sel.tagName === "SELECT") sel.value = l.productId || "";
-    });
     qEls.qLineCount.textContent = q.lines.length + (q.lines.length === 1 ? " line" : " lines");
     qEls.qGrand.textContent = money(quoteTotal(q));
     restoreFieldFocus(qEls.qLines, mem);
@@ -12610,14 +13010,14 @@
         /* A derived or agreed price is read-only. A stale input that still
            accepts typing must not write over it. */
         if (lineUnitPriceReadOnly(line, q)) {
-          el.value = String(line.unitPrice);
+          el.value = String(discountedUnitPrice(line));
           return;
         }
         line.unitPrice = Math.max(0, num(el.value, 0));
       }
-      else if (f === "discountMode") {
-        /* The unit converts the value and rebuilds the row, which only makes
-           sense once the choice is committed, so the change event owns it. */
+      else if (f === "discountMode" || f === "discountScope") {
+        /* A select lands on change, which rebuilds the row. The input event
+           must not also write the choice. */
         return;
       }
       else if (f === "discount") {
@@ -12625,7 +13025,11 @@
         else line.discountPct = clampLineDiscount(el.value);
       }
       var row = el.closest(".litem");
-      if (row) { var lt = row.querySelector(".lt"); if (lt) lt.textContent = money(lineTotal(line)); }
+      if (row) {
+        var lt = row.querySelector(".lt");
+        if (lt) lt.textContent = money(lineTotal(line));
+        syncShownUnitPrice(row, line, q);
+      }
       qEls.qGrand.textContent = money(quoteTotal(q));
       save(); renderQuotePreview(); renderQuoteSavedList();
     });
@@ -12704,6 +13108,19 @@
         renderQuoteSavedList();
         return;
       }
+      if (el.dataset.lf === "discountScope") {
+        var scopeQuote = ensureCurrentQuote();
+        var scopeLine = null;
+        scopeQuote.lines.forEach(function (l) { if (l.id === el.dataset.qline) scopeLine = l; });
+        if (!scopeLine) return;
+        /* The digits stay. The choice is what those digits apply to. */
+        scopeLine.discountScope = el.value === "total" ? "total" : "piece";
+        save();
+        renderQuoteLines();
+        renderQuotePreview();
+        renderQuoteSavedList();
+        return;
+      }
       if (el.dataset.lf === "discount") {
         var quoted = ensureCurrentQuote();
         var discounted = null;
@@ -12713,43 +13130,21 @@
            clamp is never left looking as if the box accepted it. */
         el.value = String(lineDiscountValue(discounted));
         var discountRow = el.closest(".litem");
-        if (discountRow) { var discountTotal = discountRow.querySelector(".lt"); if (discountTotal) discountTotal.textContent = money(lineTotal(discounted)); }
+        if (discountRow) {
+          var discountTotal = discountRow.querySelector(".lt");
+          if (discountTotal) discountTotal.textContent = money(lineTotal(discounted));
+          syncShownUnitPrice(discountRow, discounted, quoted);
+        }
         qEls.qGrand.textContent = money(quoteTotal(quoted));
         save(); renderQuotePreview(); renderQuoteSavedList();
         return;
       }
-      if (el.tagName !== "SELECT") return;
+      if (el.tagName !== "SELECT" || el.dataset.lf !== "productId") return;
       var q = ensureCurrentQuote();
       var line = null;
       q.lines.forEach(function (l) { if (l.id === el.dataset.qline) line = l; });
       if (!line) return;
-      var pid = el.value;
-      line.productId = pid;
-      var p = pid ? findProduct(pid) : null;
-      if (p) {
-        line.name = p.name;
-        /* A locked order keeps the price that was agreed. An open one is
-           repriced from the slot when the row is drawn. */
-        if (!quoteIsLocked(q)) line.unitPrice = suggestedUnitPrice(pid);
-        line.production = productionSummary(p);
-        line.materialIds = materialIdsFor(p);
-      } else {
-        line.production = "";
-        line.materialIds = [];
-      }
-      /* Colours belong to the parts of the product that was chosen. A colour
-         left over from the previous product names a part this one does not
-         have, and a colour way of the old parts is not a colour way of these, so
-         both are cleared rather than carried onto the new item. */
-      line.colors = [];
-      delete line.colorways;
-      line.printTexts = [];
-      delete line.printText;
-      /* The recorded cost describes the product that was just replaced. Clearing
-         it now means the row shows no mark until the next save captures the new
-         one, rather than briefly comparing two different products. */
-      delete line.costSnapshot;
-      save(); renderQuoteLines(); renderQuotePreview(); renderQuoteSavedList();
+      applyLineProduct(line, el.value);
     });
 
     qEls.qLines.addEventListener("click", function (ev) {
@@ -12907,6 +13302,7 @@
        recorded cost moves, which is what its confirm already says. */
 
     wireSavedQuotePicker();
+    wireProductPicker();
 
     /* Choosing which saved rates this order previews at. The pick changes the
        prices on screen only. Update quote is what records the new cost. */
@@ -16591,7 +16987,10 @@
       cancelLabel: "Stay",
       onConfirm: function () {
         var result = rateCommit();
-        if (result.captured) {
+        if (result.recosted) {
+          toast(result.recosted + (result.recosted === 1 ? " order now costs" : " orders now cost")
+            + " at the new figures");
+        } else if (result.captured) {
           toast(result.captured + (result.captured === 1 ? " order now keeps" : " orders now keep")
             + " the cost it was made at");
         } else if (result.set) {
@@ -16676,7 +17075,10 @@
         var usage = result.set ? rateSetUsage(state.quotes, result.set.id) : 0;
         var msg = "Updated " + label;
         if (usage) msg += " · " + usage + (usage === 1 ? " order costs at it" : " orders cost at it");
-        toast(result.captured
+        toast(result.recosted
+          ? msg + ". " + result.recosted
+            + (result.recosted === 1 ? " order now costs" : " orders now cost") + " at the new figures."
+          : result.captured
           ? msg + ". " + result.captured
             + (result.captured === 1 ? " order now keeps" : " orders now keep") + " the cost it was made at."
           : msg + ".");

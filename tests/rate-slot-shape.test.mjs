@@ -96,6 +96,18 @@ test("Recalculate costs is gone, and Update quote records the slot", () => {
   assert.match(commit, /cost history/, "and the old figure is kept");
 });
 
+test("Update on a rate slot recosts the orders that already name it", () => {
+  const start = html.indexOf("function rateCommit(name)");
+  assert.ok(start > 0, "Update writes the open slot");
+  const body = html.slice(start, start + 2200);
+  const snapAt = body.indexOf("snapshotQuoteCosts");
+  const writeAt = body.indexOf("upsertRateSet");
+  const recostAt = body.indexOf("recostQuotesNamedAtSet");
+  assert.ok(snapAt > 0 && writeAt > snapAt && recostAt > writeAt, "missing costs are filled, then the slot is written, then its orders are recosted");
+  assert.match(body, /snapshotQuoteCosts\(state\.quotes, findProduct, baseline, slot\.id\)/, "orders already on this slot are not filled at the old rates");
+  assert.equal(body.includes("addEventListener"), false, "recosting is not wired to a keystroke");
+});
+
 test("the header can rename the open slot", () => {
   assert.ok(html.includes('id="rateHeaderRename"'), "the header offers Rename");
   const start = html.indexOf('document.getElementById("rateHeaderRename")');
