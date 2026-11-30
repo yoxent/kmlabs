@@ -6810,11 +6810,18 @@
     var n = Number(grams);
     return isFinite(n) && n > 0 ? n / 1000 : 1;
   }
+  /* A spool is between 0.05 and 10 kg. The bound exists because the field used to be
+     grams: someone who knows it that way types 250 for a 250 g spool, which would
+     store 250 kg and divide the cost per gram by a thousand. Refusing is a visible
+     error; accepting it is a silent one that reprices every product using the spool. */
+  var SPOOL_KG_MIN = 0.05;
+  var SPOOL_KG_MAX = 10;
   /* A blank or nonsense entry keeps `fallback`, so an empty field never invents a
-     weight. The caller passes the weight already stored for that spool. */
+     weight. Out-of-range returns null, which the caller reports rather than storing. */
   function kgToGrams(kg, fallback) {
     var n = Number(kg);
     if (!isFinite(n) || n <= 0) return fallback;
+    if (n < SPOOL_KG_MIN || n > SPOOL_KG_MAX) return null;
     return n * 1000;
   }
   /* Shown without trailing zeros: 1, not 1.00; 0.75, not 0.750. */
@@ -6839,7 +6846,7 @@
       + "<td class=\"num\"><div class=\"ctl money\"><span class=\"pre\">₱</span>"
       + "<input type=\"number\" id=\"fil-price-" + id + "\" min=\"0\" step=\"1\" inputmode=\"decimal\" data-filament-field=\"spoolPrice\" aria-label=\"Spool price\" value=\"" + fil.spoolPrice + "\" /></div></td>"
       + "<td class=\"num\"><div class=\"ctl has-suf\">"
-      + "<input type=\"number\" id=\"fil-grams-" + id + "\" min=\"0.001\" step=\"any\" inputmode=\"decimal\" data-filament-field=\"netGrams\" aria-label=\"Net weight in kilograms\" value=\"" + kgText(fil.netGrams) + "\" />"
+      + "<input type=\"number\" id=\"fil-grams-" + id + "\" min=\"0.05\" max=\"10\" step=\"any\" inputmode=\"decimal\" data-filament-field=\"netGrams\" aria-label=\"Net weight in kilograms\" value=\"" + kgText(fil.netGrams) + "\" />"
       + "<span class=\"suf\">kg</span></div></td>"
       + "<td class=\"num rate\" data-filament-rate=\"" + id + "\"></td>"
       + "<td class=\"acts\">"
@@ -6961,8 +6968,17 @@
     var n = parseFloat(raw);
     if (field === "spoolPrice") fil.spoolPrice = !isFinite(n) || n < 0 ? 0 : n;
     /* Typed in kg, stored in grams. A blank entry keeps the weight the spool
-       already has rather than inventing one. */
-    if (field === "netGrams") fil.netGrams = kgToGrams(n, fil.netGrams);
+       already has; a weight outside a spool's range is refused and says so, because
+       the alternative is a cost per gram a thousand times too small. */
+    if (field === "netGrams") {
+      var grams = kgToGrams(n, fil.netGrams);
+      if (grams === null) {
+        toast("A spool is between " + SPOOL_KG_MIN + " and " + SPOOL_KG_MAX + " kg. "
+          + "That was read as " + n + " kg, so the weight is unchanged.");
+        return;
+      }
+      fil.netGrams = grams;
+    }
   }
 
   function wireFilament() {

@@ -133,3 +133,29 @@ test("the tab guard only asks when leaving a tab that edits rates", () => {
   const keys = html.slice(html.indexOf('bar.addEventListener("keydown"'));
   assert.match(keys.slice(0, 1600), /var leaveRates = RATE_TABS\.indexOf\(state\.tab\) >= 0/, "and so does the arrow-key handler");
 });
+
+test("spool weight is typed in kg but stored in grams", () => {
+  /* The model's unit is grams: every cost divides by `netGrams` through
+     `spoolPerGram`, and a slot, a merge rule and a quote capture all carry that
+     number. Only the field converts, so nothing about the stored record changes. */
+  const start = html.indexOf("function kgToGrams(");
+  assert.ok(start > 0, "kgToGrams is in the client");
+  assert.match(html.slice(start, start + 400), /return n \* 1000/, "kg converts to grams");
+  assert.match(html.slice(html.indexOf("function gramsToKg("), html.indexOf("function gramsToKg(") + 200), /\/ 1000/, "and back");
+});
+
+test("a spool weight outside 0.05 to 10 kg is refused, not stored", () => {
+  /* The field used to be grams. Someone who knows it that way types 250 for a
+     250 g spool, which would store 250 kg and divide the cost per gram by a
+     thousand: a silent repricing of every product on that spool. Measured before
+     this bound existed: per gram went from 0.67 to 0.002. */
+  const start = html.indexOf("var SPOOL_KG_MIN");
+  assert.ok(start > 0, "the bound exists");
+  const body = html.slice(start, start + 600);
+  assert.match(body, /SPOOL_KG_MIN = 0\.05/, "lower bound");
+  assert.match(body, /SPOOL_KG_MAX = 10/, "upper bound");
+  assert.match(body, /return null/, "an out-of-range weight is refused, not clamped");
+  const reader = html.slice(html.indexOf("function readFilamentField("));
+  assert.match(reader.slice(0, 900), /grams === null/, "the caller notices the refusal");
+  assert.match(reader.slice(0, 900), /toast\(/, "and says so rather than silently keeping or storing it");
+});
