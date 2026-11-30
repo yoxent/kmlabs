@@ -63,20 +63,31 @@ test("opening a slot applies its figures to the tabs", () => {
   assert.match(opening, /productsWithRateSet\(state\.products, slot\.products/, "openRateSlot must apply the slot's products");
 });
 
-test("opening a slot repaints the inputs, the library and the card", () => {
-  for (const call of ["syncInputs()", "syncFilamentLibrary()", "syncPrinterLibrary()", "render()", "syncRateBar()", "renderSavedRates()"]) {
+test("opening a slot repaints the inputs and the library", () => {
+  for (const call of ["syncInputs()", "syncFilamentLibrary()", "syncPrinterLibrary()", "render()", "syncRateBar()"]) {
     assert.ok(opening.includes(call), `opening a slot must call ${call}`);
   }
 });
 
-test("the Saved rates card shows one slot, not the whole library", () => {
-  const start = html.indexOf("function renderSavedRates()");
-  assert.ok(start > 0, "renderSavedRates is still in the client");
-  /* Bounded to the function, not a character window: the picker that follows it
-     does render a row per slot, and a loose slice picks that up. */
-  const next = html.indexOf("\n  function ", start + 10);
-  const body = html.slice(start, next > 0 ? next : start + 1400);
-  assert.ok(!body.includes(".map(function (s)"), "the card must not render a row per slot");
-  assert.ok(body.includes("data-rate-open-list"), "the whole library is reached through the picker instead");
-  assert.ok(body.includes("openSlot()"), "the card renders the open slot");
+test("the Saved rates card is gone, because the header carries it", () => {
+  /* The card repeated the header's name and figures, so it was removed. Its two
+     unique facts — when the slot was saved and how many orders cost at it — moved
+     into the header's tooltip, which `syncRateBar` builds. */
+  assert.ok(!html.includes("id=\"savedRatesCard\""), "the card is not in the markup");
+  assert.ok(!html.includes("function renderSavedRates"), "and not rendered");
+  const header = html.slice(html.indexOf("function syncRateBar()"), html.indexOf("function syncRateBar()") + 2600);
+  assert.match(header, /Saved \" \+ shortDate\(slot\.at\)/, "the header tooltip keeps the saved date");
+  assert.match(header, /rateSetUsage\(state\.quotes, slot\.id\)/, "and how many orders cost at it");
+});
+
+test("Recalculate costs is gone, and the Rates dropdown is the one path", () => {
+  /* The button recosted at the quote's own slot, which the dropdown had just set,
+     so it changed nothing and appended an identical figure to each line's history.
+     Choosing a slot is now the only way an order's recorded cost moves. */
+  assert.ok(!html.includes('id="btnRecalcCosts"'), "the button is not in the markup");
+  assert.ok(!html.includes("recaptureQuoteCosts"), "nor is its recapture path");
+  const start = html.indexOf("rateSetSel.addEventListener");
+  const handler = html.slice(start, start + 1800);
+  assert.match(handler, /applyRateSetToQuote\(wanted\)/, "the dropdown still recosts");
+  assert.match(handler, /cost history/, "and says the old figure is kept");
 });

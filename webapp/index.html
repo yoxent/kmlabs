@@ -2757,7 +2757,8 @@
       <span class="rate-header-name" id="rateHeaderName"></span>
       <span class="rate-header-dirty" id="rateHeaderDirty" hidden></span>
       <div class="rate-header-actions">
-        <button class="btn ghost" type="button" id="btnRateOpen">Open…</button>
+        <button class="btn ghost" type="button" id="rateHeaderView">View</button>
+        <button class="btn ghost" type="button" id="rateHeaderManage">Manage…</button>
         <button class="btn ghost" type="button" id="btnRateNew">New rate slot</button>
         <button class="btn ghost" type="button" id="rateHeaderRevert">Revert</button>
         <button class="btn primary" type="button" id="rateHeaderUpdate">Update</button>
@@ -2768,12 +2769,10 @@
     <p class="note" style="margin:0 0 14px">Machine, production loss, and pricing. The Machine card keeps one electricity rate for the shop and one block of rates for each printer. Labor is a cost on each product, per piece or for the batch. Spool prices live on Materials. A product records each material and its grams, the print time, and which printer those minutes use. The quotation shows that production and the price calculated from these rates.</p>
     <div class="layout">
       <div class="rate-strip" id="rateStrip"></div>
-      <!-- One slot at a time. The dropdown in the header above chooses which; this
-           row says what the chosen one is, without listing the whole library. -->
-      <section class="card" id="savedRatesCard">
-        <div class="card-h"><h2>Saved rates</h2></div>
-        <div class="card-b" id="savedRatesBody"></div>
-      </section>
+      <!-- The Saved rates card used to sit here. Its name and figures are the
+           header's job, and it showed one slot at a time anyway; the two facts it
+           alone carried — when the slot was saved and how many orders cost at it —
+           are now in the header's tooltip and the View sheet. -->
       <div class="stack">
         <section class="card" data-calc-panel="machine">
           <div class="card-h">
@@ -2912,7 +2911,6 @@
           <div class="quote-actions">
             <button class="btn ghost" id="btnNewQuote" type="button">New quote</button>
             <button class="btn blue" id="btnSaveQuote" type="button">Save quote</button>
-            <button class="btn" id="btnRecalcCosts" type="button" title="Replace the recorded cost on this order's lines with today's rates">Recalculate costs</button>
             <div class="rate-set-pick">
               <label for="qRateSet" class="rate-set-lab">Rates</label>
               <select id="qRateSet" aria-label="Which saved rates this order costs at"></select>
@@ -5561,7 +5559,6 @@
     render();
     syncRateBar();
     syncRateSetPicker();
-    renderSavedRates();
     return true;
   }
 
@@ -5576,7 +5573,6 @@
     syncPrinterLibrary();
     render();
     syncRateBar();
-    renderSavedRates();
     return true;
   }
 
@@ -5649,7 +5645,6 @@
     save();
     syncRateBar();
     syncRateSetPicker();
-    renderSavedRates();
     return written.set;
   }
 
@@ -5670,7 +5665,6 @@
     render();
     syncRateBar();
     syncRateSetPicker();
-    renderSavedRates();
   }
 
   /* Sets deleted on this device, queued like the product tombstones so a page
@@ -5770,6 +5764,20 @@
     /* A quote on no set has nothing to switch to, so the control is not offered
        as if it were a choice. */
     sel.disabled = !sets.length;
+
+    /* Two Rates labels can sit on one screen: the header shows the slot being
+       edited, this shows what the order is costed at. They are allowed to differ —
+       a saved order keeps its own basis — but not to differ quietly. */
+    var labelEl = sel.parentElement && sel.parentElement.querySelector(".rate-set-lab");
+    if (labelEl) {
+      var open = openSlot();
+      var differs = chosen && open && open.id !== chosen;
+      labelEl.textContent = "Costed at";
+      labelEl.title = differs
+        ? "This order costs at " + rateSetLabel(findRateSetById(sets, chosen))
+          + ". You are editing " + rateSetLabel(open) + " — a different slot."
+        : "The rates this order's cost is recorded at.";
+    }
   }
 
   /* Choosing a set re-costs every line of this order from it. What the buyer pays
@@ -5799,8 +5807,12 @@
   }
 
   /* The header above the three tabs: which slot is open, whether it has edits, and
-     the two exits. It replaces the draft bar, and because the slot is always named
-     there is no moment where "what will this save" is ambiguous. */
+     the two exits. It is the whole answer to "which rates am I looking at", so
+     there is no second card repeating it.
+
+     The tooltip carries what a one-line header cannot: when the slot was saved and
+     how many orders cost at it, which is the number that tells you whether an
+     Update has consequences. */
   function syncRateBar() {
     var host = document.getElementById("rateHeader");
     if (!host) return;
@@ -5813,7 +5825,23 @@
     var revertBtn = document.getElementById("rateHeaderRevert");
 
     var label = slot ? rateSetLabel(slot) : "No rate slot";
-    if (nameEl) nameEl.textContent = label;
+    if (nameEl) {
+      nameEl.textContent = label;
+      if (slot) {
+        var usage = rateSetUsage(state.quotes, slot.id);
+        var d = rateSetDigest(slot);
+        var facts = ["Saved " + shortDate(slot.at)];
+        facts.push(d.materials.length
+          ? "₱" + nf(Math.round(d.materials[0].perGram * 100000) / 100, 2) + " per 100g"
+          : "no materials recorded");
+        facts.push(usage ? usage + (usage === 1 ? " order costs" : " orders cost") + " at these rates" : "no order uses it yet");
+        nameEl.title = facts.join(" · ");
+        nameEl.setAttribute("aria-label", label + ". " + facts.join(". "));
+      } else {
+        nameEl.title = "";
+        nameEl.removeAttribute("aria-label");
+      }
+    }
 
     if (sel) {
       var list = rateSetsList();
@@ -6363,7 +6391,6 @@
     syncTabMoreNotices();
     /* The Saved rates card belongs to the Calculator panel, so it is painted when
        that panel becomes visible rather than only at boot. */
-    if (active === "calculator" && typeof renderSavedRates === "function") renderSavedRates();
     /* Keep asking the shared database for a newer shop record on every tab. */
     if (typeof refreshSync === "function") refreshSync();
     if (typeof presenceStart === "function" && state.current) presenceStart();
@@ -12582,50 +12609,11 @@
     /* The only way a recorded cost is replaced with today's. Ordinary saves never
        touch an existing capture, so without this a legacy order stays on today's
        rates forever and an order costed under old rates cannot be refreshed.
-
-       A completed order cannot be saved, but this is bookkeeping about what the
-       work cost, not a change to what the buyer agreed, so it writes the record
-       directly. */
-    document.getElementById("btnRecalcCosts").addEventListener("click", function () {
-      var q = ensureCurrentQuote();
-      var targets = (q.lines || []).filter(function (l) { return l && l.productId; });
-      if (!targets.length) { toast("No line has a product to cost"); return; }
-      openConfirm({
-        trigger: this,
-        title: "Recalculate costs?",
-        body: "Each line's recorded cost is replaced with today's rates. "
-          + "The prices on this quote and what the buyer pays do not change.",
-        warnText: "The figure it replaces moves into the line's cost history. Past 10 entries, the oldest middles are dropped.",
-        confirmLabel: "Recalculate",
-        onConfirm: function () {
-          var n = recaptureQuoteCosts(q);
-          /* Only the recorded cost is written back to a saved order, never the
-             rest of the line: what is on screen may include edits nobody saved,
-             and this button is not one of the ways to save them.
-
-             `costHistory` goes with it. Recapturing appends the replaced figure
-             to the draft's history, and that history is what the dialog promised
-             to keep — copying only `costSnapshot` threw it away. */
-          var rec = findRecord(q.id);
-          if (rec && Array.isArray(rec.lines)) {
-            var byId = {};
-            q.lines.forEach(function (l) { if (l && l.id) byId[l.id] = l; });
-            rec.lines.forEach(function (l) {
-              var live = l && l.id ? byId[l.id] : null;
-              if (!live || !live.costSnapshot) return;
-              l.costSnapshot = live.costSnapshot;
-              if (Array.isArray(live.costHistory) && live.costHistory.length) {
-                l.costHistory = live.costHistory;
-              }
-            });
-          }
-          save();
-          renderQuote();
-          renderCustomers();
-          toast(n ? "Recalculated " + n + (n === 1 ? " line" : " lines") : "Nothing to recalculate");
-        }
-      });
-    });
+    /* Recalculate costs used to live here. It is gone because the Rates dropdown
+       above already recosted the order at the slot it names, and the button then
+       recosted at that same slot: it changed nothing and appended the identical
+       figure to each line's history. The dropdown is now the only way an order's
+       recorded cost moves, which is what its confirm already says. */
 
     wireSavedQuotePicker();
 
@@ -12654,7 +12642,8 @@
           body: "Every line's recorded cost is recalculated from <strong>" + esc(rateSetLabel(set))
             + "</strong>. The price on the quote and what the buyer pays do not change. "
             + "The figure each line has now is kept in its cost history.",
-          warnText: "This changes what the order is recorded as having cost.",
+          warnText: "This changes what the order is recorded as having cost. "
+            + "The figure it replaces is kept in the line's cost history.",
           confirmLabel: "Use these rates",
           onConfirm: function () { applyRateSetToQuote(wanted); },
           onClose: function () { syncRateSetPicker(); }
@@ -12778,33 +12767,10 @@
     return changed;
   }
 
-  /* Replacing a line's recorded cost with today's. Only Recalculate costs and a
-     repointed line do this, never an ordinary save.
-
-     The capture being replaced goes into the line's history first, so the
-     previous figures survive even though the live basis is overwritten. */
-  function recaptureLineCost(l, quote) {
-    if (!l || typeof l.productId !== "string" || !l.productId) return false;
-    var product = findProduct(l.productId);
-    if (!product) return false;
-    /* Recalculate re-costs at the quote's own slot, so pressing it after a rate
-       edit cannot move an order's cost. Moving an order onto new rates is a
-       deliberate act in that quote's toolbar, not a button that quietly does it. */
-    var setId = quote && typeof quote.rateSetId === "string" ? quote.rateSetId : "";
-    var captured = captureLineCost(product, ratesForQuote(quote), setId ? { rateSetId: setId } : undefined);
-    if (!captured) return false;
-    if (l.costSnapshot && l.costSnapshot.productId === l.productId) {
-      appendCostHistory(l, l.costSnapshot);
-    }
-    l.costSnapshot = captured;
-    return true;
-  }
-  function recaptureQuoteCosts(q) {
-    if (!q || !Array.isArray(q.lines)) return 0;
-    var n = 0;
-    q.lines.forEach(function (l) { if (recaptureLineCost(l, q)) n += 1; });
-    return n;
-  }
+  /* Replacing a line's recorded cost is the Rates dropdown's job, in
+     `applyRateSetToQuote`. It went through `recostQuoteAtSet`, which appends the
+     replaced figure to the line's history, so choosing a slot and keeping what the
+     line used to cost are one act rather than two buttons that overlap. */
 
   /* Saves the on-screen quote as a customer order. If the draft came from a
      loaded record, that same record is updated in place; otherwise a new record
@@ -16218,9 +16184,8 @@
       });
     }
 
-    var openBtn = document.getElementById("btnRateOpen");
-    if (openBtn) openBtn.addEventListener("click", function () { openRateSlotPicker(this); });
-
+    /* The whole library, with its per-row actions. "New rate slot" sits beside this
+       in the header; Rename and Delete live on the rows here. */
     var newBtn = document.getElementById("btnRateNew");
     if (newBtn) newBtn.addEventListener("click", function () { newRateSlotFlow(this); });
 
@@ -16238,6 +16203,20 @@
             if (rateDiscard()) toast("Changes discarded");
           }
         });
+      });
+    }
+
+    var manageBtn = document.getElementById("rateHeaderManage");
+    if (manageBtn) {
+      manageBtn.addEventListener("click", function () { openRateSlotPicker(this); });
+    }
+
+    var viewBtn = document.getElementById("rateHeaderView");
+    if (viewBtn) {
+      viewBtn.addEventListener("click", function () {
+        var slot = openSlot();
+        if (!slot) { toast("No rate slot is open"); return; }
+        openRateSlotView(slot.id);
       });
     }
 
@@ -16341,98 +16320,74 @@
     wireSavedRateRows(modalEls.confirmCard);
  }
 
-  /* The Saved rates card on the Calculator tab: the library, with the open slot
-     marked. Opening, viewing and managing all go through the same rows as the
-     picker, so there is one set of actions rather than two that can drift. */
-  function renderSavedRates() {
-    var host = document.getElementById("savedRatesBody");
-    if (!host) return;
-    var list = rateSetsList();
-    if (!list.length) {
-      host.innerHTML = "<p class=\"note\">No rate slots yet. <strong>New rate slot</strong> "
-        + "starts one from the shop defaults.</p>";
-      return;
-    }
-    var current = openSlot();
-    if (!current) {
-      host.innerHTML = "<p class=\"note\">Choose a slot in the dropdown above to see its figures.</p>";
-      return;
-    }
-    /* One slot at a time, as the header's dropdown shows one at a time. The whole
-       library is not listed here: it is a picker, not a table, and a list of every
-       slot pushed the cards below it off the screen. */
-    var d = rateSetDigest(current);
-    var usage = rateSetUsage(state.quotes, current.id);
-    var bits = ["₱" + nf(d.calculator.kwh, 2) + "/kWh"];
-    if (d.materials.length) bits.push("₱" + nf(Math.round(d.materials[0].perGram * 100000) / 100, 2) + "/100g");
-    if (d.products.length) bits.push(d.products.length + (d.products.length === 1 ? " product" : " products"));
-    bits.push(shortDate(current.at));
-    if (usage) bits.push(usage + (usage === 1 ? " order" : " orders"));
-    var dirty = rateIsDirty() ? "<span class=\"rate-row-dirty\">unsaved changes</span>" : "";
-    host.innerHTML = "<div class=\"rate-row is-open\">"
-      + "<span class=\"rate-row-name\">" + esc(rateSetLabel(current)) + "</span>" + dirty
-      + "<span class=\"rate-row-figs\">" + esc(bits.join(" · ")) + "</span>"
-      + "<span class=\"rate-row-acts\">"
-      + "<button class=\"btn small\" type=\"button\" data-rate-view=\"" + esc(current.id) + "\">View</button>"
-      + "<button class=\"btn small\" type=\"button\" data-rate-open-list=\"1\">All slots…</button>"
-      + "<button class=\"btn small\" type=\"button\" data-rate-rename=\"" + esc(current.id) + "\">Rename</button>"
-      + "<button class=\"btn small danger\" type=\"button\" data-rate-delete=\"" + esc(current.id) + "\">Delete</button>"
-      + "</span></div>";
-    wireSavedRateRows(host);
-  }
+  /* The card is gone: the header names the open slot and its figures, so a second
+     place repeating them was redundancy. What the card alone carried — when the
+     slot was saved and how many orders cost at it — lives in the header's tooltip
+     and in the View sheet.
 
+     Its row actions did not vanish: the header now offers View, Rename and Delete
+     for the open slot, and `Open…` still lists every slot with the same actions. */
+
+  /* The row actions shared by the picker list: View, Open, Rename, Delete. */
   function wireSavedRateRows(host) {
     if (!host || host.getAttribute("data-wired") === "1") return;
     host.setAttribute("data-wired", "1");
     host.addEventListener("click", function (ev) {
       var t = ev.target;
       if (!(t instanceof Element)) return;
-      var view = t.closest("[data-rate-view]");
-      if (view) { openRateSlotView(view.getAttribute("data-rate-view")); return; }
-      /* The card shows one slot, so the whole library lives behind this. */
-      if (t.closest("[data-rate-open-list]")) { openRateSlotPicker(t); return; }
-      var open = t.closest("[data-rate-open]");
-      if (open) {
-        var wanted = open.getAttribute("data-rate-open");
-        guardRateDraft(open, function () {
-          if (openRateSlot(wanted)) { renderSavedRates(); toast("Opened " + rateSetLabel(openSlot())); }
-        });
-        return;
-      }
-      var rename = t.closest("[data-rate-rename]");
-      if (rename) {
-        var rid = rename.getAttribute("data-rate-rename");
-        var slot = findRateSetById(rateSetsList(), rid);
-        if (!slot) return;
-        var given = window.prompt("Name this rate slot.", rateSetLabel(slot));
-        if (given === null) return;
-        var clean = String(given).trim();
-        if (!clean) return;
-        rateRenameSlot(rid, clean);
-        toast("Renamed to " + clean);
-        return;
-      }
-      var del = t.closest("[data-rate-delete]");
-      if (del) {
-        var did = del.getAttribute("data-rate-delete");
-        var target = findRateSetById(rateSetsList(), did);
-        if (!target) return;
-        var usage = rateSetUsage(state.quotes, did);
-        openConfirm({
-          trigger: del,
-          title: "Delete " + rateSetLabel(target) + "?",
-          body: usage
-            ? usage + (usage === 1 ? " saved order costs" : " saved orders cost") + " at these rates. Their recorded costs stay as they are."
-            : "This removes the slot from the library. Orders are not touched.",
-          confirmLabel: "Delete slot",
-          warnText: "The figures cannot be recovered from this slot.",
-          onConfirm: function () {
-            rateDeleteSlot(did);
-            toast("Deleted " + rateSetLabel(target));
-          }
-        });
-      }
+      handleRateRowAction(t);
     });
+  }
+
+  /* One place that acts on a slot row, so the picker and the header cannot
+     disagree about what "Rename" or "Delete" does. */
+  function handleRateRowAction(t) {
+    var view = t.closest("[data-rate-view]");
+    if (view) { openRateSlotView(view.getAttribute("data-rate-view")); return true; }
+    if (t.closest("[data-rate-open-list]")) { openRateSlotPicker(t); return true; }
+    var open = t.closest("[data-rate-open]");
+    if (open) {
+      var wanted = open.getAttribute("data-rate-open");
+      guardRateDraft(open, function () {
+        if (openRateSlot(wanted)) toast("Opened " + rateSetLabel(openSlot()));
+      });
+      return true;
+    }
+    var rename = t.closest("[data-rate-rename]");
+    if (rename) {
+      var rid = rename.getAttribute("data-rate-rename");
+      var slot = findRateSetById(rateSetsList(), rid);
+      if (!slot) return true;
+      var given = window.prompt("Name this rate slot.", rateSetLabel(slot));
+      if (given === null) return true;
+      var clean = String(given).trim();
+      if (!clean) return true;
+      rateRenameSlot(rid, clean);
+      toast("Renamed to " + clean);
+      return true;
+    }
+    var del = t.closest("[data-rate-delete]");
+    if (del) {
+      var did = del.getAttribute("data-rate-delete");
+      var target = findRateSetById(rateSetsList(), did);
+      if (!target) return true;
+      var usage = rateSetUsage(state.quotes, did);
+      openConfirm({
+        trigger: del,
+        title: "Delete " + rateSetLabel(target) + "?",
+        body: usage
+          ? usage + (usage === 1 ? " saved order costs" : " saved orders cost") + " at these rates. Their recorded costs stay as they are."
+          : "This removes the slot from the library. Orders are not touched.",
+        confirmLabel: "Delete slot",
+        warnText: "The figures cannot be recovered from this slot.",
+        onConfirm: function () {
+          rateDeleteSlot(did);
+          toast("Deleted " + rateSetLabel(target));
+        }
+      });
+      return true;
+    }
+    return false;
   }
 
   /* View: everything a slot holds, grouped by the tab that wrote it. Read-only, so
@@ -17506,7 +17461,6 @@
   modalInit();
   ensureOpenRateSlot();
   wireRateSlots();
-  renderSavedRates();
   applyTab();
   qInit();
   custInit();
