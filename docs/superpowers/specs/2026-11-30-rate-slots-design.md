@@ -295,6 +295,195 @@ rate edit cannot move an order's cost. If the shop wants an order moved onto new
 rates, the action is to point it at the new slot — which is a deliberate choice
 with a confirm, not a button that quietly does it.
 
+## Gaps found in review
+
+A pass over this spec against the code, looking for places where the design is
+silent or where two rules contradict. Each one is a decision the implementation
+would otherwise have to invent, and several are data-loss traps.
+
+### G1 — There is no way to delete a slot
+
+The spec gives Rename and Overwrite, and nothing for removal. A typo in a name, a
+slot saved by mistake, or a duplicate made on two devices all become permanent.
+
+`mergeRateSets` only ever unions, so a delete has to be a **tombstone**, like
+`deletedProductIds`: `state.deletedRateSetIds`, server-owned, rebuilt from what is
+stored plus this request's deletions. Without it, a page that still holds the slot
+writes it straight back on its next save.
+
+Rename and Delete per row in both the dialog and the card. Delete asks first, and
+names how many saved orders cost at that slot. Those orders keep their recorded
+costs and their `rateSetId`; the toolbar reads `Not chosen` with a note that the
+basis is gone (`G5`).
+
+### G2 — The 60-slot cap silently evicts the oldest, and can evict a quoted one
+
+`upsertRateSet` and `mergeRateSets` both `slice` to `RATE_SET_LIMIT`. Measured: 65
+saves leave 60 entries and drop the five oldest, and a slot a quote points at is
+dropped the same way once 60 newer slots exist.
+
+That is a silent data loss of a basis somebody may be relying on. Two rules:
+
+- **a slot named by any saved quote is never evicted**, whatever its age
+- when the cap is hit and every slot is referenced, the oldest unreferenced one
+  goes; if there is none, the save is **refused** with a message naming the limit,
+  rather than discarding a slot that something points at
+
+The refusal is the important half. A cap that quietly deletes history is worse than
+one that says "delete a slot first".
+
+### G3 — The public order form prices from live inputs
+
+`lib/public-order.mjs` computes `unitPrice` and `costSnapshot` from
+`deriveRates(inputs)`, i.e. the live shop rates — and it runs on the server, where
+no browser draft exists.
+
+Under *A quote costs at the slot it names*, a web order is the one quote that is
+created with nobody choosing a slot. It must be stamped:
+
+- `rateSetId` = the shop's newest slot, the same rule `newQuote()` uses
+- its price and capture computed from **that slot**, not from live inputs
+
+Otherwise a customer orders during a rate draft and is charged a price the shop
+never saved. The live inputs must not be reachable from this path at all.
+
+An empty library is the honest exception, and must stay one: the order is priced
+from live inputs because there is nothing else, and its `rateSetId` is empty.
+
+### G4 — Older quotes name no slot, and the rule would reprice or freeze them
+
+Every quote saved before this change has `rateSetId: ""`. Two readings, and one of
+them is wrong:
+
+- treat an empty id as "cost at live rates" — this reprices old work the moment
+  anyone edits a rate, which is the exact bug the snapshot work removed
+- stamp them onto the newest slot on first load — this rewrites what an old order
+  is recorded as costing
+
+Neither. The rule for a quote with no slot is:
+
+- its **lines keep their recorded `costSnapshot`**, and nothing re-costs them
+- the toolbar reads `Not chosen — priced before rate slots`, and points at the
+  Customers tab if the shop wants one moved
+- a capture is filled only where a line has none, from the newest slot at that
+  moment, and marked `estimated` as that path already does
+
+So "no slot" is a real, visible, permanent state — not a prompt to guess. Old
+orders are never silently repriced or silently frozen onto a slot they never had.
+
+### G5 — A quote whose slot was removed
+
+`G1` and `G2` can both leave a quote pointing at nothing. The rule already stated
+holds, and is repeated here because it is now reachable two ways rather than
+hypothetically:
+
+- the toolbar reads `Not chosen` and says the basis was removed
+- the lines keep their captures; nothing reprices
+- the quote can be pointed at another slot deliberately, which is the only way its
+  cost moves
+
+### G6 — Two devices saving the same slot
+
+Already decided (incoming replaces stored, per id), but the *consequence* needs
+saying: if device A renames a slot while device B overwrites its figures, the later
+save wins both fields, because a slot is one record. There is no per-field merge,
+by design — this is the same collision `docs/deferred-edit-conflicts.md` documents.
+What the design guarantees is one entry per id, never two claiming to be the slot.
+
+The practical mitigation is the presence of a warning, not a merge: the overwrite
+confirm names how many orders and products a change affects, so a collision is at
+least visible in the dialog someone is looking at.
+
+### G7 — `state.version` and a slot with no product half
+
+A slot saved before this change has `inputs` and no `products`. It must load
+without inventing product figures: `productsWithRateSet` treats a missing
+`products` half as "change no product", and the dialog labels such a slot
+`rates only` so a reader knows why a load moved fewer figures than expected.
+
+No `state.version` bump: every field added here is optional and absent is defined.
+
+### G8 — Which slot a brand-new quote takes when the library is stale on this device
+
+`newQuote()` reads `state.rateSets`, which a device only refreshes on a pull. A
+device that has been open across another machine's save can stamp a new quote with
+a slot that is no longer the newest. That is acceptable — the quote names a real
+slot and says so — but it must not be silent: the toolbar's tooltip shows when the
+slot was saved (`rateSetAt`), so a two-hour-old basis is visible.
+
+### G9 — What happens to a draft when its slot is deleted or overwritten by another device
+
+A pull is skipped while a draft is open (`pullIsSafe`), so the draft survives. What
+it does not survive is a *save*: overwriting a slot that another device deleted
+re-appends it with its old id, which is the `slotId` names nothing branch. That is
+the right answer — the person asked to write those figures to that slot — but the
+spec states it so the re-appearance is not mistaken for a bug.
+
+### G10 — `pricePerKg` is stored in a slot, is stale, and can become the rate
+
+`rateSetInputs` copies `state.inputs` wholesale and then overwrites `filaments`
+and `printers`. That leaves `pricePerKg` in the slot as whatever the live shop last
+had — an *alias* for `spoolPerGram(filaments[0]) * 1000` that nothing keeps in
+step. Measured: a slot holding a spool at ₱800 also carries `pricePerKg: 5000`
+from an unrelated moment.
+
+Normally it is ignored, because `materialPerGram` prefers the filaments list. It
+stops being ignored in exactly one case:
+
+```
+empty-filament slot.pricePerKg: 5000
+empty-filament slot.filaments:  [ { id: "pla", spoolPrice: 5000, netGrams: 1000 } ]
+materialPerGram of that slot:   5.000000   ← the stale figure became the rate
+```
+
+`filamentsFromInputs` falls back to `defaultPlaFilament(src.pricePerKg)` when the
+list is empty, so a slot with an empty filaments array prices PLA from a number
+that was never deliberately saved.
+
+Fix: `rateSetInputs` **drops `pricePerKg`** and keeps only `filaments` and
+`printers` as the source of truth. A slot's PLA price is its spool's spool price,
+always. The live value stays derived, which `syncFilamentLibrary` already does.
+
+### G11 — The fingerprint cannot see a slot's name
+
+`rateSetFingerprint(inputs)` is built from inputs only. That is right for the "same
+rates again" check, but the spec leans on it for something it cannot do: telling a
+renamed slot from its own previous version, or deciding whether two *different*
+ids with identical figures should collapse.
+
+Decision: **two slots with the same figures but different names are two slots.** A
+shop that wants one should delete the other (`G1`). The name identifies a slot in
+the library; it is not part of what costs a piece, and keeping the two facts
+separate is what stops "same rates" quietly meaning "same row".
+
+So `mergeRateSets` dedupes on `id` first, and on `name + fingerprint` only to stop
+two devices that each created a *new* slot with the same name and figures from
+showing two rows.
+
+### G12 — The draft bar does not say which slot is loaded
+
+Once a slot is loaded the bar goes silent, so editing it opens a draft with no
+indication that saving will overwrite *that* slot rather than make a new one. That
+is the difference between "save these rates somewhere" and "save into the one I am
+editing", and it is exactly what your three-step walk needs to be obvious.
+
+Fix: the bar names the loaded slot — `Editing Dec2026 · PLA spool price changed.` —
+and the dialog opens with that row highlighted. The loaded slot is tracked in
+`currentRateSetId`, held per device like the draft itself, cleared when that slot is
+deleted, and left alone by Discard.
+
+### G13 — The 60-slot cap is now wrong arithmetic for the size it implies
+
+`G2` fixes what the cap may delete, but not whether 60 is the right number now that
+a slot carries every product. At the measured ~6 KB a slot, 60 slots is ~363 KB,
+and `RATE_SET_LIMIT` is a single constant shared by `upsertRateSet` and
+`mergeRateSets`.
+
+Left as 60, deliberately, with the eviction rule from `G2` as the safeguard. The
+number to revisit is not "how many slots" but "how much of the record a library may
+take" — and that is a measurement to take once real data has accumulated, not a
+guess to make now.
+
 ## Products are part of a rate
 
 The Calculator's own tips say so: "Labor is a cost on each product, per piece or
@@ -363,8 +552,7 @@ skipped: the shop deleted it, and a load does not resurrect a product.
 
 Measured on the copy's 6 products: 3,658 bytes per slot for the product half,
 against 2,393 for `inputs`. At the 60-slot cap that is ~363 KB added to a record
-that already reaches ~2.2 MB at 1000 orders. The cap stays at 60: this is linear,
-bounded, and not the largest thing in the row.
+that already reaches ~2.2 MB at 1000 orders. See `G13` for why the cap stays at 60.
 
 ## Non-goals
 
@@ -861,6 +1049,23 @@ A quote costs at its slot:
     after a rate edit leaves the figure unchanged
 38. pointing a quote at a different slot does move its recorded cost, and keeps
     the previous figure in history
+
+The gaps, each one a test rather than a promise:
+
+39. a deleted slot stays deleted after a save from a page that still holds it
+    (`deletedRateSetIds` is server-owned `G1`)
+40. a slot named by a saved quote is not evicted when the cap is reached (`G2`)
+41. when the cap is reached and every slot is referenced, the save is refused and
+    the library is unchanged (`G2`)
+42. a public order is priced from the newest slot, not from live inputs (`G3`)
+43. a public order in an empty library is priced from live inputs and names no
+    slot (`G3`)
+44. an old quote with `rateSetId: ""` keeps its captured cost after a live rate
+    change, and is not stamped onto a slot (`G4`)
+45. `rateSetInputs` drops `pricePerKg`, and a slot with an empty filaments list
+    still prices PLA from its own spool rather than a stale alias (`G10`)
+46. two slots with the same figures under different names stay two rows (`G11`)
+47. a slot with no `products` half loads without touching any product (`G7`)
 
 Client behaviour worth a browser tests (`e2e/`), because it is the reported bug
 and the new boundary:
