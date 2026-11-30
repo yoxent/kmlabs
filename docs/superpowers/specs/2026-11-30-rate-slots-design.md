@@ -78,6 +78,8 @@ One list of named rate slots that behaves like saved games:
 - **Save to slot** writes the draft into a slot, new or existing
 - **Load** puts a slot's rates back on screen, so a slot can be edited and
   overwritten
+- **View** reads a slot without touching anything, so checking one does not mean
+  loading it
 - **Cancel** at any point writes nothing at all
 - a slot's name and figures can be changed without the library ending up with
   two entries that claim to be the same thing
@@ -642,8 +644,40 @@ its name is left empty because the slot does not store names.
 Name, labels, flags, palettes and `roundPrice` on the live product are untouched,
 always.
 
-### `mergeRateSets` keeps one entry per id
+### `rateSetDigest(slot)` — what a slot holds, as data
 
+The View sheet must show exactly what the slot stores, and the tests must be able
+to assert it without a browser. So the rendering is separated from the reading:
+
+```js
+export function rateSetDigest(slot)
+// -> {
+//   name, at,
+//   calculator: { kwh, wastePct, failurePct, targetMarginPct, taxPct,
+//                 platformFeePct, platformFixedFee, promoPct, wholesaleDiscountPct },
+//   printers:  [ { name, watts, purchasePrice, lifeHours, maintPerHour } ],
+//   materials: [ { name, spoolPrice, netGrams, perGram } ],
+//   products:  [ { name, laborCost, laborBasis, grams, minutes, otherTotal } ],
+//   productsRecorded: true | false
+// }
+```
+
+Three rules, and each closes a way the sheet could mislead:
+
+- **every spool and every product**, in the same order the tabs show them. The
+  sheet collapses past a stated count; the digest never truncates, so a test can
+  prove nothing was dropped
+- **`productsRecorded: false`** for a slot with no `products` half (`G7`), so the
+  sheet can say "not recorded in this slot" instead of showing an empty list that
+  reads as "no products"
+- **it reads, never writes.** It takes the slot as an argument and copies out of
+  it; it never calls `state`, so there is nothing it could mutate
+
+`perGram` is computed through the same reader `pieceCost` uses
+(`spoolPerGram`), so the figure on the sheet and the figure a price uses cannot
+disagree.
+
+### `mergeRateSets` keeps one entry per id
 The merge builds its list by id first, then by figures:
 
 1. each id appears **once**; a later entry with an id already seen **replaces**
@@ -711,10 +745,13 @@ It lists every saved slot newest first, each row carrying:
 - when it was saved (`shortDate`)
 - how many saved orders are recorded at that slot
 
-plus a **Save as new slot** row at the top and **Cancel**.
+plus a **Save as new slot** row at the top and **Cancel**. Every row carries
+three actions: `View`, `Load`, `Overwrite` — so looking, applying and replacing
+are three distinct acts rather than one button that has to mean all of them.
 
-`mode: "save"` (from the draft bar) offers `Overwrite` on each row.
-`mode: "load"` (from the card) offers `Load`.
+`mode: "save"` (from the draft bar) leads with `Overwrite` and offers `View`.
+`mode: "load"` (from the card) leads with `Load` and offers `View`.
+`Overwrite` always goes through the confirm below, whatever row it came from.
 
 It is built as a sibling of `#confirmOverlay` with the same focus trap, Escape
 and backdrop-click behaviour, because `modalInit` already holds that logic in one
@@ -914,9 +951,9 @@ remembers a figure the shop no longer shows.
 ### The Saved rates card
 
 A card at the top of the Calculator tab (`#panel-calculator`, beside the existing
-`#rateStrip`), listing the same rows with `Load` on each. It is the place a
-person looks to answer "what rates have we saved", so an empty library says so
-rather than rendering an empty box.
+`#rateStrip`), listing the same rows with `View`, `Load` and `Rename` / `Delete`
+on each. It is the place a person looks to answer "what rates have we saved", so an
+empty library says so rather than rendering an empty box.
 
 `Load` behaviour:
 
@@ -926,6 +963,61 @@ rather than rendering an empty box.
   would throw away the edits in the draft. The same three-way choice
   `guardRateDraft` offers (Save / Put back old rates / Stay) is the right one, so
   `guardRateDraft` is reused rather than a fourth dialog invented.
+
+### Viewing a slot without loading it
+
+A save-slot screen lets you read a slot before committing to it, and ours must
+too, because **Load is not a safe way to look**: it overwrites the working copy in
+all three tabs and opens a draft. Without a viewer, "check what's in Dec2026" would
+mean loading it and then discarding, which is a worse answer than not looking.
+
+`View` is a third action on each row, beside `Load` and `Overwrite`, in both the
+dialog and the card. It opens a read-only sheet with everything the slot holds,
+grouped by the tab that wrote it.
+
+```
+Dec2026 · saved 30 Nov 2026, 1:48 PM
+17 saved orders cost at these rates
+
+Calculator
+  Electricity         ₱16.00/kWh        Waste / purge      5%
+  Failure / reprint   5%               Target margin      70%
+  Percentage tax      3%               Platform fee       0% + ₱0
+  Promo               0%
+  Printers            1 · A1 · 350 W · ₱30,000 · 5,000 h · ₱2/h
+
+Materials                              spool        cost / 100 g
+  PLA                                  ₱900         ₱90.00
+  PLA+                                 ₱700         ₱70.00
+  … and 6 more
+
+Products                               6 · labour, grams and minutes
+  Katinko 3g Hinge Type Case - Curve   labour ₱18.00/pc · 16 g · 65 min
+  Pop Grip                             labour ₱17.20/pc · 8 g · 40 min
+  … and 4 more
+
+                    [ Load this slot ]      [ Close ]
+```
+
+Rules:
+
+- **read-only.** No field is an input. Editing happens in the tabs after a Load,
+  which is what keeps one path for changing figures and one place that decides
+  whether a draft is open.
+- **the whole slot, not a summary.** A dialog row and a card row show three
+  figures, and a slot can be badly wrong about product 4 while looking identical.
+  The sheet is where "what's in it" is actually answerable, so it lists every
+  spool and every product, collapsing only past a count it states.
+- **each group names its tab**, so a reader learns where to go to change it.
+- **`Load this slot` is the only action**, and it does exactly what the row's Load
+  does, guard included. Close writes nothing.
+- **an older slot with no `products` half** (`G7`) shows that group as
+  `Products — not recorded in this slot`, rather than an empty list that reads as
+  "no products".
+
+`Compare` is deliberately not built. It answers "which is newer", which the dates
+already answer, and a side-by-side of two six-product slots is a screen nobody
+reads. If it is asked for later, this sheet is what it would grow from.
 
 ### Guards that name the slots
 
@@ -1067,26 +1159,39 @@ The gaps, each one a test rather than a promise:
 46. two slots with the same figures under different names stay two rows (`G11`)
 47. a slot with no `products` half loads without touching any product (`G7`)
 
+Viewing a slot:
+
+48. `rateSetDigest(slot)` returns the figures grouped by tab, and every spool and
+    product the slot holds rather than a truncated list
+49. the digest of a slot with no `products` half reports the group as not
+    recorded, rather than an empty list
+50. viewing a slot leaves live `inputs`, every product, and `rateSets` unchanged —
+    asserted by deep-equality on all three, because "read-only" is a claim
+51. viewing a slot with a draft open changes neither the draft nor the bar, so
+    looking can never be mistaken for loading
+
 Client behaviour worth a browser tests (`e2e/`), because it is the reported bug
 and the new boundary:
 
-25. editing a spool price, pressing Save to slot…, and cancelling writes nothing:
+52. editing a spool price, pressing Save to slot…, and cancelling writes nothing:
     the live rates keep the edit, the library keeps its count, and the draft bar
     stays up
-26. editing a product's labour cost opens the draft bar; editing its name does not
-27. cancelling the slot dialog captures no cost onto a saved order that had none,
+53. editing a product's labour cost opens the draft bar; editing its name does not
+54. cancelling the slot dialog captures no cost onto a saved order that had none,
     and choosing a slot does — the two paths differ by exactly that write
-28. adding an Other line at ₱0 does not open a draft; typing a cost into it does;
+55. adding an Other line at ₱0 does not open a draft; typing a cost into it does;
     removing a line that had a cost does too
-29. the three-tab scenario: change a rate on the Calculator, move to Materials and
+56. the three-tab scenario: change a rate on the Calculator, move to Materials and
     change a spool price, move to Products and change a labor figure, and confirm
     the draft bar is still up at the end and one save writes all three
-30. a tab change with a draft open does not ask anything, and the bar is still
+57. a tab change with a draft open does not ask anything, and the bar is still
     visible on the new tab
+58. pressing View on a slot shows its figures and leaves the Calculator's
+    electricity field and the Materials table exactly as they were
 
-That first test is the regression guard for the defect: it fails against the
+The first test is the regression guard for the defect: it fails against the
 current code (measured: library 3 → 4) and passes once the dialog owns the
-commit. The third test exists because "writes nothing" is only true if it is
+commit. The fourth test exists because "writes nothing" is only true if it is
 checked; it is the difference between the two ways out of the dialog.
 
 ## Verification
@@ -1120,3 +1225,8 @@ Beyond `npm test`, by hand on `npm run pg:dev`:
   because it recosted at the quote's own slot
 - press New quote and confirm the toolbar reads `Rates: Dec2026` selected, not
   `Not chosen`
+- press View on a slot from the card, confirm the sheet lists every spool and
+  product, then Close and confirm the Calculator's electricity field, the
+  Materials table and every product are exactly as they were before
+- press View with a draft open and confirm the draft bar is untouched and no
+  confirm dialog appears
