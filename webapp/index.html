@@ -732,6 +732,7 @@
     margin:0 0 14px;padding:10px 14px;border-radius:var(--radius-lg);
     background:var(--surface-2);border:1px solid var(--line);
   }
+  .rate-header[hidden]{display:none}
   .rate-header-lab{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--km-muted);font-weight:650;white-space:nowrap}
   .rate-header-pickwrap{display:flex;min-width:0}
   .rate-header-pickwrap select{max-width:16rem;font-size:12.5px;padding:5px 24px 5px 8px;border-radius:var(--radius-md)}
@@ -2745,10 +2746,11 @@
       </div>
     </div>
 
-    <!-- The three tabs always show one rate slot, so this header always names it.
-         Outside every panel so it stays visible on whichever tab the person is on.
-         `unsaved changes` is the pending draft; Update is what publishes it. -->
-    <div class="rate-header" id="rateHeader">
+    <!-- The three tabs that edit rates always show one slot, so this header names
+         it. Hidden on Quotation, Customers, Production and Calendar: those review
+         or schedule, and offering Update there competes with what the tab is for.
+         Showing and hiding is `applyTab`'s job. -->
+    <div class="rate-header" id="rateHeader" hidden>
       <span class="rate-header-lab">Rates</span>
       <label class="rate-header-pickwrap">
         <span class="sr-only">Open rate slot</span>
@@ -3614,6 +3616,10 @@
     { id: "calendar",   label: "Calendar",   panel: "panel-calendar" }
   ];
   var DEFAULT_TAB = "products";
+  /* The tabs that edit rates, and so the only ones the rate header belongs to.
+     Named once: `applyTab` hides the header everywhere else, and the tab-change
+     guard only asks when leaving one of these with edits pending. */
+  var RATE_TABS = ["products", "materials", "calculator"];
   function tabExists(id) {
     for (var i = 0; i < TABS.length; i++) if (TABS[i].id === id) return true;
     return false;
@@ -6414,8 +6420,15 @@
     });
     document.body.setAttribute("data-tab", active);
     syncTabMoreNotices();
-    /* The Saved rates card belongs to the Calculator panel, so it is painted when
-       that panel becomes visible rather than only at boot. */
+    /* The rate header belongs to the tabs that edit rates. On Quotation the quote's
+       own slot picker answers "which rates", and the other three have nothing to
+       edit, so a row of Update/Revert there competes with what the tab is for. */
+    var header = document.getElementById("rateHeader");
+    if (header) {
+      var editsRates = RATE_TABS.indexOf(active) >= 0;
+      header.hidden = !editsRates;
+      if (editsRates) syncRateBar();
+    }
     /* Keep asking the shared database for a newer shop record on every tab. */
     if (typeof refreshSync === "function") refreshSync();
     if (typeof presenceStart === "function" && state.current) presenceStart();
@@ -6459,10 +6472,14 @@
       var btn = t.closest("[data-tab-btn]");
       if (!btn) return;
       var target = btn.getAttribute("data-tab-btn");
-      /* A rate draft blocks leaving the tab it belongs to. Clicking the tab that
-         is already open is not leaving, so that goes straight through. */
+      /* Leaving a tab that edits rates with edits pending asks first; moving
+         between the other tabs has nothing to do with rates and must not prompt. */
       if (target === state.tab) { closeTabMore(false); return; }
       var folded = btn.classList.contains("tabmore-item");
+      if (RATE_TABS.indexOf(state.tab) < 0) {
+        setTab(target, { focus: !folded, focusMore: folded });
+        return;
+      }
       guardRateDraft(btn, function () {
         setTab(target, { focus: !folded, focusMore: folded });
       });
@@ -6489,11 +6506,14 @@
       else if (ev.key === "End") next = rail.length - 1;
       if (next >= 0) {
         ev.preventDefault();
-        guardRateDraft(null, function () {
+        var leaveRates = RATE_TABS.indexOf(state.tab) >= 0;
+        var go = function () {
           setTab(rail[next].id);
           var btn = document.getElementById("tab-" + rail[next].id);
           if (btn) btn.focus();
-        });
+        };
+        if (leaveRates) guardRateDraft(null, go);
+        else go();
       }
     });
     wireTabMore();

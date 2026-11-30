@@ -115,3 +115,21 @@ test("the quotation's costed-at pick aligns to the toolbar's right edge", () => 
   const rule = html.slice(html.indexOf(".rate-set-pick{"), html.indexOf(".rate-set-pick{") + 160);
   assert.match(rule, /margin-left:auto/, "the pick is pushed right, not left-aligned");
 });
+
+test("the rate header shows on the tabs that edit rates, and nowhere else", () => {
+  /* Named once, in RATE_TABS, because two things read it: `applyTab` hides the
+     header, and the tab-change guard. A second list would let them disagree. */
+  assert.match(html, /var RATE_TABS = \["products", "materials", "calculator"\]/);
+  const applyTab = html.slice(html.indexOf("document.body.setAttribute(\"data-tab\", active)"));
+  assert.match(applyTab.slice(0, 700), /RATE_TABS\.indexOf\(active\) >= 0/, "applyTab follows the list");
+  assert.match(applyTab.slice(0, 700), /header\.hidden = !editsRates/, "and hides it elsewhere");
+});
+
+test("the tab guard only asks when leaving a tab that edits rates", () => {
+  /* Moving between Customers and Production has nothing to do with rates, so it
+     must not prompt. Leaving Materials with edits pending must. */
+  const nav = html.slice(html.indexOf('shell.addEventListener("click"'));
+  assert.match(nav.slice(0, 900), /RATE_TABS\.indexOf\(state\.tab\) < 0/, "the click handler checks the current tab");
+  const keys = html.slice(html.indexOf('bar.addEventListener("keydown"'));
+  assert.match(keys.slice(0, 1600), /var leaveRates = RATE_TABS\.indexOf\(state\.tab\) >= 0/, "and so does the arrow-key handler");
+});
