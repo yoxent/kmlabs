@@ -13,7 +13,7 @@ const filament = {
 
 test("catalog only includes showInOrderForm products", () => {
   const cat = buildPublicCatalog({
-    inputs: { filaments: [filament], targetMarginPct: 40 },
+    inputs: { filaments: [filament], targetMarkupPct: 66.66666666666666 },
     products: [
       {
         id: "p1",

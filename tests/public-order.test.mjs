@@ -14,7 +14,7 @@ const shop = {
       netGrams: 1000,
       colors: [{ id: "c1", name: "Red", hex: "#ff0000", inStock: true }],
     }],
-    targetMarginPct: 40,
+    targetMarkupPct: 66.66666666666666,
     wastePct: 0,
     failurePct: 0,
   },
@@ -233,7 +233,7 @@ const slotAt = (spoolPrice, products) => ({
   at: "2026-11-18T00:00:00.000Z",
   inputs: {
     filaments: [{ id: "pla", name: "PLA", spoolPrice, netGrams: 1000 }],
-    targetMarginPct: 40,
+    targetMarkupPct: 66.66666666666666,
     wastePct: 0,
     failurePct: 0,
   },

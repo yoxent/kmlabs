@@ -29,8 +29,8 @@ function product(extra) {
   }, extra || {});
 }
 
-const low = deriveRates({ filaments: [PLA], targetMarginPct: 20 });
-const high = deriveRates({ filaments: [PLA], targetMarginPct: 50 });
+const low = deriveRates({ filaments: [PLA], targetMarkupPct: 25 }); // was 20% margin
+const high = deriveRates({ filaments: [PLA], targetMarkupPct: 100 }); // was 50%
 
 function suggested(p, rates) {
   return Math.round(sellingPrice(p, pieceCost(p, rates)) * 100) / 100;
@@ -112,7 +112,7 @@ test("an unchanged derived price is not counted as a move", () => {
 
 test("a price without peso rounding is kept to the centavo", () => {
   const p = product({ roundPrice: false });
-  const rates = deriveRates({ filaments: [PLA], targetMarginPct: 23 });
+  const rates = deriveRates({ filaments: [PLA], targetMarkupPct: 29.87012987012987 }); // was 23% margin
   const raw = sellingPrice(p, pieceCost(p, rates));
   const price = derivedUnitPriceFrom({ productId: "p1" }, p, rates);
   assert.equal(price, Math.round(raw * 100) / 100);
