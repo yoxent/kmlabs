@@ -211,6 +211,12 @@ test("suggested price at markup 122.222… matches old margin 55 for 84.97 cost"
   assert.ok(Math.abs(pr.priceAtMargin - 188.82222222222225) < 1e-9);
 });
 
+test("priceFromUnit converts legacy marginPct when markupPct is absent", () => {
+  const viaMargin = priceFromUnit(84.97, { marginPct: 55 });
+  const viaMarkup = priceFromUnit(84.97, { markupPct: marginToMarkupPct(55) });
+  assert.equal(viaMargin.priceAtMargin, viaMarkup.priceAtMargin);
+});
+
 const ratesInput = {
   pricePerKg: 1000,
   wastePct: 0,
@@ -3054,6 +3060,23 @@ test("applying a slot derives pricePerKg from the spool, not from a stale alias"
   const slot = { kwh: 16, pricePerKg: 5000, filaments: [SPOOL(900)] };
   const out = inputsWithRateSet(live, slot);
   assert.equal(out.pricePerKg, 900);
+});
+
+test("rateSetInputs converts targetMarginPct to targetMarkupPct", () => {
+  const copy = rateSetInputs({ targetMarginPct: 55, taxPct: 0, filaments: [], printers: [] });
+  assert.equal(Object.prototype.hasOwnProperty.call(copy, "targetMarginPct"), false);
+  assert.ok(Math.abs(copy.targetMarkupPct - 122.22222222222223) < 1e-9);
+});
+
+test("converted live inputs and matching rate set stay fingerprint-equal", () => {
+  const live = rateSetInputs({ targetMarginPct: 55, kwh: 16, wastePct: 5, filaments: [], printers: [] });
+  const slot = rateSetInputs({ targetMarkupPct: live.targetMarkupPct, kwh: 16, wastePct: 5, filaments: [], printers: [] });
+  assert.equal(rateSetFingerprint(live), rateSetFingerprint(slot));
+});
+
+test("rateSetDigest reports targetMarkupPct", () => {
+  const d = rateSetDigest({ inputs: { targetMarginPct: 75 } });
+  assert.equal(d.calculator.targetMarkupPct, 300);
 });
 
 /* Viewing */
