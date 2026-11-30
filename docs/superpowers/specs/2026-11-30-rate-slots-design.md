@@ -694,6 +694,69 @@ To get it back, the person uses the Materials tab, where the removal always was 
 library decision. Making `Revert` resurrect it would delete the palette that a
 removal was asked to leave behind.
 
+### Deleting a product in one slot does not delete it in another
+
+The question this answers: an item is in both `Dec2026` and `Nov2026`; deleting it
+on the Products tab must not remove it from `Nov2026`.
+
+**It does not, and here is why** — the delete path is worth reading, because the
+reason matters more than the answer:
+
+```8469:8474:webapp/index.html
+          state.products = state.products.filter(function (x) { return x.id !== id; });
+          delete ui.open[id];
+          /* Name the id so the server treats this as a real deletion rather than
+             a page that simply never heard of the product. */
+          rememberDeletedProduct(id);
+          save(); render();
+```
+
+A delete removes the product from `state.products` and adds a tombstone. It never
+touches `state.rateSets`. Measured: after a delete save, both slots still hold the
+row.
+
+So a slot keeps describing a product the shop no longer has, which is exactly what
+`G21`'s display label exists for: the slot can still say *which* product it was.
+
+### The trap this hides: the tombstone is permanent
+
+`deletedProductIds` is forever (`AGENTS.md`), and `mergeProducts` refuses a
+tombstoned id **on every later write**. So:
+
+| Action | Result |
+|---|---|
+| delete the product | both slots keep the row |
+| open `Nov2026` and apply it | the row is skipped — the product cannot come back |
+| save a **new** product reusing that id | refused by the server, silently |
+
+So "deleting in one slot does not delete in another" is true of the slot's
+*description*, and false of the *product*. A slot is a record of what a piece cost,
+not a backup of the catalogue, and no amount of slot state can resurrect a deleted
+product. That is the same rule `productsWithRateSet` already states ("a load does
+not resurrect a deleted product"); this section records the reason so it is not
+mistaken for a bug when someone tries it.
+
+### What deleting from a slot actually means
+
+The phrase is ambiguous and worth separating, because the model has three different
+deletions:
+
+| "Delete" | What it removes | Other slots affected |
+|---|---|---|
+| the **product**, on the Products tab | it from the live catalogue, forever | none — they keep their rows |
+| a **slot**, in the card or dialog | the whole slot | none |
+| a **row inside a slot** | — **not offered** | — |
+
+The third is deliberately absent. A slot's product rows are a record of what things
+cost at that moment, and removing one from a single slot would produce a slot that
+describes a shop where that product had no price — a state that never existed. If a
+product should cost nothing, that is a product edit and it shows in every slot
+(`G21`'s neighbour). If the whole basis is wrong, delete the slot.
+
+So there is no per-row delete, and the answer to "can I drop item #1 from Dec2026
+only" is: not as a row. Change its figures, or delete the product (which affects the
+catalogue and no slot), or delete the slot.
+
 ## Products are part of a rate
 
 The Calculator's own tips say so: "Labor is a cost on each product, per piece or
@@ -910,6 +973,13 @@ Per product id:
 Within a product, `materials` and `parts` are matched by row id. A row the slot
 names takes the slot's figures; a row only live keeps its own; a row only in the
 slot is skipped, for the same reason a whole product is.
+
+**Applying never deletes a row from the live product.** A requirement or part the
+slot does not carry is left alone, not removed. That is different from `otherCosts`
+below, and the difference is deliberate: an "other" line is a price the shop chose,
+so a slot missing it means it was not being charged; a material requirement is a
+fact about how the piece is built, and a slot predating it says nothing about
+whether it exists.
 
 **`otherCosts` is the exception: the slot's list replaces the live one.** It is
 not matched row by row:
@@ -1517,22 +1587,34 @@ Renaming and labels:
 74. a slot saved before this change, with no `label`, falls back to the id rather
     than showing nothing
 
+Deleting a product:
+
+75. deleting a product on the Products tab leaves every slot's product row intact,
+    and leaves `rateSets` byte-identical apart from a save that does not touch it
+76. applying a slot that names a deleted product skips that row and does not bring
+    the product back
+77. a product re-created with a tombstoned id is refused, so a slot cannot be used
+    to resurrect one
+78. applying a slot never removes a `materials` or `parts` row from a live product
+79. there is no per-row delete on a slot: `upsertRateSet` never produces a slot with
+    a product's rows stripped by an apply
+
 Client behaviour worth a browser test (`e2e/`), because this is the reported bug
 and the flow it is replaced by:
 
-75. changing a spool price and pressing nothing leaves the stored slot unchanged —
+80. changing a spool price and pressing nothing leaves the stored slot unchanged —
     read it back from the server and compare
-76. pressing `Update Dec2026` writes the figure, and the header's unsaved marker
+81. pressing `Update Dec2026` writes the figure, and the header's unsaved marker
     clears
-77. changing a rate on the Calculator, moving to Materials for a spool price and
+82. changing a rate on the Calculator, moving to Materials for a spool price and
     to Products for a labour figure, then pressing `Update` once, writes all three
-78. a tab change never asks anything, whatever is pending
-79. `View` shows a slot's figures and leaves the open slot, the header and the
+83. a tab change never asks anything, whatever is pending
+84. `View` shows a slot's figures and leaves the open slot, the header and the
     Materials table exactly as they were
-80. renaming a product on the Products tab, then `View`ing two different slots,
+85. renaming a product on the Products tab, then `View`ing two different slots,
     shows the new name in both without pressing `Update`
 
-Test 75 is the one that replaces the regression guard this spec started with: it
+Test 80 is the one that replaces the regression guard this spec started with: it
 asserts the promise directly against the server, rather than inferring it from the
 library's count.
 
@@ -1566,6 +1648,10 @@ Beyond `npm test`, by hand on `npm run pg:dev`:
   without pressing `Update` and without changing any slot's figures
 - delete a product, then `View` a slot that holds it and confirm the row still
   shows the product's name rather than a raw id
+- delete a product, then `View` both `Dec2026` and `Nov2026` and confirm **both**
+  still list it — the delete removes it from the catalogue, not from any slot
+- try to re-add a product with the deleted id and confirm the server refuses it,
+  so a slot cannot be used to bring it back
 - press Recalculate costs on that quote and confirm the figure does not change,
   because it recosted at the quote's own slot
 - press New quote and confirm the toolbar reads `Rates: Dec2026` selected, not
