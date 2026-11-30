@@ -5785,11 +5785,27 @@
   function restoreFromDraft() {
     var slot = openSlot();
     if (!slot) return false;
+    slot = ensureSlotProductBaseline(slot) || slot;
     state.inputs = inputsWithRateSet(state.inputs, slot.inputs || {});
     if (Array.isArray(slot.products) && slot.products.length) {
       state.products = productsWithRateSet(state.products, slot.products);
     }
     return true;
+  }
+
+  /* A slot saved before the product half existed has no `products` list. Opening
+     it would leave the previous slot's Other lines on the tabs. Snapshot the live
+     catalogue into that slot once so a later open can replace them. */
+  function ensureSlotProductBaseline(slot) {
+    if (!slot) return null;
+    var filled = withProductBaseline(slot, state.products);
+    if (filled === slot) return slot;
+    var list = rateSetsList().map(function (s) {
+      if (!s || s.id !== slot.id) return s;
+      return Object.assign({}, s, { products: filled.products });
+    });
+    state.rateSets = list;
+    return findRateSetById(list, slot.id) || filled;
   }
 
   /* Opening a different slot: the draft goes, and the tabs show the new one. */
@@ -5800,6 +5816,7 @@
     state.rateDraft = null;
     /* Opening a slot is what puts its figures on the tabs. Without this the header
        would name a slot while every field still showed the previous one's numbers. */
+    slot = ensureSlotProductBaseline(slot) || slot;
     state.inputs = inputsWithRateSet(state.inputs, slot.inputs || {});
     if (Array.isArray(slot.products) && slot.products.length) {
       state.products = productsWithRateSet(state.products, slot.products);
@@ -5876,9 +5893,29 @@
 
   /* New rate slot: ask where its figures start, then name it and open it. */
   function newRateSlot(startFrom, name) {
+    var productRows;
+    if (startFrom && startFrom.inputs) {
+      if (Array.isArray(startFrom.products) && startFrom.products.length) {
+        productRows = rateSetProducts(productsWithRateSet(state.products, startFrom.products));
+      } else {
+        /* The source slot never stored a product half. Freeze today's catalogue
+           into both slots so adding an Other line on the new one cannot bleed
+           into the old one when it is opened later. */
+        productRows = rateSetProducts(state.products);
+        if (startFrom.id) {
+          state.rateSets = rateSetsList().map(function (s) {
+            if (!s || s.id !== startFrom.id) return s;
+            if (Array.isArray(s.products) && s.products.length) return s;
+            return Object.assign({}, s, { products: productRows });
+          });
+        }
+      }
+    } else {
+      productRows = rateSetProducts(state.products);
+    }
     var figures = startFrom && startFrom.inputs
-      ? { inputs: startFrom.inputs, products: startFrom.products || [] }
-      : { inputs: rateSetInputs(defaultRateInputs()), products: rateSetProducts(state.products) };
+      ? { inputs: startFrom.inputs, products: productRows }
+      : { inputs: rateSetInputs(defaultRateInputs()), products: productRows };
     var created = upsertRateSet(rateSetsList(), figures.inputs, name, "", figures.products);
     state.rateSets = created.rateSets;
     state.rateDraft = null;
@@ -5931,7 +5968,13 @@
       /* Open the newest that is left, so the tabs always show a slot. */
       var next = rateSetsList()[rateSetsList().length - 1];
       writeOpenSlotId(next ? next.id : "");
-      if (next) state.inputs = inputsWithRateSet(state.inputs, next.inputs);
+      if (next) {
+        next = ensureSlotProductBaseline(next) || next;
+        state.inputs = inputsWithRateSet(state.inputs, next.inputs);
+        if (Array.isArray(next.products) && next.products.length) {
+          state.products = productsWithRateSet(state.products, next.products);
+        }
+      }
     }
     state.rateDraft = null;
     save();
@@ -5995,13 +6038,19 @@
       if (!open) {
         var newest = rateSetsList()[rateSetsList().length - 1];
         writeOpenSlotId(newest.id);
+        newest = ensureSlotProductBaseline(newest) || newest;
         state.inputs = inputsWithRateSet(state.inputs, newest.inputs);
         if (Array.isArray(newest.products) && newest.products.length) {
           state.products = productsWithRateSet(state.products, newest.products);
         }
         return true;
       }
-      return false;
+      var beforeProducts = Array.isArray(open.products) ? open.products.length : 0;
+      open = ensureSlotProductBaseline(open) || open;
+      if (Array.isArray(open.products) && open.products.length) {
+        state.products = productsWithRateSet(state.products, open.products);
+      }
+      return beforeProducts === 0 && Array.isArray(open.products) && open.products.length > 0;
     }
     var figures = { inputs: rateSetInputs(state.inputs), products: rateSetProducts(state.products) };
     var created = upsertRateSet([], figures.inputs, defaultRateSetName(), "", figures.products);
@@ -8971,6 +9020,9 @@
         oprod.otherCosts.push(added);
         syncOtherTotal(oprod);
         ui.open[oprod.id] = true;
+        /* Other lines are part of the open slot's product half, so adding one is
+           a pending rate edit — same as changing an amount. */
+        rateMarkEdited();
         save();
         render();
         var nameInput = document.querySelector("[data-field=\"other:" + oprod.id + ":" + added.id + ":name\"]");
@@ -8996,6 +9048,7 @@
             if (!target || !Array.isArray(target.otherCosts) || target.otherCosts.length < 2) return;
             target.otherCosts = target.otherCosts.filter(function (line) { return line.id !== od[1]; });
             syncOtherTotal(target);
+            rateMarkEdited();
             save();
             render();
           }
@@ -18425,7 +18478,7 @@
      `modalInit` comes first: the header and the Saved rates card can open a dialog
      on their first click, and `openConfirm` reads the elements it fills in. */
   modalInit();
-  ensureOpenRateSlot();
+  if (ensureOpenRateSlot()) bootNeedsPush = true;
   wireRateSlots();
   applyTab();
   qInit();

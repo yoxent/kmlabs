@@ -60,6 +60,7 @@ import {
   rateSetProducts,
   inputsWithRateSet,
   productsWithRateSet,
+  withProductBaseline,
   rateSetUsage,
   rateSetProductChanges,
   rateSetDigest,
@@ -3068,6 +3069,77 @@ test("an other line the slot does not carry is gone, because removal moves the c
   const out = productsWithRateSet([product], [saved])[0];
   assert.deepEqual(out.otherCosts.map((l) => l.id), ["o1"]);
   assert.equal(out.other, 10);
+});
+
+test("applying a slot keeps each other line's name when the id matches", () => {
+  const product = {
+    id: "p1",
+    otherCosts: [{ id: "o1", name: "Cabochon glass", amount: 0 }],
+  };
+  const saved = productRateSet({
+    id: "p1",
+    otherCosts: [{ id: "o1", name: "ignored by the slot", amount: 25 }],
+  });
+  const out = productsWithRateSet([product], [saved])[0];
+  assert.equal(out.otherCosts[0].amount, 25);
+  assert.equal(out.otherCosts[0].name, "Cabochon glass");
+});
+
+test("an other line only the slot has arrives with an empty name", () => {
+  const product = { id: "p1", otherCosts: [{ id: "o1", name: "Existing", amount: 10 }] };
+  const saved = productRateSet({
+    id: "p1",
+    otherCosts: [{ id: "o2", name: "New from slot", amount: 7 }],
+  });
+  const out = productsWithRateSet([product], [saved])[0];
+  assert.deepEqual(out.otherCosts.map((l) => l.id), ["o2"]);
+  assert.equal(out.otherCosts[0].name, "");
+  assert.equal(out.otherCosts[0].amount, 7);
+});
+
+test("a slot missing its products half takes a baseline from the live catalogue", () => {
+  const live = [{
+    id: "p1",
+    name: "Case",
+    otherCosts: [{ id: "o1", name: "Insert", amount: 15 }],
+  }];
+  const empty = {
+    id: "rs1",
+    name: "2026 Nov",
+    inputs: rateSetInputs(SLOT_RATES(800)),
+    products: [],
+  };
+  const filled = withProductBaseline(empty, live);
+  assert.equal(filled.products.length, 1);
+  assert.deepEqual(
+    filled.products[0].otherCosts.map((l) => [l.id, l.amount]),
+    [["o1", 15]],
+  );
+  assert.equal(empty.products.length, 0);
+});
+
+test("a slot that already has products is left alone by the baseline helper", () => {
+  const live = [{ id: "p1", otherCosts: [{ id: "o1", amount: 99 }] }];
+  const slot = {
+    id: "rs1",
+    products: [productRateSet({ id: "p1", otherCosts: [{ id: "o1", amount: 15 }] })],
+  };
+  const out = withProductBaseline(slot, live);
+  assert.equal(out.products[0].otherCosts[0].amount, 15);
+  assert.equal(out, slot);
+});
+
+test("upsertRateSet stores a copy of products so two slots never share one array", () => {
+  const rows = [productRateSet({
+    id: "p1",
+    otherCosts: [{ id: "o1", amount: 15 }],
+  })];
+  const first = upsertRateSet([], SLOT_RATES(800), "Nov", "", rows).rateSets;
+  const second = upsertRateSet(first, SLOT_RATES(900), "Dec", "", rows).rateSets;
+  const nov = findRateSetById(second, first[0].id);
+  const dec = second.find((s) => s.name === "Dec");
+  dec.products[0].otherCosts.push({ id: "o2", amount: 5 });
+  assert.equal(nov.products[0].otherCosts.length, 1);
 });
 
 test("applying a slot never removes a material or part row from a live product", () => {
