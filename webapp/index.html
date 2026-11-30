@@ -2913,8 +2913,8 @@
             <button class="btn ghost" id="btnNewQuote" type="button">New quote</button>
             <button class="btn blue" id="btnSaveQuote" type="button">Save quote</button>
             <div class="rate-set-pick">
-              <label for="qRateSet" class="rate-set-lab">Rates</label>
-              <select id="qRateSet" aria-label="Which saved rates this order costs at"></select>
+              <label for="qRateSet" class="rate-set-lab">Rate slot</label>
+              <select id="qRateSet" aria-label="Which rate slot this order costs at"></select>
             </div>
           </div>
           <div class="preview-actions">
@@ -5779,9 +5779,10 @@
     var html = chosen ? "" : "<option value=\"\">Not chosen</option>";
     sets.forEach(function (s) {
       if (!s || !s.inputs) return;
-      var label = rateSetLabel(s);
-      var when = shortDate(s.at);
-      html += "<option value=\"" + esc(s.id) + "\">" + esc(label) + " · " + esc(when) + "</option>";
+      /* The name alone. A slot has one now, so the date is clutter here: it made
+         every row half as long again and said nothing a reader needed to pick one.
+         The date is still on the header's tooltip and in View. */
+      html += "<option value=\"" + esc(s.id) + "\">" + esc(rateSetLabel(s)) + "</option>";
     });
     sel.innerHTML = html;
     sel.value = chosen;
@@ -5789,18 +5790,18 @@
        as if it were a choice. */
     sel.disabled = !sets.length;
 
-    /* Two Rates labels can sit on one screen: the header shows the slot being
+    /* Two slot pickers can sit on one screen: the header shows the slot being
        edited, this shows what the order is costed at. They are allowed to differ —
        a saved order keeps its own basis — but not to differ quietly. */
     var labelEl = sel.parentElement && sel.parentElement.querySelector(".rate-set-lab");
     if (labelEl) {
       var open = openSlot();
       var differs = chosen && open && open.id !== chosen;
-      labelEl.textContent = "Costed at";
+      labelEl.textContent = "Rate slot";
       labelEl.title = differs
         ? "This order costs at " + rateSetLabel(findRateSetById(sets, chosen))
           + ". You are editing " + rateSetLabel(open) + " — a different slot."
-        : "The rates this order's cost is recorded at.";
+        : "The rate slot this order's cost is recorded at.";
     }
   }
 
@@ -12663,8 +12664,12 @@
         openConfirm({
           trigger: rateSetSel,
           title: "Cost this order at other rates?",
+          /* The date travels with the name here, because the picker no longer shows
+             it: this is the last place a reader can tell two same-named slots apart
+             before the order's recorded cost moves. */
           body: "Every line's recorded cost is recalculated from <strong>" + esc(rateSetLabel(set))
-            + "</strong>. The price on the quote and what the buyer pays do not change. "
+            + "</strong> (saved " + esc(shortDate(set.at)) + "). "
+            + "The price on the quote and what the buyer pays do not change. "
             + "The figure each line has now is kept in its cost history.",
           warnText: "This changes what the order is recorded as having cost. "
             + "The figure it replaces is kept in the line's cost history.",
