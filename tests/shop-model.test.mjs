@@ -142,6 +142,7 @@ import {
   marginToMarkupPct,
   markupToMarginPct,
   normalizePricingInputs,
+  priceFromUnit,
 } from "../lib/shop-model.mjs";
 
 test("margin and markup convert both ways", () => {
@@ -170,6 +171,46 @@ test("normalizePricingInputs leaves already-markup inputs stable", () => {
   assert.equal(twice.targetMarkupPct, once.targetMarkupPct);
 });
 
+test("markup and converted margin produce the same priceAtMargin", () => {
+  const unit = 84.97;
+  const cases = [
+    { m: 55, tax: 0, fee: 0, promo: 0, fixed: 0 },
+    { m: 55, tax: 3, fee: 0, promo: 0, fixed: 0 },
+    { m: 55, tax: 3, fee: 5, promo: 10, fixed: 2 },
+    { m: 70, tax: 3, fee: 2, promo: 0, fixed: 0 },
+  ];
+  for (const c of cases) {
+    const markup = marginToMarkupPct(c.m);
+    const viaMarkup = priceFromUnit(unit, {
+      markupPct: markup, taxPct: c.tax, feePct: c.fee, promoPct: c.promo, fixedFee: c.fixed,
+    }).priceAtMargin;
+    const requiredNet = unit / (1 - c.m / 100);
+    const retained = (1 - c.promo / 100) * (1 - (c.tax + c.fee) / 100);
+    const legacy = (requiredNet + c.fixed) / retained;
+    assert.ok(Math.abs(viaMarkup - legacy) < 1e-9, JSON.stringify(c));
+  }
+});
+
+test("priceImpossible only when retained is gone", () => {
+  const ok = deriveRates({ targetMarkupPct: 300, taxPct: 20, platformFeePct: 10 });
+  assert.equal(ok.priceImpossible, false);
+  const bad = deriveRates({ targetMarkupPct: 122, taxPct: 60, platformFeePct: 40 });
+  assert.equal(bad.priceImpossible, true);
+});
+
+test("thinTake when tax plus fee is at least 90", () => {
+  const thin = deriveRates({ targetMarkupPct: 122, taxPct: 50, platformFeePct: 40 });
+  assert.equal(thin.priceImpossible, false);
+  assert.equal(thin.thinTake, true);
+  const fine = deriveRates({ targetMarkupPct: 122, taxPct: 3, platformFeePct: 0 });
+  assert.equal(fine.thinTake, false);
+});
+
+test("suggested price at markup 122.222… matches old margin 55 for 84.97 cost", () => {
+  const pr = priceFromUnit(84.97, { markupPct: marginToMarkupPct(55) });
+  assert.ok(Math.abs(pr.priceAtMargin - 188.82222222222225) < 1e-9);
+});
+
 const ratesInput = {
   pricePerKg: 1000,
   wastePct: 0,
@@ -180,7 +221,7 @@ const ratesInput = {
   lifeHours: 5000,
   maintPerHour: 0,
   laborRate: 60,
-  targetMarginPct: 0,
+  targetMarkupPct: 0,
   taxPct: 0,
   platformFeePct: 0,
   platformFixedFee: 0,
@@ -746,9 +787,9 @@ test("a zero margin still rounds the suggested price up to the next 5", () => {
 
 test("impossible pricing rates leave the suggested price blank", () => {
   const rates = deriveRates(Object.assign({}, ratesInput, {
-    targetMarginPct: 70,
-    taxPct: 20,
-    platformFeePct: 10,
+    targetMarkupPct: 122,
+    taxPct: 60,
+    platformFeePct: 40,
   }));
   assert.equal(rates.priceImpossible, true);
   const piece = pieceCost({ parts: [{ grams: 10, minutes: 0 }], handsOnMin: 0 }, rates);
