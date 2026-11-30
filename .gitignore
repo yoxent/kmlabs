@@ -72,3 +72,6 @@ run-local-command
 
 # agent worktrees
 .worktrees/
+
+# SDD session scratch (briefs, reports, reviews) — not product docs
+.superpowers/
