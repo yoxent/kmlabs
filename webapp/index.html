@@ -742,6 +742,16 @@
   }
   .rate-header-dirty[hidden]{display:none}
   .rate-header-actions{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+  /* The Saved rates card shows one slot, so its row carries the same shape as a
+     picker row without being a list. */
+  .rate-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 0}
+  .rate-row + .rate-row{border-top:1px solid var(--line-2)}
+  .rate-row-name{font-size:13px;font-weight:600;color:var(--ink-2);min-width:0}
+  .rate-row-figs{font-size:12px;color:var(--muted-2);min-width:0}
+  .rate-row-acts{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+  .rate-row-dirty{font-size:11px;color:var(--amber-ink);background:var(--amber-soft);border-radius:999px;padding:2px 8px;white-space:nowrap}
+  .rate-rows{list-style:none;margin:0;padding:0;max-height:52vh;overflow:auto}
+  .rate-rows .rate-row{padding:8px 0}
   /* Choosing which saved rates an order costs at. Sits with the quote actions,
      because it changes what the order cost, not what the buyer pays. */
   .rate-set-pick{display:flex;align-items:center;gap:6px;min-width:0}
@@ -2711,6 +2721,8 @@
     <p class="note" style="margin:0 0 14px">Machine, production loss, and pricing. The Machine card keeps one electricity rate for the shop and one block of rates for each printer. Labor is a cost on each product, per piece or for the batch. Spool prices live on Materials. A product records each material and its grams, the print time, and which printer those minutes use. The quotation shows that production and the price calculated from these rates.</p>
     <div class="layout">
       <div class="rate-strip" id="rateStrip"></div>
+      <!-- One slot at a time. The dropdown in the header above chooses which; this
+           row says what the chosen one is, without listing the whole library. -->
       <section class="card" id="savedRatesCard">
         <div class="card-h"><h2>Saved rates</h2></div>
         <div class="card-b" id="savedRatesBody"></div>
@@ -5489,6 +5501,12 @@
     if (!slot) return false;
     writeOpenSlotId(slot.id);
     state.rateDraft = null;
+    /* Opening a slot is what puts its figures on the tabs. Without this the header
+       would name a slot while every field still showed the previous one's numbers. */
+    state.inputs = inputsWithRateSet(state.inputs, slot.inputs || {});
+    if (Array.isArray(slot.products) && slot.products.length) {
+      state.products = productsWithRateSet(state.products, slot.products);
+    }
     if (!opts || opts.save !== false) save();
     syncInputs();
     syncFilamentLibrary();
@@ -5496,6 +5514,7 @@
     render();
     syncRateBar();
     syncRateSetPicker();
+    renderSavedRates();
     return true;
   }
 
@@ -16275,24 +16294,30 @@
       return;
     }
     var current = openSlot();
-    host.innerHTML = "<ul class=\"rate-rows\">" + list.map(function (s) {
-      var d = rateSetDigest(s);
-      var usage = rateSetUsage(state.quotes, s.id);
-      var bits = ["₱" + nf(d.calculator.kwh, 2) + "/kWh"];
-      if (d.materials.length) bits.push("₱" + nf(Math.round(d.materials[0].perGram * 100000) / 100, 2) + "/100g");
-      bits.push(shortDate(s.at));
-      if (usage) bits.push(usage + (usage === 1 ? " order" : " orders"));
-      var isOpen = current && current.id === s.id;
-      return "<li class=\"rate-row" + (isOpen ? " is-open" : "") + "\">"
-        + "<span class=\"rate-row-name\">" + esc(rateSetLabel(s)) + (isOpen ? " · open" : "") + "</span>"
-        + "<span class=\"rate-row-figs\">" + esc(bits.join(" · ")) + "</span>"
-        + "<span class=\"rate-row-acts\">"
-        + "<button class=\"btn small\" type=\"button\" data-rate-view=\"" + esc(s.id) + "\">View</button>"
-        + "<button class=\"btn small\" type=\"button\" data-rate-open=\"" + esc(s.id) + "\">Open</button>"
-        + "<button class=\"btn small\" type=\"button\" data-rate-rename=\"" + esc(s.id) + "\">Rename</button>"
-        + "<button class=\"btn small danger\" type=\"button\" data-rate-delete=\"" + esc(s.id) + "\">Delete</button>"
-        + "</span></li>";
-    }).join("") + "</ul>";
+    if (!current) {
+      host.innerHTML = "<p class=\"note\">Choose a slot in the dropdown above to see its figures.</p>";
+      return;
+    }
+    /* One slot at a time, as the header's dropdown shows one at a time. The whole
+       library is not listed here: it is a picker, not a table, and a list of every
+       slot pushed the cards below it off the screen. */
+    var d = rateSetDigest(current);
+    var usage = rateSetUsage(state.quotes, current.id);
+    var bits = ["₱" + nf(d.calculator.kwh, 2) + "/kWh"];
+    if (d.materials.length) bits.push("₱" + nf(Math.round(d.materials[0].perGram * 100000) / 100, 2) + "/100g");
+    if (d.products.length) bits.push(d.products.length + (d.products.length === 1 ? " product" : " products"));
+    bits.push(shortDate(current.at));
+    if (usage) bits.push(usage + (usage === 1 ? " order" : " orders"));
+    var dirty = rateIsDirty() ? "<span class=\"rate-row-dirty\">unsaved changes</span>" : "";
+    host.innerHTML = "<div class=\"rate-row is-open\">"
+      + "<span class=\"rate-row-name\">" + esc(rateSetLabel(current)) + "</span>" + dirty
+      + "<span class=\"rate-row-figs\">" + esc(bits.join(" · ")) + "</span>"
+      + "<span class=\"rate-row-acts\">"
+      + "<button class=\"btn small\" type=\"button\" data-rate-view=\"" + esc(current.id) + "\">View</button>"
+      + "<button class=\"btn small\" type=\"button\" data-rate-open-list=\"1\">All slots…</button>"
+      + "<button class=\"btn small\" type=\"button\" data-rate-rename=\"" + esc(current.id) + "\">Rename</button>"
+      + "<button class=\"btn small danger\" type=\"button\" data-rate-delete=\"" + esc(current.id) + "\">Delete</button>"
+      + "</span></div>";
     wireSavedRateRows(host);
   }
 
@@ -16304,6 +16329,8 @@
       if (!(t instanceof Element)) return;
       var view = t.closest("[data-rate-view]");
       if (view) { openRateSlotView(view.getAttribute("data-rate-view")); return; }
+      /* The card shows one slot, so the whole library lives behind this. */
+      if (t.closest("[data-rate-open-list]")) { openRateSlotPicker(t); return; }
       var open = t.closest("[data-rate-open]");
       if (open) {
         var wanted = open.getAttribute("data-rate-open");

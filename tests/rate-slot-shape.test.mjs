@@ -46,3 +46,37 @@ test("the rate-set normalizer names every key a slot stores", () => {
     assert.ok(block.includes(key), `a slot stores ${key.slice(0, -1)}, so it must survive a load`);
   }
 });
+
+/* Opening a slot must put its figures on the tabs. The header once named a slot
+   while every field still showed the previous one's numbers, because `openRateSlot`
+   wrote the id and re-rendered but never applied `inputsWithRateSet`. These are
+   source checks: the client has no module boundary to import. */
+
+const opening = (() => {
+  const start = html.indexOf("function openRateSlot(id, opts)");
+  assert.ok(start > 0, "openRateSlot is still in the client");
+  return html.slice(start, start + 900);
+})();
+
+test("opening a slot applies its figures to the tabs", () => {
+  assert.match(opening, /inputsWithRateSet\(state\.inputs, slot\.inputs/, "openRateSlot must apply the slot's inputs");
+  assert.match(opening, /productsWithRateSet\(state\.products, slot\.products/, "openRateSlot must apply the slot's products");
+});
+
+test("opening a slot repaints the inputs, the library and the card", () => {
+  for (const call of ["syncInputs()", "syncFilamentLibrary()", "syncPrinterLibrary()", "render()", "syncRateBar()", "renderSavedRates()"]) {
+    assert.ok(opening.includes(call), `opening a slot must call ${call}`);
+  }
+});
+
+test("the Saved rates card shows one slot, not the whole library", () => {
+  const start = html.indexOf("function renderSavedRates()");
+  assert.ok(start > 0, "renderSavedRates is still in the client");
+  /* Bounded to the function, not a character window: the picker that follows it
+     does render a row per slot, and a loose slice picks that up. */
+  const next = html.indexOf("\n  function ", start + 10);
+  const body = html.slice(start, next > 0 ? next : start + 1400);
+  assert.ok(!body.includes(".map(function (s)"), "the card must not render a row per slot");
+  assert.ok(body.includes("data-rate-open-list"), "the whole library is reached through the picker instead");
+  assert.ok(body.includes("openSlot()"), "the card renders the open slot");
+});
