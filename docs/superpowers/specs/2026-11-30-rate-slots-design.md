@@ -195,6 +195,106 @@ lives inside the product and its absence changes the piece cost. A library spool
 cannot, because a palette hangs off it. Both facts are consequences of where the
 data lives, and both are listed so a later change does not quietly break one.
 
+## A quote costs at the slot it names
+
+Everything above makes a slot trustable. This section is what the shop asked for
+next, and it changes where a quotation gets its numbers from.
+
+### The rule
+
+| Surface | Which rates |
+|---|---|
+| Products, Materials, Calculator — the live tabs | **the working figures.** A preview of the next slot; they never price an existing quote |
+| A quotation | **the slot it names.** Not the live tabs, ever |
+
+That is the whole rule, and it is deliberately absolute. An unsaved rate edit
+cannot reach a quote — not the displayed figure, not a capture, not a
+recalculation. The only way a quote's cost moves is by pointing it at a different
+slot, or by editing the slot it names and then pointing it back.
+
+### Why one slot, not one per tab
+
+Three slots — a rates slot, a materials slot, a products slot — was considered and
+rejected, because a price is only meaningful against all of them at once:
+
+- a piece's cost needs kWh **and** the spool price **and** labor **and** grams
+- loading kWh from one slot with labor from another describes a shop that never
+  existed, and the screen would look entirely normal while doing it
+- the three-tab walk already treats a slot as one thing: the same Dec2026 is
+  overwritten three times
+
+A slot is a moment in the shop's price history. Splitting it by tab would make a
+figure nobody can trace back to a day.
+
+### What the live tabs are for
+
+They are the working copy. Their figures are the slot as last saved, plus whatever
+has been typed since. They price **new** quotes and nothing else.
+
+Two consequences, stated because both are behaviour changes:
+
+- the live figures and the loaded slot can differ, and that is normal — the draft
+  bar is what says so
+- a quote whose slot is named never shows a "today" figure taken from the live
+  tabs. Where the old line mark said `Cost ₱77.00 when made · today ₱42.00`, the
+  comparison is now against **today's rates in the quote's own slot**, or omitted
+  when the quote and its slot agree
+
+`lineCostMarkText` and the recovered-figure path both call `compute(state.inputs)`
+today (`webapp/index.html`). Both must take the quote's slot instead — one
+function, `ratesForQuote(quote)`, so no cost figure on the Quotation tab can read
+the live tabs by accident.
+
+### A new quote starts on a slot
+
+`newQuote()` creates a draft with no `rateSetId`, and `syncRateSetPicker` shows
+`Not chosen` for it. Under the rule above that is a quote with no price basis,
+which is exactly the state to avoid.
+
+So: **a new quote is stamped with the most recently saved slot**, and the picker
+shows it selected. Concretely, in `newQuote()`:
+
+```js
+rateSetId: mostRecentRateSetId(),   // "" only when the library is genuinely empty
+rateSetAt: new Date().toISOString(),
+```
+
+and `syncRateSetPicker` selects that id, so the toolbar reads `Rates: Dec2026`
+from the first moment rather than `Not chosen`.
+
+Three cases have to be right, and they are the whole of the behaviour:
+
+| Situation | The picker shows |
+|---|---|
+| the library has slots | the newest, selected, and the quote costs at it |
+| the library is empty (never pressed Save) | `Not chosen`, and the quote costs at the live figures — the one honest exception, because there is no slot to name |
+| a quote names a slot that has since been removed | `Not chosen`, and the quote keeps its recorded line costs rather than silently repricing |
+
+The last one matters: a quote pointing at a slot that no longer exists must not
+fall back to live rates, because that would reprice old work without anyone asking.
+Its lines keep their captures, and the toolbar says the basis is missing.
+
+### Duplicate and Save as new
+
+Both copy the order for a new sale, so both **keep** the `rateSetId` — the new
+order is being quoted for the same shop that has those prices. `costSnapshot` is
+already cleared on both, so the new order captures at that same slot rather than
+at whatever the live tabs happen to hold.
+
+### What this does not change
+
+- `unitPrice` is still written once per line and never re-read from a product. The
+  buyer's price was already immune to rate edits, and this does not touch it.
+- `recostQuoteAtSet` is still the only function that moves a recorded cost, now
+  reachable two ways: choosing a slot in the toolbar, and Recalculate costs (which
+  re-costs at the quote's **own** slot, not at the live tabs).
+
+That second point is a change to Recalculate: it used to capture today's live
+rates. Under this rule it recaptures at the quote's slot, so pressing it after a
+rate edit cannot move an order's cost. If the shop wants an order moved onto new
+rates, the action is to point it at the new slot — which is a deliberate choice
+with a confirm, not a button that quietly does it.
+
 ## Products are part of a rate
 
 The Calculator's own tips say so: "Labor is a cost on each product, per piece or
@@ -567,6 +667,20 @@ the edit. Those figures must be captured while the old rates are still known, so
 right moment, because a capture is history the shop asked for by keeping the
 slot, and an abandoned draft should not quietly rewrite 72 orders.
 
+**Saving a slot never moves a quote onto it.** `rateCommit` today calls
+`snapshotQuoteCosts` over `state.quotes`, which can change what a saved order is
+recorded as having cost. Under *A quote costs at the slot it names*, a save is an
+edit to the library, and pointing a quote at a slot is a separate, deliberate act
+in that quote's toolbar.
+
+So `snapshotQuoteCosts` keeps its one job: filling the gaps on orders that have no
+capture of their own, which is what `estimated` marks. It must not touch a line
+that already has a capture, and it must not write `rateSetId` onto any quote. An
+order's basis changes only from its own toolbar, which is already behind a confirm.
+
+That is the difference between "the shop's rates moved" and "this order moved".
+The first is bookkeeping; the second is a claim about a sale.
+
 Discard keeps its current meaning and scope: it puts the pre-edit rates back.
 It does not delete a slot, and it does not un-capture a cost.
 
@@ -734,6 +848,20 @@ The reported scenario, end to end, as model tests:
 30. an overwrite from a later state replaces the whole description: a figure
     changed in an earlier step is what the slot ends up holding
 
+A quote costs at its slot:
+
+31. `ratesForQuote` returns the named slot's rates, not the live inputs
+32. an unsaved live rate change leaves that quote's cost figures identical
+33. a new quote is stamped with the newest slot's id, and the picker selects it
+34. with no slots in the library, a new quote names none and costs at live rates
+35. a quote naming a removed slot costs at its recorded captures, and does not
+    silently fall back to the live rates
+36. `snapshotQuoteCosts` does not write `rateSetId` onto any quote
+37. Recalculate costs on a quote re-costs at the quote's own slot, so pressing it
+    after a rate edit leaves the figure unchanged
+38. pointing a quote at a different slot does move its recorded cost, and keeps
+    the previous figure in history
+
 Client behaviour worth a browser tests (`e2e/`), because it is the reported bug
 and the new boundary:
 
@@ -780,3 +908,10 @@ Beyond `npm test`, by hand on `npm run pg:dev`:
   Materials PLA price → Overwrite → Products labor and a new Other cost →
   Overwrite → reload the page and confirm Dec2026 holds all three, then Load it
   and confirm the figures come back on all three tabs
+- open a saved quote on Dec2026, go to Materials and change the spool price
+  without saving, and confirm the quote's cost figures do not move while the
+  Products tab's suggested price does
+- press Recalculate costs on that quote and confirm the figure does not change,
+  because it recosted at the quote's own slot
+- press New quote and confirm the toolbar reads `Rates: Dec2026` selected, not
+  `Not chosen`
