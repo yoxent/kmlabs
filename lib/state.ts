@@ -1,6 +1,5 @@
 import { sql, transaction } from "./db";
-import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteCostSnapshots, mergeQuoteRecords, mergeRateSets, mergeSharedAssembly, mergeShowInOrderForm, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeTextPresets, mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";
-import { isCompleted, type QuoteRecord } from "./record";
+import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteCostSnapshots, mergeQuoteRecords, mergeRateSets, mergeSharedAssembly, mergeShowInOrderForm, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeTextPresets, mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";import { isCompleted, type QuoteRecord } from "./record";
 
 export const ROW_ID = "shared";
 
@@ -68,9 +67,17 @@ export async function writeState(
   const clean: AppState = { ...incoming };
   const deletedQuoteIds = deletedIdsFrom(clean, "deletedQuoteIds");
   const deletedProductIds = deletedIdsFrom(clean, "deletedProductIds");
+  const deletedRateSetIds = deletedIdsFrom(clean, "deletedRateSetIds");
   delete (clean as Record<string, unknown>).baseRevision;
   delete (clean as Record<string, unknown>).deletedQuoteIds;
   delete (clean as Record<string, unknown>).deletedProductIds;
+  delete (clean as Record<string, unknown>).deletedRateSetIds;
+  /* The device's own pending rate edit. Like `current`, it is not shared data: a
+     stored draft would have one machine's uncommitted figures adopted by another,
+     and it is what keeps `on_update` true — the tabs write here, and only
+     `Update` copies it into `rateSets`. */
+  const rateDraft = (clean as Record<string, unknown>).rateDraft;
+  delete (clean as Record<string, unknown>).rateDraft;
 
   return transaction(async (run) => {
     const cur = await run<{ payload: AppState; revision: string | number }>(
@@ -197,8 +204,30 @@ export async function writeState(
     }
     /* Saved rate sets are history in the same way a recorded cost is: a quote may
        point at one, so a page that has never heard of the set must not remove it.
-       Merged as a union, like the product tombstones. */
-    merged.rateSets = mergeRateSets(current?.state.rateSets, (clean as Record<string, unknown>).rateSets as unknown[]);
+
+       A deletion is a tombstone, server-owned like the product ones: the ids this
+       request names are carried forward forever, and the client's copy of the list
+       is discarded, or a page still holding a deleted set would write it back.
+
+       `referencedIds` is every set a saved quote points at. The cap may only drop
+       something no order depends on, so a basis an order was costed at survives
+       however old it is. */
+    const storedRateTombstones = Array.isArray(current?.state.deletedRateSetIds)
+      ? (current!.state.deletedRateSetIds as unknown[])
+      : [];
+    const rateSetTombstones = mergeRateSetTombstones(
+      storedRateTombstones,
+      deletedRateSetIds,
+    );
+    merged.deletedRateSetIds = rateSetTombstones;
+    merged.rateSets = mergeRateSets(
+      current?.state.rateSets,
+      (clean as Record<string, unknown>).rateSets as unknown[],
+      {
+        deletedIds: rateSetTombstones,
+        referencedIds: rateSetReferences(numbered),
+      },
+    );
     /* Preset printed texts follow the same rule for a page that has no key for
        them. Unlike the rate sets, a list this write does send wins outright,
        because removing a phrase has to stick. */
@@ -234,6 +263,36 @@ function deletedIdsFrom(clean: AppState, field: string): string[] {
   const raw = (clean as Record<string, unknown>)[field];
   if (!Array.isArray(raw)) return [];
   return raw.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 80);
+}
+
+/* Rate-set tombstones are permanent and server-owned, exactly like the product
+   ones: what is stored is kept, and this request's deletions are added. A client
+   copy is never trusted, so a page that dropped a tombstone cannot revive a set
+   that was deliberately deleted. */
+export function mergeRateSetTombstones(stored: unknown, incoming: string[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const add = (id: unknown) => {
+    if (typeof id !== "string" || !id || id.length > 80 || seen.has(id)) return;
+    seen.add(id);
+    out.push(id);
+  };
+  (Array.isArray(stored) ? stored : []).forEach(add);
+  (incoming || []).forEach(add);
+  return out;
+}
+
+/* Every set a saved quote points at, so the cap can spare them. */
+export function rateSetReferences(quotes: unknown): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  (Array.isArray(quotes) ? quotes : []).forEach((q) => {
+    const id = q && typeof q === "object" ? (q as { rateSetId?: unknown }).rateSetId : "";
+    if (typeof id !== "string" || !id || seen.has(id)) return;
+    seen.add(id);
+    out.push(id);
+  });
+  return out;
 }
 
 /* Coarse shape check before anything reaches the database. */

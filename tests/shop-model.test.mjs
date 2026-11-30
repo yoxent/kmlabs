@@ -53,6 +53,16 @@ import {
   rateSetInputs,
   rateSetFingerprint,
   rateSetLabel,
+  RATE_SET_LIMIT,
+  productRateSet,
+  productRateSetFingerprint,
+  rateSetProducts,
+  inputsWithRateSet,
+  productsWithRateSet,
+  rateSetUsage,
+  rateSetProductChanges,
+  rateSetDigest,
+  capRateSetLibrary,
   upsertRateSet,
   findRateSetFor,
   findRateSetById,
@@ -2525,8 +2535,10 @@ test("saving the same rates twice does not create a second set", () => {
 });
 
 test("the same rates under a new name keeps one entry and renames it", () => {
+  /* The name is part of what identifies a slot, so renaming goes through the slot
+     it names rather than through the figures: this is what the flow's Rename does. */
   const first = upsertRateSet([], KWH17, "Nov increase");
-  const named = upsertRateSet(first.rateSets, KWH17, "Electricity hike");
+  const named = upsertRateSet(first.rateSets, KWH17, "Electricity hike", first.rateSets[0].id);
   assert.equal(named.rateSets.length, 1);
   assert.equal(named.rateSets[0].name, "Electricity hike");
 });
@@ -2621,6 +2633,312 @@ test("the same rates saved on two devices do not appear twice", () => {
   assert.equal(merged[0].id, a[0].id);
 });
 
+/* ---------------- rate slots: the flow, the product half, and the gaps ------- */
+
+const SPOOL = (spoolPrice, id = "pla", name = "PLA") => ({ id, name, spoolPrice, netGrams: 1000 });
+const SLOT_RATES = (spoolPrice, kwh = 16) => ({ kwh, wastePct: 5, filaments: [SPOOL(spoolPrice)] });
+
+test("updating a slot replaces its figures and keeps its id", () => {
+  const saved = upsertRateSet([], SLOT_RATES(800), "Dec2026").rateSets;
+  const id = saved[0].id;
+  const out = upsertRateSet(saved, SLOT_RATES(900), "", id).rateSets;
+  assert.equal(out.length, 1);
+  assert.equal(out[0].id, id, "quotes may point at this id");
+  assert.equal(out[0].inputs.filaments[0].spoolPrice, 900);
+});
+
+test("updating a slot keeps its name when none is given", () => {
+  const saved = upsertRateSet([], SLOT_RATES(800), "Dec2026").rateSets;
+  const out = upsertRateSet(saved, SLOT_RATES(900), "", saved[0].id).rateSets;
+  assert.equal(out[0].name, "Dec2026", "an update must not drop the shop's name");
+});
+
+test("updating a slot with a name renames it in the same entry", () => {
+  const saved = upsertRateSet([], SLOT_RATES(800), "Dec2026").rateSets;
+  const out = upsertRateSet(saved, SLOT_RATES(900), "December 2026", saved[0].id).rateSets;
+  assert.equal(out.length, 1);
+  assert.equal(out[0].name, "December 2026");
+});
+
+test("updating a slot moves its date forward", () => {
+  const saved = upsertRateSet([], SLOT_RATES(800), "Dec2026").rateSets;
+  const before = saved[0].at;
+  const out = upsertRateSet(saved, SLOT_RATES(900), "", saved[0].id).rateSets;
+  assert.ok(Date.parse(out[0].at) >= Date.parse(before));
+});
+
+test("updating a slot that is gone re-appends it under the id the page intended", () => {
+  const out = upsertRateSet([], SLOT_RATES(800), "Dec2026", "rs-fixed").rateSets;
+  assert.equal(out.length, 1);
+  assert.equal(out[0].id, "rs-fixed");
+});
+
+test("a rename survives a merge", () => {
+  /* The failing case that started this: two entries sharing one id. */
+  const saved = upsertRateSet([], SLOT_RATES(800), "").rateSets;
+  const renamed = upsertRateSet(saved, SLOT_RATES(800), "Rates 30 Nov", saved[0].id).rateSets;
+  assert.equal(mergeRateSets(saved, renamed).length, 1);
+});
+
+test("an overwrite survives a merge with the new figures, not the old", () => {
+  const saved = upsertRateSet([], SLOT_RATES(800), "Dec2026").rateSets;
+  const edited = upsertRateSet(saved, SLOT_RATES(950), "", saved[0].id).rateSets;
+  const merged = mergeRateSets(saved, edited);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].inputs.filaments[0].spoolPrice, 950);
+});
+
+test("two slots with the same figures under different names stay two", () => {
+  let sets = upsertRateSet([], SLOT_RATES(800), "A").rateSets;
+  sets = upsertRateSet(sets, SLOT_RATES(800), "B").rateSets;
+  assert.equal(sets.length, 2, "the name is part of what identifies a slot");
+  assert.equal(mergeRateSets(sets, sets).length, 2);
+});
+
+test("a deleted slot stays deleted when a page that still holds it saves", () => {
+  const saved = upsertRateSet([], SLOT_RATES(800), "Dec2026").rateSets;
+  const id = saved[0].id;
+  const merged = mergeRateSets(saved, saved, { deletedIds: [id] });
+  assert.equal(merged.length, 0);
+});
+
+const capRow = (i) => {
+  /* A strictly increasing date per row: the cap evicts by age, so a repeated date
+     would make which slot is oldest depend on sort stability rather than on the
+     rule under test. */
+  const at = new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString();
+  return { id: "rs" + i, name: "slot" + i, at, inputs: { kwh: i, filaments: [SPOOL(800)] } };
+};
+
+test("a slot a saved quote points at is not evicted by the cap", () => {
+  /* Built past the cap directly, because `upsertRateSet` has already trimmed:
+     this is the `mergeRateSets` rule under test, and the merge is what runs on
+     every write. */
+  const rows = [];
+  for (let i = 0; i < RATE_SET_LIMIT + 4; i++) rows.push(capRow(i));
+  const quotedId = rows[0].id;
+  const merged = mergeRateSets(rows, rows, { referencedIds: [quotedId] });
+  assert.equal(merged.length, RATE_SET_LIMIT);
+  assert.ok(merged.some((s) => s.id === quotedId), "the quoted basis survives");
+});
+
+test("the cap still drops the oldest when nothing points at it", () => {
+  const rows = [];
+  for (let i = 0; i < RATE_SET_LIMIT + 4; i++) rows.push(capRow(i));
+  const oldestId = rows[0].id;
+  const merged = mergeRateSets(rows, rows);
+  assert.equal(merged.length, RATE_SET_LIMIT);
+  assert.ok(!merged.some((s) => s.id === oldestId));
+});
+
+test("a slot keeps no pricePerKg alias, which could become the rate", () => {
+  const slot = rateSetInputs({ pricePerKg: 5000, filaments: [SPOOL(800)] });
+  assert.equal(Object.prototype.hasOwnProperty.call(slot, "pricePerKg"), false);
+});
+
+test("two saves with the same electricity but different labour are two slots", () => {
+  const product = (laborCost) => ({ id: "p1", name: "Case", laborCost });
+  const a = upsertRateSet([], SLOT_RATES(800), "A", "", [productRateSet(product(20))]).rateSets;
+  const b = upsertRateSet(a, SLOT_RATES(800), "B", "", [productRateSet(product(25))]).rateSets;
+  assert.equal(b.length, 2);
+});
+
+/* The product half */
+
+test("a slot's product half keeps the costing fields and drops the definition", () => {
+  const row = productRateSet({
+    id: "p1", name: "Case", laborCost: 20, laborBasis: "per_batch",
+    design: 1, hardware: 2, finishing: 3, packaging: 4,
+    otherCosts: [{ id: "o1", name: "Insert", amount: 10 }],
+    batchQuantity: 10, successfulQuantity: 8, printerId: "printer",
+    isPrintText: true, showInOrderForm: true, roundPrice: true,
+  });
+  assert.equal(row.laborCost, 20);
+  assert.equal(row.laborBasis, "per_batch");
+  assert.equal(row.otherCosts[0].amount, 10);
+  assert.equal(Object.prototype.hasOwnProperty.call(row.otherCosts[0], "name"), false);
+  assert.equal(row.batchQuantity, 10);
+  assert.equal(row.successfulQuantity, 8);
+  for (const gone of ["isPrintText", "showInOrderForm", "roundPrice"]) {
+    assert.equal(Object.prototype.hasOwnProperty.call(row, gone), false, gone + " is not a rate");
+  }
+});
+
+test("a slot's display label is kept, so a deleted product can still be named", () => {
+  const row = productRateSet({ id: "p1", name: "Katinko Case" });
+  assert.equal(row.label, "Katinko Case");
+});
+
+test("a label is not part of the fingerprint, so a rename is not a rate change", () => {
+  const before = productRateSet({ id: "p1", name: "Old name", laborCost: 20 });
+  const after = productRateSet({ id: "p1", name: "New name", laborCost: 20 });
+  assert.equal(
+    JSON.stringify(productRateSetFingerprint([before])),
+    JSON.stringify(productRateSetFingerprint([after])),
+  );
+});
+
+test("an assembly minute is not in a slot: no price reads it", () => {
+  const row = productRateSet({ id: "p1", parts: [{ id: "t1", minutes: 60, assemblyMin: 5 }] });
+  assert.equal(row.parts[0].minutes, 60);
+  assert.equal(Object.prototype.hasOwnProperty.call(row.parts[0], "assemblyMin"), false);
+});
+
+/* Applying a slot back */
+
+test("applying a slot restores labour, grams, minutes and each other amount", () => {
+  const product = {
+    id: "p1", name: "Case", laborCost: 99, design: 0, hardware: 0, finishing: 0, packaging: 0,
+    otherCosts: [{ id: "o1", name: "Insert", amount: 0 }],
+    batchQuantity: 12, successfulQuantity: 12,
+    materialRequirements: [{ id: "m1", materialId: "pla", grams: 1, measurementBasis: "per_unit" }],
+    parts: [{ id: "t1", minutes: 1, measurementBasis: "per_unit" }],
+  };
+  const saved = productRateSet({
+    ...product, laborCost: 20,
+    otherCosts: [{ id: "o1", name: "Insert", amount: 10 }],
+    materialRequirements: [{ id: "m1", materialId: "pla", grams: 20, measurementBasis: "per_unit" }],
+    parts: [{ id: "t1", minutes: 60, measurementBasis: "per_unit" }],
+  });
+  const out = productsWithRateSet([product], [saved])[0];
+  assert.equal(out.laborCost, 20);
+  assert.equal(out.materialRequirements[0].grams, 20);
+  assert.equal(out.parts[0].minutes, 60);
+  assert.equal(out.otherCosts[0].amount, 10);
+});
+
+test("applying a slot leaves the product's name and flags alone", () => {
+  const product = { id: "p1", name: "Case", isPrintText: true, roundPrice: true, showInOrderForm: true, laborCost: 1 };
+  const saved = productRateSet({ ...product, name: "Other name", laborCost: 20 });
+  const out = productsWithRateSet([product], [saved])[0];
+  assert.equal(out.name, "Case");
+  assert.equal(out.isPrintText, true);
+  assert.equal(out.roundPrice, true);
+  assert.equal(out.showInOrderForm, true);
+});
+
+test("applying a slot never writes its label onto a live product", () => {
+  const product = { id: "p1", name: "Live name", laborCost: 1 };
+  const saved = { ...productRateSet({ id: "p1", name: "Slot label", laborCost: 20 }) };
+  const out = productsWithRateSet([product], [saved])[0];
+  assert.equal(out.name, "Live name");
+});
+
+test("applying a slot leaves a product it does not name at its own figures", () => {
+  const product = { id: "p2", name: "Later", laborCost: 7 };
+  const saved = productRateSet({ id: "p1", laborCost: 20 });
+  const out = productsWithRateSet([product], [saved]);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].laborCost, 7);
+});
+
+test("applying a slot does not resurrect a product the shop deleted", () => {
+  const saved = productRateSet({ id: "gone", laborCost: 20 });
+  const out = productsWithRateSet([], [saved]);
+  assert.deepEqual(out, []);
+});
+
+test("an other line the slot does not carry is gone, because removal moves the cost", () => {
+  const product = {
+    id: "p1", otherCosts: [{ id: "o1", name: "A", amount: 10 }, { id: "o2", name: "B", amount: 7 }],
+  };
+  const saved = productRateSet({ id: "p1", otherCosts: [{ id: "o1", name: "A", amount: 10 }] });
+  const out = productsWithRateSet([product], [saved])[0];
+  assert.deepEqual(out.otherCosts.map((l) => l.id), ["o1"]);
+  assert.equal(out.other, 10);
+});
+
+test("applying a slot never removes a material or part row from a live product", () => {
+  const product = {
+    id: "p1",
+    materialRequirements: [{ id: "m1", materialId: "pla", grams: 5 }, { id: "m2", materialId: "pla", grams: 9 }],
+    parts: [{ id: "t1", minutes: 10 }, { id: "t2", minutes: 20 }],
+  };
+  const saved = productRateSet({ id: "p1", materialRequirements: [{ id: "m1", materialId: "pla", grams: 1 }], parts: [{ id: "t1", minutes: 1 }] });
+  const out = productsWithRateSet([product], [saved])[0];
+  assert.equal(out.materialRequirements.length, 2);
+  assert.equal(out.parts.length, 2);
+});
+
+/* The inputs half */
+
+test("applying a slot sets spool prices and keeps the palette", () => {
+  const live = { filaments: [{ id: "pla", name: "PLA", spoolPrice: 500, netGrams: 1000, colors: [{ name: "Black", hex: "#000000" }] }] };
+  const slot = rateSetInputs({ filaments: [SPOOL(900)] });
+  const out = inputsWithRateSet(live, slot);
+  assert.equal(out.filaments[0].spoolPrice, 900);
+  assert.equal(out.filaments[0].colors.length, 1);
+  assert.equal(out.filaments[0].colors[0].name, "Black");
+});
+
+test("applying a slot leaves a spool it does not name at its current price", () => {
+  const live = { filaments: [SPOOL(800, "pla", "PLA"), SPOOL(500, "petg", "PETG")] };
+  const slot = rateSetInputs({ filaments: [SPOOL(900)] });
+  const out = inputsWithRateSet(live, slot);
+  assert.equal(out.filaments.find((f) => f.id === "petg").spoolPrice, 500);
+});
+
+test("applying a slot adds a spool the library does not have", () => {
+  const live = { filaments: [SPOOL(800)] };
+  const slot = rateSetInputs({ filaments: [SPOOL(900), SPOOL(700, "tpu", "TPU")] });
+  const out = inputsWithRateSet(live, slot);
+  assert.ok(out.filaments.some((f) => f.id === "tpu"));
+});
+
+test("applying a slot derives pricePerKg from the spool, not from a stale alias", () => {
+  const live = { pricePerKg: 800, filaments: [SPOOL(800)] };
+  const slot = { kwh: 16, pricePerKg: 5000, filaments: [SPOOL(900)] };
+  const out = inputsWithRateSet(live, slot);
+  assert.equal(out.pricePerKg, 900);
+});
+
+/* Viewing */
+
+test("a digest lists every spool and product the slot holds", () => {
+  const slot = {
+    id: "rs1", name: "Dec2026", at: "2026-11-30T00:00:00.000Z",
+    inputs: rateSetInputs({ kwh: 17, filaments: [SPOOL(800), SPOOL(700, "pla2", "PLA+")] }),
+    products: [productRateSet({ id: "p1", name: "A" }), productRateSet({ id: "p2", name: "B" })],
+  };
+  const digest = rateSetDigest(slot);
+  assert.equal(digest.materials.length, 2);
+  assert.equal(digest.products.length, 2);
+  assert.equal(digest.productsRecorded, true);
+  assert.equal(digest.calculator.kwh, 17);
+});
+
+test("a digest of a slot with no product half says so, rather than showing none", () => {
+  const digest = rateSetDigest({ id: "rs1", name: "Old", inputs: rateSetInputs({ kwh: 16, filaments: [SPOOL(800)] }) });
+  assert.equal(digest.productsRecorded, false);
+  assert.deepEqual(digest.products, []);
+});
+
+test("a digest reads only: the slot it was given is unchanged", () => {
+  const slot = {
+    id: "rs1", name: "Dec2026",
+    inputs: rateSetInputs({ kwh: 17, filaments: [SPOOL(800)] }),
+    products: [productRateSet({ id: "p1", name: "A", laborCost: 20 })],
+  };
+  const before = JSON.stringify(slot);
+  rateSetDigest(slot);
+  assert.equal(JSON.stringify(slot), before);
+});
+
+test("rateSetUsage counts saved orders at a slot, and not test quotes", () => {
+  const quotes = [
+    { rateSetId: "rs1" }, { rateSetId: "rs1", isTest: true },
+    { rateSetId: "rs2" }, { rateSetId: "" },
+  ];
+  assert.equal(rateSetUsage(quotes, "rs1"), 1);
+});
+
+test("rateSetProductChanges counts products whose figures would move", () => {
+  /* Both products go through `productRateSet`, so the defaults match and only the
+     labour figure differs. A hand-built row would differ on every default. */
+  const products = [{ id: "p1", laborCost: 30 }, { id: "p2", laborCost: 20 }];
+  const set = { products: [productRateSet({ id: "p1", laborCost: 20 }), productRateSet({ id: "p2", laborCost: 20 })] };
+  assert.equal(rateSetProductChanges(products, set), 1);
+});
 /* ---------------- recorded cost history ---------------- */
 
 const snapAt = (iso, unitCost, productId = "p1") =>
