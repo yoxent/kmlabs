@@ -2837,7 +2837,7 @@
       <div class="products-head">
         <div>
           <h2>Materials</h2>
-          <p>Each row is one spool. Cost per gram is the spool price divided by net grams, before the waste percentage on the Calculator. Changing a price reprices every product that uses that spool.</p>
+          <p>Each row is one spool. Net weight is what the spool actually holds, typed in kilograms. Cost per gram is the spool price divided by that weight, before the waste percentage on the Calculator. Changing a price reprices every product that uses that spool.</p>
         </div>
         <div class="toolbar">
           <input type="search" id="materialSearch" placeholder="Search materials" aria-label="Search materials" />
@@ -2852,7 +2852,7 @@
                 <th class="expand" aria-label="Show colors"></th>
                 <th class="name" aria-sort="ascending"><button class="th-sort is-on" type="button" data-mat-sort="name" aria-pressed="true" aria-label="Sort by material name"><span>Name</span><span class="th-arrow" data-dir="asc" aria-hidden="true"></span></button></th>
                 <th class="num" aria-sort="none"><button class="th-sort" type="button" data-mat-sort="price" aria-pressed="false" aria-label="Sort by spool price"><span>Spool price</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
-                <th class="num grams" aria-sort="none"><button class="th-sort" type="button" data-mat-sort="grams" aria-pressed="false" aria-label="Sort by net grams"><span>Net grams</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
+                <th class="num grams" aria-sort="none"><button class="th-sort" type="button" data-mat-sort="grams" aria-pressed="false" aria-label="Sort by net weight"><span>Net weight</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
                 <th class="num" aria-sort="none"><button class="th-sort" type="button" data-mat-sort="rate" aria-pressed="false" aria-label="Sort by cost per gram"><span>Cost / g</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
                 <th class="acts"><span>Remove</span></th>
               </tr>
@@ -4913,7 +4913,7 @@
     return products.filter(function (p) { return !p || pendingDeletedProductIds.indexOf(p.id) < 0; });
   }
 
-  function adoptServerState(remote) {
+  function adoptServerState(remote, opts) {
     if (!remote) return false;
     var incoming = normalizeState(remote).state;
     incoming.quotes = stripPendingDeletes(incoming.quotes);
@@ -4927,9 +4927,18 @@
     incoming.tab = tabAfterSync(state && state.tab, incoming.tab, tabExists);
     /* The rate draft is this device's pending work. A pull never replaces it: a
        pull only lands when nothing is pending (`pullIsSafe`), so carrying it over
-       keeps the figures being edited exactly as they were. */
+       keeps the figures being edited exactly as they were.
+
+       `opts.keep` is the send path's request: the reply it is about to adopt
+       carries the figures it published, which are the slot's stored ones, so the
+       working copy has to win or the edit would visibly revert. */
     if (state && state.rateDraft) incoming.rateDraft = state.rateDraft;
+    var keep = opts && opts.keep ? opts.keep : null;
     state = incoming;
+    if (keep) {
+      if (keep.inputs) state.inputs = keep.inputs;
+      if (keep.products) state.products = keep.products;
+    }
     rememberOrderFormBase(state.products);
     var movedNumbers = rehomeTestQuoteNumbers();
     rememberMissingProduction();
@@ -5232,18 +5241,22 @@
   }
 
   /* The figures a write must publish. While a rate draft is open, the shared record
-     keeps the slot's committed figures — the draft's halves — and the working copy
-     stays on this device. That is what makes `Update` mean something, and it needs
-     no field handler to know about slots.
+     keeps the OPEN SLOT'S STORED figures, and the working copy stays on this
+     device. That is what makes `Update` mean something, and it needs no field
+     handler to know about slots.
+
+     Read from `state.rateSets` rather than a draft snapshot: the server already
+     holds those figures, so there is nothing to freeze and nothing that can go
+     stale as more edits arrive.
 
      The open quote's own `current` is stripped by `writeState`, so this only has to
      cover `inputs` and `products`. */
   function stateForWrite() {
-    var draft = state.rateDraft;
-    if (!draft) return Object.assign({}, state, { products: productsForWrite(state.products) });
+    var slot = state.rateDraft ? openSlot() : null;
+    if (!slot) return Object.assign({}, state, { products: productsForWrite(state.products) });
     return Object.assign({}, state, {
-      inputs: draft.inputs,
-      products: productsForWrite(productsWithRateSet(state.products, draft.products || []))
+      inputs: rateSetInputs(slot.inputs || {}),
+      products: productsForWrite(productsWithRateSet(state.products, slot.products || []))
     });
   }
 
@@ -5379,18 +5392,26 @@
          the next push and the dirty flag stays set until that one lands. */
     } else {
       /* The reply carries the figures this write published. While a rate draft is
-         open those are the slot's committed figures, not the ones being edited, so
-         the working copy is put back over them. Without this an ordinary save
-         would silently undo the edit on screen — the exact loss `Update` exists to
-         prevent. */
+         open those are the slot's stored figures, not the ones being edited, so the
+         working copy must be back in place BEFORE anything renders. Restoring it
+         after `adoptServerState` was too late: that function repaints, so the field
+         briefly took the server's value and then the pending edit looked lost. */
       var editingInputs = state.rateDraft ? state.inputs : null;
       var editingProducts = state.rateDraft ? state.products : null;
       var editingDraft = state.rateDraft;
-      if (data && data.state) adoptServerState(data.state);
+      if (data && data.state) adoptServerState(data.state, {
+        keep: editingDraft ? { inputs: editingInputs, products: editingProducts } : null
+      });
       if (editingDraft) {
         state.rateDraft = editingDraft;
         state.inputs = editingInputs;
         state.products = editingProducts;
+        /* The pull repainted from the reply, so the fields have to be told the
+           pending figures again. */
+        syncInputs();
+        syncFilamentLibrary();
+        syncPrinterLibrary();
+        render();
       }
       SYNC.ackedGen = sentGen;
       /* The server accepted exactly what is on screen, so nothing is unsaved. */
@@ -5501,19 +5522,24 @@
     return rateSetFingerprint(figures.inputs) + "|" + JSON.stringify(productRateSetFingerprint(figures.products));
   }
 
-  /* True when the working copy holds figures the open slot does not have. */
+  /* True when the working copy holds figures the open slot does not have. Compared
+     against the STORED slot, so it stays true however many edits follow the first
+     one. */
   function rateIsDirty() {
     var slot = openSlot();
     if (!slot) return false;
     if (!state.rateDraft) return false;
-    return rateSlotFingerprint(currentSlotFigures()) !== rateSlotFingerprint(state.rateDraft);
+    return rateSlotFingerprint(currentSlotFigures()) !== rateSlotFingerprint({
+      inputs: rateSetInputs(slot.inputs || {}),
+      products: Array.isArray(slot.products) ? slot.products : []
+    });
   }
 
   /* What the header says changed, in the words of the fields themselves. */
   function rateDirtySummary() {
-    var draft = state.rateDraft;
-    if (!draft) return "";
-    var before = draft.inputs || {};
+    var slot = openSlot();
+    if (!state.rateDraft || !slot) return "";
+    var before = slot.inputs || {};
     var now = state.inputs || {};
     var names = [];
     FIELDS.forEach(function (f) {
@@ -5525,7 +5551,7 @@
     var beforePrs = printersFromInputs(before);
     var nowPrs = printersFromInputs(now);
     if (JSON.stringify(beforePrs) !== JSON.stringify(nowPrs)) names.push("Printers");
-    var changed = rateSetProductChanges(state.products, { products: draft.products || [] });
+    var changed = rateSetProductChanges(state.products, { products: (slot && slot.products) || [] });
     if (changed) names.push(changed === 1 ? "1 product" : changed + " products");
     if (!names.length) return "Rate changes";
     if (names.length > 3) return names.length + " rate fields";
@@ -5533,30 +5559,29 @@
   }
 
   /* Called by any field that feeds costing, after it has written its new value.
-     The tabs write to `state.inputs` and `state.products` as they always have; what
-     this adds is the *stored* figures those edits must not publish. So the draft
-     holds the open slot's committed figures, and the write path sends them in place
-     of the working copy. */
+     The tabs write to `state.inputs` and `state.products` as they always have. What
+     this marks is that the open slot now differs from what is stored, so the write
+     path must publish the STORED figures rather than the working copy. */
   function rateMarkEdited() {
     var slot = openSlot();
     if (!slot) return;
-    /* The stored description of the slot, as the server must keep it until Update. */
-    state.rateDraft = {
-      slotId: slot.id,
-      inputs: rateSetInputs(slot.inputs || {}),
-      products: Array.isArray(slot.products) ? slot.products : []
-    };
+    /* Only the id. An earlier version snapshotted the slot's figures here, which
+       meant every later Materials or Products edit was written as the figures from
+       the moment of the first keystroke: the server kept the old value, the pull
+       brought it back, and the field reverted while the header still said "unsaved
+       changes". The stored figures already live in `state.rateSets`, so a copy that
+       can go stale is not needed. */
+    state.rateDraft = { slotId: slot.id };
     syncRateBar();
   }
 
-  /* Undo the edit's effect on the shared record: copy the slot's committed figures
-     back onto the working copy. */
+  /* Undo the edits: put the open slot's stored figures back on the working copy. */
   function restoreFromDraft() {
-    var draft = state.rateDraft;
-    if (!draft) return false;
-    state.inputs = inputsWithRateSet(state.inputs, draft.inputs);
-    if (Array.isArray(draft.products) && draft.products.length) {
-      state.products = productsWithRateSet(state.products, draft.products);
+    var slot = openSlot();
+    if (!slot) return false;
+    state.inputs = inputsWithRateSet(state.inputs, slot.inputs || {});
+    if (Array.isArray(slot.products) && slot.products.length) {
+      state.products = productsWithRateSet(state.products, slot.products);
     }
     return true;
   }
@@ -5605,8 +5630,10 @@
     if (!slot) { toast("No rate slot is open"); return { captured: 0, set: null }; }
     if (!rateIsDirty()) { toast("No changes to update"); return { captured: 0, set: slot }; }
     var figures = currentSlotFigures();
-    var draft = state.rateDraft;
-    var before = draft && draft.inputs ? draft.inputs : (slot.inputs || null);
+    /* The rates being replaced are the STORED ones: orders with no capture of
+       their own must be filled at the prices they were made under, which is what
+       the slot still holds until this Update lands. */
+    var before = slot.inputs || null;
     var captured = 0;
     if (before) {
       var baseline = deriveRates(before);
@@ -6770,10 +6797,35 @@
     }
   }
 
+  /* Net weight is typed and read in kilograms, because that is how a spool is
+     sold: "1 kg of PLA", not "1000 g". It is still STORED in grams, because every
+     cost in the app divides a spool price by `netGrams` through `spoolPerGram`, and
+     a slot, a merge rule and a quote capture all carry that number. Converting at
+     the field keeps one unit in the model instead of two everywhere.
+
+     A decimal is allowed: a 750 g spool is 0.75 kg, which is why the input uses
+     `step="any"` — a 0.25 step makes 0.5 invalid, and an invalid number input reads
+     back as "" on blur, which silently replaced the edit with 1 kg. */
+  function gramsToKg(grams) {
+    var n = Number(grams);
+    return isFinite(n) && n > 0 ? n / 1000 : 1;
+  }
+  /* A blank or nonsense entry keeps `fallback`, so an empty field never invents a
+     weight. The caller passes the weight already stored for that spool. */
+  function kgToGrams(kg, fallback) {
+    var n = Number(kg);
+    if (!isFinite(n) || n <= 0) return fallback;
+    return n * 1000;
+  }
+  /* Shown without trailing zeros: 1, not 1.00; 0.75, not 0.750. */
+  function kgText(grams) {
+    var kg = gramsToKg(grams);
+    return String(Math.round(kg * 1000) / 1000);
+  }
+
   /* A material is one chevron row plus, when opened, one full-width row holding
      its palette. The chevron column comes first so opening a spool never shifts
-     the columns the other rows share. */
-  function filamentRowHtml(fil, canRemove, open) {
+     the columns the other rows share. */  function filamentRowHtml(fil, canRemove, open) {
     var id = esc(fil.id);
     var count = Array.isArray(fil.colors) ? fil.colors.length : 0;
     var row = "<tr data-filament=\"" + id + "\"" + (open ? " class=\"is-open\"" : "") + ">"
@@ -6787,8 +6839,8 @@
       + "<td class=\"num\"><div class=\"ctl money\"><span class=\"pre\">₱</span>"
       + "<input type=\"number\" id=\"fil-price-" + id + "\" min=\"0\" step=\"1\" inputmode=\"decimal\" data-filament-field=\"spoolPrice\" aria-label=\"Spool price\" value=\"" + fil.spoolPrice + "\" /></div></td>"
       + "<td class=\"num\"><div class=\"ctl has-suf\">"
-      + "<input type=\"number\" id=\"fil-grams-" + id + "\" min=\"1\" step=\"1\" inputmode=\"decimal\" data-filament-field=\"netGrams\" aria-label=\"Net grams\" value=\"" + fil.netGrams + "\" />"
-      + "<span class=\"suf\">g</span></div></td>"
+      + "<input type=\"number\" id=\"fil-grams-" + id + "\" min=\"0.001\" step=\"any\" inputmode=\"decimal\" data-filament-field=\"netGrams\" aria-label=\"Net weight in kilograms\" value=\"" + kgText(fil.netGrams) + "\" />"
+      + "<span class=\"suf\">kg</span></div></td>"
       + "<td class=\"num rate\" data-filament-rate=\"" + id + "\"></td>"
       + "<td class=\"acts\">"
       + (canRemove
@@ -6888,10 +6940,13 @@
     shown.forEach(function (fil) {
       var row = fieldByAttr(host, "data-filament", fil.id);
       if (!row) return;
-      ["name", "spoolPrice", "netGrams"].forEach(function (field) {
+      ["name", "spoolPrice"].forEach(function (field) {
         var input = fieldByAttr(row, "data-filament-field", field);
         if (input) setIfIdle(input, fil[field]);
       });
+      /* Net weight is shown in kg, so it cannot go through the raw-value path. */
+      var gramsInput = fieldByAttr(row, "data-filament-field", "netGrams");
+      if (gramsInput) setIfIdle(gramsInput, kgText(fil.netGrams));
       var rate = row.querySelector("[data-filament-rate]");
       if (rate) rate.textContent = money(spoolPerGram(fil));
     });
@@ -6905,7 +6960,9 @@
     }
     var n = parseFloat(raw);
     if (field === "spoolPrice") fil.spoolPrice = !isFinite(n) || n < 0 ? 0 : n;
-    if (field === "netGrams") fil.netGrams = !isFinite(n) || n < 1 ? 1 : n;
+    /* Typed in kg, stored in grams. A blank entry keeps the weight the spool
+       already has rather than inventing one. */
+    if (field === "netGrams") fil.netGrams = kgToGrams(n, fil.netGrams);
   }
 
   function wireFilament() {
@@ -6937,7 +6994,7 @@
       if (field === "name" && !String(fil.name || "").trim()) fil.name = "Material";
       if (field === "name") el.value = fil.name;
       if (field === "spoolPrice") el.value = String(fil.spoolPrice);
-      if (field === "netGrams") el.value = String(fil.netGrams);
+      if (field === "netGrams") el.value = kgText(fil.netGrams);
       save();
       render();
     });
@@ -16506,7 +16563,9 @@
        numbers line up down the panel. */
     if (d.materials.length) {
       var matRows = d.materials.map(function (m) {
-        return [m.name, "₱" + nf(m.spoolPrice, 2) + " / " + nf(m.netGrams, 0) + " g",
+        /* Weight in kg, matching the Materials field it was typed into; cost per
+           100g stays in grams because that is the figure a quote compares. */
+        return [m.name, "₱" + nf(m.spoolPrice, 2) + " / " + kgText(m.netGrams) + " kg",
           "₱" + nf(Math.round(m.perGram * 100000) / 100, 2) + "/100g"];
       });
       parts.push(viewPanel("Materials", matRows, { three: true, head: ["", "Spool", "Cost"] }));
