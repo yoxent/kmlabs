@@ -71,20 +71,96 @@ twin on the very next save.
 
 ## Goal
 
-One list of named rate slots that behaves like saved games:
+One library of named rate slots, and **the three tabs always show an open slot**.
+The verbs mirror a quotation, because they are the same idea:
 
-- edit a rate on the Calculator, the Materials tab, **or a product's costing
-  fields** and it becomes a draft
-- **Save to slot** writes the draft into a slot, new or existing
-- **Load** puts a slot's rates back on screen, so a slot can be edited and
-  overwritten
-- **View** reads a slot without touching anything, so checking one does not mean
-  loading it
-- **Cancel** at any point writes nothing at all
-- a slot's name and figures can be changed without the library ending up with
-  two entries that claim to be the same thing
-- a slot also carries what each product costs to make, so the suggested selling
-  price it restores is the one it saved
+- **Open** a slot — it becomes the one the Calculator, Materials and Products show
+- **New rate slot** — choose a starting point (shop defaults, or a copy of the open
+  slot), name it, and it opens
+- **Update** — write the edits into the open slot. This is `Update quote`, one
+  level up
+- **Revert** — throw away the edits and re-read the slot
+- **View** — read any slot without opening it
+- **Rename**, **Delete**
+
+There is no anonymous working copy. What the three tabs show is always a named
+slot, so "which rates am I looking at" has an answer at every moment.
+
+## The flow
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│  Rates:  [ Dec2026 ▾ ]        Open…   New rate slot              │
+│          ● unsaved changes    [ Revert ]   [ Update Dec2026 ]    │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+| State | The header shows | The buttons |
+|---|---|---|
+| the open slot has no edits | `Rates: Dec2026` | `Revert` disabled, `Update Dec2026` disabled |
+| the open slot has edits | `Rates: Dec2026 · unsaved changes` | both enabled |
+| a different slot was opened while edits were pending | — | `Open…` asks once before discarding |
+
+### Editing is pending until Update
+
+`edits_live: on_update` is the rule: changing kWh on the Calculator changes the
+copy on this device, and **the slot every other device sees, and every quote
+costing at it, does not move until `Update` is pressed**.
+
+That is the same guarantee the old draft gave, with one difference that matters:
+what is pending is *a named slot's next version*, not an anonymous set of figures.
+So the header can say exactly what will change — `Update Dec2026` — instead of
+`Save rates` and a name prompt.
+
+`Revert` is therefore not a new concept: it re-reads the open slot from the store,
+which is all "discard" ever meant.
+
+### A first run creates a slot
+
+`first_run: auto_slot`. A shop that has never saved a slot has no name to show, so
+the three tabs would have nothing to be "showing". On first load, the current
+figures become a slot named `Rates <date>` and open it. The library therefore has
+exactly one slot from the first moment, and the header always has an answer.
+
+This is a **stored** slot, not a virtual one: it can be renamed, updated, deleted,
+and a quote can name it. Inventing a slot that does not really exist would put a
+name in the picker that resolves to nothing.
+
+Consequence to accept: a shop opening the app for the first time gains one saved
+slot before it has done anything. That is the honest description of what the
+tabs are already showing.
+
+### New rate slot
+
+`new_start: ask`. Opening a new slot asks where its figures start, because the two
+answers are genuinely different jobs:
+
+| Starting point | When |
+|---|---|
+| **Shop defaults** | the shop wants to begin from its standard rates — the same figures `Reset to defaults` gives today |
+| **A copy of Dec2026** | a variant of a slot that already exists |
+
+Then it asks for a name, and the new slot opens with those figures. There is no
+"unnamed new slot": a slot with no name would put a row in the picker nobody can
+identify, which is the state `rateSetLabel` exists to paper over.
+
+`Reset to defaults` leaves the Calculator, and becomes the **shop defaults** branch
+of `New rate slot`. Keeping both would give two ways to produce the same figures,
+one of which bypassed the library.
+
+### What this replaces
+
+| Before this flow | Now |
+|---|---|
+| a draft bar with Save / Discard, separate from any slot | the header's `Revert` / `Update <name>` |
+| `window.prompt` for a name after committing | a name asked *before* anything is written |
+| "Save to slot…", then pick a row or *new slot* | `Update <name>` or `New rate slot` |
+| `guardRateDraft` before changing tabs | nothing: tabs are views of the open slot |
+| overloading an existing slot from an unrelated load | an explicit starting-point choice on New |
+
+The overwrite confirm, the three-tab walk and the "nothing is written" rules
+throughout this spec all become simpler or unnecessary; the sections that describe
+them are kept for the record, and each now says what replaced it.
 
 ## Every price input on the three tabs
 
@@ -209,10 +285,10 @@ next, and it changes where a quotation gets its numbers from.
 | Products, Materials, Calculator — the live tabs | **the working figures.** A preview of the next slot; they never price an existing quote |
 | A quotation | **the slot it names.** Not the live tabs, ever |
 
-That is the whole rule, and it is deliberately absolute. An unsaved rate edit
-cannot reach a quote — not the displayed figure, not a capture, not a
-recalculation. The only way a quote's cost moves is by pointing it at a different
-slot, or by editing the slot it names and then pointing it back.
+That is the whole rule, and it is deliberately absolute. A rate edit that has not
+been `Update`d cannot reach a quote — not the displayed figure, not a capture, not
+a recalculation. The only way a quote's cost moves is by pointing it at a different
+slot, or by updating the slot it names.
 
 ### Why one slot, not one per tab
 
@@ -220,32 +296,32 @@ Three slots — a rates slot, a materials slot, a products slot — was consider
 rejected, because a price is only meaningful against all of them at once:
 
 - a piece's cost needs kWh **and** the spool price **and** labor **and** grams
-- loading kWh from one slot with labor from another describes a shop that never
+- opening a slot for kWh while another supplies labor describes a shop that never
   existed, and the screen would look entirely normal while doing it
-- the three-tab walk already treats a slot as one thing: the same Dec2026 is
-  overwritten three times
+- the three-tab walk already treats a slot as one thing: one slot is opened and
+  updated from all three tabs
 
 A slot is a moment in the shop's price history. Splitting it by tab would make a
 figure nobody can trace back to a day.
 
-### What the live tabs are for
+### What the three tabs show
 
-They are the working copy. Their figures are the slot as last saved, plus whatever
-has been typed since. They price **new** quotes and nothing else.
+**The open slot.** Not an anonymous working copy — see *The flow*. Their figures
+are the slot as stored, plus any edits not yet `Update`d.
 
 Two consequences, stated because both are behaviour changes:
 
-- the live figures and the loaded slot can differ, and that is normal — the draft
-  bar is what says so
-- a quote whose slot is named never shows a "today" figure taken from the live
-  tabs. Where the old line mark said `Cost ₱77.00 when made · today ₱42.00`, the
-  comparison is now against **today's rates in the quote's own slot**, or omitted
-  when the quote and its slot agree
+- what is on the tabs and what other devices see can differ, and that is normal —
+  the header's `unsaved changes` is what says so
+- a quote whose slot is named never shows a "today" figure taken from the open
+  slot's unpublished edits. Where the old line mark said
+  `Cost ₱77.00 when made · today ₱42.00`, the comparison is now against **today's
+  rates in the quote's own stored slot**, or omitted when they agree
 
 `lineCostMarkText` and the recovered-figure path both call `compute(state.inputs)`
 today (`webapp/index.html`). Both must take the quote's slot instead — one
-function, `ratesForQuote(quote)`, so no cost figure on the Quotation tab can read
-the live tabs by accident.
+function, `ratesForQuote(quote)` — so no cost figure on the Quotation tab can read
+the tabs by accident.
 
 ### A new quote starts on a slot
 
@@ -462,17 +538,18 @@ So `mergeRateSets` dedupes on `id` first, and on `name + fingerprint` only to st
 two devices that each created a *new* slot with the same name and figures from
 showing two rows.
 
-### G12 — The draft bar does not say which slot is loaded
+### G12 — The bar did not say which slot was loaded
 
-Once a slot is loaded the bar goes silent, so editing it opens a draft with no
-indication that saving will overwrite *that* slot rather than make a new one. That
-is the difference between "save these rates somewhere" and "save into the one I am
-editing", and it is exactly what your three-step walk needs to be obvious.
+Once a slot was loaded the bar went silent, so editing it opened a draft with no
+indication that saving would overwrite *that* slot rather than make a new one.
 
-Fix: the bar names the loaded slot — `Editing Dec2026 · PLA spool price changed.` —
-and the dialog opens with that row highlighted. The loaded slot is tracked in
-`currentRateSetId`, held per device like the draft itself, cleared when that slot is
-deleted, and left alone by Discard.
+**Closed by the flow, not by a wording change.** The header always names the open
+slot and its button says `Update Dec2026`, so there is no moment where "what will
+this save" is ambiguous. The open slot id lives in `currentRateSetId`, held per
+device, cleared when that slot is deleted.
+
+The `Editing Dec2026 · PLA spool price changed.` line suggested here survives as
+the header's expansion of `● unsaved changes`.
 
 ### G13 — The 60-slot cap is now wrong arithmetic for the size it implies
 
@@ -558,18 +635,21 @@ that already reaches ~2.2 MB at 1000 orders. See `G13` for why the cap stays at 
 
 ## Non-goals
 
-- No per-field history for slots. A slot holds one set of figures; overwrite
+- No per-field history for slots. A slot holds one set of figures; `Update`
   replaces them.
-- No change to what a quote costs. `recostQuoteAtSet` and the line
-  `costSnapshot` are untouched; this only changes how the library is edited.
-- No undo stack. Overwrite keeps the previous figures in the confirm dialog's
-  wording ("PLA ₱800 → ₱900"), not in storage.
+- No change to what a saved quote's **recorded** cost is. `costSnapshot` and
+  `recostQuoteAtSet` are untouched; this only changes how the library is edited,
+  and an order still moves only when someone points it at another slot.
+- No undo stack. `Update` replaces the slot's figures, and there is no way back to
+  the previous version of that slot.
 - A slot does not carry what defines a product — names, labels, print-text
-  flags, palettes, `showInOrderForm`, `roundPrice` — so loading one never renames
+  flags, palettes, `showInOrderForm`, `roundPrice` — so opening one never renames
   or reshapes a product. See *What a slot does not carry*.
 - No change to `state.version`, and no migration. `rateSets` keeps its shape; a
-  set with no `products` half is a slot saved before this change, and loads its
-  rates only.
+  set with no `products` half is a slot saved before this change, and opens with
+  its rates only.
+- No per-tab slots. One slot spans the three tabs by design; see *Why one slot,
+  not one per tab*.
 
 ## Model changes (`lib/shop-model.mjs`)
 
@@ -744,33 +824,37 @@ It lists every saved slot newest first, each row carrying:
 - the figures that matter: electricity, the first spool's cost per 100 g
 - when it was saved (`shortDate`)
 - how many saved orders are recorded at that slot
+- a marker on the slot currently open
 
-plus a **Save as new slot** row at the top and **Cancel**. Every row carries
-three actions: `View`, `Load`, `Overwrite` — so looking, applying and replacing
-are three distinct acts rather than one button that has to mean all of them.
+plus **Cancel**. Every row carries two actions: `View` and `Open` — and, in the
+manage view, `Rename` and `Delete`. There is no `Overwrite` here: overloading a
+slot is `Update`, pressed in the header, never a choice inside a picker.
 
-`mode: "save"` (from the draft bar) leads with `Overwrite` and offers `View`.
-`mode: "load"` (from the card) leads with `Load` and offers `View`.
-`Overwrite` always goes through the confirm below, whatever row it came from.
+The picker exists to choose *which slot to open*, so it does one thing. Replacing a
+slot's figures is done by opening it and pressing `Update`.
 
 It is built as a sibling of `#confirmOverlay` with the same focus trap, Escape
 and backdrop-click behaviour, because `modalInit` already holds that logic in one
-place and a second copy would drift. It does not type a phrase to confirm; the
-only destructive act inside it (overwrite) goes through `openConfirm` with the
-order count named.
+place and a second copy would drift. `Open` on a different slot while edits are
+pending goes through the one guard, not a dialog of its own.
 
-### What starts a draft — one rule, not a list
+It is built as a sibling of `#confirmOverlay` with the same focus trap, Escape
+and backdrop-click behaviour, because `modalInit` already holds that logic in one
+place and a second copy would drift. Its only destructive act is `Delete`, which
+goes through `openConfirm` naming the slots's orders (`G1`).
+
+### What starts an edit — one rule, not a list
 
 Enumerating fields is how a field gets forgotten, and a forgotten field is a wrong
 price. So the definition is written once and used in three places:
 
-**A change starts a draft exactly when it changes `rateInputKey()`.**
+**A change counts as an edit exactly when it changes `rateInputKey()`.**
 
-That single key is already in the spec, and it must be:
+That single key must be:
 
-- what marks a draft (`RATE_BASE !== rateInputKey()`)
+- what marks the header's `● unsaved changes` (stored slot vs open copy)
 - what a slot stores (`rateSetInputs` + `rateSetProducts`)
-- what Discard restores
+- what `Revert` restores
 
 If those three are the same function, "we forgot to mark this edit" and "we forgot
 to save this field" become impossible: a field either enters the key and is
@@ -779,8 +863,8 @@ tracked end to end, or does not enter the key and cannot be a rate.
 The practical consequence is that the marking is **derived, not wired per
 control**. Every entry point — Calculator fields, spool fields, printer fields,
 product fields, the Remove buttons, the Add buttons — goes through the same
-`save()` path, and `rateMarkEdited()` compares the new key against `RATE_BASE`
-instead of being called by hand from each handler.
+`save()` path, and the header compares the resulting key against the stored slot
+instead of each handler deciding whether it "counts".
 
 That replaces a list that was already wrong in this spec: I had excluded removing
 a material or part row, and a removal deletes grams or minutes, which moves the
@@ -788,7 +872,7 @@ piece cost. Under the key rule it is covered without anyone remembering it.
 
 Which changes are in the key, from the audit above:
 
-| Change | In the key | Draft |
+| Change | In the key | Marks unsaved |
 |---|---|---|
 | any Calculator scalar that feeds a cost | yes | yes |
 | a printer's watts, price, life, maintenance | yes | yes |
@@ -850,129 +934,133 @@ The pair that does is a fixture listing **every field `pieceCost` reads**, asser
 against the slot's shape: add a field to `pieceCost` without adding it to the
 slot, and that assertion fails.
 
-### The draft bar
+### The header — what replaced the draft bar
 
-`Save rates` becomes `Save to slot…` and opens the dialog. `Discard changes`
-stays. `rateDraftBarText` keeps its wording except that its summary can name a
-product: `Labor on Pop Grip changed. …`, using the product's name, because "Labor
-changed" does not say which of six products.
+The bar's job moves into a header above the Calculator, Materials and Products
+panels, showing the open slot and the two exits:
 
-`rateDirtySummary` gains the same treatment for product figures. It compares the
-`products` snapshot in `RATE_BASE` against the live list, field by field, and
-names up to two products plus a count:
-`Labor on Pop Grip, grams on Switch Clicker, and 2 more products changed.`
+```
+Rates:  [ Dec2026 ▾ ]        Open…   New rate slot
+        ● unsaved changes    [ Revert ]   [ Update Dec2026 ]
+```
 
-**Cancel now means cancel.** Closing the dialog, pressing Escape, or clicking the
-backdrop leaves the draft exactly as it was and writes nothing. This is the
-defect being fixed, so it is stated as a rule rather than left to the widget: no
-code path in the slot dialog calls `rateCommit` or `addRateSet` unless a slot was
-specifically chosen.
+- **the name is always visible**, because the three tabs are always showing a slot
+  (`first_run` guarantees one exists). This is what made `G12` necessary before and
+  removes it now.
+- **`unsaved changes`** appears when the open slot's figures differ from what is
+  stored, using the same comparison `rateInputKey` already performs.
+- **`Update <name>`** writes the edits into that slot. It is disabled when nothing
+  has changed, so it cannot be pressed to mean nothing.
+- **`Revert`** re-reads the slot from the store. It is the old Discard, and it
+  cannot lose anything that was `Update`d.
 
-### What "nothing is written" does and does not cover
+`rateDirtySummary` keeps its value: it names what changed, and it is what
+`unsaved changes` expands to on focus. It compares the stored slot against the
+open copy, field by field — including products, naming up to two and counting the
+rest, because "Labor changed" does not say which of six products.
 
-It cannot cover the live rates, and it does not pretend to. A rate edit calls
-`save()` on every keystroke, so by the time the bar is up the new figures are
-already the shop's figures on every device. Measured: changing the PLA spool
-price from 900 to 950 moved the server revision 6884 → 6885 with the draft still
-open. Cancelling the slot dialog cannot undo that, and offering a button that
-implied it could would be a lie.
+**Nothing is written until `Update`.** Unlike the old draft bar, this is now true of
+the figures themselves, not only of the library entry. The measured behaviour that
+made the old section necessary — a keystroke moving the server revision 6884 → 6885
+with a draft open — stops being true, because a keystroke writes to the device's
+copy of the open slot rather than to `state`.
 
-So the rule is stated in terms of what the button owns:
+That is the whole reason `edits_live: on_update` was chosen, and it is the one
+place this flow is stricter than the rest of the app, where every field saves on
+each keystroke. A rate is shared by every quote costing at it, so it is not an
+ordinary field.
 
-| Thing | When it lands | Cancel's effect |
-|---|---|---|
-| the live rates | on each keystroke, before the dialog | unchanged — cancel does not revert them |
-| the saved slot | only when a slot is chosen | **nothing is written** |
-| cost captured onto older orders | when a slot is chosen | **nothing is captured** |
+### What "nothing is written" now means
 
-The third row is a decision, not a side effect. `snapshotQuoteCosts` fills in the
-cost of orders saved before costs were recorded, using the rates in force before
-the edit. Those figures must be captured while the old rates are still known, so
-"after a slot is chosen" is the last moment that works — but it is still the
-right moment, because a capture is history the shop asked for by keeping the
-slot, and an abandoned draft should not quietly rewrite 72 orders.
+Under the old model this section existed to admit a limit: a rate edit wrote to the
+server on every keystroke, so Cancel could not undo it. That has changed.
 
-**Saving a slot never moves a quote onto it.** `rateCommit` today calls
-`snapshotQuoteCosts` over `state.quotes`, which can change what a saved order is
-recorded as having cost. Under *A quote costs at the slot it names*, a save is an
-edit to the library, and pointing a quote at a slot is a separate, deliberate act
-in that quote's toolbar.
+| Thing | When it lands |
+|---|---|
+| the open slot's edited figures | **only on `Update`** — they live on this device before that |
+| the slot every other device sees | **only on `Update`** |
+| any quote costing at that slot | **only on `Update`** |
+| cost captured onto older orders | on `Update`, never on `Revert` |
 
-So `snapshotQuoteCosts` keeps its one job: filling the gaps on orders that have no
-capture of their own, which is what `estimated` marks. It must not touch a line
-that already has a capture, and it must not write `rateSetId` onto any quote. An
-order's basis changes only from its own toolbar, which is already behind a confirm.
+So `Revert` is now a complete undo of everything since the last `Update`, and the
+measured 6884 → 6885 revision bump no longer happens on a keystroke.
+
+That is a stronger promise than this spec could make before, and it is only
+possible because the tabs hold a named slot rather than an ambient live state.
+
+**`Update` still captures costs deliberately.** `snapshotQuoteCosts` fills in the
+cost of orders saved before costs were recorded, using the rates in force before the
+update. Those figures must be captured while the old rates are still known, and
+`Update` is the moment the shop says "these are the rates now". An `Update` that
+touches no rate at all captures nothing, because the pre- and post-update figures
+are the same.
+
+Saving an updated slot never moves a quote onto it: `snapshotQuoteCosts` fills
+gaps and never writes `rateSetId`. Pointing a quote at a slot is a separate act in
+that quote's toolbar, behind its own confirm.
 
 That is the difference between "the shop's rates moved" and "this order moved".
 The first is bookkeeping; the second is a claim about a sale.
 
-Discard keeps its current meaning and scope: it puts the pre-edit rates back.
-It does not delete a slot, and it does not un-capture a cost.
+`Revert` does not un-capture a cost either. A capture made by an earlier `Update`
+belongs to the orders it was made for; reverting the slot returns the figures, not
+the history.
 
 ### Walking a slot across tabs — the scenario this is for
 
-The shape the shop actually works in: change electricity on the Calculator, save
-a slot, then go to Materials and save that same slot again with a new spool price,
-then to Products and save it a third time with new labor and a new other cost.
+The shape the shop actually works in: change electricity on the Calculator, then
+go to Materials and change a spool price, then to Products and change a labor
+figure and add an other cost — all before pressing `Update` once.
 
-Today that is impossible, because `guardRateDraft` asks before a tab change
-(`webapp/index.html`, the `[data-tab-btn]` handler). Every move from Materials to
-Products would force a decision about the draft.
+Under this flow that needs nothing special:
 
-The bar is that a draft is not a property of a tab. It is one set of pending
-figures, and the tabs are places to change different parts of it. So:
+- **a tab change never asks.** Every tab is a view of the same open slot, so
+  moving between them is moving between parts of one thing.
+- the open slot's edits accumulate across tabs, and the header's
+  `● unsaved changes` is what says so, on whichever tab you are on.
+- one `Update` writes all three tabs' edits at once.
 
-- **a tab change no longer asks.** The draft survives it, and the bar travels
-  with it, because the bar already sits outside every panel.
-- the guards that remain are the ones that would genuinely lose work: leaving the
-  app (`beforeunload`), and **Reset to defaults**. Those keep `guardRateDraft`.
-- `rateDraftBarText` names what is pending across all three, so a person returning
-  to the Calculator sees `Materials changed, and Labor on Katinko 3g Hinge Type
-  Case - Curve.` rather than only the last tab's edits.
-
-That makes the three-step save one draft with one exit:
-
-| Step | Tab | Action | Slot after |
+| Step | Tab | Action | Then |
 |---|---|---|---|
-| 1 | Calculator | kWh changed → Save to slot… → **New slot** "Dec2026" | kWh 17, every product's figures as they were |
-| 2 | Materials | PLA price changed → Save to slot… → **Overwrite** Dec2026 | + the new spool price, labour figures carried through untouched |
-| 3 | Products | labour changed, other line priced → Save to slot… → **Overwrite** Dec2026 | + the labour and the other amount |
+| 1 | Calculator | kWh changed | header shows unsaved changes |
+| 2 | Materials | PLA price changed | still unsaved, both changes pending |
+| 3 | Products | labour changed, other line priced | still unsaved, all three pending |
+| 4 | any | **Update Dec2026** | all three written together |
 
-Each overwrite replaces the slot's whole description, so step 2's slot keeps the
-product figures step 1 stored — an overwrite *is* the whole state, taken at the
-moment it is saved. Nothing has to be merged between steps because the live shop
-already holds all three changes.
+That is exactly the "one save covers all three tabs" the shop asked for, and it
+needs no merge between steps because the open slot always holds the whole picture.
 
-If the person instead goes 1 → 3 → 2, the answer is the same: whichever tab they
-are on when they save, the slot records what the shop currently costs. That is
-the simplest rule that matches "save these rates", and it avoids a slot that
-remembers a figure the shop no longer shows.
+If the person instead goes 1 → 3 → 2, the answer is the same — the order the tabs
+are visited changes nothing, because there is one open slot and one `Update`.
+
+There is also the original walk with a slot already in place: open Dec2026, change
+figures on all three tabs, press `Update Dec2026`. Same shape, one fewer step.
 
 ### The Saved rates card
 
 A card at the top of the Calculator tab (`#panel-calculator`, beside the existing
-`#rateStrip`), listing the same rows with `View`, `Load` and `Rename` / `Delete`
-on each. It is the place a person looks to answer "what rates have we saved", so an
-empty library says so rather than rendering an empty box.
+`#rateStrip`), listing every slot with `View`, `Open`, `Rename` and `Delete` on
+each, and marking the one that is open. It is the place a person looks to answer
+"what rates have we saved", so an empty box is never shown — `first_run`
+guarantees at least one slot exists.
 
-`Load` behaviour:
+`Open` behaviour:
 
-- if there is no draft open, load and open a draft immediately, and say so in the
-  bar: `Loaded Rates 30 Nov 2026. Change a figure, then Save to slot… to keep it.`
-- if a draft is already open, `Load` goes through `openConfirm` first, because it
-  would throw away the edits in the draft. The same three-way choice
-  `guardRateDraft` offers (Save / Put back old rates / Stay) is the right one, so
-  `guardRateDraft` is reused rather than a fourth dialog invented.
+- the slot becomes the open slot, and the three tabs show its figures
+- if the current slot has edits pending, `Open` goes through the one guard
+  (`Update` / `Discard changes` / `Stay`), because opening another slot would
+  abandon them
+- the toast names what happened: `Opened Dec2026`
 
-### Viewing a slot without loading it
+### Viewing a slot without opening it
 
 A save-slot screen lets you read a slot before committing to it, and ours must
-too, because **Load is not a safe way to look**: it overwrites the working copy in
-all three tabs and opens a draft. Without a viewer, "check what's in Dec2026" would
-mean loading it and then discarding, which is a worse answer than not looking.
+too, because **Open is not a safe way to look**: it replaces what the three tabs
+show. Without a viewer, "check what's in Dec2026" would mean opening it and then
+reopening the one you were on, which is a worse answer than not looking.
 
-`View` is a third action on each row, beside `Load` and `Overwrite`, in both the
-dialog and the card. It opens a read-only sheet with everything the slot holds,
+`View` is a third action on each row, beside `Open` and the manage actions, in both
+the dialog and the card. It opens a read-only sheet with everything the slot holds,
 grouped by the tab that wrote it.
 
 ```
@@ -996,21 +1084,21 @@ Products                               6 · labour, grams and minutes
   Pop Grip                             labour ₱17.20/pc · 8 g · 40 min
   … and 4 more
 
-                    [ Load this slot ]      [ Close ]
+                    [ Open this slot ]      [ Close ]
 ```
 
 Rules:
 
-- **read-only.** No field is an input. Editing happens in the tabs after a Load,
-  which is what keeps one path for changing figures and one place that decides
-  whether a draft is open.
+- **read-only.** No field is an input. Editing happens in the tabs after opening
+  the slot, which is what keeps one path for changing figures.
 - **the whole slot, not a summary.** A dialog row and a card row show three
   figures, and a slot can be badly wrong about product 4 while looking identical.
   The sheet is where "what's in it" is actually answerable, so it lists every
   spool and every product, collapsing only past a count it states.
 - **each group names its tab**, so a reader learns where to go to change it.
-- **`Load this slot` is the only action**, and it does exactly what the row's Load
-  does, guard included. Close writes nothing.
+- **`Open this slot` is the only action**, and it does exactly what the row's
+  `Open` does, including the one confirm when edits are pending. Close writes
+  nothing.
 - **an older slot with no `products` half** (`G7`) shows that group as
   `Products — not recorded in this slot`, rather than an empty list that reads as
   "no products".
@@ -1021,59 +1109,63 @@ reads. If it is asked for later, this sheet is what it would grow from.
 
 ### Guards that name the slots
 
-`guardRateDraft` currently offers Save / Put back / Stay. Its Save becomes **Save
-to slot…**: it opens the slot dialog and runs `onLeave` only once a slot was
-chosen. Backing out of the dialog returns the person to the guard's decision
-rather than dropping them somewhere unexpected.
+`guardRateDraft` shrinks to one question, asked in three places instead of a whole
+save/discard protocol:
 
-It is reached from two places only: **Reset to defaults**, and `beforeunload`.
-Tab switching no longer asks (see *Walking a slot across tabs*), so the tab rail's
-click and arrow-key handlers drop their `guardRateDraft` call and call `setTab`
-directly. There is still exactly one function that decides what happens to a
-draft it is asked about; it is simply no longer asked about moving between tabs.
+**"You have unsaved changes to Dec2026. Update them, discard them, or stay?"**
 
-### The overwrite confirm
-
-Overwriting a slot reverts two things at once — the shop rates and every
-product's costing figures — so it asks first and names both counts:
-
-| Situation | Dialog |
+| Trigger | Why it asks |
 |---|---|
-| nothing depends on the slot | `Overwrite <name>?` · body lists the figures that change · no warn line |
-| N saved orders at that slot | same, plus `N saved orders are recorded at these rates. Their recorded costs do not change, but the old figures will not be recoverable from this slot.` |
-| M products' figures would change | same, plus `M products return to the figures this slot saved.` |
+| `Open…` a different slot | opening another slot would abandon the edits |
+| `New rate slot` | same |
+| `beforeunload` | leaving the page would abandon them |
 
-The counts are `rateSetUsage(quotes, slotId)` and `rateSetProductChanges(products, slot)`,
-both small model functions so the numbers are tested rather than counted in a
-render pass. `rateSetProductChanges` compares only the costing fields a slot
-carries, so a product whose name was edited is not counted as changed.
+Three answers: `Update Dec2026` / `Discard changes` / `Stay`. It is one dialog and
+one function, and it no longer has to explain what "saving rates" means — the
+header already named the slot.
 
-### `rateInputKey` has to include products
+Tab switching never asks (see *Walking a slot across tabs*), and `Reset to
+defaults` is gone as a separate action: it became the **shop defaults** branch of
+`New rate slot`, so producing those figures no longer bypasses the library.
 
-`RATE_BASE` is the draft's baseline — what Discard returns to and what the draft
-is compared against. It is built by `rateInputKey()`, which today returns
-`{ inputs }`. If products are part of a rate, the baseline must be `{ inputs,
-products }` or:
+### `Update` is the ordinary save, so there is no overwrite confirm
 
-- Discard would put the spool prices back and leave every product edit standing,
-  which is the worst of both
-- a product-only edit would never open a draft at all, because the bar is shown
-  when `RATE_BASE !== rateInputKey()`
+The old model needed a confirm for overloading a slot, because overloading was
+destructive: it replaced a stored basis that saved orders were costed at.
 
-The products half of the key is the costing fields only, in the same normalised
-form the slot stores, so a rename does not open a draft.
+Under this flow, `Update Dec2026` is the *intended* way to change Dec2026 — the
+same act as `Update quote` on a saved quotation. There is nothing to warn about,
+because the slot being written is the one on screen and it says so in the header.
 
-**`rateDiscard` has to restore both halves.** Today it does
-`state.inputs = before` and re-renders. With products in the baseline it must also
-put every product's costing fields back, through the same `productsWithRateSet`
-the Load path uses — one function, so Discard and Load cannot come to disagree
-about what "these figures" means. Then it re-renders the Products tab, because a
-reverted labor figure is visible there.
+What is still worth saying, once, at the point of Update, is what changed. So
+`Update` reports rather than asks:
 
-Discard deliberately still does **not** undo the live rates' prior history: it
-restores the baseline figures and leaves any slot library entry alone. A slot was
-chosen deliberately; unsaving it is the slot dialog's job, not a side effect of
-Discard.
+- `Updated Dec2026 · 3 rate fields and 2 products` as the toast
+- and if any saved order costs at that slot, one line naming how many, because
+  those orders' *future* recalculations will use the new figures even though their
+  recorded costs do not move
+
+The distinction that keeps this safe: an order's **recorded** cost never changes
+on `Update`. Only what it would cost *now* moves. That is already guaranteed by
+`costSnapshot`, so no dialog is needed to protect it.
+
+### `rateInputKey` becomes the slot comparison
+
+The baseline is no longer a device-local snapshot of the shop — it is **the stored
+slot**. So `rateInputKey()` compares the open slot's edited figures against that
+slot's stored figures, over `{ inputs, products }`, and its answer drives:
+
+- whether the header says `● unsaved changes`
+- whether `Update` and `Revert` are enabled
+- whether opening another slot has to ask
+
+The products half is the costing fields only, in the same normalised form the slot
+stores, so renaming a product does not report a change.
+
+`Revert` restores both halves from the stored slot, through the same
+`productsWithRateSet` the `Open` path uses — one function, so Revert and Open
+cannot come to disagree about what "these figures" means. It then re-renders the
+Products tab, because a reverted labor figure is visible there.
 
 ## Tests
 
@@ -1167,66 +1259,69 @@ Viewing a slot:
     recorded, rather than an empty list
 50. viewing a slot leaves live `inputs`, every product, and `rateSets` unchanged —
     asserted by deep-equality on all three, because "read-only" is a claim
-51. viewing a slot with a draft open changes neither the draft nor the bar, so
-    looking can never be mistaken for loading
+51. viewing a slot with edits pending changes neither them nor the header, so
+    looking can never be mistaken for opening
 
-Client behaviour worth a browser tests (`e2e/`), because it is the reported bug
-and the new boundary:
+The flow:
 
-52. editing a spool price, pressing Save to slot…, and cancelling writes nothing:
-    the live rates keep the edit, the library keeps its count, and the draft bar
-    stays up
-53. editing a product's labour cost opens the draft bar; editing its name does not
-54. cancelling the slot dialog captures no cost onto a saved order that had none,
-    and choosing a slot does — the two paths differ by exactly that write
-55. adding an Other line at ₱0 does not open a draft; typing a cost into it does;
-    removing a line that had a cost does too
-56. the three-tab scenario: change a rate on the Calculator, move to Materials and
-    change a spool price, move to Products and change a labor figure, and confirm
-    the draft bar is still up at the end and one save writes all three
-57. a tab change with a draft open does not ask anything, and the bar is still
-    visible on the new tab
-58. pressing View on a slot shows its figures and leaves the Calculator's
-    electricity field and the Materials table exactly as they were
+52. a first run with an empty library creates one slot from the current figures,
+    opens it, and names it `Rates <date>`
+53. opening a slot with no edits pending does not ask anything
+54. opening a different slot with edits pending asks, and `Stay` leaves both the
+    open slot and its edits untouched
+55. `Update` writes the edits into the open slot and clears the unsaved marker
+56. `Revert` restores both halves from the stored slot and leaves the library
+    otherwise unchanged
+57. `New rate slot` starting from shop defaults produces the same figures
+    `DEFAULTS` gives, and does not modify the slot it was copied from
+58. `New rate slot` starting from a copy carries the open slot's figures, and the
+    two slots are independent afterwards
+59. editing the open slot does not change the stored slot, any other slot, or any
+    quote's cost, until `Update`
 
-The first test is the regression guard for the defect: it fails against the
-current code (measured: library 3 → 4) and passes once the dialog owns the
-commit. The fourth test exists because "writes nothing" is only true if it is
-checked; it is the difference between the two ways out of the dialog.
+Client behaviour worth a browser test (`e2e/`), because this is the reported bug
+and the flow it is replaced by:
+
+60. changing a spool price and pressing nothing leaves the stored slot unchanged —
+    read it back from the server and compare
+61. pressing `Update Dec2026` writes the figure, and the header's unsaved marker
+    clears
+62. changing a rate on the Calculator, moving to Materials for a spool price and
+    to Products for a labour figure, then pressing `Update` once, writes all three
+63. a tab change never asks anything, whatever is pending
+64. `View` shows a slot's figures and leaves the open slot, the header and the
+    Materials table exactly as they were
+
+Test 60 is the one that replaces the regression guard this spec started with: it
+asserts the promise directly against the server, rather than inferring it from the
+library's count.
 
 ## Verification
 
 Beyond `npm test`, by hand on `npm run pg:dev`:
 
-- the reported sequence, with Cancel, and confirm nothing was written
-- Calculator edit → Save to slot… → new slot → appears in the card and the quote
-  picker
-- Materials edit → Save to slot… → overwrite the slot loaded earlier → the card
-  shows one row with the new figures, and the quote picker lists it once
-- reload, and confirm the overwritten figures are still the ones on screen (this
-  is what `mergeRateSets` gets wrong today)
-- Load a slot, confirm the Materials spool palettes are still there
-- change a product's labor, press Save to slot…, Load that slot from the card,
-  and confirm the labor figure and the suggested selling price are both back
-- rename a product and edit its grams, then Load a slot: the grams revert, the
-  name stays, and the product card's heading is unchanged
-- overwrite a slot and confirm the dialog names both the orders and the products
-  it affects, rather than only the orders
-- cancel the slot dialog and confirm an order that had no recorded cost still has
-  none, then choose a slot and confirm it now has one
-- walk the three-step scenario for real: kWh on Calculator → New slot "Dec2026" →
-  Materials PLA price → Overwrite → Products labor and a new Other cost →
-  Overwrite → reload the page and confirm Dec2026 holds all three, then Load it
-  and confirm the figures come back on all three tabs
-- open a saved quote on Dec2026, go to Materials and change the spool price
-  without saving, and confirm the quote's cost figures do not move while the
-  Products tab's suggested price does
+- the reported sequence: change the PLA price, press nothing, reload the page, and
+  confirm the slot still holds the old price — the first time this has been true
+- change it again, press `Update Dec2026`, reload, and confirm the new price
+- press `Revert` mid-edit and confirm the figures go back and the header marker
+  clears
+- change a rate on the Calculator, a spool price on Materials, and a labour figure
+  on Products, then press `Update` once and confirm all three are stored
+- `New rate slot` from shop defaults, and again from a copy of Dec2026, and
+  confirm the two starting points differ and neither disturbed Dec2026
+- open a saved quote on Dec2026, change the spool price, and confirm the quote's
+  figures do not move until `Update`, then move by what the change implies
+- `View` a slot with edits pending and confirm the sheet shows the **stored**
+  figures, not the pending ones, and that nothing on the tabs changed
+- delete the newest slot and confirm the app opens the next newest rather than
+  showing nothing
 - press Recalculate costs on that quote and confirm the figure does not change,
   because it recosted at the quote's own slot
 - press New quote and confirm the toolbar reads `Rates: Dec2026` selected, not
   `Not chosen`
-- press View on a slot from the card, confirm the sheet lists every spool and
-  product, then Close and confirm the Calculator's electricity field, the
-  Materials table and every product are exactly as they were before
-- press View with a draft open and confirm the draft bar is untouched and no
-  confirm dialog appears
+- `View` a slot from the card, confirm the sheet lists every spool and product,
+  then `Close` and confirm the Calculator's electricity field, the Materials table
+  and every product are exactly as they were before
+- `View` a slot with edits pending and confirm the sheet shows the stored
+  figures, that the header still says `unsaved changes`, and that no dialog
+  appeared
