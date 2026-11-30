@@ -80,16 +80,20 @@ test("the Saved rates card is gone, because the header carries it", () => {
   assert.match(header, /rateSetUsage\(state\.quotes, slot\.id\)/, "and how many orders cost at it");
 });
 
-test("Recalculate costs is gone, and the Rates dropdown is the one path", () => {
+test("Recalculate costs is gone, and Update quote records the slot", () => {
   /* The button recosted at the quote's own slot, which the dropdown had just set,
      so it changed nothing and appended an identical figure to each line's history.
-     Choosing a slot is now the only way an order's recorded cost moves. */
+     The dropdown now previews. Update quote is what records the cost. */
   assert.ok(!html.includes('id="btnRecalcCosts"'), "the button is not in the markup");
   assert.ok(!html.includes("recaptureQuoteCosts"), "nor is its recapture path");
   const start = html.indexOf("rateSetSel.addEventListener");
-  const handler = html.slice(start, start + 1800);
-  assert.match(handler, /applyRateSetToQuote\(wanted\)/, "the dropdown still recosts");
-  assert.match(handler, /cost history/, "and says the old figure is kept");
+  const handler = html.slice(start, start + 800);
+  assert.match(handler, /applyRateSetToQuote\(wanted\)/, "the dropdown still applies the slot");
+  assert.equal(handler.includes("openConfirm"), false, "the pick previews, it does not ask to rewrite the order");
+  const at = html.indexOf("function commitPreviewedRate");
+  const commit = html.slice(at - 400, at + 900);
+  assert.match(commit, /recostQuoteAtSet/, "Update quote recosts through commitPreviewedRate");
+  assert.match(commit, /cost history/, "and the old figure is kept");
 });
 
 test("the header can rename the open slot", () => {
@@ -109,6 +113,12 @@ test("a rename does not move the slot's date", () => {
   const body = html.slice(start, next > 0 ? next : start + 900);
   assert.ok(!body.includes("upsertRateSet"), "a rename must not go through upsertRateSet");
   assert.match(body, /name: clean/, "it changes the name only");
+});
+
+test("redrawing the rate picker is not choosing a slot", () => {
+  const start = html.indexOf("rateSetSel.addEventListener");
+  const handler = html.slice(start, start + 500);
+  assert.match(handler, /isTrusted === false/, "a redraw must not assign a slot");
 });
 
 test("the quotation's costed-at pick aligns to the toolbar's right edge", () => {

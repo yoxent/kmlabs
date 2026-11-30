@@ -933,6 +933,14 @@
   .litem-body{display:flex;flex-direction:column;gap:8px}
   .litem.is-collapsed .litem-body{display:none}
   .litem-top{display:block}
+  /* A derived price keeps the field's border and drops the ink, so the box is
+     still there and the number does not read as something to type. */
+  .litem-nums input[readonly]{
+    color:var(--km-muted);background:transparent;cursor:default;
+  }
+  .litem-nums input[readonly]:hover,
+  .litem-nums input[readonly]:focus{border-color:var(--field-line);box-shadow:none}
+  .litem-nums .ctl.money:has(input[readonly]) .pre{color:var(--km-muted)}
   .litem-nums{
     display:grid;
     /* The discount column carries a %/₱ select in front of its number, so it
@@ -1040,16 +1048,22 @@
   .qpaper table.qtable th.r,.qpaper table.qtable td.r{padding-left:12px}
   .qpaper table.qtable th{
     text-align:left;font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);
-    font-weight:600;padding:0 0 7px;border-bottom:1px solid var(--line);
+    font-weight:600;padding:0 0 9px;border-bottom:1px solid var(--line);
   }
   .qpaper table.qtable th.r,.qpaper table.qtable td.r{text-align:right}
   .qpaper table.qtable td{padding:9px 0;border-bottom:1px solid var(--line-2);vertical-align:top}
-  .qpaper table.qtable tbody tr:last-child td{border-bottom:none;padding-bottom:0}
+  /* The last row has no hairline of its own; the subtotal's rule is the close.
+     It keeps the same padding as the rows above, or the last line sits against
+     that rule. */
+  .qpaper table.qtable tbody tr:last-child td{border-bottom:none}
   .qpaper table.qtable td.r{white-space:nowrap}
   .qpaper .qcharge{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin-top:8px}
   .qpaper .qcharge .lab{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:600;min-width:0;max-width:70%}
   .qpaper .qcharge .val{font-size:15px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
   .qpaper .qcharge-group{margin-top:8px}
+  /* The special-request heading follows the item table. The row padding alone
+     leaves it sitting on the last line. */
+  .qpaper table.qtable + .qcharge-group{margin-top:18px}
   .qpaper .qcharge-group > .lab{display:block;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:600;margin-bottom:4px}
   .qpaper .qcharge-item{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin-top:4px}
   .qpaper .qcharge-item .lab{font-size:12px;letter-spacing:0;text-transform:none;font-weight:500;color:var(--ink-2);max-width:70%}
@@ -1058,7 +1072,8 @@
   .qpaper .qsum .lab{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:700}
   .qpaper .qsum .val{font-size:19px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
   .qpaper .qsum.settled .lab,.qpaper .qsum.settled .val,
-  .qpaper .qpay.settled .lab,.qpaper .qpay.settled .val{text-decoration:line-through;text-decoration-thickness:1.5px}
+  .qpaper .qpay.settled .lab,.qpaper .qpay.settled .val,
+  .qpaper .qcharge-item.settled .lab,.qpaper .qcharge-item.settled .val{text-decoration:line-through;text-decoration-thickness:1.5px}
   .qpaper .qpay{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin-top:8px}
   .qpaper .qpay .lab{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:600}
   .qpaper .qpay .val{font-size:15px;font-weight:650;color:var(--ink);font-variant-numeric:tabular-nums}
@@ -4389,12 +4404,13 @@
     });
   }
 
-  function quoteChargeBlockHtml(line) {
+  function quoteChargeBlockHtml(line, settled) {
     if (line.kind === "specialRequestGroup" || line.kind === "feeGroup") {
       var items = Array.isArray(line.items) ? line.items : [];
+      var mark = settled ? " settled" : "";
       return "<div class=\"qcharge-group\"><span class=\"lab\">" + esc(line.label) + "</span>"
         + items.map(function (item) {
-            return "<div class=\"qcharge-item\"><span class=\"lab\">"
+            return "<div class=\"qcharge-item" + mark + "\"><span class=\"lab\">"
               + esc(item.note || item.label || "—")
               + "</span><span class=\"val\">" + money(item.amount) + "</span></div>";
           }).join("")
@@ -5567,6 +5583,75 @@
     return compute(state.inputs);
   }
 
+  /* A completed order is locked: sent, paid, and delivered. The same three
+     comparisons as isCompleted, restated here because this script cannot import
+     that module. An open order, including one that is only partly paid, still
+     follows its slot. Production being done is not part of it. */
+  function quoteIsLocked(q) {
+    if (!q) return false;
+    return (q.orderStatus === "Quote Sent" || q.orderStatus === "Sent to buyer") && (q.payStatus === "Fully Paid" || q.payStatus === "Paid") && q.deliveryStatus === "Delivered";
+  }
+
+  /* The product as this quote's slot costed it. The name and the round-to-peso
+     choice stay on the live product. When the order names a slot, that slot's
+     manufacturing figures replace whatever the tabs happen to be showing. */
+  function productForQuoteLine(line, quote) {
+    if (!line || typeof line.productId !== "string" || !line.productId) return null;
+    var product = findProduct(line.productId);
+    if (!product) return null;
+    var id = quote && typeof quote.rateSetId === "string" ? quote.rateSetId : "";
+    var set = id ? findRateSetById(rateSetsList(), id) : null;
+    if (!set || !Array.isArray(set.products) || !set.products.length) return product;
+    var folded = productsWithRateSet([product], set.products);
+    return folded && folded[0] ? folded[0] : product;
+  }
+
+  /* Suggested selling price at this quote's slot, or null when the line has no
+     recipe to price: a custom item, a deleted product, a batch that yielded
+     nothing, or a quote that has not chosen a slot. Those keep the price that
+     was typed. An empty slot must not borrow the toolbar's open slot, or the
+     preview would be a rate nobody picked. */
+  function derivedUnitPrice(line, quote) {
+    var id = quote && typeof quote.rateSetId === "string" ? quote.rateSetId : "";
+    if (!id) return null;
+    var product = productForQuoteLine(line, quote);
+    if (!product) return null;
+    return derivedUnitPriceFrom(line, product, ratesForQuote(quote));
+  }
+
+  /* How many lines took a new price. A locked quote is skipped entirely. This
+     only changes the quote on screen. The saved order is what the Customers
+     tab adds up, and it stays as it was until Update quote. */
+  function syncDerivedLinePrices(quote) {
+    return applyDerivedUnitPrices(quote, quoteIsLocked(quote), function (line) {
+      return derivedUnitPrice(line, quote);
+    }) || 0;
+  }
+
+  function quotePriceSlotLabel(quote) {
+    var id = quote && typeof quote.rateSetId === "string" ? quote.rateSetId : "";
+    var set = id ? findRateSetById(rateSetsList(), id) : null;
+    if (set) return rateSetLabel(set);
+    if (!id) {
+      var open = openSlot();
+      if (open) return rateSetLabel(open);
+    }
+    return "current rates";
+  }
+
+  function unitPriceHint(line, quote) {
+    /* A locked order shows the price that was agreed, even when today's
+       suggestion is a different number. The suggestion is only named when the
+       field is actually following it. */
+    if (quoteIsLocked(quote)) return "Agreed price";
+    if (derivedUnitPrice(line, quote) !== null) return "Suggested price at " + quotePriceSlotLabel(quote);
+    return "";
+  }
+
+  function lineUnitPriceReadOnly(line, quote) {
+    return quoteIsLocked(quote) || derivedUnitPrice(line, quote) !== null;
+  }
+
   /* The figures a slot stores, from what is on the tabs right now. Only what a
      price reads, plus the display label. */
   function currentSlotFigures() {
@@ -5896,30 +5981,29 @@
     }
   }
 
-  /* Choosing a set re-costs every line of this order from it. What the buyer pays
-     does not move: only the recorded cost does. */
+  /* Choosing a slot previews that slot's suggested price on this quote. The
+     saved order is left alone, so the Customers tab keeps its totals until
+     Update quote. The price sync runs after the slot is on the quote, so the
+     preview is at the new rates. A completed order cannot be updated, so its
+     dropdown goes back to the slot it already has. */
   function applyRateSetToQuote(setId) {
     var q = ensureCurrentQuote();
     var sets = Array.isArray(state.rateSets) ? state.rateSets : [];
     var set = findRateSetById(sets, setId);
     if (!set) return 0;
-    var rec = findRecord(q.id);
-    var wasCompleted = rec ? isCompleted(rec) : false;
-    var result = recostQuoteAtSet(q, set, findProduct);
-    state.current = normalizeQuote(JSON.parse(JSON.stringify(result.quote)));
-    if (rec) {
-      /* A completed order keeps its agreed price but its cost is bookkeeping, so
-         the record is updated in place the same way Recalculate does it. */
-      rec.lines = JSON.parse(JSON.stringify(state.current.lines));
-      rec.rateSetId = state.current.rateSetId;
-      rec.rateSetAt = state.current.rateSetAt;
+    if (quoteIsLocked(q)) {
+      syncRateSetPicker();
+      toast("A completed order keeps the price that was agreed.");
+      return 0;
     }
-    save();
+    q.rateSetId = set.id;
+    q.rateSetAt = new Date().toISOString();
+    var pricesMoved = syncDerivedLinePrices(q);
     renderQuote();
-    renderCustomers();
-    if (wasCompleted) toast("Cost now uses " + rateSetLabel(set) + ". The buyer's price is unchanged.");
-    else toast("Cost now uses " + rateSetLabel(set));
-    return result.changed;
+    var label = rateSetLabel(set);
+    if (findRecord(q.id)) toast("Previewing " + label + ". Update quote to recalculate the totals.");
+    else toast("Prices now use " + label + ".");
+    return pricesMoved;
   }
 
   /* The header above the three tabs: which slot is open, whether it has edits, and
@@ -7724,16 +7808,6 @@
     return pieceCost(product, c);
   }
 
-  /* Rounding is off until the product asks for it. Off shows the price to two
-     decimal places. On rounds to the nearest whole amount. */
-  function sellingPrice(product, totals) {
-    if (!totals || totals.totalLoss) return NaN;
-    var n = Number(totals.priceAtMargin);
-    if (!isFinite(n)) return NaN;
-    if (product && product.roundPrice) n = Math.round(cents(n));
-    return n;
-  }
-
   var ui = { search: "", open: {}, productSort: "az", materialSearch: "", materialSort: "name-asc", custSearch: "", custSort: "date-asc", custShowCompleted: false, prodView: "waiting", prodGroup: "owner", prodShowCompleted: true, prodSearch: "", prodSort: "delivery-asc" };
 
   function visibleProducts() {
@@ -9504,7 +9578,7 @@
     var feeTotal = quoteFeesTotal(q);
     var split = quotePaymentSplit(total, pay, goodsTotal);
     if (feeTotal > 0) {
-      html += "<div class=\"qpay subtotal\"><span class=\"lab\">Items subtotal</span><span class=\"val\">" + money(goodsTotal) + "</span></div>";
+      html += "<div class=\"qpay subtotal" + billSettled + "\"><span class=\"lab\">Items subtotal</span><span class=\"val\">" + money(goodsTotal) + "</span></div>";
     } else {
       html += "<div class=\"qsum" + billSettled + "\"><span class=\"lab\">Total</span><span class=\"val\">" + money(total) + "</span></div>";
     }
@@ -9515,7 +9589,7 @@
        half is half of, so no note explains it in words. */
     var feeBlocks = quoteFeeLines(q);
     feeBlocks.forEach(function (line) {
-      html += quoteChargeBlockHtml(line);
+      html += quoteChargeBlockHtml(line, !!billSettled);
     });
     if (feeBlocks.length) {
       html += "<div class=\"qsum" + billSettled + "\"><span class=\"lab\">Total</span><span class=\"val\">" + money(total) + "</span></div>";
@@ -9906,7 +9980,7 @@
         return (row && row.part || "") + "=" + (row && row.text || "");
       }).join(",");
       return [l.id, l.productId || "", l.name || "", lineProduction(l),
-        l.qty, colorSig(l.colors), isQuoteLineColorsOpen(l.id) ? "1" : "0",
+        l.qty, l.unitPrice, unitPriceHint(l, q), colorSig(l.colors), isQuoteLineColorsOpen(l.id) ? "1" : "0",
         over, colorwaySig(sets),
         prints || (typeof l.printText === "string" ? "legacy:" + l.printText : ""),
         isLinePrintOpen(l.id) ? "1" : "0",
@@ -9918,7 +9992,7 @@
         lineDiscountMode(l),
         String(l.notes || "")].join("\u001f");
     }).join("\u001e");
-    return prods + "\u0000" + pals + "\u0000" + texts + "\u0000" + lines;
+    return (quoteIsLocked(q) ? "locked" : "open") + "\u0000" + prods + "\u0000" + pals + "\u0000" + texts + "\u0000" + lines;
   }
 
   /* What a line's ways show, as one comparable string: an unset colour has to
@@ -11032,6 +11106,11 @@
 
   function renderQuoteLines() {
     var q = ensureCurrentQuote();
+    /* Open orders show the suggested price at the slot on screen. A locked
+       order is left as agreed, and a line with no slot keeps what was typed.
+       Nothing here is written to the saved order: Customers keeps its totals
+       until Update quote. */
+    syncDerivedLinePrices(q);
     var sig = quoteLineViewSignature(q);
     if (qEls.qLines.getAttribute("data-line-sig") === sig) {
       patchQuoteLines(q);
@@ -11074,8 +11153,15 @@
       html += "<div class=\"field\"><label>Qty</label><input type=\"number\" min=\"1\" step=\"1\" data-qline=\"" + esc(l.id) + "\" data-lf=\"qty\" value=\"" + l.qty + "\""
         + (splitLine ? " aria-describedby=\"qty-alloc-" + esc(l.id) + "\"" : "")
         + " aria-label=\"Quantity\" /></div>";
-      html += "<div class=\"field\"><label>Unit price</label><div class=\"ctl money\"><span class=\"pre\">₱</span>"
-        + "<input type=\"number\" min=\"0\" step=\"1\" data-qline=\"" + esc(l.id) + "\" data-lf=\"unitPrice\" value=\"" + l.unitPrice + "\" aria-label=\"Unit price\" /></div></div>";
+      var priceHint = unitPriceHint(l, q);
+      var priceReadOnly = lineUnitPriceReadOnly(l, q);
+      html += "<div class=\"field\"><label" + (priceHint ? " class=\"sect-tip\" tabindex=\"0\"" : "") + ">Unit price"
+        + (priceHint ? "<span class=\"sect-tip-box\" id=\"uphint-" + esc(l.id) + "\">" + esc(priceHint) + "</span>" : "")
+        + "</label><div class=\"ctl money\"><span class=\"pre\">₱</span>"
+        + "<input type=\"number\" min=\"0\" step=\"1\" data-qline=\"" + esc(l.id) + "\" data-lf=\"unitPrice\" value=\"" + l.unitPrice + "\" aria-label=\"Unit price\""
+        + (priceHint ? " aria-describedby=\"uphint-" + esc(l.id) + "\"" : "")
+        + (priceReadOnly ? " readonly" : "")
+        + " /></div></div>";
       /* The discount is money off this line's total, written either as a
          percent or as a flat amount. The unit is a select so the figure is
          never ambiguous, and it carries the value across when it changes. */
@@ -11843,7 +11929,9 @@
     y += 14;
     ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
-    y += 28;
+    /* The same gap the later rows leave under their rule, so the first line
+       does not sit closer to the header than the rows sit to each other. */
+    y += rowPad;
 
     var itemsBottom = y;
     if (!rows.length) {
@@ -11891,13 +11979,13 @@
         ctx.textAlign = "left";
 
         y += textH + detailH;
-        /* The last row has nothing below it to divide, so it keeps the gap and
-           drops the hairline. Earlier rows keep the line and the row padding. */
+        /* Every row keeps the same gap under its text. Only a row with another
+           below it draws the hairline; the last one ends on the subtotal's rule. */
         if (ri < rows.length - 1) {
           ctx.strokeStyle = "#f1f5f9"; ctx.lineWidth = 1;
           ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
-          y += Math.max(rowPad, pre.box - textH - detailH);
         }
+        y += Math.max(rowPad, pre.box - textH - detailH);
       });
     }
 
@@ -11908,7 +11996,7 @@
     y = charges.length ? y + 18 : itemsBottom + totalLead;
     /* One drawer for both charge groups: the special requests above the total,
        and the order fees below the down payment. */
-    function drawChargeLines(list) {
+    function drawChargeLines(list, strike) {
       list.forEach(function (line) {
         if (line.kind === "specialRequestGroup" || line.kind === "feeGroup") {
           ctx.fillStyle = "#64748b";
@@ -11924,11 +12012,13 @@
             var noteLines = wrapQuoteName(ctx, note, contentW - 160);
             noteLines.forEach(function (ln, i) {
               ctx.fillText(ln, pad, y + i * 20);
+              if (strike) strikeCanvasText(ctx, ln, pad, y + i * 20);
             });
             ctx.textAlign = "right";
             ctx.fillStyle = "#0f172a";
             qCanvasFont(ctx, "600", 19);
             ctx.fillText(money(item.amount), W - pad, amountY);
+            if (strike) strikeCanvasText(ctx, money(item.amount), W - pad, amountY);
             ctx.textAlign = "left";
             y += Math.max(1, noteLines.length) * 20 + 8;
           });
@@ -11938,10 +12028,12 @@
         qCanvasFont(ctx, "600", 15);
         ctx.textAlign = "left";
         ctx.fillText(String(line.label || "").toUpperCase(), pad, y);
+        if (strike) strikeCanvasText(ctx, String(line.label || "").toUpperCase(), pad, y);
         ctx.textAlign = "right";
         ctx.fillStyle = "#0f172a";
         qCanvasFont(ctx, "600", 19);
         ctx.fillText(money(line.amount), W - pad, y);
+        if (strike) strikeCanvasText(ctx, money(line.amount), W - pad, y);
         ctx.textAlign = "left";
         y += 32;
       });
@@ -11964,10 +12056,12 @@
       ctx.fillStyle = "#64748b";
       qCanvasFont(ctx, "600", 15);
       ctx.fillText("ITEMS SUBTOTAL", pad, y);
+      if (strikeBill) strikeCanvasText(ctx, "ITEMS SUBTOTAL", pad, y);
       ctx.textAlign = "right";
       ctx.fillStyle = "#0f172a";
       qCanvasFont(ctx, "600", 22);
       ctx.fillText(money(goodsTotal), W - pad, y);
+      if (strikeBill) strikeCanvasText(ctx, money(goodsTotal), W - pad, y);
       ctx.textAlign = "left";
       y += 34;
     } else {
@@ -12003,7 +12097,7 @@
        goods, the same place the on-screen preview puts them. */
     if (hasFees) {
       y += 20;
-      drawChargeLines(feeLines);
+      drawChargeLines(feeLines, strikeBill);
       y += 4;
       /* The grand total closes the arithmetic: goods plus everything charged on
          top. */
@@ -12501,7 +12595,15 @@
         save(); renderQuoteLines(); renderQuotePreview(); renderQuoteSavedList();
         return;
       }
-      else if (f === "unitPrice") line.unitPrice = Math.max(0, num(el.value, 0));
+      else if (f === "unitPrice") {
+        /* A derived or agreed price is read-only. A stale input that still
+           accepts typing must not write over it. */
+        if (lineUnitPriceReadOnly(line, q)) {
+          el.value = String(line.unitPrice);
+          return;
+        }
+        line.unitPrice = Math.max(0, num(el.value, 0));
+      }
       else if (f === "discountMode") {
         /* The unit converts the value and rebuilds the row, which only makes
            sense once the choice is committed, so the change event owns it. */
@@ -12615,7 +12717,9 @@
       var p = pid ? findProduct(pid) : null;
       if (p) {
         line.name = p.name;
-        line.unitPrice = suggestedUnitPrice(pid);
+        /* A locked order keeps the price that was agreed. An open one is
+           repriced from the slot when the row is drawn. */
+        if (!quoteIsLocked(q)) line.unitPrice = suggestedUnitPrice(pid);
         line.production = productionSummary(p);
         line.materialIds = materialIdsFor(p);
       } else {
@@ -12793,41 +12897,20 @@
 
     wireSavedQuotePicker();
 
-    /* Choosing which saved rates this order costs at. Confirmed first, because it
-       rewrites what the order is recorded as having cost. */
+    /* Choosing which saved rates this order previews at. The pick changes the
+       prices on screen only. Update quote is what records the new cost. */
     var rateSetSel = document.getElementById("qRateSet");
     if (rateSetSel) {
-      rateSetSel.addEventListener("change", function () {
+      rateSetSel.addEventListener("change", function (ev) {
+        /* Rebuilding the picker sets its value, and some browsers report that
+           as a change. That is not someone choosing a slot, and an order that
+           names none must not be quietly pointed at the first one. */
+        if (ev && ev.isTrusted === false) return;
         var wanted = rateSetSel.value;
         if (!wanted) return;
-        var sets = Array.isArray(state.rateSets) ? state.rateSets : [];
-        var set = findRateSetById(sets, wanted);
-        if (!set) return;
         var q = ensureCurrentQuote();
-        var before = q.rateSetId;
-        /* A choice already made and being changed back and forth does not need a
-           dialog every time; an order that already has a set is only confirmed
-           when the figure would actually move. */
-        if (!before) {
-          applyRateSetToQuote(wanted);
-          return;
-        }
-        openConfirm({
-          trigger: rateSetSel,
-          title: "Cost this order at other rates?",
-          /* The date travels with the name here, because the picker no longer shows
-             it: this is the last place a reader can tell two same-named slots apart
-             before the order's recorded cost moves. */
-          body: "Every line's recorded cost is recalculated from <strong>" + esc(rateSetLabel(set))
-            + "</strong> (saved " + esc(shortDate(set.at)) + "). "
-            + "The price on the quote and what the buyer pays do not change. "
-            + "The figure each line has now is kept in its cost history.",
-          warnText: "This changes what the order is recorded as having cost. "
-            + "The figure it replaces is kept in the line's cost history.",
-          confirmLabel: "Use these rates",
-          onConfirm: function () { applyRateSetToQuote(wanted); },
-          onClose: function () { syncRateSetPicker(); }
-        });
+        if (q.rateSetId === wanted) return;
+        applyRateSetToQuote(wanted);
       });
     }
 
@@ -12947,10 +13030,27 @@
     return changed;
   }
 
-  /* Replacing a line's recorded cost is the Rates dropdown's job, in
-     `applyRateSetToQuote`. It went through `recostQuoteAtSet`, which appends the
-     replaced figure to the line's history, so choosing a slot and keeping what the
-     line used to cost are one act rather than two buttons that overlap. */
+  /* Replacing a line's recorded cost happens in commitPreviewedRate, which
+     Update quote calls. It goes through recostQuoteAtSet, which appends the
+     replaced figure to the line's history. The dropdown only previews. */
+
+  /* The slot on screen becomes the order's recorded basis. Same slot means the
+     cost already recorded stays. A different slot replaces it, and the figure
+     it replaces stays in the line's cost history. Customers reads the saved
+     order, so this is the moment those totals can change. */
+  function commitPreviewedRate(q) {
+    var existing = findRecord(q.id);
+    var nextId = q && typeof q.rateSetId === "string" ? q.rateSetId : "";
+    var prevId = existing && typeof existing.rateSetId === "string" ? existing.rateSetId : "";
+    if (!nextId || nextId === prevId) return q;
+    var set = findRateSetById(rateSetsList(), nextId);
+    if (!set) return q;
+    var result = recostQuoteAtSet(q, set, findProduct);
+    var priced = normalizeQuote(JSON.parse(JSON.stringify(result.quote)));
+    syncDerivedLinePrices(priced);
+    state.current = priced;
+    return priced;
+  }
 
   /* Saves the on-screen quote as a customer order. If the draft came from a
      loaded record, that same record is updated in place; otherwise a new record
@@ -13005,6 +13105,12 @@
       q.number = nextSeriesNumber(q.isTest === true);
     }
 
+    /* A slot chosen on screen is still a preview until this button. Recording
+       it recalculates the line cost, and the figure it replaces stays in the
+       line's cost history. The Customers totals read this saved order, so they
+       move here and not when the dropdown changes. */
+    q = commitPreviewedRate(q);
+
     /* Before the record is cloned: a line with no recorded cost, or one that now
        points at a different product, takes today's cost as its own. This is the
        only moment a capture happens — the first save of a line — so a rate
@@ -13049,8 +13155,9 @@
     return { record: JSON.parse(JSON.stringify(final)), created: !isUpdate, message: msg };
   }
 
-  /* Loads a record back into the Quotation tab exactly as stored: the record's
-     own unit prices are restored, not the current product suggestions. */
+  /* Loads a record back into the Quotation tab. An open order's unit price is
+     then drawn from its slot; a completed order comes back at the price that
+     was agreed. */
   function loadRecord(id) {
     var found = findRecord(id);
     if (!found) return null;

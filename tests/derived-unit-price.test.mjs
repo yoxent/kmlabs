@@ -1,0 +1,204 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import {
+  applyDerivedUnitPrices,
+  deriveRates,
+  derivedUnitPriceFrom,
+  pieceCost,
+  sellingPrice,
+} from "../lib/shop-model.mjs";
+
+/* An open order's unit price is the suggested selling price at that order's
+   rate slot, and it is read-only. A completed order keeps the price that was
+   agreed. Discount stays the way a buyer pays less. These tests cover the
+   model; the client wiring is checked against the source below, because the
+   page is one plain script. */
+
+const PLA = { id: "pla", name: "PLA", spoolPrice: 1000, netGrams: 1000 };
+
+function product(extra) {
+  return Object.assign({
+    id: "p1",
+    name: "Thing",
+    parts: [{ id: "a", name: "Body", minutes: 30, materialId: "pla", grams: 20 }],
+    batchQuantity: 1,
+    successfulQuantity: 1,
+    laborCost: 0,
+    roundPrice: true,
+  }, extra || {});
+}
+
+const low = deriveRates({ filaments: [PLA], targetMarginPct: 20 });
+const high = deriveRates({ filaments: [PLA], targetMarginPct: 50 });
+
+function suggested(p, rates) {
+  return Math.round(sellingPrice(p, pieceCost(p, rates)) * 100) / 100;
+}
+
+test("selling price rounds to the nearest peso only when the product asks", () => {
+  const totals = { priceAtMargin: 188.808888, totalLoss: false };
+  assert.equal(sellingPrice({ roundPrice: true }, totals), 189);
+  assert.equal(sellingPrice({ roundPrice: false }, totals), 188.808888);
+  assert.ok(Number.isNaN(sellingPrice({ roundPrice: true }, { totalLoss: true, priceAtMargin: 10 })));
+});
+
+test("a draft line's price equals the suggested price at its slot", () => {
+  const p = product();
+  const line = { productId: "p1", unitPrice: 1 };
+  assert.equal(derivedUnitPriceFrom(line, p, low), suggested(p, low));
+  const quote = { lines: [line] };
+  const moved = applyDerivedUnitPrices(quote, false, (l) => derivedUnitPriceFrom(l, p, low));
+  assert.equal(moved, 1);
+  assert.equal(quote.lines[0].unitPrice, suggested(p, low));
+});
+
+test("switching a slot moves the price", () => {
+  const p = product();
+  const quote = { lines: [{ productId: "p1", unitPrice: 0 }] };
+  applyDerivedUnitPrices(quote, false, (l) => derivedUnitPriceFrom(l, p, low));
+  const first = quote.lines[0].unitPrice;
+  const moved = applyDerivedUnitPrices(quote, false, (l) => derivedUnitPriceFrom(l, p, high));
+  assert.equal(moved, 1);
+  assert.notEqual(quote.lines[0].unitPrice, first);
+  assert.equal(quote.lines[0].unitPrice, suggested(p, high));
+});
+
+test("a locked order's price does not move when its slot's figures change", () => {
+  const quote = { lines: [{ productId: "p1", unitPrice: 179 }] };
+  const moved = applyDerivedUnitPrices(quote, true, () => 290);
+  assert.equal(moved, 0);
+  assert.equal(quote.lines[0].unitPrice, 179);
+});
+
+test("a line with no product keeps its typed price", () => {
+  const quote = {
+    lines: [
+      { productId: "p1", unitPrice: 1 },
+      { productId: "", unitPrice: 42 },
+    ],
+  };
+  const p = product();
+  const moved = applyDerivedUnitPrices(quote, false, (l) => derivedUnitPriceFrom(l, l.productId ? p : null, low));
+  assert.equal(moved, 1);
+  assert.equal(quote.lines[0].unitPrice, suggested(p, low));
+  assert.equal(quote.lines[1].unitPrice, 42);
+});
+
+test("a deleted product keeps its typed price", () => {
+  const line = { productId: "gone", unitPrice: 75 };
+  assert.equal(derivedUnitPriceFrom(line, null, low), null);
+  const quote = { lines: [line] };
+  assert.equal(applyDerivedUnitPrices(quote, false, (l) => derivedUnitPriceFrom(l, null, low)), 0);
+  assert.equal(quote.lines[0].unitPrice, 75);
+});
+
+test("a total-loss batch gets no derived price", () => {
+  const lossy = product({ batchQuantity: 4, successfulQuantity: 0 });
+  const line = { productId: "p1", unitPrice: 80 };
+  assert.equal(pieceCost(lossy, low).totalLoss, true);
+  assert.equal(derivedUnitPriceFrom(line, lossy, low), null);
+  const quote = { lines: [line] };
+  assert.equal(applyDerivedUnitPrices(quote, false, (l) => derivedUnitPriceFrom(l, lossy, low)), 0);
+  assert.equal(quote.lines[0].unitPrice, 80);
+});
+
+test("an unchanged derived price is not counted as a move", () => {
+  const p = product();
+  const price = suggested(p, low);
+  const quote = { lines: [{ productId: "p1", unitPrice: price }] };
+  assert.equal(applyDerivedUnitPrices(quote, false, () => price), 0);
+});
+
+test("a price without peso rounding is kept to the centavo", () => {
+  const p = product({ roundPrice: false });
+  const rates = deriveRates({ filaments: [PLA], targetMarginPct: 23 });
+  const raw = sellingPrice(p, pieceCost(p, rates));
+  const price = derivedUnitPriceFrom({ productId: "p1" }, p, rates);
+  assert.equal(price, Math.round(raw * 100) / 100);
+  assert.equal(price, 25.97);
+});
+
+const html = await readFile("webapp/index.html", "utf8");
+const record = await readFile("lib/record.ts", "utf8");
+
+function fnBody(source, signature) {
+  const start = source.indexOf("function " + signature);
+  assert.ok(start > 0, "missing function " + signature);
+  const next = source.indexOf("\n  function ", start + 10);
+  return source.slice(start, next > 0 ? next : start + 800);
+}
+
+test("a locked order's hint is the agreed price, not the suggestion", () => {
+  const hint = fnBody(html, "unitPriceHint(line, quote)");
+  assert.ok(hint.indexOf("quoteIsLocked") < hint.indexOf("Suggested price at "), "the lock is decided before the suggestion");
+  assert.match(hint, /Agreed price/);
+});
+
+test("the client's quoteIsLocked matches isCompleted for the same status triples", () => {
+  const client = fnBody(html, "quoteIsLocked(q)");
+  const server = fnBody(record, "isCompleted(q");
+  for (const clause of [
+    'orderStatus === "Quote Sent"',
+    'orderStatus === "Sent to buyer"',
+    'payStatus === "Fully Paid"',
+    'payStatus === "Paid"',
+    'deliveryStatus === "Delivered"',
+  ]) {
+    assert.ok(client.includes(clause), "quoteIsLocked must restate " + clause);
+    assert.ok(server.includes(clause), "isCompleted must still say " + clause);
+  }
+  assert.ok(!client.includes("productionStatus"), "production being done is not part of the lock");
+});
+
+test("the client prices a line from its slot after the slot is applied", () => {
+  const body = fnBody(html, "applyRateSetToQuote(setId)");
+  const slotAt = body.indexOf("q.rateSetId = set.id");
+  const syncAt = body.indexOf("syncDerivedLinePrices");
+  assert.ok(slotAt > 0, "choosing a slot names it on the quote on screen");
+  assert.ok(syncAt > slotAt, "the preview price follows the slot that was just chosen");
+  assert.equal(body.includes("save()"), false, "the preview is not written");
+  assert.equal(body.includes("renderCustomers()"), false, "the Customers totals stay as they are");
+});
+
+test("Update quote is what records the previewed slot", () => {
+  const save = fnBody(html, "saveQuote(opts)");
+  const commitAt = save.indexOf("commitPreviewedRate");
+  const captureAt = save.indexOf("captureMissingLineCosts");
+  assert.ok(commitAt > 0 && captureAt > commitAt, "the slot is recorded before the snapshot is filled");
+  const commit = fnBody(html, "commitPreviewedRate(q)");
+  assert.match(commit, /recostQuoteAtSet/, "recording the slot recalculates the cost");
+  assert.match(commit, /nextId === prevId/, "the same slot is not recosted again");
+});
+
+test("the unit price field is read-only when the price is derived, and the write is refused", () => {
+  assert.match(html, /Suggested price at /);
+  const labelAt = html.indexOf(">Unit price");
+  assert.ok(labelAt > 0, "the unit price field is still labelled Unit price");
+  const field = html.slice(labelAt, labelAt + 1100);
+  assert.match(field, /readonly/, "a derived price is read-only, not a disabled input");
+  assert.match(field, /sect-tip-box/, "the price note is a tooltip, not a line under the field");
+  assert.equal(field.includes("unit-price-hint"), false);
+  const writeAt = html.indexOf('else if (f === "unitPrice")');
+  assert.ok(writeAt > 0, "the unit price writer is still there");
+  const writer = html.slice(writeAt, writeAt + 500);
+  const guard = writer.indexOf("lineUnitPriceReadOnly");
+  const assign = writer.indexOf("line.unitPrice =");
+  assert.ok(guard > 0 && assign > guard, "a derived line refuses a stale write");
+});
+
+test("opening a quote that names no slot does not write its price", () => {
+  /* A quote with no slot keeps the price that was typed. Deriving from the
+     toolbar would preview a rate nobody picked, and writing it would change
+     the Customers totals before Update quote. */
+  const price = fnBody(html, "derivedUnitPrice(line, quote)");
+  assert.match(price, /if \(!id\) return null/);
+  const body = fnBody(html, "renderQuoteLines()");
+  assert.equal(body.slice(0, 500).includes("save()"), false, "redrawing the lines does not save the order");
+});
+
+test("the client does not declare its own sellingPrice", () => {
+  /* The model is injected into the same strict script. A second declaration
+     would fail the whole page at parse time. */
+  assert.equal(html.includes("function sellingPrice("), false);
+});
