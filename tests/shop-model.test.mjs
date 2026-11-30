@@ -139,7 +139,36 @@ import {
   pullIsSafe,
   mergeProducts,
   mergeTombstones,
+  marginToMarkupPct,
+  markupToMarginPct,
+  normalizePricingInputs,
 } from "../lib/shop-model.mjs";
+
+test("margin and markup convert both ways", () => {
+  assert.ok(Math.abs(marginToMarkupPct(55) - 122.22222222222223) < 1e-9);
+  assert.ok(Math.abs(markupToMarginPct(122.22222222222223) - 55) < 1e-9);
+  assert.equal(marginToMarkupPct(75), 300);
+  assert.equal(markupToMarginPct(0), 0);
+});
+
+test("normalizePricingInputs converts margin once and drops the old key", () => {
+  const out = normalizePricingInputs({ targetMarginPct: 55, taxPct: 0 });
+  assert.equal(Object.prototype.hasOwnProperty.call(out, "targetMarginPct"), false);
+  assert.ok(Math.abs(out.targetMarkupPct - 122.22222222222223) < 1e-9);
+  assert.equal(out.taxPct, 0);
+});
+
+test("normalizePricingInputs prefers targetMarkupPct when both keys exist", () => {
+  const out = normalizePricingInputs({ targetMarginPct: 55, targetMarkupPct: 200 });
+  assert.equal(out.targetMarkupPct, 200);
+  assert.equal(Object.prototype.hasOwnProperty.call(out, "targetMarginPct"), false);
+});
+
+test("normalizePricingInputs leaves already-markup inputs stable", () => {
+  const once = normalizePricingInputs({ targetMarkupPct: 122.22222222222223 });
+  const twice = normalizePricingInputs(once);
+  assert.equal(twice.targetMarkupPct, once.targetMarkupPct);
+});
 
 const ratesInput = {
   pricePerKg: 1000,
