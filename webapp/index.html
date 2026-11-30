@@ -752,6 +752,53 @@
   .rate-row-dirty{font-size:11px;color:var(--amber-ink);background:var(--amber-soft);border-radius:999px;padding:2px 8px;white-space:nowrap}
   .rate-rows{list-style:none;margin:0;padding:0;max-height:52vh;overflow:auto}
   .rate-rows .rate-row{padding:8px 0}
+
+  /* ---------- rate slot view: a read-only sheet of what a slot holds ---------- */
+  /* A wider card than the confirm default: this is a report, and two columns of
+     figures do not fit in 440px. */
+  #confirmCard.is-rate-view{width:min(600px,100%)}
+  .rate-view{display:flex;flex-direction:column;gap:14px;margin-top:12px}
+  .rate-view-head{display:flex;flex-direction:column;gap:2px}
+  .rate-view-name{margin:0;font-size:15px;font-weight:680;color:var(--ink)}
+  .rate-view-meta{margin:0;font-size:12px;color:var(--km-muted)}
+  /* The five figures a shop checks first, as tiles rather than sentences. */
+  .rate-view-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px}
+  .rate-tile{
+    display:flex;flex-direction:column;gap:1px;padding:9px 11px;border-radius:var(--radius-lg);
+    background:var(--surface-2);border:1px solid var(--line-2);
+  }
+  .rate-tile-lab{font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--km-muted);font-weight:650}
+  .rate-tile-val{font-size:15px;font-weight:680;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+  .rate-tile-unit{font-size:11px;font-weight:600;color:var(--km-muted);margin-left:1px}
+  /* Each group is a panel, so the eye can enter one at a time instead of reading
+     one long column. */
+  .rate-view-panel{border:1px solid var(--line);border-radius:var(--radius-lg);overflow:hidden}
+  .rate-view-panel-h{
+    display:flex;align-items:baseline;gap:10px;padding:8px 12px;
+    background:var(--surface-2);border-bottom:1px solid var(--line-2);
+    font-size:11px;letter-spacing:.06em;text-transform:uppercase;font-weight:700;color:var(--km-muted);
+  }
+  /* The column labels sit in their own row under the title, sharing the row grid,
+     so each one lands over the column it names at any card width. */
+  .rate-view-cols{
+    display:grid;grid-template-columns:minmax(0,1fr) 104px 84px;gap:10px;
+    padding:5px 12px;border-bottom:1px solid var(--line-2);
+    font-size:10px;letter-spacing:.04em;text-transform:uppercase;color:var(--km-muted);font-weight:650;
+  }
+  .rate-view-cols span{text-align:right}
+  .rate-view-cols span:first-child{text-align:left}
+  .rate-view-row{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:baseline;padding:7px 12px;font-size:12.5px}
+  .rate-view-row + .rate-view-row{border-top:1px solid var(--line-2)}
+  /* Three columns so spool price and cost per gram line up down the panel. The
+     widths match `.rate-view-head-cols` above them, or the header would not sit
+     over the column it names. */
+  .rate-view-row.is-three{grid-template-columns:minmax(0,1fr) 104px 84px}
+  .rate-view-row.is-three .rate-view-v:nth-child(2){text-align:right}
+  .rate-view-row.is-three .rate-view-v:last-child{text-align:right}
+  .rate-view-k{color:var(--ink-2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rate-view-v{color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .rate-view-v.num{font-weight:600}
+  .rate-view-empty{margin:0;padding:10px 12px;font-size:12.5px;color:var(--km-muted)}
   /* Choosing which saved rates an order costs at. Sits with the quote actions,
      because it changes what the order cost, not what the buyer pays. */
   .rate-set-pick{display:flex;align-items:center;gap:6px;min-width:0}
@@ -15986,9 +16033,15 @@
     modalEls.confirmBody.innerHTML = opts.body || "";
     modalEls.confirmOk.textContent = opts.confirmLabel || "Delete";
     modalEls.confirmOk.hidden = false;
+    /* The shared dialog's confirm is red because it usually deletes something. A
+       read-only sheet's Close is not destructive, and a red button reads as one. */
+    modalEls.confirmOk.className = opts.quietConfirm === true ? "btn" : "btn danger";
     modalEls.confirmAlt.hidden = !opts.altLabel;
     modalEls.confirmAlt.textContent = opts.altLabel || "New quote";
     modalEls.confirmCancel.textContent = opts.cancelLabel || "Cancel";
+    /* A dialog with one outcome hides Cancel rather than offering a second button
+       that does the same thing. */
+    modalEls.confirmCancel.hidden = opts.hideCancel === true;
     modalEls.confirmWarn.hidden = opts.warn === false;
     modalEls.confirmWarn.textContent = opts.warnText || "This cannot be undone.";
     modalState.confirmText = typeof opts.confirmText === "string" ? opts.confirmText : "";
@@ -16003,10 +16056,13 @@
     document.body.style.overflow = "hidden";
     /* A typed confirmation takes the caret. Otherwise a third action, when
        offered, is the safe default, and focus stays on Cancel so a stray Enter
-       never destroys anything. */
+       never destroys anything. A dialog that hides Cancel has no safe default to
+       rest on, so the card itself takes focus: its Close button is then the first
+       Tab stop rather than being skipped over. */
     if (modalState.confirmText) modalEls.confirmType.focus();
     else if (!modalEls.confirmAlt.hidden) modalEls.confirmAlt.focus();
-    else modalEls.confirmCancel.focus();
+    else if (!modalEls.confirmCancel.hidden) modalEls.confirmCancel.focus();
+    else modalEls.confirmCard.focus();
   }
 
   /* The single gate every record deletion goes through, from either tab. Every
@@ -16070,6 +16126,9 @@
     modalState.onClose = null;
     modalState.trigger = null;
     modalEls.confirmOverlay.hidden = true;
+    /* A wider card is set per dialog. Clearing it here stops the rate view's width
+       leaking onto every confirm that follows it. */
+    if (modalEls.confirmCard) modalEls.confirmCard.classList.remove("is-rate-view");
     modalEls.confirmAlt.hidden = true;
     modalState.confirmText = "";
     if (modalEls.confirmType) modalEls.confirmType.value = "";
@@ -16275,7 +16334,8 @@
       body: "<ul class=\"rate-rows\">" + rows + "</ul>",
       warn: false,
       confirmLabel: "Close",
-      cancelLabel: "Close",
+      hideCancel: true,
+      quietConfirm: true,
       onConfirm: function () { /* the row buttons do the work */ }
     });
     wireSavedRateRows(modalEls.confirmCard);
@@ -16376,66 +16436,143 @@
   }
 
   /* View: everything a slot holds, grouped by the tab that wrote it. Read-only, so
-     checking one never means opening it. */
+     checking one never means opening it.
+
+     Laid out as panels rather than one long list of label/value rows: a shop with
+     seven products produced a sheet 900px tall that could not be scanned. Each
+     group is a card, figures are tabular so columns line up, and the spool and
+     product rows are real two-column grids rather than a wrapped sentence. */
   function openRateSlotView(id) {
     var slot = findRateSetById(rateSetsList(), id);
     if (!slot) return;
     var d = rateSetDigest(slot);
     var usage = rateSetUsage(state.quotes, id);
     var parts = [];
+
     parts.push("<div class=\"rate-view\">");
-    parts.push("<p class=\"rate-view-head\">" + esc(d.name) + " · saved " + esc(shortDate(d.at))
-      + (usage ? " · " + usage + (usage === 1 ? " order costs at these rates" : " orders cost at these rates") : "")
+
+    /* Header: what this is, when it was saved, and what depends on it. */
+    parts.push("<div class=\"rate-view-head\">");
+    parts.push("<p class=\"rate-view-name\">" + esc(d.name) + "</p>");
+    parts.push("<p class=\"rate-view-meta\">Saved " + esc(shortDate(d.at))
+      + (usage ? " · " + usage + (usage === 1 ? " order costs" : " orders cost") + " at these rates" : " · no order uses it yet")
       + "</p>");
+    parts.push("</div>");
 
-    parts.push("<h3>Calculator</h3><dl class=\"rate-view-list\">");
-    parts.push("<dt>Electricity</dt><dd>₱" + nf(d.calculator.kwh, 2) + "/kWh</dd>");
-    parts.push("<dt>Waste / purge</dt><dd>" + nf(d.calculator.wastePct, 2) + "%</dd>");
-    parts.push("<dt>Failure / reprint</dt><dd>" + nf(d.calculator.failurePct, 2) + "%</dd>");
-    parts.push("<dt>Target margin</dt><dd>" + nf(d.calculator.targetMarginPct, 2) + "%</dd>");
-    parts.push("<dt>Percentage tax</dt><dd>" + nf(d.calculator.taxPct, 2) + "%</dd>");
-    parts.push("<dt>Platform fee</dt><dd>" + nf(d.calculator.platformFeePct, 2) + "% + ₱" + nf(d.calculator.platformFixedFee, 2) + "</dd>");
-    parts.push("<dt>Promo</dt><dd>" + nf(d.calculator.promoPct, 2) + "%</dd>");
+    /* The figures that price a piece, as tiles: a number and its unit, not a
+       sentence. These are the five a shop checks first. */
+    parts.push("<div class=\"rate-view-tiles\">");
+    parts.push(viewTile("Electricity", "₱" + nf(d.calculator.kwh, 2), "/kWh"));
+    parts.push(viewTile("Waste", nf(d.calculator.wastePct, 2), "%"));
+    parts.push(viewTile("Failure", nf(d.calculator.failurePct, 2), "%"));
+    parts.push(viewTile("Margin", nf(d.calculator.targetMarginPct, 2), "%"));
+    if (d.materials.length) {
+      parts.push(viewTile("PLA per 100g", "₱" + nf(Math.round(d.materials[0].perGram * 100000) / 100, 2), ""));
+    }
+    parts.push("</div>");
+
+    /* Calculator: the pricing fields that do not fit a tile. */
+    var calcRows = [
+      ["Percentage tax", nf(d.calculator.taxPct, 2) + "%"],
+      ["Platform fee", nf(d.calculator.platformFeePct, 2) + "% + ₱" + nf(d.calculator.platformFixedFee, 2)],
+      ["Promo", nf(d.calculator.promoPct, 2) + "%"],
+      ["Wholesale", nf(d.calculator.wholesaleDiscountPct, 2) + "%"],
+    ];
     d.printers.forEach(function (p) {
-      parts.push("<dt>Printer</dt><dd>" + esc(p.name) + " · " + nf(p.watts, 0) + " W · ₱" + nf(p.purchasePrice, 0)
-        + " · " + nf(p.lifeHours, 0) + " h · ₱" + nf(p.maintPerHour, 2) + "/h</dd>");
+      calcRows.push(["Printer " + p.name, nf(p.watts, 0) + " W · ₱" + nf(p.purchasePrice, 0)
+        + " · " + nf(p.lifeHours, 0) + " h · ₱" + nf(p.maintPerHour, 2) + "/h"]);
     });
-    parts.push("</dl>");
+    parts.push(viewPanel("Calculator", calcRows));
 
-    parts.push("<h3>Materials</h3><dl class=\"rate-view-list\">");
-    d.materials.forEach(function (m) {
-      parts.push("<dt>" + esc(m.name) + "</dt><dd>₱" + nf(m.spoolPrice, 2) + " / " + nf(m.netGrams, 0) + " g · ₱"
-        + nf(Math.round(m.perGram * 100000) / 100, 2) + "/100g</dd>");
-    });
-    parts.push("</dl>");
+    /* Materials: spool price and what it costs per gram, in two columns so the
+       numbers line up down the panel. */
+    if (d.materials.length) {
+      var matRows = d.materials.map(function (m) {
+        return [m.name, "₱" + nf(m.spoolPrice, 2) + " / " + nf(m.netGrams, 0) + " g",
+          "₱" + nf(Math.round(m.perGram * 100000) / 100, 2) + "/100g"];
+      });
+      parts.push(viewPanel("Materials", matRows, { three: true, head: ["", "Spool", "Cost"] }));
+    }
 
-    parts.push("<h3>Products</h3>");
+    /* Products: one row each, with the three figures that make its cost. */
     if (!d.productsRecorded) {
-      parts.push("<p class=\"rate-view-note\">Products — not recorded in this slot.</p>");
+      parts.push("<div class=\"rate-view-panel\">"
+        + "<div class=\"rate-view-panel-h\"><span>Products</span></div>"
+        + "<p class=\"rate-view-empty\">Products — not recorded in this slot.</p></div>");
     } else {
-      parts.push("<dl class=\"rate-view-list\">");
-      d.products.forEach(function (p) {
+      var prodRows = d.products.map(function (p) {
         /* The stored label is used only when the live product is gone, so a rename
            shows through every slot instead of being frozen here. */
         var live = findProduct(p.id);
         var name = live && live.name ? live.name : (p.label || p.id);
-        parts.push("<dt>" + esc(name) + "</dt><dd>labor ₱" + nf(p.laborCost, 2) + "/" + (p.laborBasis === "per_batch" ? "batch" : "pc")
-          + " · " + nf(p.grams, 2) + " g · " + nf(p.minutes, 1) + " min"
-          + (p.otherTotal ? " · other ₱" + nf(p.otherTotal, 2) : "") + "</dd>");
+        return [name,
+          "labor ₱" + nf(p.laborCost, 2) + "/" + (p.laborBasis === "per_batch" ? "batch" : "pc"),
+          nf(p.grams, 2) + " g · " + nf(p.minutes, 1) + " min" + (p.otherTotal ? " · other ₱" + nf(p.otherTotal, 2) : "")];
       });
-      parts.push("</dl>");
+      parts.push(viewPanel("Products", prodRows, { three: true, head: ["", "Labor", "Per piece"] }));
     }
+
     parts.push("</div>");
 
     openConfirm({
       trigger: null,
-      title: "View " + d.name,
+      title: "Rates in " + d.name,
       body: parts.join(""),
       warn: false,
       confirmLabel: "Close",
-      cancelLabel: "Close",
+      /* One Close, not two: this dialog has no second outcome, so a cancel button
+         beside a confirm that do the same thing is noise. */
+      hideCancel: true,
+      quietConfirm: true,
       onConfirm: function () { /* read-only */ }
     });
+    var card = document.getElementById("confirmCard");
+    if (card) card.classList.add("is-rate-view");
+  }
+
+  /* One number with its unit, for the header tiles. */
+  function viewTile(label, value, unit) {
+    return "<div class=\"rate-tile\">"
+      + "<span class=\"rate-tile-lab\">" + esc(label) + "</span>"
+      + "<span class=\"rate-tile-val\">" + esc(value) + (unit ? "<span class=\"rate-tile-unit\">" + esc(unit) + "</span>" : "") + "</span>"
+      + "</div>";
+  }
+
+  /* A titled panel of rows. Rows are `[label, value]` or, with `three`, three
+     columns so prices and costs line up down the panel. */
+  function viewPanel(title, rows, opts) {
+    var o = opts || {};
+    var html = "<div class=\"rate-view-panel\">";
+    html += "<div class=\"rate-view-panel-h\"><span class=\"rate-view-panel-t\">" + esc(title) + "</span></div>";
+    if (o.head) {
+      /* Its own row, sharing the row grid: a label inside the title row could not
+         line up with the columns below it. */
+      html += "<div class=\"rate-view-cols\">"
+        + o.head.map(function (h) { return "<span>" + esc(h) + "</span>"; }).join("")
+        + "</div>";
+    }
+    if (!rows.length) {
+      html += "<p class=\"rate-view-empty\">Nothing recorded here.</p></div>";
+      return html;
+    }
+    if (o.three) {
+      html += rows.map(function (r) {
+        return "<div class=\"rate-view-row is-three\">"
+          + "<span class=\"rate-view-k\">" + esc(r[0]) + "</span>"
+          + "<span class=\"rate-view-v\">" + esc(r[1]) + "</span>"
+          + "<span class=\"rate-view-v num\">" + esc(r[2]) + "</span>"
+          + "</div>";
+      }).join("");
+    } else {
+      html += rows.map(function (r) {
+        return "<div class=\"rate-view-row\">"
+          + "<span class=\"rate-view-k\">" + esc(r[0]) + "</span>"
+          + "<span class=\"rate-view-v num\">" + esc(r[1]) + "</span>"
+          + "</div>";
+      }).join("");
+    }
+    html += "</div>";
+    return html;
   }
 
   /* ---------------- access gate ---------------- */
