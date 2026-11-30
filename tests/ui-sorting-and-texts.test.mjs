@@ -229,6 +229,25 @@ test("the manufacturing cost note states one basis per line", () => {
   assert.doesNotMatch(html, /note \+= \(note \? " · " : ""\)/, "the middot join is gone");
 });
 
+test("the manufacturing cost card has an info button like recorded orders", () => {
+  assert.match(html, /id="costOverlay"/);
+  assert.match(html, /id="costBody"/);
+  const btn = html.match(/<button[^>]*id="custCostInfo"[^>]*>/);
+  assert.ok(btn, "custCostInfo button is present");
+  assert.match(btn[0], /aria-controls="costOverlay"/,
+    "the info button opens the cost breakdown dialog");
+  const costValAt = html.indexOf('id="custCost"');
+  assert.ok(costValAt > 0, "the manufacturing cost figure is present");
+  const blockStart = html.lastIndexOf('class="cust-stat has-action"', costValAt);
+  const blockEnd = html.indexOf("</div>", html.indexOf('id="custCostInfo"') + 1) + 6;
+  assert.ok(blockStart >= 0 && blockEnd > blockStart, "the card uses the has-action layout");
+  const card = html.slice(blockStart, blockEnd);
+  assert.match(card, /id="custCostNote"/, "the basis note sits in the same card as the figure");
+  assert.match(card, /id="custCostInfo"/, "the info button sits in the same card as the figure");
+  assert.ok(card.indexOf('id="custCostNote"') < card.indexOf('id="custCostInfo"'),
+    "the note stays under the figure, ahead of the info button");
+});
+
 test("every summary card starts its text at the same origin", () => {
   /* The four cards sit in one row and read as a set, so their labels and figures
      have to share a top edge. Centring the one card that carries an info button

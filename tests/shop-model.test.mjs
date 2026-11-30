@@ -71,6 +71,7 @@ import {
   recostQuoteAtSet,
   quotesForCustomerBook,
   recordedOrderProductSummary,
+  quoteManufacturingBreakdown,
   quoteLineTotal,
   quoteChargeLines,
   quoteFeeLines,
@@ -3051,6 +3052,239 @@ test("an empty book still has the three product groups", () => {
   assert.equal(summary.orders, 0);
   assert.equal(summary.pieces, 0);
   assert.deepEqual(summary.sections.map((s) => [s.orders, s.pieces, s.products.length]), [[0, 0, 0], [0, 0, 0], [0, 0, 0]]);
+});
+
+function moneyCents(n) {
+  return Math.round((Number(n) || 0) * 100) / 100;
+}
+
+test("manufacturing breakdown of an empty book is zeros", () => {
+  const out = quoteManufacturingBreakdown([], () => null, () => null, {
+    rates: RATES2,
+    products: [],
+  });
+  assert.equal(out.orders, 0);
+  assert.equal(out.grams, 0);
+  assert.equal(out.minutes, 0);
+  assert.equal(out.material, 0);
+  assert.equal(out.machine, 0);
+  assert.equal(out.labor, 0);
+  assert.equal(out.removed, 0);
+  assert.equal(out.recomputedCost, 0);
+  assert.equal(out.recordedCost, 0);
+  assert.equal(out.slotsWithoutProducts, false);
+});
+
+test("manufacturing breakdown scales pieceCost by qty at the quote's rate slot", () => {
+  const slot = {
+    id: "rs1",
+    name: "Slot",
+    at: "2026-11-01T00:00:00.000Z",
+    inputs: rateSetInputs({ filaments: [PLA] }),
+    products: rateSetProducts([SIMPLE_PRODUCT]),
+  };
+  const quote = {
+    id: "q1",
+    rateSetId: "rs1",
+    lines: [{ id: "l1", productId: "p1", qty: 3, unitPrice: 100 }],
+  };
+  const findP = (id) => (id === "p1" ? SIMPLE_PRODUCT : null);
+  const findS = (id) => (id === "rs1" ? slot : null);
+  const out = quoteManufacturingBreakdown([quote], findP, findS, {
+    rates: RATES2,
+    products: [SIMPLE_PRODUCT],
+  });
+  const folded = productsWithRateSet([SIMPLE_PRODUCT], slot.products)[0];
+  const t = pieceCost(folded, ratesFromSet(slot));
+  assert.equal(out.orders, 1);
+  assert.equal(out.material, moneyCents(t.material * 3));
+  assert.equal(out.machine, moneyCents(t.machine * 3));
+  assert.equal(out.labor, moneyCents(t.labor * 3));
+  assert.equal(out.grams, (t.grams / t.successfulQuantity) * 3);
+  assert.equal(out.minutes, (t.minutes / t.successfulQuantity) * 3);
+  const labelSum = Object.values(out.otherByLabel).reduce((a, v) => a + v, 0);
+  assert.equal(out.recomputedCost, out.material + out.machine + out.labor + out.design
+    + out.hardware + out.finishing + out.packaging + out.other + out.failure + out.removed + labelSum);
+  assert.equal(out.slotsWithoutProducts, false);
+});
+
+test("a test quote stays out of the manufacturing breakdown", () => {
+  const slot = {
+    id: "rs1",
+    inputs: rateSetInputs({ filaments: [PLA] }),
+    products: rateSetProducts([SIMPLE_PRODUCT]),
+  };
+  const book = [
+    { id: "q1", rateSetId: "rs1", isTest: true, lines: [{ productId: "p1", qty: 2, unitPrice: 50 }] },
+  ];
+  const out = quoteManufacturingBreakdown(
+    book,
+    (id) => (id === "p1" ? SIMPLE_PRODUCT : null),
+    (id) => (id === "rs1" ? slot : null),
+    { rates: RATES2, products: [SIMPLE_PRODUCT] },
+  );
+  assert.equal(out.orders, 0);
+  assert.equal(out.recomputedCost, 0);
+  assert.equal(out.recordedCost, 0);
+});
+
+test("snapshotted cost with a deleted product goes into removed, not material", () => {
+  const snap = captureLineCost(SIMPLE_PRODUCT, RATES2);
+  const line = { id: "l1", productId: "p1", qty: 2, unitPrice: 100, costSnapshot: snap };
+  const quote = { id: "q1", rateSetId: "", lines: [line] };
+  const out = quoteManufacturingBreakdown([quote], () => null, () => null, {
+    rates: RATES2,
+    products: [],
+  });
+  assert.equal(out.removed, moneyCents(snap.unitCost * 2));
+  assert.equal(out.material, 0);
+  assert.equal(out.machine, 0);
+  assert.equal(out.recordedCost, out.removed);
+  assert.equal(out.recomputedCost, out.removed);
+});
+
+test("deleted product without snapshot contributes material and machine floor only", () => {
+  const line = {
+    id: "l1",
+    productId: "gone",
+    qty: 1,
+    unitPrice: 95,
+    production: "PLA 6.44g · 34min",
+  };
+  const out = quoteManufacturingBreakdown(
+    [{ id: "q1", lines: [line] }],
+    () => null,
+    () => null,
+    { rates: RATES2, products: [] }
+  );
+  const perGram = RATES2.filaments.find((f) => f.id === "pla").perGram;
+  const material = moneyCents(6.44 * perGram);
+  const machine = moneyCents((34 / 60) * RATES2.perHour);
+  assert.equal(out.material, material);
+  assert.equal(out.machine, machine);
+  assert.equal(out.labor, 0);
+  assert.equal(out.removed, 0);
+  assert.equal(out.recomputedCost, moneyCents(material + machine));
+});
+
+test("a custom line adds nothing to the manufacturing breakdown", () => {
+  const out = quoteManufacturingBreakdown(
+    [{ id: "q1", lines: [{ id: "l1", productId: "", qty: 3, unitPrice: 100 }] }],
+    () => null,
+    () => null,
+    { rates: RATES2, products: [] }
+  );
+  assert.equal(out.recomputedCost, 0);
+  assert.equal(out.recordedCost, 0);
+});
+
+test("a total-loss line adds batch components once, not times qty", () => {
+  const lossy = Object.assign({}, SIMPLE_PRODUCT, {
+    batchQuantity: 4,
+    successfulQuantity: 0,
+  });
+  const slot = {
+    id: "rs1",
+    inputs: rateSetInputs({ filaments: [PLA] }),
+    products: rateSetProducts([lossy]),
+  };
+  const t = pieceCost(lossy, ratesFromSet(slot));
+  const out = quoteManufacturingBreakdown(
+    [{
+      id: "q1",
+      rateSetId: "rs1",
+      lines: [{ id: "l1", productId: "p1", qty: 3, unitPrice: 0,
+        costSnapshot: captureLineCost(lossy, ratesFromSet(slot)) }],
+    }],
+    (id) => (id === "p1" ? lossy : null),
+    (id) => (id === "rs1" ? slot : null),
+    { rates: RATES2, products: [lossy] }
+  );
+  assert.equal(out.material, moneyCents(t.batchMaterial));
+  assert.equal(out.machine, moneyCents(t.batchMachine));
+  assert.equal(out.labor, moneyCents(t.batchLabor));
+  /* qty must not triple the batch */
+  assert.notEqual(out.material, moneyCents(t.batchMaterial * 3));
+});
+
+test("a slot without products sets slotsWithoutProducts and uses live recipe", () => {
+  const slot = {
+    id: "rs1",
+    inputs: rateSetInputs({ filaments: [PLA] }),
+    /* no products half */
+  };
+  const out = quoteManufacturingBreakdown(
+    [{ id: "q1", rateSetId: "rs1", lines: [{ productId: "p1", qty: 1, unitPrice: 50 }] }],
+    (id) => (id === "p1" ? SIMPLE_PRODUCT : null),
+    (id) => (id === "rs1" ? slot : null),
+    { rates: RATES2, products: [SIMPLE_PRODUCT] }
+  );
+  assert.equal(out.slotsWithoutProducts, true);
+  assert.ok(out.recomputedCost > 0);
+});
+
+test("stale snapshot makes recordedCost disagree with recomputedCost", () => {
+  const slot = {
+    id: "rs1",
+    inputs: rateSetInputs({ filaments: [PLA] }),
+    products: rateSetProducts([SIMPLE_PRODUCT]),
+  };
+  const dear = Object.assign({}, SIMPLE_PRODUCT, { laborCost: 50 });
+  const stale = captureLineCost(SIMPLE_PRODUCT, ratesFromSet(slot));
+  /* Slot product half still has labor 0; snapshot was cheap; live find returns dear only for identity */
+  const out = quoteManufacturingBreakdown(
+    [{
+      id: "q1",
+      rateSetId: "rs1",
+      lines: [{ productId: "p1", qty: 1, unitPrice: 100, costSnapshot: stale }],
+    }],
+    (id) => (id === "p1" ? dear : null),
+    (id) => (id === "rs1" ? slot : null),
+    { rates: RATES2, products: [dear] }
+  );
+  /* Recompute uses slot product figures (labor 0), recorded uses snapshot */
+  assert.equal(out.recordedCost, moneyCents(stale.unitCost));
+  assert.equal(out.recomputedCost, moneyCents(pieceCost(
+    productsWithRateSet([dear], slot.products)[0],
+    ratesFromSet(slot)
+  ).cost));
+});
+
+test("failure and labor do not false-mismatch recordedCost against recomputedRaw", () => {
+  const rates = deriveRates({ filaments: [PLA], failurePct: 7, laborRate: 100 });
+  const rich = Object.assign({}, SIMPLE_PRODUCT, {
+    laborCost: 3.33,
+    design: 0.07,
+    hardware: 0.03,
+    laborBasis: "per_piece",
+  });
+  const quotes = [{ id: "q1", rateSetId: "", lines: [{ productId: "p1", qty: 2, unitPrice: 80 }] }];
+  const findP = (id) => (id === "p1" ? rich : null);
+  const out = quoteManufacturingBreakdown(quotes, findP, () => null, { rates, products: [rich] });
+  const card = quoteProfitSummary(quotes, findP, rates).cost;
+  assert.equal(moneyCents(out.recomputedRaw), out.recordedCost);
+  assert.equal(moneyCents(out.recomputedRaw), moneyCents(card));
+  const labelSum = Object.values(out.otherByLabel).reduce((a, v) => a + v, 0);
+  assert.equal(
+    out.recomputedCost,
+    out.material + out.machine + out.labor + out.design + out.hardware
+      + out.finishing + out.packaging + out.other + out.failure + out.removed + labelSum,
+    "printed rows add up to the printed total",
+  );
+});
+
+test("empty rateSetId uses fallback rates and products", () => {
+  const out = quoteManufacturingBreakdown(
+    [{ id: "q1", rateSetId: "", lines: [{ productId: "p1", qty: 1, unitPrice: 50 }] }],
+    (id) => (id === "p1" ? SIMPLE_PRODUCT : null),
+    () => null,
+    { rates: RATES2, products: [SIMPLE_PRODUCT] }
+  );
+  const t = pieceCost(SIMPLE_PRODUCT, RATES2);
+  assert.equal(out.material, moneyCents(t.material));
+  assert.equal(out.recomputedCost, moneyCents(
+    t.material + t.machine + t.labor + t.design + t.hardware + t.finishing + t.packaging + t.other + t.failure
+  ));
 });
 
 test("a test quote stays out of the customer book", () => {
