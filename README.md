@@ -298,12 +298,12 @@ looked like results and were not.
 
 ## Keeping the docs true
 
-There is no "sync docs" step. Docs are updated **in the turn where the thing they
-describe changes** — a command, a rule, a behaviour — while the reason is still in
-context. A review pass at session end re-derives that from a cold start, which is the
-judgement that produced two wrong answers in one session: products called "custom
-items" that were deleted products, and a measurement of a hidden panel reported as
-alignment.
+Update docs **in the turn where the thing they describe changes** — a command, a
+rule, a behaviour — while the reason is still in context. Do not invent a
+session-end review of every doc; that cold-start judgement produced two wrong
+answers here already (deleted products called "custom items"; a hidden panel
+reported as alignment). `/sync-docs-then-commit` is opt-in and only covers what
+this chat changed; docs root is named at the top of `AGENTS.md`.
 
 What is checked mechanically, by `tests/docs-sync.test.mjs`:
 
@@ -323,6 +323,7 @@ and a checker that guessed would be the same unreliable judgement being removed.
 | `README.md` | how to run and verify this repo | when a command or workflow changes |
 | `.cursor/rules/` | how to avoid a specific class of mistake | when that mistake costs something |
 | `AGENTS.md` | standing constraints an agent must honour | rarely — it is read every session |
+| `AGENTS.md` Learned sections | durable prefs/facts from continual learning | only when the updater finds high-signal deltas |
 | `docs/superpowers/specs/` | why a feature works the way it does | when the design changes, not the code |
 | Notion | decisions the shop has accepted | when a decision changes, not when code moves |
 
@@ -345,6 +346,15 @@ how you work.
 
 It only ever adds a sentence to the agent's context — it never blocks anything. A
 missed reminder costs one late commit; a hook that gets in the way costs far more.
+
+## Continual learning
+
+Provided by the Cursor marketplace **continual-learning** plugin (not a project
+hook — do not re-add a local `continual-learning-stop` next to commit-reminder).
+On cadence it asks the agent to run the plugin skill → `agents-memory-updater`,
+which may append plain bullets under `## Learned User Preferences` /
+`## Learned Workspace Facts` in `AGENTS.md`. Cadence state and the transcript
+index live in `.cursor/hooks/state/` (gitignored).
 
 ## Verifying before a commit
 

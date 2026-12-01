@@ -5,47 +5,27 @@ alwaysApply: true
 
 # Browser evidence: measure, do not look
 
-A screenshot is the most expensive way to learn something a number already tells
-you. Each capture costs tokens three times: on capture, in the description
-returned with it, and again in every later turn of the conversation.
-
-## Default: query the page
-
-Use `browser_cdp` with `Runtime.evaluate` and read the value:
-
-```js
-const el = document.querySelector('.prod-meta .price');
-const cs = getComputedStyle(el);
-// -> { color: 'lab(35.164 ...)', fontSize: '12.5px' }
-```
+A screenshot costs tokens three times (capture, description, later turns). Prefer
+`browser_cdp` + `Runtime.evaluate` and read the value.
 
 | Question | Measure with |
 | --- | --- |
-| Is this text readable? | computed `color` + `backgroundColor`, then contrast |
-| Is this cut off? | `clientWidth` vs `scrollWidth`; `getBoundingClientRect().right > innerWidth` |
-| Is the hierarchy wrong? | `fontSize`, `fontWeight`, `lineHeight` across headings |
-| Is the touch target too small? | `getBoundingClientRect()` height/width |
-| Is this the right element? | `textContent`, `getAttribute('role')`, `aria-*` |
+| Readable text? | computed `color` + `backgroundColor`, then contrast |
+| Cut off? | `clientWidth` vs `scrollWidth`; rect past `innerWidth` |
+| Wrong hierarchy? | `fontSize` / `fontWeight` / `lineHeight` across headings |
+| Tiny touch target? | `getBoundingClientRect()` size |
+| Right element? | `textContent`, `role`, `aria-*` |
 
-`browser_snapshot` is also expensive — a full accessibility tree ran to 30 KB in
-this repo. Reach for `Runtime.evaluate` first; snapshot when you need structure
-you cannot name yet.
+`browser_snapshot` is expensive here (~30 KB a11y tree). Use it when you need
+structure you cannot name yet.
 
-## When a screenshot is the right tool
+**Screenshot only when:** the user asks; the claim is visual and no DOM query
+settles it (canvas, print, images, charts, animation); or a layout bug survived
+a numeric check. Take **one** shot at the answering state — do not re-shoot to
+confirm a change you already measured.
 
-- The user asks for one.
-- The claim is genuinely visual and no DOM query settles it: rendered `<canvas>`
-  output, print layout, images, charts, animation state.
-- A layout bug that survived a numeric check and you cannot explain why.
-
-Then take **one**, at the state that answers the question. Do not re-shoot a view
-to confirm a change you already measured.
-
-## Do not
-
-- Capture a screen to "see how it looks" before querying it.
-- Embed screenshots in a chat reply unless the user asked to see them.
-- Take a desktop and a phone screenshot when one `Emulation.setDeviceMetricsOverride`
-  plus a `getBoundingClientRect()` loop answers both.
+**Do not:** capture to "see how it looks" before querying; embed screenshots
+unless asked; shoot desktop and phone when one
+`Emulation.setDeviceMetricsOverride` plus rects answers both.
 
 Clear any emulation override in the same turn you set it.

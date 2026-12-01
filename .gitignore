@@ -75,3 +75,6 @@ run-local-command
 
 # SDD session scratch (briefs, reports, reviews) — not product docs
 .superpowers/
+
+# continual-learning cadence + transcript index (local runtime only)
+.cursor/hooks/state/

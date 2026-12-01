@@ -5,20 +5,14 @@ alwaysApply: false
 
 # File safety: never write a file the way that truncates it
 
-On 2026-11-29 a single command destroyed `package.json` in this repo:
+On 2026-11-29 this truncated `package.json` to 0 bytes, then `git checkout` wiped
+the session's uncommitted scripts/tests. Damage was the "fix", not the truncate:
 
 ```powershell
 (Get-Content package.json -Raw) -replace 'old', 'new' | Set-Content package.json
 ```
 
-`Set-Content` opens the destination for writing — truncating it — before
-`Get-Content` has finished reading the same path. The file became 0 bytes. The
-recovery (`git checkout -- package.json`) then reverted to the last commit and
-silently discarded every edit made in that session: five new npm scripts and six
-new test files had to be reconstructed from the lock file.
-
-The damage was not the truncation. It was that the first "fix" lost more than the
-bug did.
+`Set-Content` opens the write handle before `Get-Content` finishes the same path.
 
 ## Never do this
 
@@ -36,10 +30,10 @@ write handle during pipeline construction.
 
 ## Do this instead
 
-**Edit with a tool, not a pipe.** The `StrReplace` and `Write` tools read, modify,
-and write in one operation with no window where the file is short.
+**Edit with a tool, not a pipe.** `StrReplace` / `Write` read-modify-write with no
+short window.
 
-**When a shell rewrite is genuinely needed, write beside the file and move:**
+**When a shell rewrite is needed, write beside and move:**
 
 ```powershell
 $tmp = "$f.tmp"
@@ -51,15 +45,14 @@ if ((Get-Item $tmp).Length -gt 0) { Move-Item -Force $tmp $f } else { Remove-Ite
 `Move-Item -Force` over the original is atomic on one volume. A crash leaves either
 the old file or the new one, never a truncated one.
 
-**Validate a structured file before it replaces the original.** For JSON,
-`ConvertFrom-Json` or `JSON.parse` on the `.tmp` first — a truncation that produces
-invalid JSON is caught here rather than at the next build.
+**Validate structured output on the `.tmp` first** (`ConvertFrom-Json` /
+`JSON.parse`) before it replaces the original.
 
 ## Before editing a tracked file
 
-Ask whether there is a way back. If the working tree has uncommitted work, a
-`git checkout` of that file is **not** a rollback — it is a bigger deletion. Check
-`git status` for the file first, and prefer `git diff` to see what would be lost.
+Ask whether there is a way back. Uncommitted work means `git checkout` of that
+file is a bigger deletion. Check `git status` first; prefer `git diff` to see
+loss.
 
 Never run `git checkout -- .`, `git reset --hard`, or `git clean` on a tree with
 uncommitted changes you did not create.
