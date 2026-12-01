@@ -31,8 +31,8 @@ affordance: press `i`, see the numeric breakdown.
 
 Add an `i` button on the Total manufacturing cost card that opens a modal with:
 
-1. Book-level **Totals** (filament, print time, then Filament cost / Electricity /
-   Machine cost reservation peso rows, then manufacturing cost — see
+1. Book-level **Totals** (filament, print time, manufacturing cost — reservation
+   tips on Cost breakdown rows; see
    [`2026-12-01-electricity-machine-cost-split-design.md`](2026-12-01-electricity-machine-cost-split-design.md))
 2. Book-level **Cost breakdown** (Material, Electricity, Machine cost, Labor, … —
    same row vocabulary as the product Cost breakdown panel)
@@ -83,8 +83,8 @@ demand).
 | --- | --- |
 | Title | Manufacturing cost breakdown |
 | Lead | `N orders · recomputed from each quote's rate slot. Test quotes are left out.` If any named slot lacks a `products` half, append: product figures for those use today's recipes. |
-| Totals panel | Total filament, Total print time; Filament cost, Electricity, Machine cost (reservation peso rows); Manufacturing cost |
-| Cost breakdown panel | Material, Electricity, Machine cost, Labor; Design / setup, Hardware / inserts, Finishing / consumables, Packaging, Other (only rows with amount > 0); Failure allowance; sum row Manufacturing cost; optional **Recorded (product removed)** |
+| Totals panel | Total filament, Total print time, Manufacturing cost |
+| Cost breakdown panel | Material, Electricity, Machine cost (each with reservation tip), Labor; Design / setup, Hardware / inserts, Finishing / consumables, Packaging, Other (only rows with amount > 0); Failure allowance; sum row Manufacturing cost; optional **Recorded (product removed)** |
 | Mismatch | Only when recomputed ≠ recorded within a cent: `Recomputed total is ₱X; the card shows ₱Y. A line keeps the cost it was saved at — Updating a rate slot later, or a quote with no slot, can move the split without rewriting the card.` |
 
 Drop **Suggested selling price** and **Batch cost** — they are product-batch
@@ -190,4 +190,4 @@ lines.
 | Implementation shape | Model function + thin modal (approach 2) |
 | Deleted + snapshotted | Opaque **Recorded (product removed)**; only split when a recipe exists (policy C) |
 | Card live-line rates | Leave as-is; mismatch note covers disagreement |
-| Totals rows | Filament, print time; three reservation peso rows (Filament cost, Electricity, Machine cost); manufacturing cost — [`2026-12-01-electricity-machine-cost-split-design.md`](2026-12-01-electricity-machine-cost-split-design.md) |
+| Totals rows | Filament, print time, manufacturing cost — reservation tips on breakdown Material / Electricity / Machine cost — [`2026-12-01-electricity-machine-cost-split-design.md`](2026-12-01-electricity-machine-cost-split-design.md) |

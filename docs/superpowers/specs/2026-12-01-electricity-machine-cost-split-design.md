@@ -91,7 +91,7 @@ time line.
 | --- | --- |
 | Products cost breakdown (`breakdownRowsFor`) | Replace Machine time with Electricity, then Machine cost (both always shown, including ₱0.00) |
 | Customers manufacturing-cost modal — Cost breakdown | Same two rows, same order |
-| Customers manufacturing-cost modal — Totals | Three reservation peso rows above Manufacturing cost (see below) |
+| Customers manufacturing-cost modal — Totals | Total filament, Total print time, Manufacturing cost only (reservation tips on Cost breakdown) |
 | Products panel Totals | Unchanged (Batch filament / time / cost only) |
 | Calculator | Unchanged |
 | Round price | Unchanged (suggested selling price only) |
@@ -107,30 +107,23 @@ Row order in the Cost breakdown:
 7. (Customers only) Recorded (product removed) when needed  
 8. Manufacturing cost / Batch cost sum row  
 
-### Customers modal Totals (reservation rows)
+### Customers modal reservation tips (Cost breakdown)
 
-Book-level Totals stay the quick scan. Insert three peso rows **above**
-Manufacturing cost, using the same aggregated figures as Material / Electricity /
-Machine cost in the Cost breakdown (`quoteManufacturingBreakdown`):
+Book-level **Totals** stay a quick scan: Total filament, Total print time,
+Manufacturing cost only — no duplicate reservation peso rows.
 
-1. Total filament (weight, unchanged)  
-2. Total print time (unchanged)  
-3. **Filament cost** (₱)  
-4. **Electricity** (₱)  
-5. **Machine cost** (₱)  
-6. Manufacturing cost (unchanged)
-
-Each of the three new labels carries its own `sect-tip` (same pattern as other
-shop tips):
+Reservation `sect-tip` copy lives on the Cost breakdown rows Material,
+Electricity, and Machine cost (same aggregated figures as before from
+`quoteManufacturingBreakdown`):
 
 | Row | Tip |
 | --- | --- |
-| Filament cost | What those grams cost at each quote’s rates. Set this aside to restock filament. |
+| Material | What those grams cost at each quote’s rates. Set this aside to restock filament. |
 | Electricity | Power used for the print hours. Set this aside for the electricity bill. |
 | Machine cost | Printer wear and maintenance for those hours. Set this aside for the machines. |
 
-No “To reserve” subheading. Manufacturing cost remains the full recomputed total
-(not the sum of only the three reservation rows).
+No “To reserve” subheading. Manufacturing cost on Totals and the breakdown sum
+row remain the full recomputed total.
 
 ## Rounding
 
@@ -150,9 +143,8 @@ are unchanged.
 - Unsplittable rates: all money on `machineCost`, electricity 0
 - Product breakdown / Customers modal fixtures list Electricity and Machine
   cost; recomputed total still matches the sum of displayed rows
-- Customers Totals lists Filament cost, Electricity, and Machine cost above
-  Manufacturing cost; amounts match the Cost breakdown Material / Electricity /
-  Machine cost aggregates
+- Customers Cost breakdown Material, Electricity, and Machine cost carry
+  reservation tips; Totals lists only filament, print time, and Manufacturing cost
 - Existing failure / snapshot / selling-price tests stay green without depending
   on a single Machine time label
 
@@ -160,7 +152,7 @@ are unchanged.
 
 - This spec (status → implemented)
 - `docs/superpowers/specs/2026-11-30-manufacturing-cost-breakdown-design.md`
-  (Machine time → Electricity + Machine cost; Totals reservation rows)
+  (Machine time → Electricity + Machine cost; breakdown reservation tips)
 - Implementation plan under `docs/superpowers/plans/` when written
 
 ## Decision log
@@ -174,6 +166,6 @@ are unchanged.
 | Unsplittable rates | All → Machine cost; Electricity ₱0 |
 | Display ₱0.01 drift | Accept |
 | Snapshot rewrite | No |
-| Customers Totals | Three peso rows above Manufacturing cost |
-| Totals tip placement | Per-row tips on the three reservation labels |
+| Customers Totals | Total filament, Total print time, Manufacturing cost |
+| Reservation tips | On Cost breakdown Material / Electricity / Machine cost |
 | Products panel Totals | Out of scope |

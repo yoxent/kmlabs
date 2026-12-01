@@ -133,6 +133,9 @@ import {
   STATUS_DATE_STEPS,
   normalizeStatusDates,
   statusDateFor,
+  monthLabelFromKey,
+  customerBookByDpMonth,
+  pickCustomerDpMonthKey,
   applyStatusProgression,
   overrideStatusDate,
   mergeStatusDates,
@@ -1881,6 +1884,86 @@ test("overrideStatusDate replaces a stamp for backfill", () => {
   let dates = applyStatusProgression({}, "payment", "DP paid", "2026-12-03");
   dates = overrideStatusDate(dates, "payment", "DP paid", "2026-12-01");
   assert.equal(statusDateFor({ statusDates: dates }, "payment", "DP paid"), "2026-12-01");
+});
+
+test("monthLabelFromKey formats YYYY-MM and No DP date", () => {
+  assert.equal(monthLabelFromKey("2025-12"), "December 2025");
+  assert.equal(monthLabelFromKey("2026-01"), "January 2026");
+  assert.equal(monthLabelFromKey("__none__"), "No DP date");
+  assert.equal(monthLabelFromKey(""), "");
+  assert.equal(monthLabelFromKey("bad"), "");
+});
+
+test("customerBookByDpMonth buckets by DP paid day", () => {
+  const line = { qty: 1, unitPrice: 100, productId: "", production: "" };
+  const dec = {
+    id: "q-dec",
+    lines: [line],
+    statusDates: applyStatusProgression({}, "payment", "DP paid", "2025-12-15"),
+  };
+  const nov = {
+    id: "q-nov",
+    lines: [{ qty: 1, unitPrice: 50, productId: "", production: "" }],
+    statusDates: applyStatusProgression({}, "payment", "DP paid", "2025-11-01"),
+  };
+  const pending = { id: "q-pend", lines: [line], payStatus: "Pending" };
+  const testQ = {
+    id: "q-test",
+    isTest: true,
+    lines: [line],
+    statusDates: applyStatusProgression({}, "payment", "DP paid", "2025-12-20"),
+  };
+  const book = customerBookByDpMonth([dec, nov, pending, testQ], () => null, RATES2);
+  assert.equal(book.months.length, 2);
+  assert.equal(book.months[0].key, "2025-12");
+  assert.equal(book.months[0].label, "December 2025");
+  assert.equal(book.months[0].count, 1);
+  assert.equal(book.months[0].value, 100);
+  assert.equal(book.months[1].key, "2025-11");
+  assert.equal(book.months[1].count, 1);
+  assert.ok(book.unassigned);
+  assert.equal(book.unassigned.key, "__none__");
+  assert.equal(book.unassigned.count, 1);
+  assert.equal(book.unassigned.value, 100);
+});
+
+test("Fully Paid progression backfills DP into a month", () => {
+  const dates = applyStatusProgression({}, "payment", "Fully Paid", "2026-02-10");
+  const q = {
+    id: "q1",
+    lines: [{ qty: 1, unitPrice: 20, productId: "", production: "" }],
+    statusDates: dates,
+  };
+  const book = customerBookByDpMonth([q], () => null, RATES2);
+  assert.equal(book.months.length, 1);
+  assert.equal(book.months[0].key, "2026-02");
+  assert.equal(book.unassigned, null);
+});
+
+test("pickCustomerDpMonthKey keeps preferred then falls back", () => {
+  const line = { qty: 1, unitPrice: 10, productId: "", production: "" };
+  const book = customerBookByDpMonth([
+    {
+      id: "a",
+      lines: [line],
+      statusDates: applyStatusProgression({}, "payment", "DP paid", "2025-10-01"),
+    },
+    {
+      id: "b",
+      lines: [line],
+      statusDates: applyStatusProgression({}, "payment", "DP paid", "2025-08-01"),
+    },
+    { id: "c", lines: [line] },
+  ], () => null, RATES2);
+  assert.equal(pickCustomerDpMonthKey(book, "2025-08", "2025-12"), "2025-08");
+  assert.equal(pickCustomerDpMonthKey(book, "2025-12", "2025-12"), "2025-10",
+    "today missing → most recent month");
+  assert.equal(pickCustomerDpMonthKey(book, "", "2025-10"), "2025-10");
+  assert.equal(pickCustomerDpMonthKey(book, "__none__", "2025-12"), "__none__");
+  assert.equal(pickCustomerDpMonthKey(book, "gone", "2099-01"), "2025-10");
+  const onlyNone = customerBookByDpMonth([{ id: "c", lines: [line] }], () => null, RATES2);
+  assert.equal(pickCustomerDpMonthKey(onlyNone, "", "2025-12"), "__none__");
+  assert.equal(pickCustomerDpMonthKey({ months: [], unassigned: null }, "", "2025-12"), "");
 });
 
 test("mergeStatusDates restores stamps a stale page omitted", () => {

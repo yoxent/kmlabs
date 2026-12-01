@@ -249,25 +249,56 @@ test("the manufacturing cost card has an info button like recorded orders", () =
 });
 
 test("every summary card starts its text at the same origin", () => {
-  /* The four cards sit in one row and read as a set, so their labels and figures
-     have to share a top edge. Centring the one card that carries an info button
-     put its label 16px below its neighbours'. */
+  /* Lifetime metrics share one panel; has-action cells still top-align so the
+     info button does not shove the label down relative to neighbours. */
   const css = styleBlock();
   const rule = /\.cust-stat\.has-action\{([^}]*)\}/.exec(css);
   assert.ok(rule, "the has-action rule is present");
   assert.match(rule[1], /align-items:flex-start/,
-    "the label block starts at the card's padding, like every other card");
+    "the label block starts at the cell's top, like every other metric");
   assert.doesNotMatch(rule[1], /align-items:center/,
     "centring the row is what pushed this card's text down");
-  /* The shared padding is what makes them share a left edge; a card that
-     overrode it would line up on only one axis. */
-  assert.match(css, /\.cust-stat\{[^}]*padding:12px 14px/);
+  assert.match(css, /\.cust-summary,\s*\n?\s*\.cust-month-panel\{[^}]*padding:12px 14px/,
+    "the shared lifetime panel carries the padding, not each metric cell");
 });
 
-test("customers cost Totals reservation tips are present in source", () => {
+test("customers monthly DP preview shell is present", () => {
+  assert.match(html, /class="cust-overview"/);
+  assert.match(html, /id="custMonthPanel"/);
+  assert.match(html, /id="custMonthPrev"/);
+  assert.match(html, /id="custMonthNext"/);
+  assert.match(html, /id="custMonthTitle"/);
+  assert.match(html, /id="custMonthNone"/);
+  assert.match(html, /id="custMonthCount"/);
+  assert.match(html, /id="custMonthValue"/);
+  assert.match(html, /id="custMonthCost"/);
+  assert.match(html, /id="custMonthProfit"/);
+  assert.match(html, /Monthly preview/);
+  assert.match(html, /Orders land in the month their DP was paid/);
+  const css = styleBlock();
+  assert.match(css, /\.cust-overview\{[^}]*grid-template-columns:minmax\(0,1fr\) minmax\(0,1fr\)/);
+  assert.match(css, /\.cust-month-panel/);
+  /* Month panel is a sibling inside the overview, not a second row under it. */
+  const overviewAt = html.indexOf('class="cust-overview"');
+  const monthAt = html.indexOf('id="custMonthPanel"');
+  const overviewEnd = html.indexOf('class="products-head"', overviewAt);
+  assert.ok(overviewAt > 0 && monthAt > overviewAt && monthAt < overviewEnd,
+    "custMonthPanel lives inside cust-overview beside the lifetime panel");
+});
+
+test("customers cost reservation tips live on Cost breakdown rows", () => {
   assert.match(html, /Set this aside to restock filament/);
   assert.match(html, /Set this aside for the electricity bill/);
   assert.match(html, /Set this aside for the machines/);
+  /* Totals must not still emit Filament cost as a tipped Totals row.
+     The tip strings stay, but the Totals section only lists physical rows + Manufacturing cost. */
+  const renderAt = html.indexOf("function renderCostBreakdown");
+  assert.ok(renderAt > 0);
+  const render = html.slice(renderAt, renderAt + 4500);
+  assert.match(render, /costListRowWithTip\(\s*"Material"/);
+  assert.match(render, /costListRowWithTip\(\s*"Electricity"/);
+  assert.match(render, /costListRowWithTip\(\s*"Machine cost"/);
+  assert.doesNotMatch(render, /costListRowWithTip\(\s*"Filament cost"/);
 });
 
 test("the count inside the flag circle is nudged onto the circle's centre", () => {

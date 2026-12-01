@@ -1340,11 +1340,52 @@
   }
 
   /* ---------- customers ---------- */
-  .cust-summary{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 14px}
-  .cust-stat{
-    flex:1 1 150px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-xl);
-    padding:12px 14px;box-shadow:var(--shadow);
+  /* Lifetime book + monthly DP preview share one row: two equal panels. */
+  .cust-overview{
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:0 0 14px;
+    align-items:stretch;
   }
+  .cust-overview:has(#custMonthPanel[hidden]){grid-template-columns:1fr}
+  .cust-summary,
+  .cust-month-panel{
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-xl);
+    box-shadow:var(--shadow);padding:12px 14px;margin:0;min-width:0;
+  }
+  .cust-summary{
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;
+  }
+  .cust-month-panel[hidden]{display:none}
+  .cust-month-head{
+    display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;
+    margin-top:10px;
+  }
+  .cust-month-label{
+    font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:650;
+  }
+  .cust-month-nav{display:flex;align-items:center;gap:8px;min-width:0}
+  .cust-month-title{
+    font-size:15px;font-weight:680;color:var(--ink);letter-spacing:-.01em;
+    font-variant-numeric:tabular-nums;min-width:9ch;text-align:center;
+    transition:opacity .15s ease;
+  }
+  .cust-month-title.is-swap{opacity:.35}
+  .cust-month-metrics{
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;
+  }
+  .cust-month-metric .lab{
+    font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:650;
+  }
+  .cust-month-metric .val{
+    font-size:18px;font-weight:680;color:var(--ink);font-variant-numeric:tabular-nums;
+    letter-spacing:-.01em;margin-top:2px;
+  }
+  .cust-month-metric .val.profit-val{color:var(--green)}
+  .cust-month-metric .val.profit-val.is-loss{color:var(--danger)}
+  .cust-month-none.is-on{font-weight:680;text-decoration:underline;text-underline-offset:3px}
+  @media (max-width:900px){
+    .cust-overview{grid-template-columns:1fr}
+  }
+  .cust-stat{min-width:0;padding:0}
   .cust-stat .lab{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:650}
   .cust-stat .val{font-size:20px;font-weight:680;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.01em;margin-top:2px}
   /* How much of the cost figure is an estimate rather than a recorded fact. */
@@ -3277,51 +3318,87 @@
 
     <!-- ============ CUSTOMERS ============ -->
     <section class="tabpanel" id="panel-customers" role="tabpanel" aria-labelledby="tab-customers" tabindex="0" hidden>
-      <div class="cust-summary">
-        <div class="cust-stat has-action">
-          <div class="cust-stat-main">
-            <div class="lab">Recorded orders</div>
-            <div class="val" id="custCount">0</div>
+      <div class="cust-overview">
+        <div class="cust-summary">
+          <div class="cust-stat has-action">
+            <div class="cust-stat-main">
+              <div class="lab">Recorded orders</div>
+              <div class="val" id="custCount">0</div>
+            </div>
+            <button class="btn icon cust-info" type="button" id="custDemandInfo" aria-haspopup="dialog" aria-controls="demandOverlay" aria-label="Product summary of recorded orders">
+              <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false">
+                <circle cx="7" cy="3.25" r="1.35" fill="currentColor" />
+                <rect x="6" y="5.75" width="2" height="6.5" rx="1" fill="currentColor" />
+              </svg>
+            </button>
           </div>
-          <button class="btn icon cust-info" type="button" id="custDemandInfo" aria-haspopup="dialog" aria-controls="demandOverlay" aria-label="Product summary of recorded orders">
-            <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false">
-              <circle cx="7" cy="3.25" r="1.35" fill="currentColor" />
-              <rect x="6" y="5.75" width="2" height="6.5" rx="1" fill="currentColor" />
-            </svg>
-          </button>
-        </div>
-        <div class="cust-stat">
-          <div class="lab">Total value</div>
-          <div class="val" id="custTotal">₱0.00</div>
-        </div>
-        <div class="cust-stat has-action">
-          <div class="cust-stat-main">
-            <div class="lab sect-tip tip-end" tabindex="0">Total manufacturing cost<span class="sect-tip-box" role="tooltip">
-              <span>Sum of each line's cost to make. An order keeps the cost it was made at, so changing a spool price or a product recipe does not rewrite its profit. Test quotes are left out.</span>
-              <span>An order saved before costs were recorded is costed at today's rates, and the card says how many lines that covers. Those figures move when the rates move.</span>
-              <span>Line cost = unit cost × quantity.</span>
-              <span>Unit cost = (material + machine + labor + failure) ÷ pieces that succeeded + design + hardware + finishing + packaging + other.</span>
-              <span>Material is grams × ₱ per gram. Machine is print hours × the printer's hourly rate. Failure is that percentage of material, machine, and labor, and only when every planned piece succeeded.</span>
-              <span>A custom item has no recipe, so it adds ₱0. Packing, rush fee, shipping, special request, and the line discount are not part of this cost.</span>
-              <span>A product deleted after it was quoted still has its grams and minutes in the line's production text. That line is costed from them — material at each spool's rate plus machine time — which is a floor: labor and the per-piece extras it never recorded are left out.</span>
+          <div class="cust-stat">
+            <div class="lab">Total value</div>
+            <div class="val" id="custTotal">₱0.00</div>
+          </div>
+          <div class="cust-stat has-action">
+            <div class="cust-stat-main">
+              <div class="lab sect-tip tip-end" tabindex="0">Total manufacturing cost<span class="sect-tip-box" role="tooltip">
+                <span>Sum of each line's cost to make. An order keeps the cost it was made at, so changing a spool price or a product recipe does not rewrite its profit. Test quotes are left out.</span>
+                <span>An order saved before costs were recorded is costed at today's rates, and the card says how many lines that covers. Those figures move when the rates move.</span>
+                <span>Line cost = unit cost × quantity.</span>
+                <span>Unit cost = (material + machine + labor + failure) ÷ pieces that succeeded + design + hardware + finishing + packaging + other.</span>
+                <span>Material is grams × ₱ per gram. Machine is print hours × the printer's hourly rate. Failure is that percentage of material, machine, and labor, and only when every planned piece succeeded.</span>
+                <span>A custom item has no recipe, so it adds ₱0. Packing, rush fee, shipping, special request, and the line discount are not part of this cost.</span>
+                <span>A product deleted after it was quoted still has its grams and minutes in the line's production text. That line is costed from them — material at each spool's rate plus machine time — which is a floor: labor and the per-piece extras it never recorded are left out.</span>
+              </span></div>
+              <div class="val" id="custCost">₱0.00</div>
+              <div class="cust-note" id="custCostNote" hidden></div>
+            </div>
+            <button class="btn icon cust-info" type="button" id="custCostInfo" aria-haspopup="dialog" aria-controls="costOverlay" aria-label="Manufacturing cost breakdown">
+              <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false">
+                <circle cx="7" cy="3.25" r="1.35" fill="currentColor" />
+                <rect x="6" y="5.75" width="2" height="6.5" rx="1" fill="currentColor" />
+              </svg>
+            </button>
+          </div>
+          <div class="cust-stat">
+            <div class="lab sect-tip tip-end" tabindex="0">Total profit<span class="sect-tip-box" role="tooltip">
+              <span>Total value minus total manufacturing cost. Test quotes are left out of both.</span>
+              <span>Like the cost above, an order keeps the cost it was made at, so this figure is what actually happened rather than today's estimate.</span>
+              <span>Items with no product behind them have no cost to subtract, so their full price counts as profit.</span>
             </span></div>
-            <div class="val" id="custCost">₱0.00</div>
-            <div class="cust-note" id="custCostNote" hidden></div>
+            <div class="val profit-val" id="custProfit">₱0.00</div>
           </div>
-          <button class="btn icon cust-info" type="button" id="custCostInfo" aria-haspopup="dialog" aria-controls="costOverlay" aria-label="Manufacturing cost breakdown">
-            <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false">
-              <circle cx="7" cy="3.25" r="1.35" fill="currentColor" />
-              <rect x="6" y="5.75" width="2" height="6.5" rx="1" fill="currentColor" />
-            </svg>
-          </button>
         </div>
-        <div class="cust-stat">
-          <div class="lab sect-tip tip-end" tabindex="0">Total profit<span class="sect-tip-box" role="tooltip">
-            <span>Total value minus total manufacturing cost. Test quotes are left out of both.</span>
-            <span>Like the cost above, an order keeps the cost it was made at, so this figure is what actually happened rather than today's estimate.</span>
-            <span>Items with no product behind them have no cost to subtract, so their full price counts as profit.</span>
-          </span></div>
-          <div class="val profit-val" id="custProfit">₱0.00</div>
+
+        <div class="cust-month-panel" id="custMonthPanel" hidden>
+          <div class="cust-month-metrics">
+            <div class="cust-month-metric">
+              <div class="lab">Orders</div>
+              <div class="val" id="custMonthCount">0</div>
+            </div>
+            <div class="cust-month-metric">
+              <div class="lab">Value</div>
+              <div class="val" id="custMonthValue">₱0.00</div>
+            </div>
+            <div class="cust-month-metric">
+              <div class="lab">Mfg cost</div>
+              <div class="val" id="custMonthCost">₱0.00</div>
+            </div>
+            <div class="cust-month-metric">
+              <div class="lab">Profit</div>
+              <div class="val profit-val" id="custMonthProfit">₱0.00</div>
+            </div>
+          </div>
+          <div class="cust-month-head">
+            <div>
+              <div class="cust-month-label sect-tip" tabindex="0">Monthly preview · by DP paid
+                <span class="sect-tip-box" role="tooltip">Orders land in the month their DP was paid. Lifetime totals beside cover the whole book. Test quotes are left out.</span>
+              </div>
+            </div>
+            <div class="cust-month-nav">
+              <button class="btn small" type="button" id="custMonthPrev" aria-label="Previous month">‹</button>
+              <div class="cust-month-title" id="custMonthTitle">—</div>
+              <button class="btn small" type="button" id="custMonthNext" aria-label="Next month">›</button>
+              <button class="btn small cust-month-none" type="button" id="custMonthNone" hidden>No DP date</button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -4669,6 +4746,66 @@
   function recordProfitStats() {
     return quoteProfitSummary(quotesForCustomerBook(state.quotes), findProduct, compute(state.inputs));
   }
+
+  function customerDpMonthBook() {
+    return customerBookByDpMonth(
+      state.quotes,
+      findProduct,
+      compute(state.inputs)
+    );
+  }
+
+  function todayYearMonth() {
+    return String(todayISO() || "").slice(0, 7);
+  }
+
+  function bucketForDpKey(book, key) {
+    if (key === "__none__") return book.unassigned || null;
+    var months = book.months || [];
+    for (var i = 0; i < months.length; i++) {
+      if (months[i].key === key) return months[i];
+    }
+    return null;
+  }
+
+  function renderCustomerMonthPreview() {
+    if (!cEls.custMonthPanel) return;
+    var book = customerDpMonthBook();
+    var empty = !(book.months && book.months.length) && !book.unassigned;
+    cEls.custMonthPanel.hidden = empty;
+    if (empty) return;
+
+    ui.custDpMonthKey = pickCustomerDpMonthKey(book, ui.custDpMonthKey, todayYearMonth());
+    var bucket = bucketForDpKey(book, ui.custDpMonthKey);
+    if (!bucket) return;
+
+    if (cEls.custMonthTitle) cEls.custMonthTitle.textContent = bucket.label;
+    if (cEls.custMonthCount) cEls.custMonthCount.textContent = String(bucket.count);
+    if (cEls.custMonthValue) cEls.custMonthValue.textContent = money(bucket.value);
+    if (cEls.custMonthCost) cEls.custMonthCost.textContent = money(bucket.cost);
+    if (cEls.custMonthProfit) {
+      cEls.custMonthProfit.textContent = money(bucket.profit);
+      cEls.custMonthProfit.classList.toggle("is-loss", bucket.profit < 0);
+    }
+
+    var monthKeys = (book.months || []).map(function (m) { return m.key; });
+    var onNone = ui.custDpMonthKey === "__none__";
+    var idx = monthKeys.indexOf(ui.custDpMonthKey);
+    if (cEls.custMonthPrev) {
+      cEls.custMonthPrev.disabled = onNone ? !monthKeys.length : idx >= monthKeys.length - 1;
+    }
+    if (cEls.custMonthNext) {
+      cEls.custMonthNext.disabled = onNone ? !monthKeys.length : idx <= 0;
+    }
+    if (cEls.custMonthNone) {
+      var n = book.unassigned ? book.unassigned.count : 0;
+      cEls.custMonthNone.hidden = !book.unassigned;
+      cEls.custMonthNone.textContent = "No DP date (" + n + ")";
+      cEls.custMonthNone.classList.toggle("is-on", onNone);
+      cEls.custMonthNone.setAttribute("aria-pressed", onNone ? "true" : "false");
+    }
+  }
+
   function nextRecordNumber() {
     return nextQuoteNumber();
   }
@@ -13935,9 +14072,11 @@
 
   var cEls = {};
   function custInit() {
-    ["custBody", "custEmpty", "custCount", "custTotal", "custCost", "custCostNote", "custProfit", "custSearch", "custTable", "custCompleted", "custCompletedNote", "custFoot"]
+    ["custBody", "custEmpty", "custCount", "custTotal", "custCost", "custCostNote", "custProfit", "custSearch", "custTable", "custCompleted", "custCompletedNote", "custFoot",
+      "custMonthPanel", "custMonthPrev", "custMonthNext", "custMonthTitle", "custMonthNone", "custMonthCount", "custMonthValue", "custMonthCost", "custMonthProfit"]
       .forEach(function (id) { cEls[id] = document.getElementById(id); });
     ui.custShowCompleted = readCustShowCompleted();
+    if (ui.custDpMonthKey === undefined) ui.custDpMonthKey = "";
   }
 
   /* One search test, used both for the list and for the empty-state message, so
@@ -16705,6 +16844,7 @@
       /* Red only when the shop is actually losing money on the whole book. */
       cEls.custProfit.classList.toggle("is-loss", money_.profit < 0);
     }
+    renderCustomerMonthPreview();
     if (demandModal.open) renderDemandSummary();
     if (costModal.open) renderCostBreakdown();
 
@@ -16932,28 +17072,25 @@
     var html = "<section class=\"demand-section\"><h3>Totals</h3><ul class=\"demand-list\">";
     html += costListRow("Total filament", gramsLoose(summary.grams));
     html += costListRow("Total print time", minutes(summary.minutes));
-    html += costListRowWithTip(
-      "Filament cost",
-      money(summary.material),
-      "What those grams cost at each quote's rates. Set this aside to restock filament."
-    );
-    html += costListRowWithTip(
-      "Electricity",
-      money(summary.electricity),
-      "Power used for the print hours. Set this aside for the electricity bill."
-    );
-    html += costListRowWithTip(
-      "Machine cost",
-      money(summary.machineCost),
-      "Printer wear and maintenance for those hours. Set this aside for the machines."
-    );
     html += costListRow("Manufacturing cost", money(summary.recomputedCost));
     html += "</ul></section>";
 
     html += "<section class=\"demand-section\"><h3>Cost breakdown</h3><ul class=\"demand-list\">";
-    html += alwaysCostRow("Material", summary.material);
-    html += alwaysCostRow("Electricity", summary.electricity);
-    html += alwaysCostRow("Machine cost", summary.machineCost);
+    html += costListRowWithTip(
+      "Material",
+      money(summary.material || 0),
+      "What those grams cost at each quote's rates. Set this aside to restock filament."
+    );
+    html += costListRowWithTip(
+      "Electricity",
+      money(summary.electricity || 0),
+      "Power used for the print hours. Set this aside for the electricity bill."
+    );
+    html += costListRowWithTip(
+      "Machine cost",
+      money(summary.machineCost || 0),
+      "Printer wear and maintenance for those hours. Set this aside for the machines."
+    );
     html += alwaysCostRow("Labor", summary.labor);
     html += costRowIfPositive("Design / setup", summary.design);
     html += costRowIfPositive("Hardware / inserts", summary.hardware);
@@ -17065,6 +17202,34 @@
       } else if (active === last || !costEls.card.contains(active)) {
         ev.preventDefault(); first.focus();
       }
+    });
+    if (cEls.custMonthPrev) cEls.custMonthPrev.addEventListener("click", function () {
+      var book = customerDpMonthBook();
+      var keys = (book.months || []).map(function (m) { return m.key; });
+      if (!keys.length) return;
+      if (ui.custDpMonthKey === "__none__") {
+        ui.custDpMonthKey = keys[keys.length - 1];
+      } else {
+        var i = keys.indexOf(ui.custDpMonthKey);
+        if (i >= 0 && i < keys.length - 1) ui.custDpMonthKey = keys[i + 1];
+      }
+      renderCustomerMonthPreview();
+    });
+    if (cEls.custMonthNext) cEls.custMonthNext.addEventListener("click", function () {
+      var book = customerDpMonthBook();
+      var keys = (book.months || []).map(function (m) { return m.key; });
+      if (!keys.length) return;
+      if (ui.custDpMonthKey === "__none__") {
+        ui.custDpMonthKey = keys[0];
+      } else {
+        var i = keys.indexOf(ui.custDpMonthKey);
+        if (i > 0) ui.custDpMonthKey = keys[i - 1];
+      }
+      renderCustomerMonthPreview();
+    });
+    if (cEls.custMonthNone) cEls.custMonthNone.addEventListener("click", function () {
+      ui.custDpMonthKey = "__none__";
+      renderCustomerMonthPreview();
     });
     cEls.custSearch.addEventListener("input", function (ev) {
       ui.custSearch = ev.target.value;
