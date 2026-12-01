@@ -1,0 +1,89 @@
+# Quote status milestone dates
+
+Approved 2026-12-02. Built the same day.
+
+## Problem
+
+Order / payment / delivery / production statuses on a quotation were current
+values only. There was no record of when each milestone was reached, so older
+orders and late updates (paid Dec 1, marked Dec 3) could not be reconstructed
+from the database. `app_state` remains one JSONB row; this feature adds fields
+on each quote, not a history table.
+
+## Decision
+
+**First day a non-Pending status was reached**, with a calendar override.
+
+- Pending is the start state and has no date.
+- Changing the dropdown to a milestone stamps **today** on that step and on
+  every earlier empty step (so Pending → Delivered fills Booking, In transit,
+  and Delivered with the same day).
+- Reaching the same milestone again does **not** overwrite the stamp.
+- The date input beside the dropdown can set any ISO day for the **currently
+  selected** milestone (backfill / late updates).
+- Switching the dropdown to an earlier step shows that step's stamp so it can
+  be edited without a separate history UI.
+
+Last-change was rejected: toggling Booking ↔ Pending would erase a corrected
+business date.
+
+## UI
+
+Quotation card: two-by-two grid. Each cell is status select + date input.
+
+| Row | Left | Right |
+| --- | --- | --- |
+| 1 | Order + date | Payment + date |
+| 2 | Delivery + date | Production + date |
+
+Pending disables and clears the visible date field; stored stamps for other
+steps remain.
+
+## Data
+
+On each quote:
+
+```json
+"statusDates": {
+  "order": { "Quote Sent": "2026-12-01" },
+  "payment": { "DP paid": "2026-12-01", "Fully Paid": "2026-12-03" },
+  "delivery": { "Booking": "2026-12-02", "In transit": "2026-12-02", "Delivered": "2026-12-02" },
+  "production": { "Started": "2026-12-01", "Done": "2026-12-02" }
+}
+```
+
+Legacy keys rename on read: `Sent to buyer` → `Quote Sent`, `Paid` →
+`Fully Paid`.
+
+Helpers live in `lib/shop-model.mjs` (injected into the client):
+`STATUS_DATE_STEPS`, `normalizeStatusDates`, `statusDateFor`,
+`applyStatusProgression`, `overrideStatusDate`, `mergeStatusDates`.
+
+## Merge
+
+`mergeStatusDates` runs in `writeState` after cost-snapshot merge. A write that
+omits `statusDates` or omits a milestone keeps the stored stamp. An incoming
+ISO date for a milestone wins so calendar backfill sticks. Same “behind page
+must not destroy data” rule as `costSnapshot` / `costHistory`.
+
+## Out of scope
+
+- Customers table columns for these dates (hover tip on the status pill instead)
+- Full audit log of every toggle
+- Auto-stamping older settled quotes on Update Quote (would invent today)
+- Notion hub acceptance (recommendation until the hub marks it built)
+
+## Customers tip
+
+When the current status has a milestone date, the customers-table pill is a
+`pin-tip` and shows that day on hover/focus. Pending and unstamped milestones
+stay plain pills.
+
+## Seams
+
+- Model: `lib/shop-model.mjs` status-date helpers + tests in
+  `tests/shop-model.test.mjs`
+- Persist merge: `lib/state.ts` → `mergeStatusDates`
+- UI / stamp on change: `webapp/index.html` quotation status row, production
+  board / print completion paths that move `productionStatus`
+- Customers hover: `customerStatusPill` in `webapp/index.html`

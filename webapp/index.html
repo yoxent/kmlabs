@@ -64,7 +64,10 @@
     line-height:1.5;
     -webkit-font-smoothing:antialiased;
   }
-  .wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+  /* Customers needs ~1290px for its columns (Actions included) without a
+     sideways scroll; 1240 left a ~90px clip while large desktops still had
+     unused side margin. 1400 keeps the centred shell and clears the table. */
+  .wrap{max-width:1400px;margin:0 auto;padding:0 20px}
 
   /* ---------- header ---------- */
   .topbar{background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
@@ -348,6 +351,9 @@
   .printer-tools{margin-top:12px}
   .printer-pick{max-width:280px;margin:0 0 12px}
   .grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 16px}
+  /* Status + milestone date share one cell so four statuses fit two rows. */
+  .status-row{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(7.5rem,0.9fr);gap:8px;align-items:center}
+  .status-row input[type="date"]:disabled{opacity:.55;cursor:not-allowed}
   .field{display:flex;flex-direction:column;gap:5px;min-width:0}
   .field label{font-size:12px;color:var(--km-muted);font-weight:500;display:flex;align-items:center;gap:4px}
   .field label .tip{color:var(--muted-2);font-weight:400}
@@ -2019,6 +2025,9 @@
   .stat.on{background:var(--green-soft);border-color:color-mix(in oklch, var(--green) 35%, var(--card));color:var(--green)}
   .stat.mid{background:var(--amber-soft);border-color:color-mix(in oklch, var(--amber) 35%, var(--card));color:var(--amber)}
   .stat.off{background:var(--grey-soft);border-color:var(--line);color:var(--grey)}
+  /* Milestone date tip on a status pill: help cursor only, no dotted underline. */
+  table.cust .stat.pin-tip{cursor:help;position:relative;text-decoration:none}
+  table.cust .stat .sect-tip-box{font-weight:500;letter-spacing:0;text-transform:none}
 
   /* ---------- production line ---------- */
   /* The order is the unit that gets scheduled, so the customer and the products
@@ -2130,13 +2139,17 @@
   .prod-colors-mark{display:inline-flex}
   .prod-colors-list{display:flex;flex-direction:column;gap:2px;margin:3px 0 1px 14px}
   .prod-colors-row{
-    display:flex;align-items:center;gap:6px;min-width:0;width:fit-content;max-width:100%;
+    display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;width:100%;max-width:100%;
     font-size:12px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--ink-2);
   }
   .prod-colors-row .prod-run-check{min-height:0}
   .prod-colors-row .colorway-dots{flex:none}
   .prod-colors-row .colorway-text{flex:0 1 auto;min-width:0;max-width:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .prod-colors-row .colorway-x{flex:none}
+  .prod-colors-row .prod-set-date{
+    margin-left:auto;padding:4px 6px;font-size:12px;border-radius:var(--radius-sm);
+    min-width:8.25rem;flex:0 0 auto;
+  }
   /* An open row is one swatch beside its colour name and part, then the next
      colour, then the quantity. The part is muted so the colour still leads. */
   .prod-colors-row .prod-color-bit{display:inline-flex;align-items:center;gap:4px;min-width:0}
@@ -2471,6 +2484,7 @@
   }
   @media (max-width:520px){
     .grid-2,.grid-3{grid-template-columns:1fr}
+    .status-row{grid-template-columns:1fr}
     .prod-top > .field:first-child{flex-basis:100%}
     .top-actions{width:100%}
     .top-actions .btn{flex:1;justify-content:center}
@@ -3018,45 +3032,65 @@
                 <p class="note">Numbered KT00001, apart from real quotes. Left out of recorded orders, total value, manufacturing cost, and profit.</p>
               </div>
 
-              <div class="grid-3" style="margin-top:12px">
+              <div class="grid-2" style="margin-top:12px">
                 <div class="field">
                   <label for="qOrderStatus">Order status</label>
-                  <div class="ctl">
-                    <select id="qOrderStatus">
-                      <option value="Pending">Pending</option>
-                      <option value="Quote Sent">Quote Sent</option>
-                    </select>
+                  <div class="status-row">
+                    <div class="ctl">
+                      <select id="qOrderStatus">
+                        <option value="Pending">Pending</option>
+                        <option value="Quote Sent">Quote Sent</option>
+                      </select>
+                    </div>
+                    <div class="ctl">
+                      <input type="date" id="qOrderStatusDate" aria-label="Order status date" />
+                    </div>
                   </div>
                 </div>
                 <div class="field">
                   <label for="qPayStatus">Payment status</label>
-                  <div class="ctl">
-                    <select id="qPayStatus">
-                      <option value="Pending">Pending</option>
-                      <option value="DP paid">DP paid</option>
-                      <option value="Fully Paid">Fully Paid</option>
-                    </select>
+                  <div class="status-row">
+                    <div class="ctl">
+                      <select id="qPayStatus">
+                        <option value="Pending">Pending</option>
+                        <option value="DP paid">DP paid</option>
+                        <option value="Fully Paid">Fully Paid</option>
+                      </select>
+                    </div>
+                    <div class="ctl">
+                      <input type="date" id="qPayStatusDate" aria-label="Payment status date" />
+                    </div>
                   </div>
                 </div>
                 <div class="field">
                   <label for="qDeliveryStatus">Delivery status</label>
-                  <div class="ctl">
-                    <select id="qDeliveryStatus">
-                      <option value="Pending">Pending</option>
-                      <option value="Booking">Booking</option>
-                      <option value="In transit">In transit</option>
-                      <option value="Delivered">Delivered</option>
-                    </select>
+                  <div class="status-row">
+                    <div class="ctl">
+                      <select id="qDeliveryStatus">
+                        <option value="Pending">Pending</option>
+                        <option value="Booking">Booking</option>
+                        <option value="In transit">In transit</option>
+                        <option value="Delivered">Delivered</option>
+                      </select>
+                    </div>
+                    <div class="ctl">
+                      <input type="date" id="qDeliveryStatusDate" aria-label="Delivery status date" />
+                    </div>
                   </div>
                 </div>
                 <div class="field">
                   <label for="qProductionStatus">Production status</label>
-                  <div class="ctl">
-                    <select id="qProductionStatus">
-                      <option value="Pending">Pending</option>
-                      <option value="Started">Started</option>
-                      <option value="Done">Done</option>
-                    </select>
+                  <div class="status-row">
+                    <div class="ctl">
+                      <select id="qProductionStatus">
+                        <option value="Pending">Pending</option>
+                        <option value="Started">Started</option>
+                        <option value="Done">Done</option>
+                      </select>
+                    </div>
+                    <div class="ctl">
+                      <input type="date" id="qProductionStatusDate" aria-label="Production status date" />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -4310,6 +4344,8 @@
          production date, because a date passing does not mean the work was
          done. */
       productionStatus: normalizeProductionStatus(q.productionStatus),
+      /* First day each non-Pending status was reached (calendar-overridable). */
+      statusDates: normalizeStatusDates(q.statusDates),
       /* Prints marked finished on the production line or calendar. Each key is
          one part of one colour with one text. By Color, By Customer, By Product,
          and the calendar all read and write this list. Absent means none done. */
@@ -4553,6 +4589,41 @@
      the whole process, so unfinished-work warnings no longer belong on it. */
   function isSettled(q) {
     return isCompleted(q) && productionStatusOf(q) === "Done";
+  }
+
+  /* First day a status was reached. Pending has none; a jump fills skipped
+     steps with the same day; the calendar can override any stamp. */
+  function stampQuoteStatus(q, track, status) {
+    if (!q) return;
+    q.statusDates = applyStatusProgression(q.statusDates, track, status, todayISO());
+  }
+  function syncStatusDateFields(q) {
+    [
+      ["order", q && q.orderStatus || ORDER_STATUSES[0], qEls.qOrderStatusDate],
+      ["payment", q && q.payStatus || PAY_STATUSES[0], qEls.qPayStatusDate],
+      ["delivery", q && q.deliveryStatus || DELIVERY_STATUSES[0], qEls.qDeliveryStatusDate],
+      ["production", productionStatusOf(q), qEls.qProductionStatusDate]
+    ].forEach(function (pair) {
+      var el = pair[2];
+      if (!el) return;
+      var steps = STATUS_DATE_STEPS[pair[0]] || [];
+      var pending = steps.indexOf(pair[1]) < 0;
+      el.disabled = pending;
+      setIfIdle(el, pending ? "" : statusDateFor(q, pair[0], pair[1]));
+    });
+  }
+  function readStatusDateFieldsInto(q) {
+    if (!q) return;
+    [
+      ["order", q.orderStatus, qEls.qOrderStatusDate],
+      ["payment", q.payStatus, qEls.qPayStatusDate],
+      ["delivery", q.deliveryStatus, qEls.qDeliveryStatusDate],
+      ["production", productionStatusOf(q), qEls.qProductionStatusDate]
+    ].forEach(function (pair) {
+      var el = pair[2];
+      if (!el || !el.value) return;
+      q.statusDates = overrideStatusDate(q.statusDates, pair[0], pair[1], el.value);
+    });
   }
   function completedRecords() {
     return state.quotes.filter(isCompleted);
@@ -9579,7 +9650,7 @@
 
   var qEls = {};
   function qInit() {
-    ["qBuyer","qDeliveryMode","qNumberText","qDate","qDeliveryDate","qNotes","qPacking","qRushFee","qShipping","qFeeFold","qFeeToggle","qFeeBody","qFeeSummary","qSpecialFold","qSpecialToggle","qSpecialBody","qSpecialList","qSpecialSummary","qAddSpecial","qLines","qGrand","qPreview","qLineCount","qSavedSearch","qSavedPick","qSavedList","qSavedToggle","qShowNumber","qShowProduction","qShowDiscount","qShowColors","qShowPrint","qShowSpecialRequest","qShowNotes","qIsTest","qDeleteSaved","qOrderStatus","qPayStatus","qDeliveryStatus","qProductionStatus","qClientFold","qClientToggle","qClientBody","qContact","qAddress","qSocials","qAddSocial","qQuoteCard","qQuoteToggle","qQuoteBody","qBuyerCard","qBuyerToggle","qBuyerBody"]
+    ["qBuyer","qDeliveryMode","qNumberText","qDate","qDeliveryDate","qNotes","qPacking","qRushFee","qShipping","qFeeFold","qFeeToggle","qFeeBody","qFeeSummary","qSpecialFold","qSpecialToggle","qSpecialBody","qSpecialList","qSpecialSummary","qAddSpecial","qLines","qGrand","qPreview","qLineCount","qSavedSearch","qSavedPick","qSavedList","qSavedToggle","qShowNumber","qShowProduction","qShowDiscount","qShowColors","qShowPrint","qShowSpecialRequest","qShowNotes","qIsTest","qDeleteSaved","qOrderStatus","qOrderStatusDate","qPayStatus","qPayStatusDate","qDeliveryStatus","qDeliveryStatusDate","qProductionStatus","qProductionStatusDate","qClientFold","qClientToggle","qClientBody","qContact","qAddress","qSocials","qAddSocial","qQuoteCard","qQuoteToggle","qQuoteBody","qBuyerCard","qBuyerToggle","qBuyerBody"]
       .forEach(function (id) { qEls[id] = document.getElementById(id); });
     /* The recorded-cost mark carries a pinned tip, because the line list is
        rebuilt and a plain tooltip would be cut off by the panel. */
@@ -9790,6 +9861,7 @@
     setIfIdle(qEls.qPayStatus, q.payStatus || PAY_STATUSES[0]);
     setIfIdle(qEls.qDeliveryStatus, q.deliveryStatus || DELIVERY_STATUSES[0]);
     setIfIdle(qEls.qProductionStatus, productionStatusOf(q));
+    syncStatusDateFields(q);
     syncSaveQuoteButton();
     renderQuoteLines();
     renderQuoteSavedList();
@@ -12995,25 +13067,39 @@
     }
 
     /* statuses are edited on the quote, then persisted when the record is saved */
-    [["qOrderStatus", "orderStatus"], ["qPayStatus", "payStatus"], ["qDeliveryStatus", "deliveryStatus"], ["qProductionStatus", "productionStatus"]]
-      .forEach(function (pair) {
-        if (!qEls[pair[0]]) return;
-        qEls[pair[0]].addEventListener("change", function () {
-          var q = ensureCurrentQuote();
-          q[pair[1]] = pair[1] === "productionStatus"
-            ? normalizeProductionStatus(qEls[pair[0]].value)
-            : qEls[pair[0]].value;
-          /* The editor's Production dropdown and the board's checkboxes are the
-             same state. Done ticks every print here too, so the two never
-             disagree about what is finished. */
-          if (pair[1] === "productionStatus" && q.productionStatus === "Done") completeAllPrints(q);
-          save();
-          /* The table, the production line, and the day's load all read this
-             value, so they repaint with it. */
-          renderQuotePreview();
-          renderCustomers();
-        });
+    [
+      ["qOrderStatus", "orderStatus", "order", "qOrderStatusDate"],
+      ["qPayStatus", "payStatus", "payment", "qPayStatusDate"],
+      ["qDeliveryStatus", "deliveryStatus", "delivery", "qDeliveryStatusDate"],
+      ["qProductionStatus", "productionStatus", "production", "qProductionStatusDate"]
+    ].forEach(function (pair) {
+      if (!qEls[pair[0]]) return;
+      qEls[pair[0]].addEventListener("change", function () {
+        var q = ensureCurrentQuote();
+        q[pair[1]] = pair[1] === "productionStatus"
+          ? normalizeProductionStatus(qEls[pair[0]].value)
+          : qEls[pair[0]].value;
+        stampQuoteStatus(q, pair[2], q[pair[1]]);
+        /* The editor's Production dropdown and the board's checkboxes are the
+           same state. Done ticks every print here too, so the two never
+           disagree about what is finished. */
+        if (pair[1] === "productionStatus" && q.productionStatus === "Done") completeAllPrints(q);
+        syncStatusDateFields(q);
+        save();
+        /* The table, the production line, and the day's load all read this
+           value, so they repaint with it. */
+        renderQuotePreview();
+        renderCustomers();
       });
+      var dateEl = qEls[pair[3]];
+      if (!dateEl) return;
+      dateEl.addEventListener("change", function () {
+        var q = ensureCurrentQuote();
+        var status = pair[1] === "productionStatus" ? productionStatusOf(q) : (q[pair[1]] || "");
+        q.statusDates = overrideStatusDate(q.statusDates, pair[2], status, dateEl.value);
+        save();
+      });
+    });
 
     /* A quantity the box is still holding. Empty and zero are mid-edit: the
        field has to be clearable, the way the price box is, so a minimum is
@@ -13480,8 +13566,8 @@
     var q = ensureCurrentQuote();
     var existing = findRecord(q.id);
     if (!existing || isCompleted(existing)) return null;
-    var nextBuyer = String(qEls.qBuyer.value || "").trim();
-    var prevBuyer = String(existing.buyer || "").trim();
+    var nextBuyer = titleCaseName(qEls.qBuyer.value);
+    var prevBuyer = titleCaseName(existing.buyer);
     if (!nextBuyer || nextBuyer === prevBuyer) return null;
     return { existing: existing, nextBuyer: nextBuyer, prevBuyer: prevBuyer };
   }
@@ -13514,6 +13600,7 @@
     q.payStatus = PAY_STATUSES[0];
     q.deliveryStatus = DELIVERY_STATUSES[0];
     q.productionStatus = normalizeProductionStatus("");
+    q.statusDates = {};
     q.completedPrints = [];
     /* A new order is costed fresh at its own first save; the previous order's
        recorded cost and its trail describe a different sale. */
@@ -13528,6 +13615,7 @@
     if (qEls.qPayStatus) qEls.qPayStatus.value = PAY_STATUSES[0];
     if (qEls.qDeliveryStatus) qEls.qDeliveryStatus.value = DELIVERY_STATUSES[0];
     if (qEls.qProductionStatus) qEls.qProductionStatus.value = normalizeProductionStatus("");
+    syncStatusDateFields(q);
     return saveQuote();
   }
 
@@ -13614,7 +13702,8 @@
       return { record: existing, created: false, blocked: true, message: blockedMsg };
     }
 
-    q.buyer = qEls.qBuyer.value;
+    q.buyer = titleCaseName(qEls.qBuyer.value);
+    if (qEls.qBuyer && qEls.qBuyer.value !== q.buyer) qEls.qBuyer.value = q.buyer;
     q.deliveryMode = DELIVERY_MODES.indexOf(qEls.qDeliveryMode.value) >= 0 ? qEls.qDeliveryMode.value : "";
     q.contact = qEls.qContact ? qEls.qContact.value : (q.contact || "");
     q.address = qEls.qAddress ? qEls.qAddress.value : (q.address || "");
@@ -13636,6 +13725,9 @@
     q.payStatus = qEls.qPayStatus.value || PAY_STATUSES[0];
     q.deliveryStatus = qEls.qDeliveryStatus.value || DELIVERY_STATUSES[0];
     q.productionStatus = normalizeProductionStatus(qEls.qProductionStatus && qEls.qProductionStatus.value);
+    /* Calendar overrides only. Auto-stamps happen on dropdown/board changes so
+       Update Quote does not invent today's date for older settled orders. */
+    readStatusDateFieldsInto(q);
 
     if (isUpdate) {
       /* keep the record's own number; it never changes on re-save */
@@ -14842,6 +14934,41 @@
     });
   }
 
+  /* Print minutes for one colour set (for day capacity when that set is dated). */
+  function minutesForPrintKeys(q, printKeys) {
+    var want = {};
+    (printKeys || []).forEach(function (k) { if (k) want[k] = true; });
+    if (!Object.keys(want).length) return 0;
+    var total = 0;
+    (q && q.lines || []).forEach(function (line) {
+      lineColorPieces(line).forEach(function (piece) {
+        if (!piece || !piece.qty) return;
+        if (!want[piecePrintKey(piece)]) return;
+        total += partRunMinutes(line, piece);
+      });
+    });
+    return total;
+  }
+
+  function productionSetDateInput(q, printKeys) {
+    if (!q || !printKeys || !printKeys.length) return "";
+    var setKey = productionSetKey(printKeys);
+    var entry = productionEntryForSet(q, setKey);
+    var day = entry && isIsoDate(entry.date) ? entry.date : "";
+    var latest = q.deliveryDate ? lastProductionDate(q.deliveryDate, state.inputs.productionSoonDays) : "";
+    var stale = day && q.deliveryDate && !productionDateAllowed(day, q.deliveryDate, state.inputs.productionSoonDays, q.date);
+    return "<input type=\"date\" class=\"prod-set-date" + (stale ? " is-stale" : "") + "\""
+      + " value=\"" + esc(day) + "\""
+      + (q.date ? " min=\"" + esc(q.date) + "\"" : "")
+      + (latest ? " max=\"" + esc(latest) + "\"" : "")
+      + " data-prod-set-date=\"" + esc(q.id) + "\""
+      + " data-prod-set-keys=\"" + esc(printKeys.join("\u001e")) + "\""
+      + " aria-label=\"Production date for this colour set\""
+      + (stale ? " title=\"" + esc(productionDateHint(day, q)) + "\"" : "")
+      + (!q.deliveryDate ? " disabled title=\"Set a delivery date first\"" : "")
+      + " />";
+  }
+
   function productionColorHtml(q, line) {
     if (!quoteColorText(line)) return "";
     var entries = productionColorEntries(q, line);
@@ -14855,6 +14982,7 @@
     if (extra > 0) marks += "<span class=\"color-more\">+" + extra + "</span>";
     var rows = entries.map(function (entry) {
       var check = "";
+      var date = "";
       if (q && entry.printKeys && entry.printKeys.length) {
         check = "<label class=\"prod-run-check\">"
           + "<input type=\"checkbox\" data-prod-prints=\"" + esc(entry.printKeys.join("\u001e")) + "\""
@@ -14862,9 +14990,10 @@
           + (entry.done ? " checked" : "")
           + " aria-label=\"Mark color set complete\">"
           + "</label>";
+        date = productionSetDateInput(q, entry.printKeys);
       }
       return "<div class=\"prod-colors-row" + (entry.done ? " is-done" : "") + "\">"
-        + check + entry.row + "</div>";
+        + check + entry.row + date + "</div>";
     }).join("");
     return "<details class=\"prod-colors\"" + (PROD_COLOR_CLOSED[key] ? "" : " open")
       + " data-prod-colors=\"" + esc(key) + "\">"
@@ -14936,60 +15065,34 @@
   }
 
   function productionDatesHtml(q) {
-    var entries = Array.isArray(q.production) ? q.production : [];
+    var entries = normalizeProductionEntries(q && q.production);
     var allocated = quoteScheduledMinutes(q);
     var need = productionNeed(q).minutes;
-    var latest = q.deliveryDate ? lastProductionDate(q.deliveryDate, state.inputs.productionSoonDays) : "";
+    var legacy = entries.filter(function (e) { return e && !e.setKey && isIsoDate(e.date); });
     var html = "<div class=\"prod-dates\">";
     if (!q.deliveryDate) {
       html += "<span class=\"prod-hint\">Set a delivery date first.</span>";
-    } else {
-      if (!entries.length) {
-        html += "<span class=\"prod-hint\">Not scheduled</span>";
-      }
-      entries.forEach(function (e) {
-        var dated = isIsoDate(e.date);
-        var stale = dated && !productionDateAllowed(e.date, q.deliveryDate, state.inputs.productionSoonDays, q.date);
-        var full = dated && productionDayFull(e.date, productionDayLoad(q.id, e.id), capacityMinutes());
-        html += "<div class=\"prod-date-row\">"
-          + "<input type=\"date\" value=\"" + esc(dated ? e.date : "") + "\" max=\"" + esc(latest) + "\""
-          + (q.date ? " min=\"" + esc(q.date) + "\"" : "")
-          + (stale || full ? " class=\"is-stale\"" : "")
-          + " data-prod-date=\"" + esc(q.id) + ":" + esc(e.id) + "\" aria-label=\"Production date\""
-          + (stale ? " title=\"" + esc(productionDateHint(e.date, q)) + "\""
-            : (full ? " title=\"This day is already fully booked\"" : "")) + " />"
-          + "<input type=\"number\" class=\"pmins\" min=\"0\" step=\"5\" value=\"" + Math.round(num(e.minutes, 0)) + "\""
-          + " data-prod-mins=\"" + esc(q.id) + ":" + esc(e.id) + "\" aria-label=\"Minutes booked on this date\" />"
-          + "<span class=\"punit\">min</span>"
-          + "<button class=\"btn icon btn-x danger\" type=\"button\" data-prod-del=\"" + esc(q.id) + ":" + esc(e.id) + "\" aria-label=\"Remove this production date\">×</button>"
-          + "</div>";
-        if (!dated) {
-          var left = dayMinutesLeft(latest, productionDayLoad(q.id, e.id), capacityMinutes());
-          html += "<div class=\"prod-hint\">Pick a date between " + esc(formatQuoteDate(q.date))
-            + " and " + esc(formatQuoteDate(latest))
-            + (left > 0 ? " · " + minutes(left) + " left on the last day" : "") + "</div>";
-        }
-      });
-      var openRow = entries.filter(function (e) { return !isIsoDate(e.date); })[0];
-      if (openRow) {
-        var fullDays = productionFullDays(q.id, openRow.id, latest);
-        if (fullDays.length) {
-          html += "<div class=\"prod-hint\">Full, not offered: " + esc(fullDays.slice(0, 3).join(", "))
-            + (fullDays.length > 3 ? " and " + (fullDays.length - 3) + " more" : "") + "</div>";
-        }
-      }
-      var anyStale = entries.some(function (e) { return isIsoDate(e.date) && !productionDateAllowed(e.date, q.deliveryDate, state.inputs.productionSoonDays, q.date); });
-      if (anyStale) {
-        html += "<div class=\"prod-meter over\">Move this date into the allowed window</div>";
-      }
-      if (need > 0) {
-        html += "<div class=\"prod-meter" + (allocated > need ? " over" : "") + "\">"
-          + (allocated > need
-            ? "Over by " + minutes(allocated - need)
-            : "Booked " + minutes(allocated) + " of " + minutes(need))
-          + "</div>";
-      }
-      html += "<button class=\"btn small prod-add\" type=\"button\" data-prod-add=\"" + esc(q.id) + "\">Add date</button>";
+    } else if (!quoteHasSchedule(q)) {
+      html += "<span class=\"prod-hint\">Not scheduled</span>";
+      html += "<div class=\"prod-hint\">Pick a date on each colour set, or tick a set to stamp today.</div>";
+    }
+    legacy.forEach(function (e) {
+      html += "<div class=\"prod-date-row\">"
+        + "<input type=\"date\" value=\"" + esc(e.date) + "\""
+        + " data-prod-date=\"" + esc(q.id) + ":" + esc(e.id) + "\" aria-label=\"Legacy production date\" />"
+        + "<span class=\"punit\">" + esc(minutes(nonNeg(e.minutes))) + "</span>"
+        + "<button class=\"btn icon btn-x danger\" type=\"button\" data-prod-del=\"" + esc(q.id) + ":" + esc(e.id) + "\" aria-label=\"Remove legacy production date\">×</button>"
+        + "</div>";
+    });
+    if (legacy.length) {
+      html += "<div class=\"prod-hint\">Old order-level dates. Clear them after colour sets have their own days.</div>";
+    }
+    if (need > 0) {
+      html += "<div class=\"prod-meter" + (allocated > need ? " over" : "") + "\">"
+        + (allocated > need
+          ? "Over by " + minutes(allocated - need)
+          : "Booked " + minutes(allocated) + " of " + minutes(need))
+        + "</div>";
     }
     html += "</div>";
     return html;
@@ -15296,11 +15399,13 @@
     if (!q) return;
     var next = normalizeProductionStatus(value);
     q.productionStatus = next;
+    stampQuoteStatus(q, "production", next);
     /* Choosing Done is a statement that the work is finished, so every print
        is ticked with it. A quote with nothing to tick is left alone. */
     if (next === "Done") completeAllPrints(q);
     if (state.current && state.current.id === q.id && state.current !== q) {
       state.current.productionStatus = q.productionStatus;
+      state.current.statusDates = normalizeStatusDates(q.statusDates);
       if (next === "Done") state.current.completedPrints = normalizeCompletedPrints(q.completedPrints).slice();
     }
     save();
@@ -15368,6 +15473,7 @@
     if (all) q.productionStatus = "Done";
     else if (status === "Done") q.productionStatus = "Started";
     else if (any && status === "Pending") q.productionStatus = "Started";
+    if (q.productionStatus !== status) stampQuoteStatus(q, "production", q.productionStatus);
   }
   function setProductionPrints(keys, ownerIds, checked) {
     var list = (keys || []).filter(Boolean);
@@ -15375,17 +15481,33 @@
     (ownerIds || []).forEach(function (id) {
       var q = findRecord(id);
       if (!q) return;
+      /* By Color may pass a merged key list; only keys that belong on this
+         order become its colour-set schedule. */
+      var mine = list.filter(function (key) {
+        return quotePrintKeys(q).indexOf(key) >= 0;
+      });
+      if (!mine.length) mine = list.slice();
+      var setKey = productionSetKey(mine);
+      /* Minutes before the tick: after completion those pieces read as 0 open. */
+      var setMins = minutesForPrintKeys(q, mine);
       var next = normalizeCompletedPrints(q.completedPrints);
-      list.forEach(function (key) {
+      mine.forEach(function (key) {
         var at = next.indexOf(key);
         if (checked && at < 0) next.push(key);
         if (!checked && at >= 0) next.splice(at, 1);
       });
       q.completedPrints = next;
       applyPrintCompletion(q);
+      if (checked) {
+        upsertProductionSetSchedule(q, setKey, todayISO(), setMins, false);
+      } else {
+        clearProductionSetSchedule(q, setKey);
+      }
       if (state.current && state.current.id === q.id && state.current !== q) {
         state.current.completedPrints = next.slice();
         state.current.productionStatus = q.productionStatus;
+        state.current.statusDates = normalizeStatusDates(q.statusDates);
+        state.current.production = normalizeProductionEntries(q.production);
       }
     });
     save();
@@ -15393,6 +15515,43 @@
     renderCalendar();
     renderCustomers();
     renderQuote();
+  }
+
+  function setProductionSetDate(quoteId, printKeys, value) {
+    var q = findRecord(quoteId);
+    if (!q) return false;
+    var keys = (printKeys || []).filter(Boolean);
+    var setKey = productionSetKey(keys);
+    if (!setKey) return false;
+    var day = String(value || "").trim();
+    if (!day) {
+      clearProductionSetSchedule(q, setKey);
+      if (state.current && state.current.id === q.id && state.current !== q) {
+        state.current.production = normalizeProductionEntries(q.production);
+      }
+      save();
+      renderProduction();
+      renderCalendar();
+      return true;
+    }
+    if (!productionDateAllowed(day, q.deliveryDate, state.inputs.productionSoonDays, q.date)) {
+      toast(productionDateHint(day, q) || "That production date is not allowed");
+      return false;
+    }
+    var entry = productionEntryForSet(q, setKey);
+    var load = productionDayLoad(q.id, entry && entry.id);
+    if (productionDayFull(day, load, capacityMinutes()) && !(entry && entry.date === day)) {
+      toast("This day is already fully booked");
+      return false;
+    }
+    upsertProductionSetSchedule(q, setKey, day, minutesForPrintKeys(q, keys), true);
+    if (state.current && state.current.id === q.id && state.current !== q) {
+      state.current.production = normalizeProductionEntries(q.production);
+    }
+    save();
+    renderProduction();
+    renderCalendar();
+    return true;
   }
   function setProductionPrint(key, ownerIds, checked) {
     if (!key) return;
@@ -15604,6 +15763,17 @@
       var el = ev.target;
       if (!el || !el.getAttribute) return;
       if (applyProductionPrintInput(el)) return;
+      var setDateRef = el.getAttribute("data-prod-set-date");
+      if (setDateRef) {
+        var setKeys = (el.getAttribute("data-prod-set-keys") || "").split("\u001e");
+        var setOk = setProductionSetDate(setDateRef, setKeys, el.value);
+        if (setOk === false) {
+          var setQ = findRecord(setDateRef);
+          var setEntry = productionEntryForSet(setQ, productionSetKey(setKeys));
+          el.value = setEntry && setEntry.date ? setEntry.date : "";
+        }
+        return;
+      }
       var dateRef = el.getAttribute("data-prod-date");
       if (dateRef) {
         var parts = dateRef.split(":");
@@ -15699,6 +15869,39 @@
       if (e && e.date === iso) total += nonNeg(e.minutes);
     });
     return total;
+  }
+  /* Plain labels for colour sets booked on this day, for the chip hover. */
+  function calendarProductionSetLabel(q, setKey) {
+    var want = {};
+    String(setKey || "").split("\u001e").forEach(function (k) { if (k) want[k] = true; });
+    if (!Object.keys(want).length) return "";
+    var parts = [];
+    (q && q.lines || []).forEach(function (line) {
+      var colors = [];
+      lineColorPieces(line).forEach(function (piece) {
+        if (!piece || !want[piecePrintKey(piece)]) return;
+        var name = String(piece.name || piece.hex || piece.part || "").trim();
+        if (name && colors.indexOf(name) < 0) colors.push(name);
+      });
+      if (!colors.length) return;
+      var item = String(line && line.name || "").trim() || "Item";
+      parts.push(item + " · " + colors.join(" + "));
+    });
+    return parts.join("; ");
+  }
+  function calendarProductionItemsOnDate(q, iso) {
+    var labels = [];
+    (q && q.production || []).forEach(function (e) {
+      if (!e || e.date !== iso) return;
+      if (e.setKey) {
+        var label = calendarProductionSetLabel(q, e.setKey);
+        if (label && labels.indexOf(label) < 0) labels.push(label);
+        return;
+      }
+      var legacy = "Order schedule";
+      if (labels.indexOf(legacy) < 0) labels.push(legacy);
+    });
+    return labels;
   }
   function calendarDayQuotes(iso) {
     return state.quotes.filter(function (q) { return q.deliveryDate === iso; }).sort(function (a, b) {
@@ -15970,9 +16173,13 @@
           + " data-cal-day=\"" + esc(iso) + "\">";
         html += "<div class=\"cal-num\">" + cell.getDate() + "</div>";
         made.forEach(function (q) {
+          var items = calendarProductionItemsOnDate(q, iso);
           html += calendarEventButton(q, "production", iso, calendarBuyerLabel(q),
-            "Production for " + calendarBuyerLabel(q) + " · " + minutes(calendarProductionMinutes(q, iso))
-              + " · " + calendarPayLabel(q) + " · drag to another day");
+            "Production for " + calendarBuyerLabel(q)
+              + " · " + minutes(calendarProductionMinutes(q, iso))
+              + " · " + calendarPayLabel(q)
+              + (items.length ? "\n" + items.join("\n") : "")
+              + "\nDrag to another day");
         });
         quotes.forEach(function (q) {
           var text = calendarEventLabel(q, quotes);
@@ -16373,6 +16580,22 @@
       + "</span></span>";
   }
 
+  /* Status pill in the customers table. When that milestone has a date, the
+     pill carries a pinned tip so hover/focus shows the day without a new column. */
+  function customerStatusPill(q, track, status, kindClass, toneKind) {
+    var label = status || "Pending";
+    var day = statusDateFor(q, track, label);
+    var classes = "stat " + kindClass + " " + statusTone(label, toneKind);
+    var lab = "<span class=\"stat-lab\">" + esc(label) + "</span>";
+    if (!day) return "<span class=\"" + classes + "\">" + lab + "</span>";
+    var tipId = "qStat-" + track + "-" + String(q && q.id || "").replace(/[^A-Za-z0-9_-]/g, "");
+    return "<span class=\"" + classes + " pin-tip tip-end\" tabindex=\"0\" aria-describedby=\"" + esc(tipId) + "\">"
+      + lab
+      + "<span class=\"sect-tip-box\" role=\"tooltip\" id=\"" + esc(tipId) + "\">"
+      + "<span>" + esc(formatQuoteDate(day)) + "</span>"
+      + "</span></span>";
+  }
+
   /* Shows a pinned tip at a spot measured from its text, flipping above it when
      there is no room below. Fixed positioning is what keeps a scrolled table
      from clipping it. */
@@ -16588,10 +16811,14 @@
          other than the default it starts at. "Pending" on all four is the state
          of a brand-new order, and four identical labels would push the two that
          matter — payment and delivery — further down the card. */
-      html += "<td class=\"col-status" + statusIsSet(q.orderStatus, ORDER_STATUSES) + "\" data-label=\"Order\"><span class=\"stat st-order " + statusTone(q.orderStatus, "order") + "\">" + esc(q.orderStatus || ORDER_STATUSES[0]) + "</span></td>";
-      html += "<td class=\"col-status" + statusIsSet(q.payStatus, PAY_STATUSES) + "\" data-label=\"Payment\"><span class=\"stat st-pay " + statusTone(q.payStatus, "pay") + "\">" + esc(q.payStatus || PAY_STATUSES[0]) + "</span></td>";
-      html += "<td class=\"col-status" + statusIsSet(q.deliveryStatus, DELIVERY_STATUSES) + "\" data-label=\"Delivery status\"><span class=\"stat st-del " + statusTone(q.deliveryStatus, "delivery") + "\">" + esc(q.deliveryStatus || DELIVERY_STATUSES[0]) + "</span></td>";
-      html += "<td class=\"col-status" + statusIsSet(productionStatusOf(q), PRODUCTION_STATUSES) + "\" data-label=\"Production\"><span class=\"stat st-prod " + statusTone(productionStatusOf(q), "production") + "\">" + esc(productionStatusOf(q)) + "</span></td>";
+      html += "<td class=\"col-status" + statusIsSet(q.orderStatus, ORDER_STATUSES) + "\" data-label=\"Order\">"
+        + customerStatusPill(q, "order", q.orderStatus || ORDER_STATUSES[0], "st-order", "order") + "</td>";
+      html += "<td class=\"col-status" + statusIsSet(q.payStatus, PAY_STATUSES) + "\" data-label=\"Payment\">"
+        + customerStatusPill(q, "payment", q.payStatus || PAY_STATUSES[0], "st-pay", "pay") + "</td>";
+      html += "<td class=\"col-status" + statusIsSet(q.deliveryStatus, DELIVERY_STATUSES) + "\" data-label=\"Delivery status\">"
+        + customerStatusPill(q, "delivery", q.deliveryStatus || DELIVERY_STATUSES[0], "st-del", "delivery") + "</td>";
+      html += "<td class=\"col-status" + statusIsSet(productionStatusOf(q), PRODUCTION_STATUSES) + "\" data-label=\"Production\">"
+        + customerStatusPill(q, "production", productionStatusOf(q), "st-prod", "production") + "</td>";
       html += "<td class=\"acts\">"
         + "<button class=\"btn small\" type=\"button\" data-load-record=\"" + esc(q.id) + "\">Load</button>"
         + "<button class=\"btn small danger\" type=\"button\" data-del-record=\"" + esc(q.id) + "\">Delete</button>"
@@ -18697,7 +18924,10 @@
       },
       customerStatusCells: function () {
         return Array.prototype.map.call(document.querySelectorAll('#custBody tr'), function (tr) {
-          return Array.prototype.map.call(tr.querySelectorAll('.col-status .stat'), function (s) { return s.textContent; });
+          return Array.prototype.map.call(tr.querySelectorAll('.col-status .stat'), function (s) {
+            var lab = s.querySelector('.stat-lab');
+            return lab ? lab.textContent : s.textContent;
+          });
         });
       },
       /* completion lock helpers for verification */

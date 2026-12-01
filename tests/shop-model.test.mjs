@@ -120,12 +120,22 @@ import {
   daysBetweenIso,
   isIsoDate,
   normalizeProductionEntries,
+  productionSetKey,
+  productionEntryForSet,
+  upsertProductionSetSchedule,
+  clearProductionSetSchedule,
   quoteScheduledMinutes,
   quoteHasSchedule,
   PRODUCTION_STATUSES,
   normalizeProductionStatus,
   productionStatusOf,
   productionIsOpen,
+  STATUS_DATE_STEPS,
+  normalizeStatusDates,
+  statusDateFor,
+  applyStatusProgression,
+  overrideStatusDate,
+  mergeStatusDates,
   latestStartTone,
   DEFAULT_SOON_DAYS,
   scheduleMinutesByDate,
@@ -146,7 +156,16 @@ import {
   markupToMarginPct,
   normalizePricingInputs,
   priceFromUnit,
+  titleCaseName,
 } from "../lib/shop-model.mjs";
+
+test("titleCaseName capitalises each word for buyer names", () => {
+  assert.equal(titleCaseName("juan de la cruz"), "Juan De La Cruz");
+  assert.equal(titleCaseName("JUAN DE LA CRUZ"), "Juan De La Cruz");
+  assert.equal(titleCaseName("  juan   DE  la  "), "Juan De La");
+  assert.equal(titleCaseName(""), "");
+  assert.equal(titleCaseName(null), "");
+});
 
 test("margin and markup convert both ways", () => {
   assert.ok(Math.abs(marginToMarkupPct(55) - 122.22222222222223) < 1e-9);
@@ -1726,6 +1745,43 @@ test("an undated row books no time against any day", () => {
   assert.equal(load[""], undefined);
 });
 
+test("productionSetKey is order-independent", () => {
+  assert.equal(productionSetKey(["b", "a"]), productionSetKey(["a", "b"]));
+  assert.equal(productionSetKey(["a", "b"]), "a\u001eb");
+});
+
+test("upsertProductionSetSchedule stamps a colour set once and keeps the first date", () => {
+  const q = { production: [] };
+  upsertProductionSetSchedule(q, productionSetKey(["k1"]), "2026-12-01", 40);
+  upsertProductionSetSchedule(q, productionSetKey(["k1"]), "2026-12-05", 40);
+  assert.equal(productionEntryForSet(q, productionSetKey(["k1"])).date, "2026-12-01");
+  assert.equal(q.production.length, 1);
+});
+
+test("upsertProductionSetSchedule force replaces the date for a manual edit", () => {
+  const q = { production: [] };
+  const key = productionSetKey(["k1"]);
+  upsertProductionSetSchedule(q, key, "2026-12-01", 40);
+  upsertProductionSetSchedule(q, key, "2026-12-05", 40, true);
+  assert.equal(productionEntryForSet(q, key).date, "2026-12-05");
+});
+
+test("clearProductionSetSchedule removes that set's date", () => {
+  const q = { production: [] };
+  const key = productionSetKey(["k1", "k2"]);
+  upsertProductionSetSchedule(q, key, "2026-12-02", 90);
+  clearProductionSetSchedule(q, key);
+  assert.equal(productionEntryForSet(q, key), null);
+  assert.equal(q.production.length, 0);
+});
+
+test("normalizeProductionEntries keeps setKey", () => {
+  const list = normalizeProductionEntries([
+    { id: "p1", date: "2026-12-01", minutes: 30, setKey: "a\u001eb" },
+  ]);
+  assert.equal(list[0].setKey, "a\u001eb");
+});
+
 /* ---------------- production status is set, never inferred ---------------- */
 
 test("the three production states are the only accepted values", () => {
@@ -1757,6 +1813,91 @@ test("only Done closes an order off the queue", () => {
   assert.equal(productionIsOpen({ productionStatus: "Pending" }), true);
   assert.equal(productionIsOpen({ productionStatus: "Started" }), true);
   assert.equal(productionIsOpen({ productionStatus: "Done" }), false);
+});
+
+/* ---------------- status milestone dates (first write + jump fill) ---------------- */
+
+test("each status track lists its milestone steps in order", () => {
+  assert.deepEqual(STATUS_DATE_STEPS.order, ["Quote Sent"]);
+  assert.deepEqual(STATUS_DATE_STEPS.payment, ["DP paid", "Fully Paid"]);
+  assert.deepEqual(STATUS_DATE_STEPS.delivery, ["Booking", "In transit", "Delivered"]);
+  assert.deepEqual(STATUS_DATE_STEPS.production, ["Started", "Done"]);
+});
+
+test("normalizeStatusDates keeps valid ISO dates and drops junk", () => {
+  const out = normalizeStatusDates({
+    delivery: { Booking: "2026-12-01", "In transit": "nope", Delivered: "2026-12-03", Pending: "2026-12-01" },
+    payment: { "DP paid": "2026-11-30" },
+    mystery: { X: "2026-01-01" },
+  });
+  assert.deepEqual(out.delivery, { Booking: "2026-12-01", Delivered: "2026-12-03" });
+  assert.deepEqual(out.payment, { "DP paid": "2026-11-30" });
+  assert.equal(out.mystery, undefined);
+  assert.equal(out.delivery.Pending, undefined);
+});
+
+test("normalizeStatusDates renames legacy Paid and Sent to buyer keys", () => {
+  const out = normalizeStatusDates({
+    order: { "Sent to buyer": "2026-11-20" },
+    payment: { Paid: "2026-11-21" },
+  });
+  assert.deepEqual(out.order, { "Quote Sent": "2026-11-20" });
+  assert.deepEqual(out.payment, { "Fully Paid": "2026-11-21" });
+});
+
+test("first visit to a status stamps today; a second visit keeps the first date", () => {
+  let dates = applyStatusProgression({}, "delivery", "Booking", "2026-12-01");
+  assert.equal(statusDateFor({ statusDates: dates }, "delivery", "Booking"), "2026-12-01");
+  dates = applyStatusProgression(dates, "delivery", "Booking", "2026-12-05");
+  assert.equal(statusDateFor({ statusDates: dates }, "delivery", "Booking"), "2026-12-01");
+});
+
+test("jumping Pending to Delivered fills Booking, In transit, and Delivered with the same day", () => {
+  const dates = applyStatusProgression({}, "delivery", "Delivered", "2026-12-02");
+  assert.deepEqual(dates.delivery, {
+    Booking: "2026-12-02",
+    "In transit": "2026-12-02",
+    Delivered: "2026-12-02",
+  });
+});
+
+test("a jump only fills empty steps and leaves earlier stamps alone", () => {
+  let dates = applyStatusProgression({}, "delivery", "Booking", "2026-12-01");
+  dates = applyStatusProgression(dates, "delivery", "Delivered", "2026-12-04");
+  assert.deepEqual(dates.delivery, {
+    Booking: "2026-12-01",
+    "In transit": "2026-12-04",
+    Delivered: "2026-12-04",
+  });
+});
+
+test("Pending and unknown statuses do not stamp dates", () => {
+  const dates = applyStatusProgression({}, "delivery", "Pending", "2026-12-01");
+  assert.deepEqual(dates.delivery || {}, {});
+  assert.equal(statusDateFor({ statusDates: dates }, "delivery", "Pending"), "");
+});
+
+test("overrideStatusDate replaces a stamp for backfill", () => {
+  let dates = applyStatusProgression({}, "payment", "DP paid", "2026-12-03");
+  dates = overrideStatusDate(dates, "payment", "DP paid", "2026-12-01");
+  assert.equal(statusDateFor({ statusDates: dates }, "payment", "DP paid"), "2026-12-01");
+});
+
+test("mergeStatusDates restores stamps a stale page omitted", () => {
+  const stored = [{ id: "q1", statusDates: { delivery: { Booking: "2026-12-01", Delivered: "2026-12-02" } } }];
+  const incoming = [{ id: "q1", statusDates: { delivery: { Booking: "2026-12-01" } } }];
+  const merged = mergeStatusDates(stored, incoming);
+  assert.deepEqual(merged[0].statusDates.delivery, {
+    Booking: "2026-12-01",
+    Delivered: "2026-12-02",
+  });
+});
+
+test("mergeStatusDates keeps stored map when the write omits statusDates", () => {
+  const stored = [{ id: "q1", statusDates: { order: { "Quote Sent": "2026-11-20" } } }];
+  const incoming = [{ id: "q1", buyer: "Ada" }];
+  const merged = mergeStatusDates(stored, incoming);
+  assert.deepEqual(merged[0].statusDates.order, { "Quote Sent": "2026-11-20" });
 });
 
 test("a finished run frees the day it was booked on", () => {

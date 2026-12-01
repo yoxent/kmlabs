@@ -1,5 +1,5 @@
 import { sql, transaction } from "./db";
-import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteCostSnapshots, mergeQuoteRecords, mergeRateSets, mergeSharedAssembly, mergeShowInOrderForm, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeTextPresets, mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";import { isCompleted, type QuoteRecord } from "./record";
+import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteCostSnapshots, mergeQuoteRecords, mergeRateSets, mergeSharedAssembly, mergeShowInOrderForm, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeStatusDates, mergeTextPresets, mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";import { isCompleted, type QuoteRecord } from "./record";
 
 export const ROW_ID = "shared";
 
@@ -106,7 +106,10 @@ export async function writeState(
     /* A recorded cost is history: a page that never saw a snapshot must not
        erase it on its next save. Kept after the record merge so it applies to
        the records actually being written. */
-    const list = mergeQuoteCostSnapshots(existingQuotes, listed) as QuoteRecord[];
+    const withCosts = mergeQuoteCostSnapshots(existingQuotes, listed) as QuoteRecord[];
+    /* Status milestone dates are history the same way cost captures are: a
+       page that never saw Booking/Delivered stamps must not wipe them. */
+    const list = mergeStatusDates(existingQuotes, withCosts) as QuoteRecord[];
 
     /* Real quotes keep KM numbers. Test quotes keep KT numbers. A test quote
        that still has a KM number is moved onto the next free KT number, which

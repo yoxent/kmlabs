@@ -8,6 +8,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+Docs root: `.` (in-repo: `docs/`, `README.md`, `AGENTS.md`; no separate docs
+checkout). Notion hub = accepted decisions, not a git docs root.
+
 ## Product spec
 
 The costing and catalog spec lives in Notion, not in this repo: [KMLabs — 3D Printing Costing & Product Catalog](https://app.notion.com/p/41cb3d478d4f815ea6cadaa6f0f7e9b9).
@@ -37,105 +40,93 @@ everything else, do not spend the tokens.
 
 ## Database migrations
 
-`npm run migrate` applies any `migrations/*.sql` not yet recorded in
-`schema_migrations`. Run it after adding a migration or pulling one down.
-
-Not needed on every restart: applied files are skipped by name, so re-running is a
-no-op. On Vercel it is part of `npm run build`, and a failed migration fails the
-build rather than deploying code that expects a schema it does not have.
-
-Use `npm run migrate`, not `node scripts/migrate.mjs` — plain Node does not read
-`.env.local`, so the bare command silently finds no database and reports
-"nothing to do".
-
-Local dev only uses PGlite (which applies every migration at startup) when
-`POSTGRES_URL` is unset. With it set, the app talks to that Postgres and the
-schema is only as current as the last successful migrate.
+`npm run migrate` applies pending `migrations/*.sql` into `schema_migrations`
+(idempotent by name; also runs in `npm run build` on Vercel). Prefer that over
+`node scripts/migrate.mjs` — bare Node skips `.env.local` and reports nothing to
+do. No `POSTGRES_URL` → local PGlite applies every migration at startup; with it
+set, schema is only as current as the last migrate.
 
 ## Access model
 
-One shared code, `KMLABS_ACCESS_CODE`, gates every read and write of the shop's
-data. The public order form is the exception: it can append one pending quote and
-nothing else.
+`KMLABS_ACCESS_CODE` gates every shop read/write. Exception: the public order
+form may append one pending quote.
 
-The browser sends the code once, to `POST /api/session`, and gets an HttpOnly
-`SameSite=Strict` cookie in return. The code is not kept in the browser, so a
-script on the page cannot read a secret that opens the shop, and a session can be
-ended by deleting its row in `auth_sessions`. Sessions last 12 hours by default;
-checking Trust this device on unlock stretches that to 30 days.
-
-Wrong codes are counted per address in `auth_attempts`; a correct code is never
-counted, and a blocked address can still get in with the code.
+Browser posts the code once to `POST /api/session` → HttpOnly `SameSite=Strict`
+cookie (not kept in page JS; end a session by deleting its `auth_sessions` row).
+Default 12h; Trust this device → 30d. Wrong codes count in `auth_attempts` per
+address; a correct code never does, and a blocked address can still unlock with
+the code.
 
 ## Shared data and concurrent edits
 
-One `app_state` row holds the whole shop as JSONB. Every save is a **full-state
-write**, so anything that protects one machine's view from another's lives in
-`writeState` (`lib/state.ts`) and in the `merge*` helpers (`lib/shop-model.mjs`).
+One `app_state` JSONB row. Every save is a **full-state write**. Protection lives
+in `writeState` (`lib/state.ts`) and `merge*` (`lib/shop-model.mjs`). Core merge
+list + known gap narrative: `docs/deferred-edit-conflicts.md`. Quote-cost rules
+below are only here.
 
-**Two devices, one save.** A write carries the `baseRevision` it read. If the
-stored revision has moved, the write is refused with `409`; the client re-fetches,
-merges its own records in, and retries once. That is optimistic concurrency, and
-it is what stops simultaneous saves from overwriting each other wholesale.
+**Optimistic concurrency.** Writes carry `baseRevision`; a moved revision →
+`409`; client re-fetches, merges its records, retries once.
 
-**A page that is behind must not destroy data.** Merging is the answer, not
-trusting the payload:
+**A behind page must not destroy data.** Merge; do not trust the payload:
 
-- a product the save never mentions is kept, unless its id is tombstoned
-  (`mergeProducts` + `mergeTombstones`)
-- a deleted product stays deleted: `app_state.deletedProductIds` is a permanent
-  tombstone list, so a page loaded before the delete cannot send it back
-- a completed order stays completed unless explicitly deleted (`mergeQuoteRecords`)
-- a scalar setting a page has never heard of is not erased (`mergeSharedInputs`)
-- material and printer libraries only grow (`mergeSharedFilaments`,
-  `mergeSharedPrinters`)
-- assembly offsets are backfilled for pages built before they existed
-  (`mergeSharedAssembly`)
+- products: keep unmentioned unless tombstoned (`mergeProducts` +
+  `mergeTombstones`). `deletedProductIds` is **server-owned** — discard the
+  client copy; rebuild as stored ∪ this request's deletions
+- quotes: completed stays completed unless deleted (`mergeQuoteRecords`)
+- scalars/libraries: unknown keys kept (`mergeSharedInputs`); filaments/printers
+  only grow; assembly offsets backfilled (`mergeSharedAssembly`)
 - Show on order form changes only from the value the page read
-  (`mergeShowInOrderForm`). A save that omits it, or that still has an older
-  value, leaves the stored tick alone
-- a recorded cost is history: `lines[].costSnapshot` and `lines[].costHistory`
-  are re-imposed when the incoming line has none (`mergeQuoteCostSnapshots`).
-  Matching falls back to the quote's `number` and to product + quantity when the
-  ids differ, because a rebuilt record keeps neither id
-- saved rate sets only grow (`mergeRateSets`), because a quote may point at one
-- preset printed texts survive a save that omits them (`mergeTextPresets`),
-  because a page built before `state.texts` existed sends no key. Unlike the rate
-  sets this is **not** a union: a list the write does send wins outright, or
-  removing a preset would be undone by the stored copy on the very next save
+  (`mergeShowInOrderForm`)
+- costs: re-impose `costSnapshot`/`costHistory` when the incoming line has none
+  (`mergeQuoteCostSnapshots`); match by quote `number` or product+qty when ids
+  differ
+- status milestone dates: keep any stamp the write omits (`mergeStatusDates`);
+  first day a non-Pending status was reached, calendar can override
+- rate sets only grow (`mergeRateSets`); text presets: if the write sends a list
+  it wins outright, else the stored list survives (`mergeTextPresets`)
 
-The tombstone list is **server-owned**: the client's copy is discarded and rebuilt
-as a union of what is stored plus this request's deletions. A client that drops a
-tombstone would otherwise revive the product on its next save.
-
-**Quote cost is written once and then defended.** A line's cost is captured when
-it is saved, and `quoteLineCost` reads the capture in preference to live rates.
-Recosting happens only when someone chooses a saved rate set in that quote, so
-the global Calculator rate never silently restates an old order. `quoteLineCost`,
-`mergeQuoteCostSnapshots` and `mergeRateSets` are the seams; the spec is
+**Quote cost is written once.** `quoteLineCost` prefers the capture over live
+rates; recost only when that quote picks a saved rate set. Seams:
+`quoteLineCost`, `mergeQuoteCostSnapshots`, `mergeRateSets`. Spec:
 `docs/superpowers/specs/2026-11-28-quote-cost-snapshot-design.md`.
 
-A saved line whose product was later deleted is costed from the production text
-it kept (`"Case PLA 100g · 60min"`), not ₱0 — material at each segment's spool
-rate plus machine time. That figure is a **floor**: the text never recorded labor
-or per-piece extras, so they are left out rather than invented.
-`quoteProfitSummary` reports it as `recovered`, apart from `live` (a real product
-and today's rates) and `uncosted` (a custom item, which genuinely costs nothing).
-Do not merge those three counts into one "costed" number; they answer different
-questions and the Customers card states each separately.
+A line whose product was later deleted costs from its kept production text
+(e.g. `"Case PLA 100g · 60min"`) — material + machine time only, a **floor**
+(no invented labor/extras). `quoteProfitSummary` keeps `recovered` / `live` /
+`uncosted` separate; do not collapse them into one "costed" count.
 
-**Known gap:** within a *single* record, a shared scalar is still last-write-wins,
-except Show on order form, which changes only from the value the page read.
-Two people changing the same rate at once lose one value with no warning. See
-`docs/deferred-edit-conflicts.md` before changing this area.
+**Known gap:** within one record, shared scalars are still last-write-wins
+(except Show on order form). See `docs/deferred-edit-conflicts.md` before
+changing this area.
 
-**Presence is a warning, not a lock.** A device claims the order it has loaded
-(`app/api/presence`, `lib/edit-claim.mjs`) and refreshes every 15s; a claim older
-than 60s stops counting on its own. That expiry is deliberate — a real lock's
-failure mode is an order nobody can open again because one laptop slept mid-edit.
-Never turn this into a block without solving stale-lock release first.
+**Presence is a warning, not a lock** (`app/api/presence`, `lib/edit-claim.mjs`;
+refresh 15s, expire 60s). Do not turn into a block without stale-lock release —
+a real lock fails closed when a laptop sleeps mid-edit.
 
-**Polling.** The page asks for a revision stamp every 3s while visible, and pulls
-the full record only when the revision moved. A pull is skipped whenever this
-device has unsaved work (`pullIsSafe`), so a background refresh can never overwrite
-what someone is typing.
+**Polling.** Stamp every 3s while visible; full pull only when revision moved;
+skip the pull when `pullIsSafe` (unsaved work on this device).
+
+## Learned User Preferences
+
+- Prefer in-app modals over browser `prompt`/`confirm`/`alert` for rename and similar flows.
+- When deduplicating rules or docs, keep user-level sources authoritative and prefer meaning over token count.
+- Do not auto-assign rate slots onto existing live quotes; leave that for the shop owner.
+- Prefer tooltips or compact hints over inline copy that shifts quotation line layouts.
+- Keep quotation line unit price read-only and derived from the quote's rate slot; adjust the charged amount via discount (per-piece or total qty), not free-edit unit price.
+- When asked to verify first or not act yet, report findings and wait for explicit go-ahead before editing code or live data.
+- Widen content panels to use available side space so dense tables (e.g. Customers actions) fit without horizontal scrollbars.
+- On Save/Update quote, title-case the buyer name (capitalize each whitespace-separated word).
+
+## Learned Workspace Facts
+
+- Product and calculator pricing use markup on cost via `targetMarkupPct` (not margin on price); ~55% margin converts to ~122% markup.
+- Quotation product pickers list catalog products only (no Custom item), alphabetically, with search.
+- Manufacturing cost breakdown separates electricity from machine time and surfaces filament and electricity peso totals for cash reserve.
+- Choosing a quote rate slot previews prices; Customers totals need Update Quote to recalculate.
+- Completed customers mute in the list; calendar completed stay visible muted/strikethrough; production does not hide completed lines by default.
+- Product Other costs are rate-slot-scoped and must not bleed across slots; renames may propagate on Update without copying slot-specific rows.
+- Quote line discounts support per-piece vs total-qty scope (`discountScope`).
+- Filament library net mass is entered in kg (runtime conversion; grams remain the stored unit).
+- New catalog products default `laborRate` to 20; do not rewrite existing products; warn when labor is 0.
+- `.superpowers/` is gitignored scratch (including SDD artifacts); do not re-track those files.
+- Production schedule dates are per color-set/item (not one date for the whole quote); checking a line stamps Started and that item's date for the calendar; unchecking clears that item's date.
