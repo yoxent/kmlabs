@@ -19,6 +19,7 @@ out/
 /public/shop-model.mjs
 /public/dom.mjs
 /public/section-path.mjs
+/public/presentation-state.mjs
 
 # production
 build/

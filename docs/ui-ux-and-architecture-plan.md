@@ -1,7 +1,7 @@
 # UI/UX and architecture plan
 
 Date: 2026-11-29. Re-measured: 2026-12-02 at `f3e9b4c`.
-Status: **Phase 0–1 and Phase 2 steps 1–2 done; decision 3 = unbundled; decision 5 stage A done (2026-12-02); step 3 next; C after step 7**
+Status: **Phase 0–1 and Phase 2 steps 1–3 done; decision 3 = unbundled; decision 5 stage A done (2026-12-02); step 5 next unless decision 4 takes step 4; C after step 7**
 
 > This file exists so a later session can pick this work up after drifting — a
 > live-server fix, a feature request, a week away. Read *Where we are* and
@@ -11,12 +11,12 @@ Status: **Phase 0–1 and Phase 2 steps 1–2 done; decision 3 = unbundled; deci
 > Decisions 1–3 are taken (3 = native ES modules, no esbuild). Decision 4 is
 > open. Decision 5 is taken: section URLs via **A → C** (History sync first,
 > real App Router after views split) — see *Section URLs and shell*. Phase 2
-> step 1 put `lib/dom.mjs` in the client; step 2 (done) serves
-> `shop-model.mjs` and `dom.mjs` from `public/` with real imports — inject
-> markers for the model and dom helpers are gone. Next is step 3
-> (`presentation-state`). The Notion pages
-> carry proposals too; a proposal in either place is not an accepted decision
-> until someone says so.
+> step 1 put `lib/dom.mjs` in the client; step 2 serves `shop-model.mjs` and
+> `dom.mjs` from `public/`; step 3 (done 2026-12-02) serves
+> `presentation-state.mjs` (`createUi`, sort/filter helpers,
+> `productViewSignature`). Next code step is **5** (single commit point) unless
+> decision 4 takes step 4 first. The Notion pages carry proposals too; a
+> proposal in either place is not an accepted decision until someone says so.
 
 ---
 
@@ -37,32 +37,36 @@ These are the open items. The history under them is only context.
 2. ~~**Phase 2 step 2.**~~ **Done 2026-12-02.** `scripts/prebuild.mjs` copies
    `lib/shop-model.mjs` and `lib/dom.mjs` to `public/`, regenerates named
    `import` lines at `/* %%MODULE_IMPORTS%% */`, and serves the client as
-   `type="module"`. **Decision 3 is closed: unbundled.** The next code step is
-   **Phase 2 step 3** — `presentation-state` (sort/filter helpers,
-   `productViewSignature`).
-3. **Decision 4 is open** — whether the domain extraction (step 4) is in
-   scope now. Steps 2–3 are worth doing either way.
-4. **Rate slots are a client slice of their own.** The rules live in
+   `type="module"`. **Decision 3 is closed: unbundled.**
+3. ~~**Phase 2 step 3.**~~ **Done 2026-12-02.** `lib/presentation-state.mjs`
+   owns `createUi`, sort/filter helpers, `productViewSignature`, and the
+   order/pay/delivery status label lists; prebuild copies it to `public/`
+   (shop-model import content-hashed) and imports it into `kmlabs.js`. Plan:
+   `docs/superpowers/plans/2026-12-02-phase2-step3-presentation-state.md`.
+4. **Decision 4 is open** — whether the domain extraction (step 4) is in
+   scope now. Steps 1–3 are done either way. If deferred, next code step is
+   **5** (single commit point).
+5. **Rate slots are a client slice of their own.** The rules live in
    `shop-model.mjs`. The open slot, the dirty draft, and the dialogs live in
    two banners in `webapp/index.html` (line 5719 and line 17521). They call
    `save`, so they move with the view extraction, after the single commit point.
-5. **A UI change still cannot be verified except by hand.** `npm test` is
+6. **A UI change still cannot be verified except by hand.** `npm test` is
    `node:test` with no DOM. The UI-adjacent tests read source as text.
    Browser smoke on the worktree `pg:dev` was blocked once; re-verify Products
    boot after merge onto a checkout that can run `pg:dev`.
-6. ~~**Section URLs stage A.**~~ **Done 2026-12-02.** `setTab` ↔ `history`; Next
+7. ~~**Section URLs stage A.**~~ **Done 2026-12-02.** `setTab` ↔ `history`; Next
    serves `/{section}` (`/products`, `/customers`, `/quotation`, …) with the same
    shop markup. `/` redirects to `/products`. **C** (real App Router per view) still
-   waits on Phase 2 step 7. Does not block Phase 2 step 3.
-7. **`syncFlushOnUnload` still posts with no `baseRevision`.** The write route
+   waits on Phase 2 step 7.
+8. **`syncFlushOnUnload` still posts with no `baseRevision`.** The write route
    treats a missing revision as 0, so once the book has moved the flush gets
    `409`. The durable dirty flag is what actually protects the save.
 
 ### Current picture
 
-Measured 2026-12-02 at `f3e9b4c`. `npm test` after Phase 2 step 2: **641 pass,
-3 fail** on `tests/inspect-script.test.mjs` when `test-data/shop-copy.json` is
-missing (**644** tests total; was 640 pass after step 1).
+Measured 2026-12-02 at `f3e9b4c`. `npm test` after Phase 2 step 3 (working
+tree): **660 pass / 660 total** (implementer report; was 641/644 after step 2
+when `shop-copy` was missing for inspect-script).
 
 | | 2026-11-29 | 2026-12-02 |
 |---|---|---|
@@ -174,10 +178,10 @@ and dialogs.
 
 ## Decisions needed before any code
 
-Decisions 1–3 and 5 are closed. Decision 3 chose unbundled modules, so step 2
-can proceed and step 9 stays optional. Decision 4 gates the domain extraction
-(step 4). Decision 5 sets the section-URL track (A → C). Phase 1 and Phase 2
-steps 1–2 are done; step 3 is next.
+Decisions 1–3 and 5 are closed. Decision 3 chose unbundled modules, so step 9
+stays optional. Decision 4 gates the domain extraction (step 4). Decision 5
+sets the section-URL track (A → C). Phase 1 and Phase 2 steps 1–3 are done;
+next is step 5 unless decision 4 takes step 4.
 
 | # | Question | Options | Notes |
 |---|---|---|---|
@@ -355,7 +359,7 @@ Order is by dependency. Do not reorder 1–3.
 |---|---|---|---|
 | 1 | ~~`dom.js`~~ **`lib/dom.mjs` — done 2026-12-02.** `esc`, `money`, `nf`, `pct`, `minutes`, `stamp`, `roundTo` | Very low | Highest fan-in (`esc` 87), zero deps. Proves the workflow. |
 | 2 | ~~Delete the `export`-stripping from `prebuild.mjs`; serve `shop-model.mjs` as a real module~~ **Done 2026-12-02.** Copies to `public/`; client is `type="module"` | Low | Removes the hack. The model already imports cleanly, and it now holds the rate-slot and markup rules (195 exports). |
-| 3 | `presentation-state.js` — `ui`, sort/filter helpers, `productViewSignature` | Low | Read-only, no DOM. Makes the anti-flicker rule visible and testable. |
+| 3 | ~~`presentation-state.js`~~ **`lib/presentation-state.mjs` — done 2026-12-02.** `createUi`, sort/filter helpers, `productViewSignature`; order/pay/delivery status lists | Low | Read-only, no DOM. Makes the anti-flicker rule visible and testable. |
 | 4 | `domain/` — the functions that read or mutate **injected** state | Medium | The architectural win. Needs step 5 first. Deferring it does not block 1–3. The shop rules themselves are already in `shop-model.mjs`. |
 | 5 | Single commit point — replace the direct `save()` calls (43 functions) with one mutation-then-commit helper | Medium | Makes domain functions testable. The only step changing call sites broadly. |
 | 6 | `sync/` — the section at line 4986, largely unchanged | Low | Already cohesive; just becomes a file. |
@@ -374,7 +378,8 @@ Do not split those functions across the three tab files.
 
 **`esc` was the keystone.** It lives in `lib/dom.mjs` (step 1). Step 2 serves
 `shop-model.mjs` and `dom.mjs` from `public/` without export stripping —
-decision 3 closed as unbundled. Next: step 3 (`presentation-state`).
+decision 3 closed as unbundled. Step 3 serves `presentation-state.mjs` the
+same way. Next: step 5 (single commit point) unless decision 4 takes step 4.
 
 ### Not doing
 
@@ -416,13 +421,15 @@ extraction together and usually costs more than A then C.
 
 | Stage | What | When | Notes |
 |---|---|---|---|
-| **Look (optional)** | Borrow Orbyn density/tokens inside the current tab shell | Anytime; does not block step 3 | Keep Phase 1 vocabulary; no Orbyn rebase |
+| **Look (optional)** | Borrow Orbyn density/tokens inside the current tab shell | Anytime; does not block step 5 | Keep Phase 1 vocabulary; no Orbyn rebase |
 | **A — History sync** | `setTab` ↔ `history` path; load path selects the tab; Next `app/[section]/page.tsx` still serves the same shop markup | **Done 2026-12-02** | Live paths (`/products`, `/customers`, …). Soft routing; **C** waits on step 7 |
 | **C — App Router** | Real per-section routes (Orbyn-style slugs) | With or after step 7 (`view/` split); inventory can join here | Needs a clear home for shared client state. A’s path map should match C’s eventual slugs so A is not throwaway naming |
 
 **Skip B** (`#quotation` hashes). **A → C total work is less (or similar with less risk) than straight C**; A is cheap glue, not a second product.
 
-**Does not replace Phase 2.** Next code step remains **step 3** (`presentation-state`). **A landed 2026-12-02**; **C** waits on Phase 2 step 7 (view split).
+**Does not replace Phase 2.** Next code step is **step 5** (or **4** if
+decision 4 is yes). **A landed 2026-12-02**; **C** waits on Phase 2 step 7
+(view split).
 
 ---
 
@@ -432,10 +439,10 @@ extraction together and usually costs more than A then C.
 A fresh instance is revision 0 with no orders; if it shows real orders it found
 `.env.local` and you are editing production.
 
-**Baseline to hold:** **641+** tests passing (`npm test`, **644** total after
-Phase 2 step 2; 640 after step 1; 631 at the 2026-12-02 re-measure). Three
-`inspect-script` cases need `npm run db:copy` when `test-data/shop-copy.json`
-is absent.
+**Baseline to hold:** **660** tests passing after Phase 2 step 3 (working
+tree). Earlier floors: 641/644 after step 2; 640 after step 1; 631 at the
+2026-12-02 re-measure. Three `inspect-script` cases need `npm run db:copy`
+when `test-data/shop-copy.json` is absent.
 `npm run guard:test` for anything touching the hook. The guard was 10/10 when
 Phase 0 landed and was **not** re-run on this measurement pass.
 
@@ -496,14 +503,15 @@ do not rely on it. This was re-read on 2026-12-02, not re-run against a server.
 
 1. Read *Decisions needed*. Decisions 1–3 and 5 are taken (**3 = unbundled**,
    **5 = section URLs A → C**). Decision 4 is open. Phase 1 and Phase 2
-   steps 1–2 are done; step 3 is next.
-2. Run `npm test`. The post–Phase 2-step-2 baseline is **641 pass / 644 total**
-   (640 after step 1). If it has moved, the plan's counts have moved with it.
+   steps 1–3 are done; next is step 5 unless decision 4 takes step 4.
+2. Run `npm test`. The post–Phase 2-step-3 baseline is **660 pass / 660 total**.
+   If it has moved, the plan's counts have moved with it.
 3. `git log --oneline -15` and `git status`. Compare against the phase table.
-   **Phase 0, Phase 1, and Phase 2 steps 1–2 are done.** Next:
-   **Phase 2 step 3** — `presentation-state` (`ui`, sort/filter helpers,
-   `productViewSignature`). Section-URL **A** landed 2026-12-02 (live
-   `/{section}` paths); **C** waits on step 7 (see *Section URLs and shell*).
+   **Phase 0, Phase 1, and Phase 2 steps 1–3 are done.** Next: **Phase 2
+   step 5** — single commit point (replace direct `save()` calls) — unless
+   decision 4 takes **step 4** (`domain/`) first. Section-URL **A** landed
+   2026-12-02 (live `/{section}` paths); **C** waits on step 7 (see
+   *Section URLs and shell*).
 4. Re-measure rather than trust this file's numbers. Methods that match the
    2026-12-02 column:
    - line counts: the `<style>`, `<body>`, and `<script>` slices `prebuild` uses
@@ -520,9 +528,9 @@ do not rely on it. This was re-read on 2026-12-02, not re-run against a server.
 5. Start at the first unfinished phase.
 
 **The one-line summary if you read nothing else:** Phase 0, Phase 1, and
-Phase 2 steps 1–2 are done (unbundled `shop-model.mjs` / `dom.mjs` in
-`public/`). Decision 3 = unbundled; decision 4 still open; decision 5 =
-section URLs **A → C** (stage **A** done 2026-12-02 — `/products`, …; OrbynAdmin =
-look reference only).
-**Next:** **Phase 2 step 3** — `presentation-state`. **C** after step 7. When the
-views split, rate slots stay one file.
+Phase 2 steps 1–3 are done (unbundled `shop-model.mjs` / `dom.mjs` /
+`presentation-state.mjs` in `public/`). Decision 3 = unbundled; decision 4
+still open; decision 5 = section URLs **A → C** (stage **A** done 2026-12-02 —
+`/products`, …; OrbynAdmin = look reference only).
+**Next:** **Phase 2 step 5** (single commit point) unless decision 4 takes
+step 4. **C** after step 7. When the views split, rate slots stay one file.

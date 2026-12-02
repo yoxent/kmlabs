@@ -1,0 +1,152 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  createUi,
+  materialSortMode,
+  defaultMaterialSortDir,
+  compareMaterials,
+  filterSortProducts,
+  productViewSignature,
+  defaultCustSortDir,
+  compareCustomers,
+  compareProduction,
+  ORDER_STATUSES,
+  PAY_STATUSES,
+  DELIVERY_STATUSES,
+  recordItemCount,
+} from "../lib/presentation-state.mjs";
+
+test("createUi returns the shop presentation defaults", () => {
+  const ui = createUi();
+  assert.equal(ui.search, "");
+  assert.deepEqual(ui.open, {});
+  assert.equal(ui.productSort, "az");
+  assert.equal(ui.materialSearch, "");
+  assert.equal(ui.materialSort, "name-asc");
+  assert.equal(ui.custSearch, "");
+  assert.equal(ui.custSort, "date-asc");
+  assert.equal(ui.custShowCompleted, false);
+  assert.equal(ui.custDpMonthKey, "");
+  assert.equal(ui.prodView, "waiting");
+  assert.equal(ui.prodGroup, "owner");
+  assert.equal(ui.prodShowCompleted, true);
+  assert.equal(ui.prodSearch, "");
+  assert.equal(ui.prodSort, "delivery-asc");
+});
+
+test("createUi returns a fresh open map each call", () => {
+  const a = createUi();
+  const b = createUi();
+  a.open.x = true;
+  assert.equal(b.open.x, undefined);
+});
+
+test("materialSortMode normalizes legacy az/za", () => {
+  assert.equal(materialSortMode({ materialSort: "az" }), "name-asc");
+  assert.equal(materialSortMode({ materialSort: "za" }), "name-desc");
+  assert.equal(materialSortMode({ materialSort: "price-desc" }), "price-desc");
+  assert.equal(materialSortMode({}), "name-asc");
+});
+
+test("defaultMaterialSortDir and defaultCustSortDir pick natural first clicks", () => {
+  assert.equal(defaultMaterialSortDir("price"), "desc");
+  assert.equal(defaultMaterialSortDir("name"), "asc");
+  assert.equal(defaultCustSortDir("total"), "desc");
+  assert.equal(defaultCustSortDir("buyer"), "asc");
+  assert.equal(defaultCustSortDir("date"), "asc");
+});
+
+test("compareMaterials sorts by name then id", () => {
+  const a = { id: "2", name: "PLA", spoolPrice: 1000, netGrams: 1000 };
+  const b = { id: "1", name: "ABS", spoolPrice: 1000, netGrams: 1000 };
+  assert.ok(compareMaterials(a, b, "name-asc") > 0);
+  assert.ok(compareMaterials(a, b, "name-desc") < 0);
+});
+
+test("filterSortProducts filters by search and honors za", () => {
+  const products = [
+    { id: "a", name: "Alpha Case" },
+    { id: "b", name: "Beta Lid" },
+  ];
+  const ui = createUi();
+  ui.search = "lid";
+  ui.productSort = "za";
+  const out = filterSortProducts(products, ui);
+  assert.deepEqual(out.map((p) => p.id), ["b"]);
+});
+
+test("productViewSignature ignores typed field values (anti-flicker)", () => {
+  const ui = createUi();
+  ui.search = "case";
+  ui.productSort = "az";
+  ui.open.p1 = true;
+  const products = [
+    {
+      id: "p1",
+      name: "Case",
+      printerId: "pr1",
+      laborCost: 20,
+      materialRequirements: [{ id: "m1" }],
+      parts: [{ id: "t1" }],
+      otherCosts: [{ id: "o1" }],
+    },
+  ];
+  const filaments = [{ id: "f1", name: "PLA" }];
+  const printers = [{ id: "pr1", name: "A1" }];
+  function resolvePrinterId(id) {
+    return id || "pr1";
+  }
+  const a = productViewSignature(ui, products, filaments, printers, resolvePrinterId);
+  products[0].laborCost = 99;
+  products[0].name = "Case"; // name IS in the signature — changing it must move the sig
+  const b = productViewSignature(ui, products, filaments, printers, resolvePrinterId);
+  assert.equal(a, b, "labor edits must not change the signature");
+
+  products[0].name = "Case v2";
+  const c = productViewSignature(ui, products, filaments, printers, resolvePrinterId);
+  assert.notEqual(a, c, "renames must change the signature");
+
+  ui.open.p1 = false;
+  const d = productViewSignature(ui, products, filaments, printers, resolvePrinterId);
+  assert.notEqual(c, d, "fold state must change the signature");
+});
+
+test("compareCustomers and compareProduction use mode strings", () => {
+  const early = {
+    number: "Q-1",
+    buyer: "Ann",
+    date: "2026-01-01",
+    savedAt: "",
+    deliveryDate: "2026-02-01",
+    orderStatus: ORDER_STATUSES[0],
+    payStatus: PAY_STATUSES[0],
+    deliveryStatus: DELIVERY_STATUSES[0],
+    lines: [{ qty: 1 }],
+  };
+  const late = {
+    number: "Q-2",
+    buyer: "Bob",
+    date: "2026-06-01",
+    savedAt: "",
+    deliveryDate: "2026-03-01",
+    orderStatus: ORDER_STATUSES[0],
+    payStatus: PAY_STATUSES[0],
+    deliveryStatus: DELIVERY_STATUSES[0],
+    lines: [{ qty: 3 }, { qty: 2 }],
+  };
+  assert.ok(compareCustomers(early, late, "date-asc") < 0);
+  assert.ok(compareCustomers(early, late, "date-desc") > 0);
+  assert.ok(compareCustomers(early, late, "items-desc") > 0);
+  assert.equal(recordItemCount(late), 5);
+
+  const rowA = { quote: early, need: 10, latest: "2026-02-01" };
+  const rowB = { quote: late, need: 5, latest: "2026-03-01" };
+  assert.ok(compareProduction(rowA, rowB, "delivery-asc") < 0);
+  assert.ok(compareProduction(rowA, rowB, "need-desc") < 0);
+});
+
+test("status list exports match the shop labels", () => {
+  assert.deepEqual(ORDER_STATUSES, ["Pending", "Quote Sent"]);
+  assert.deepEqual(PAY_STATUSES, ["Pending", "DP paid", "Fully Paid"]);
+  assert.deepEqual(DELIVERY_STATUSES, ["Pending", "Booking", "In transit", "Delivered"]);
+});

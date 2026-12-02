@@ -4066,9 +4066,6 @@
 
   /* ---------------- quotation model ---------------- */
 
-  var ORDER_STATUSES = ["Pending", "Quote Sent"];
-  var PAY_STATUSES = ["Pending", "DP paid", "Fully Paid"];
-  var DELIVERY_STATUSES = ["Pending", "Booking", "In transit", "Delivered"];
   /* A social is a platform plus the handle on it. Facebook is the default so a
      row saved before platforms existed keeps the link it always had. */
   var SOCIAL_PLATFORMS = ["Facebook", "Instagram", "Threads", "Personal"];
@@ -4700,11 +4697,6 @@
       }),
       total: Math.round(quoteTotal(q) * 100) / 100
     });
-  }
-  function recordItemCount(q) {
-    var n = 0;
-    (q.lines || []).forEach(function (l) { n += Math.max(1, Math.round(num(l.qty, 1))); });
-    return n;
   }
   function recordStats() {
     var quotes = quotesForCustomerBook(state.quotes);
@@ -7249,43 +7241,12 @@
       if (!q || f.id === editing) return true;
       return String(f.name || "").toLowerCase().indexOf(q) >= 0;
     });
-    shown.sort(function (a, b) { return compareMaterials(a, b, materialSortMode()); });
+    shown.sort(function (a, b) { return compareMaterials(a, b, materialSortMode(ui)); });
     return shown;
   }
 
-  function materialSortMode() {
-    var text = ui && ui.materialSort ? String(ui.materialSort) : "name-asc";
-    if (text === "za") return "name-desc";
-    if (text === "az") return "name-asc";
-    return text;
-  }
-
-  /* First click uses a natural direction. A second click on the same column flips it. */
-  function defaultMaterialSortDir(key) {
-    return key === "price" || key === "grams" || key === "rate" ? "desc" : "asc";
-  }
-
-  function compareMaterials(a, b, mode) {
-    var text = String(mode || "name-asc");
-    var cut = text.lastIndexOf("-");
-    var key = cut < 0 ? "name" : text.slice(0, cut);
-    var dir = cut < 0 ? "asc" : text.slice(cut + 1);
-    var sign = dir === "desc" ? -1 : 1;
-    var cmp = 0;
-    if (key === "price") cmp = Number(a.spoolPrice) - Number(b.spoolPrice);
-    else if (key === "grams") cmp = Number(a.netGrams) - Number(b.netGrams);
-    else if (key === "rate") cmp = spoolPerGram(a) - spoolPerGram(b);
-    else cmp = String(a.name || "").localeCompare(String(b.name || ""), undefined, { sensitivity: "base", numeric: true });
-    if (cmp) return cmp * sign;
-    if (key !== "name") {
-      cmp = String(a.name || "").localeCompare(String(b.name || ""), undefined, { sensitivity: "base", numeric: true });
-      if (cmp) return cmp;
-    }
-    return String(a.id).localeCompare(String(b.id)) * (key === "name" ? sign : 1);
-  }
-
   function syncMaterialSortHeaders() {
-    var mode = materialSortMode();
+    var mode = materialSortMode(ui);
     var buttons = document.querySelectorAll("#matTable .th-sort");
     for (var i = 0; i < buttons.length; i++) {
       var btn = buttons[i];
@@ -7616,7 +7577,7 @@
         var btn = t.closest(".th-sort");
         if (!btn) return;
         var key = btn.getAttribute("data-mat-sort");
-        var mode = materialSortMode();
+        var mode = materialSortMode(ui);
         var cut = mode.lastIndexOf("-");
         var currentKey = cut < 0 ? "" : mode.slice(0, cut);
         var currentDir = cut < 0 ? "" : mode.slice(cut + 1);
@@ -8168,19 +8129,10 @@
     return pieceCost(product, c);
   }
 
-  var ui = { search: "", open: {}, productSort: "az", materialSearch: "", materialSort: "name-asc", custSearch: "", custSort: "date-asc", custShowCompleted: false, prodView: "waiting", prodGroup: "owner", prodShowCompleted: true, prodSearch: "", prodSort: "delivery-asc" };
+  var ui = createUi();
 
   function visibleProducts() {
-    var q = ui.search.trim().toLowerCase();
-    var dir = ui.productSort === "za" ? -1 : 1;
-    return state.products.filter(function (p) {
-      if (!q) return true;
-      return p.name.toLowerCase().indexOf(q) >= 0;
-    }).sort(function (a, b) {
-      var cmp = String(a.name || "").localeCompare(String(b.name || ""), undefined, { sensitivity: "base", numeric: true });
-      if (cmp) return cmp * dir;
-      return String(a.id).localeCompare(String(b.id)) * dir;
-    });
+    return filterSortProducts(state.products, ui);
   }
 
   function syncProductSortButton() {
@@ -8557,21 +8509,6 @@
     syncTabNotice("products");
   }
 
-  /* Ids and open/closed state. Typed values stay out of this, so a keystroke
-     does not rebuild the card and drop focus. */
-  function productViewSignature() {
-    var fils = filamentsFromInputs(state.inputs).map(function (f) { return f.id + "=" + f.name; }).join(",");
-    var printers = printersFromInputs(state.inputs).map(function (printer) { return printer.id + "=" + printer.name; }).join(",");
-    var items = visibleProducts();
-    var prods = items.map(function (p) {
-      var reqs = (p.materialRequirements || []).map(function (r) { return r.id; }).join(".");
-      var parts = (p.parts || []).map(function (part) { return part.id; }).join(".");
-      var others = (p.otherCosts || []).map(function (line) { return line.id; }).join(".");
-      return p.id + (ui.open[p.id] ? "+" : "-") + ":" + p.name + ":" + resolvePrinterId(p.printerId, printersFromInputs(state.inputs)) + ":" + reqs + ":" + parts + ":" + others;
-    }).join("|");
-    return ui.search + "\n" + ui.productSort + "\n" + fils + "\n" + printers + "\n" + prods;
-  }
-
   function patchProductFields() {
     state.products.forEach(function (p) {
       var root = fieldByAttr(document, "data-product", p.id);
@@ -8701,7 +8638,13 @@
     var list = $("#plist");
     if (!list) return;
     syncProductFoldButton();
-    var sig = productViewSignature();
+    var sig = productViewSignature(
+      ui,
+      visibleProducts(),
+      filamentsFromInputs(state.inputs),
+      printersFromInputs(state.inputs),
+      resolvePrinterId
+    );
     if (list.getAttribute("data-sig") === sig) {
       refreshProductNumbers(c);
       patchProductFields();
@@ -14094,7 +14037,6 @@
       "custMonthPanel", "custMonthPick", "custMonthCount", "custMonthValue", "custMonthCost", "custMonthProfit"]
       .forEach(function (id) { cEls[id] = document.getElementById(id); });
     ui.custShowCompleted = readCustShowCompleted();
-    if (ui.custDpMonthKey === undefined) ui.custDpMonthKey = "";
   }
 
   /* One search test, used both for the list and for the empty-state message, so
@@ -14122,39 +14064,6 @@
     });
     list.sort(function (a, b) { return compareCustomers(a, b, ui.custSort || "date-asc"); });
     return list;
-  }
-
-  /* First click uses a natural direction. A second click on the same column flips it.
-     Quote date opens on the earliest date, which is also how the list starts. */
-  function defaultCustSortDir(key) {
-    return key === "deliveryDate" || key === "items" || key === "total" ? "desc" : "asc";
-  }
-
-  function statusRank(list, value) {
-    var i = list.indexOf(value || list[0]);
-    return i < 0 ? list.length : i;
-  }
-
-  function compareCustomers(a, b, mode) {
-    var text = String(mode || "date-asc");
-    var cut = text.lastIndexOf("-");
-    var key = cut < 0 ? "date" : text.slice(0, cut);
-    var dir = cut < 0 ? "desc" : text.slice(cut + 1);
-    var sign = dir === "asc" ? 1 : -1;
-    var cmp = 0;
-    if (key === "number") cmp = quoteNumberRank(a) - quoteNumberRank(b);
-    else if (key === "buyer") cmp = String(a.buyer || "").localeCompare(String(b.buyer || ""), undefined, { sensitivity: "base" });
-    else if (key === "date") cmp = String(a.date || "").localeCompare(String(b.date || "")) || String(a.savedAt || "").localeCompare(String(b.savedAt || ""));
-    else if (key === "deliveryDate") cmp = String(a.deliveryDate || "").localeCompare(String(b.deliveryDate || ""));
-    else if (key === "items") cmp = recordItemCount(a) - recordItemCount(b);
-    else if (key === "total") cmp = quoteTotal(a) - quoteTotal(b);
-    else if (key === "order") cmp = statusRank(ORDER_STATUSES, a.orderStatus) - statusRank(ORDER_STATUSES, b.orderStatus);
-    else if (key === "pay") cmp = statusRank(PAY_STATUSES, a.payStatus) - statusRank(PAY_STATUSES, b.payStatus);
-    else if (key === "delivery") cmp = statusRank(DELIVERY_STATUSES, a.deliveryStatus) - statusRank(DELIVERY_STATUSES, b.deliveryStatus);
-    else if (key === "production") cmp = statusRank(PRODUCTION_STATUSES, productionStatusOf(a)) - statusRank(PRODUCTION_STATUSES, productionStatusOf(b));
-    else cmp = String(b.date || "").localeCompare(String(a.date || ""));
-    if (cmp) return cmp * sign;
-    return (quoteNumberRank(a) - quoteNumberRank(b)) * sign;
   }
 
   function syncCustSortHeaders() {
@@ -14339,27 +14248,8 @@
       if (!term) return true;
       return productionSearchHit(row.quote, term);
     });
-    rows.sort(compareProduction);
+    rows.sort(function (a, b) { return compareProduction(a, b, ui.prodSort || "delivery-asc"); });
     return rows;
-  }
-
-  function compareProduction(a, b) {
-    var text = String(ui.prodSort || "delivery-asc");
-    var cut = text.lastIndexOf("-");
-    var key = cut < 0 ? "delivery" : text.slice(0, cut);
-    var dir = cut < 0 ? "asc" : text.slice(cut + 1);
-    var sign = dir === "asc" ? 1 : -1;
-    var cmp = 0;
-    if (key === "buyer") cmp = String(a.quote.buyer || "").localeCompare(String(b.quote.buyer || ""), undefined, { sensitivity: "base" });
-    else if (key === "need") cmp = a.need - b.need;
-    else if (key === "latest") cmp = String(a.latest || "9999").localeCompare(String(b.latest || "9999"));
-    else {
-      /* An order with no delivery date cannot be planned, so it sinks to the
-         bottom of an ascending list instead of sorting first. */
-      cmp = String(a.quote.deliveryDate || "9999").localeCompare(String(b.quote.deliveryDate || "9999"));
-    }
-    if (cmp) return cmp * sign;
-    return quoteNumberRank(a.quote) - quoteNumberRank(b.quote);
   }
 
   /* The spool ids on a product, and only the ones a part actually names. A part
@@ -14452,7 +14342,7 @@
     var ordered = rows.slice().sort(function (a, b) {
       var byPay = calendarPayRank(b.quote) - calendarPayRank(a.quote);
       if (byPay) return byPay;
-      return compareProduction(a, b);
+      return compareProduction(a, b, ui.prodSort || "delivery-asc");
     });
     return ordered.map(function (row) {
       var q = row.quote;
