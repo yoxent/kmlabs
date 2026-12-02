@@ -160,6 +160,7 @@ test("the client prices a line from its slot after the slot is applied", () => {
   assert.ok(slotAt > 0, "choosing a slot names it on the quote on screen");
   assert.ok(syncAt > slotAt, "the preview price follows the slot that was just chosen");
   assert.equal(body.includes("save()"), false, "the preview is not written");
+  assert.equal(body.includes("commit()"), false, "the preview is not committed");
   assert.equal(body.includes("renderCustomers()"), false, "the Customers totals stay as they are");
 });
 
@@ -206,6 +207,7 @@ test("opening a quote that names no slot does not write its price", () => {
   assert.match(price, /if \(!id\) return null/);
   const body = fnBody(html, "renderQuoteLines()");
   assert.equal(body.slice(0, 500).includes("save()"), false, "redrawing the lines does not save the order");
+  assert.equal(body.slice(0, 500).includes("commit()"), false, "redrawing the lines does not commit the order");
 });
 
 test("the quote line's product list is a search box", () => {

@@ -1,22 +1,20 @@
 # UI/UX and architecture plan
 
-Date: 2026-11-29. Re-measured: 2026-12-02 at `f3e9b4c`.
-Status: **Phase 0–1 and Phase 2 steps 1–3 done; decision 3 = unbundled; decision 5 stage A done (2026-12-02); step 5 next unless decision 4 takes step 4; C after step 7**
+Date: 2026-11-29. Re-measured: 2026-12-02 at `f3e9b4c`; step 3 landed
+`f5b4ec3` (sizes/anchors below re-checked there).
+Status: **Phase 0–1 and Phase 2 steps 1–3 + 5 done; decision 3 = unbundled; decision 4 = yes after step 5 (next = 4); decision 5 stage A done (2026-12-02); C after step 7**
 
 > This file exists so a later session can pick this work up after drifting — a
 > live-server fix, a feature request, a week away. Read *Where we are* and
 > *Decisions needed* first; everything below them is detail you can reread only
 > when the relevant phase starts.
 >
-> Decisions 1–3 are taken (3 = native ES modules, no esbuild). Decision 4 is
-> open. Decision 5 is taken: section URLs via **A → C** (History sync first,
-> real App Router after views split) — see *Section URLs and shell*. Phase 2
-> step 1 put `lib/dom.mjs` in the client; step 2 serves `shop-model.mjs` and
-> `dom.mjs` from `public/`; step 3 (done 2026-12-02) serves
-> `presentation-state.mjs` (`createUi`, sort/filter helpers,
-> `productViewSignature`). Next code step is **5** (single commit point) unless
-> decision 4 takes step 4 first. The Notion pages carry proposals too; a
-> proposal in either place is not an accepted decision until someone says so.
+> Decisions 1–5 are taken (3 = native ES modules, no esbuild; 4 = domain after
+> step 5; 5 = section URLs **A → C**). Phase 2 steps 1–3 and **5** are done
+> (`commit(mutate?)` is the only sync persistence entry; reliability gate
+> landed with it). Next extraction step is **4** (`domain/`). The Notion pages
+> carry proposals too; a proposal in either place is not an accepted decision
+> until someone says so.
 
 ---
 
@@ -43,46 +41,51 @@ These are the open items. The history under them is only context.
    order/pay/delivery status label lists; prebuild copies it to `public/`
    (shop-model import content-hashed) and imports it into `kmlabs.js`. Plan:
    `docs/superpowers/plans/2026-12-02-phase2-step3-presentation-state.md`.
-4. **Decision 4 is open** — whether the domain extraction (step 4) is in
-   scope now. Steps 1–3 are done either way. If deferred, next code step is
-   **5** (single commit point).
+4. ~~**Decision 4 / Phase 2 step 5.**~~ Decision 4 closed; **step 5 done
+   2026-12-02.** `commit(mutate?)` replaced sync `save()`; optional mutator is
+   ready for step 4. Next code step is **4** (`domain/`).
 5. **Rate slots are a client slice of their own.** The rules live in
    `shop-model.mjs`. The open slot, the dirty draft, and the dialogs live in
-   two banners in `webapp/index.html` (line 5719 and line 17521). They call
-   `save`, so they move with the view extraction, after the single commit point.
-6. **A UI change still cannot be verified except by hand.** `npm test` is
-   `node:test` with no DOM. The UI-adjacent tests read source as text.
-   Browser smoke on the worktree `pg:dev` was blocked once; re-verify Products
-   boot after merge onto a checkout that can run `pg:dev`.
+   two banners in `webapp/index.html`. They call `commit`, so they move with
+   the view extraction (step 7), after domain (step 4).
+6. **UI verification is thin but no longer hand-only.** `npm test` remains
+   `node:test` with no DOM for most suites; Playwright (`e2e/smoke.spec.mjs`)
+   covers Products boot and section-path round-trip on the e2e `pg:dev`. Broader
+   interaction coverage is still sparse.
 7. ~~**Section URLs stage A.**~~ **Done 2026-12-02.** `setTab` ↔ `history`; Next
    serves `/{section}` (`/products`, `/customers`, `/quotation`, …) with the same
    shop markup. `/` redirects to `/products`. **C** (real App Router per view) still
    waits on Phase 2 step 7.
-8. **`syncFlushOnUnload` still posts with no `baseRevision`.** The write route
-   treats a missing revision as 0, so once the book has moved the flush gets
-   `409`. The durable dirty flag is what actually protects the save.
+8. ~~**`syncFlushOnUnload` missing `baseRevision`.**~~ **Fixed 2026-12-02.**
+   Unload flush posts the same `baseRevision` claim as `sendState`. Durable dirty
+   flag remains the safety net.
 
 ### Current picture
 
-Measured 2026-12-02 at `f3e9b4c`. `npm test` after Phase 2 step 3 (working
-tree): **660 pass / 660 total** (implementer report; was 641/644 after step 2
-when `shop-copy` was missing for inspect-script).
+Morning re-measure 2026-12-02 at `f3e9b4c` (structural table below). Same-day
+landings after that: Phase 1 + `dom` (`856c966`), step 2 unbundled modules
+(`3d19e15`), Stage A section URLs (`f2935a7`), step 3 presentation-state
+(`f5b4ec3`). Sizes below are **at `f5b4ec3`** unless noted. After step 5 +
+reliability gate: `npm test` **662 pass / 662 total**.
 
-| | 2026-11-29 | 2026-12-02 |
+| | 2026-11-29 | After step 3 (`f5b4ec3`) |
 |---|---|---|
-| `webapp/index.html` | 17,184 lines | **19,202** (CSS 2,658 / markup 1,038 / script 15,490) |
-| Two-space `function` declarations | 588 | **647**, plus 13 `async function` |
+| `webapp/index.html` | 17,184 lines | **19,089** (CSS 2,680 / markup 1,039 / script 15,362) |
+| Two-space `function` declarations | 588 | **632**, plus 13 `async function` |
 | `lib/shop-model.mjs` exports | 153 | **195** (4,425 lines) |
-| Served JS | 767 KB / 191 KB gz | **877 KB / 223 KB gz** |
-| Tests | 446 | **644** (640 after step 1; needs `db:copy` for inspect-script) |
+| `lib/presentation-state.mjs` | — | **14** exports (140 lines); imports `shop-model` |
+| Served JS (entry + public modules) | 767 KB / 191 KB gz (inlined era) | **`kmlabs.js` 689 KB / ~171 KB gz**; with `shop-model` + `dom` + `section-path` + `presentation-state` **~884 KB / ~227 KB gz** |
+| Tests | 446 | **660** |
 
 `lib/shop-model.mjs` is still a portable ES module: no `import`, no `import.meta`,
-no `process`, no `require`. **`scripts/prebuild.mjs` no longer strips `export` or
-inline the model or dom helpers** — it copies them to `public/shop-model.mjs`
-and `public/dom.mjs` and wires `public/kmlabs.js` with static imports (hashed
-`?v=` URLs in `app/generated/markup.ts`). The new shop rules — rate slots,
-markup on cost, the electricity split — live in that module. The client grew
-around it.
+no `process`, no `require`. **`presentation-state.mjs` does import
+`shop-model`** (prebuild rewrites the public copy to `./shop-model.mjs?v=`).
+**`scripts/prebuild.mjs`** copies `shop-model`, `dom`, `section-path`, and
+`presentation-state` into `public/` and wires `public/kmlabs.js` with static
+named imports (hashed `?v=` URLs in `app/generated/markup.ts`). The shop
+rules — rate slots, markup on cost, the electricity split — live in
+`shop-model`. Presentation sort/filter and the product anti-flicker signature
+live in `presentation-state`. The client is the shell around both.
 
 The second shop round (preset guard, labor default, Products count, deleted
 product cost) is committed as `c92140c`. After it, the shop work through
@@ -117,8 +120,9 @@ of the words, never a pointer.
    `tests/ui-sorting-and-texts.test.mjs` fails if the removal returns to the
    click path.
 2. **A new product starts with labor.** `DEFAULT_NEW_PRODUCT_LABOR` is ₱20
-   (line 4043). Duplicating a product with no labor fills the same value. The
-   field carries `needs-attention` / `aria-invalid` and follows typing in place.
+   (line 4018 at `f5b4ec3`). Duplicating a product with no labor fills the
+   same value. The field carries `needs-attention` / `aria-invalid` and
+   follows typing in place.
 3. **The Products tab carries a count chip**, from the same
    `tabNoticeCount` / `tabNoticeLabel` pair as Customers. The count is
    `zeroLaborProductCount`, and the label says "no labor cost".
@@ -154,41 +158,47 @@ work, 446 after that round, 631 on 2026-12-02. Re-derive it.
 2. **Two of seven sections were unreachable on a phone.** At 390px the tab bar
    was 360px wide with 443px of content, and the scrollbar is hidden.
    **FIXED in Phase 0** — four tabs on the rail, the rest behind a More menu.
-   The fold is `TAB_FOLD_QUERY` at line 6620. The shell is `#tabbarShell` at
-   line 2833.
-3. **Every UI change is untested by construction.** Still true on 2026-12-02.
-   All **644** tests are `node:test` with no DOM. UI-adjacent tests assert on
-   source text (`tests/ui-sorting-and-texts.test.mjs` and others). A visual
-   redesign or a structural move still cannot be verified except by hand.
+   The fold is `TAB_FOLD_QUERY` at line 6582. The shell is `#tabbarShell` at
+   line 2853 (`f5b4ec3`).
+3. **Every UI change is untested by construction.** Still true after step 3.
+   All **660** tests are `node:test` with no DOM. UI-adjacent tests assert on
+   source text (`tests/ui-sorting-and-texts.test.mjs` and others);
+   `tests/presentation-state.test.mjs` covers the anti-flicker signature
+   without a browser. A visual redesign or a structural move still cannot be
+   verified except by hand.
 
 ### The finding that makes the plan cheap
 
 `lib/shop-model.mjs` is **already a portable ES module**, now with 195 exports.
 Phase 2 step 2 serves it from `public/shop-model.mjs` with `export` intact.
 Costing, pricing, rate slots, production scheduling, and the merge rules are
-already centralized and covered by tests.
+already centralized and covered by tests. Step 3 added
+`lib/presentation-state.mjs` for `ui` defaults, sort/filter helpers, and
+`productViewSignature` — also served from `public/`, unit-tested without a
+DOM.
 
 That inverts the assumption in the Notion *Architecture Principles* page: the
 UI does **not** own those rules, and a `CostingService` is not needed. What is
 thick is the presentation layer. The 2026-12-02 growth supports that reading:
-the new rules went into the module, and the client growth is views, drafts,
-and dialogs.
+the new rules went into the model module; step 3 peeled the first
+presentation slice out of the client; the rest of the client growth is still
+views, drafts, and dialogs.
 
 ---
 
 ## Decisions needed before any code
 
-Decisions 1–3 and 5 are closed. Decision 3 chose unbundled modules, so step 9
-stays optional. Decision 4 gates the domain extraction (step 4). Decision 5
-sets the section-URL track (A → C). Phase 1 and Phase 2 steps 1–3 are done;
-next is step 5 unless decision 4 takes step 4.
+Decisions 1–5 are closed. Decision 3 chose unbundled modules, so step 9
+stays optional. Decision 4 = domain extraction **yes after step 5**. Decision 5
+sets the section-URL track (A → C). Phase 1 and Phase 2 steps 1–3 and **5**
+are done; next extraction step is **4**.
 
 | # | Question | Options | Notes |
 |---|---|---|---|
 | 1 | Mobile navigation on ≤640px | **(a)** scrolling bar with a visible affordance. **(b)** four primary tabs + a labelled More menu. | **DECIDED 2026-11-29: (b).** Implemented in Phase 0. |
 | 2 | Does Phase 0 ship alone, before any refactor? | yes / no | **SETTLED: yes.** It shipped on 2026-11-29. The shop features after it did not wait for the refactor. |
 | 3 | Native ES modules unbundled, or add esbuild? | **(a)** unbundled (no dependency). **(b)** esbuild (one dev dep, dead-code elimination). | **DECIDED 2026-12-02: (a).** Serve `shop-model.mjs` / `dom.mjs` as static modules; no bundler until request count hurts. **Step 2 (2026-12-02)** implemented that split; `kmlabs.js` is the app shell plus imports. |
-| 4 | Is the domain extraction (step 4) in scope at all? | yes / defer | Still open. The new business rules already live in `shop-model.mjs`. What remains in the client is presentation and the `save()` call sites (43 functions after strings are stripped; 39 on 2026-11-29). Steps 1–3 are worth doing even if this is deferred. |
+| 4 | Is the domain extraction (step 4) in scope at all? | yes / defer | **DECIDED 2026-12-02: yes after step 5.** Shop rules already live in `shop-model.mjs`. Step 4 peels client functions that read/mutate injected `state`. It needs the single commit point (step 5) first so domain functions do not each call `save()` (~43 sites). |
 | 5 | Section URLs + admin look/shell (OrbynAdmin as reference) | **(A)** History sync `setTab` ↔ path, then **(C)** real App Router after views split. **(B)** hash routes. Straight **(C)** now. | **DECIDED 2026-12-02: A → C.** Skip B. Do not rebase onto OrbynAdmin. Detail below. |
 
 ---
@@ -196,7 +206,7 @@ next is step 5 unless decision 4 takes step 4.
 ## Findings
 
 All numbers below were measured. Each later pass says which method it used.
-Line numbers drift; the 2026-12-02 anchors were checked against `f3e9b4c`.
+Line numbers drift; morning anchors were at `f3e9b4c`, refreshed at `f5b4ec3`.
 
 ### Measured defects
 
@@ -223,8 +233,10 @@ skipping `aria-hidden`).
 
 ### Structural measurements
 
-The 2026-11-29 column is the previous table. The 2026-12-02 column uses the
-same cheap counts: the prebuild slice for line totals, a regex for the event
+The 2026-11-29 column is the previous table. The 2026-12-02 column is the
+morning re-measure at `f3e9b4c` (before Phase 1 / steps 1–3 / Stage A that
+same day). For the live floor after step 3, use *Current picture* at
+`f5b4ec3`. Methods: the prebuild slice for line totals, a regex for the event
 and id counts, and two-space `function` declarations for the function count.
 
 | Measure | 2026-11-29 | 2026-12-02 |
@@ -266,11 +278,12 @@ own; do not subtract them.
 local: sync failure handling, and the product picker. Extraction is still a
 problem of free variables (`state`, `qEls`, `ui`), not of cycles.
 
-Anchors checked 2026-12-02: `.prod-meta .price` line 544, `TAB_FOLD_QUERY`
-line 6620, `#tabbarShell` line 2833, `var TABS` line 3781,
-`DEFAULT_NEW_PRODUCT_LABOR` line 4043, `syncFlushOnUnload` line 5396,
-`function esc` line 8184, `wireQuote` line 12976, `drawQuoteCanvas` line 12402,
-`bootApp` line 18864.
+Anchors checked 2026-12-02 at `f3e9b4c`, then refreshed at `f5b4ec3`:
+`.prod-meta .price` line 551, `TAB_FOLD_QUERY` line 6582, `#tabbarShell`
+line 2853, `var TABS` line 3796, `DEFAULT_NEW_PRODUCT_LABOR` line 4018,
+`syncFlushOnUnload` line 5358, `var ui = createUi()` line 8132, `wireQuote`
+line 12937, `drawQuoteCanvas` line 12363, `bootApp` line 18749. (`esc` is in
+`lib/dom.mjs`, not the HTML script.)
 
 ### Function classification (by what each one actually touches)
 
@@ -361,7 +374,7 @@ Order is by dependency. Do not reorder 1–3.
 | 2 | ~~Delete the `export`-stripping from `prebuild.mjs`; serve `shop-model.mjs` as a real module~~ **Done 2026-12-02.** Copies to `public/`; client is `type="module"` | Low | Removes the hack. The model already imports cleanly, and it now holds the rate-slot and markup rules (195 exports). |
 | 3 | ~~`presentation-state.js`~~ **`lib/presentation-state.mjs` — done 2026-12-02.** `createUi`, sort/filter helpers, `productViewSignature`; order/pay/delivery status lists | Low | Read-only, no DOM. Makes the anti-flicker rule visible and testable. |
 | 4 | `domain/` — the functions that read or mutate **injected** state | Medium | The architectural win. Needs step 5 first. Deferring it does not block 1–3. The shop rules themselves are already in `shop-model.mjs`. |
-| 5 | Single commit point — replace the direct `save()` calls (43 functions) with one mutation-then-commit helper | Medium | Makes domain functions testable. The only step changing call sites broadly. |
+| 5 | ~~Single commit point~~ **`commit(mutate?)` — done 2026-12-02.** Replaced sync `save()`; same debounce / dirty / push path | Medium | Makes domain functions testable. Spec/plan: `docs/superpowers/specs/2026-12-02-single-commit-point-design.md`, `docs/superpowers/plans/2026-12-02-phase2-step5-single-commit-point.md`. |
 | 6 | `sync/` — the section at line 4986, largely unchanged | Low | Already cohesive; just becomes a file. |
 | 7 | `view/` per tab — one tab per commit, and **rate slots as their own file** | Medium | The bulk, but mechanical once 1–5 exist. |
 | 8 | One quotation renderer — canvas draws from the HTML preview's layout description | **High** | `wireQuote` is 726 lines and `drawQuoteCanvas` is 457. Correctness work, not organisation. Needs parity tests. Do last. |
@@ -370,7 +383,7 @@ Order is by dependency. Do not reorder 1–3.
 **Rate slots, inside step 7.** They are not a tab. They are the layer the
 Quotation, Products, and Calculator tabs share: which slot is open, whether
 the draft is dirty, and the rename / delete / view dialogs. The two banners
-are line 5719 and line 17521. The calculations they call (`rateSetInputs`,
+are line 5681 and line 17405 at `f5b4ec3`. The calculations they call (`rateSetInputs`,
 `rateSetFingerprint`, `upsertRateSet`, and the rest) already live in
 `shop-model.mjs` and should be imported, not moved again. The client functions
 call `save` (6 of them in the first banner), so the file comes after step 5.
@@ -379,7 +392,7 @@ Do not split those functions across the three tab files.
 **`esc` was the keystone.** It lives in `lib/dom.mjs` (step 1). Step 2 serves
 `shop-model.mjs` and `dom.mjs` from `public/` without export stripping —
 decision 3 closed as unbundled. Step 3 serves `presentation-state.mjs` the
-same way. Next: step 5 (single commit point) unless decision 4 takes step 4.
+same way. Decision 4 closed; step 5 done (`commit`). Next: step 4 (`domain/`).
 
 ### Not doing
 
@@ -427,9 +440,8 @@ extraction together and usually costs more than A then C.
 
 **Skip B** (`#quotation` hashes). **A → C total work is less (or similar with less risk) than straight C**; A is cheap glue, not a second product.
 
-**Does not replace Phase 2.** Next code step is **step 5** (or **4** if
-decision 4 is yes). **A landed 2026-12-02**; **C** waits on Phase 2 step 7
-(view split).
+**Does not replace Phase 2.** Next code step is **step 4** (`domain/`).
+**A landed 2026-12-02**; **C** waits on Phase 2 step 7 (view split).
 
 ---
 
@@ -439,10 +451,10 @@ decision 4 is yes). **A landed 2026-12-02**; **C** waits on Phase 2 step 7
 A fresh instance is revision 0 with no orders; if it shows real orders it found
 `.env.local` and you are editing production.
 
-**Baseline to hold:** **660** tests passing after Phase 2 step 3 (working
-tree). Earlier floors: 641/644 after step 2; 640 after step 1; 631 at the
-2026-12-02 re-measure. Three `inspect-script` cases need `npm run db:copy`
-when `test-data/shop-copy.json` is absent.
+**Baseline to hold:** **662** tests passing after Phase 2 step 5 + reliability
+gate. Earlier floors: 660 after step 3 (`f5b4ec3`); 641/644 after step 2; 640
+after step 1. Three `inspect-script` cases need `npm run db:copy` when
+`test-data/shop-copy.json` is absent.
 `npm run guard:test` for anything touching the hook. The guard was 10/10 when
 Phase 0 landed and was **not** re-run on this measurement pass.
 
@@ -459,11 +471,12 @@ in the `pg:dev` output. A **deleted** file needs `npm run pg:sync`.
 
 **Behaviour that must not shift:**
 
-- `save()` → 350ms debounce → `sendState`
+- `commit()` → 350ms debounce → `sendState` (same path formerly named `save()`)
 - the durable `kmlabs.sync.dirty` flag across reloads
 - `bootNeedsPush` for migrated records
 - `rehomeTestQuoteNumbers`
-- `esc()` semantics across the `innerHTML` writes (54 assignment sites on 2026-12-02)
+- `esc()` semantics across the `innerHTML` writes (55 assignment sites at
+  `f5b4ec3`)
 - the `merge*` helpers in `lib/state.ts` and the order of operations in `writeState`
 - completed-order preservation via `deletedQuoteIds`
 - cost snapshots: `captureLineCost` / `quoteLineCost`, written once then defended
@@ -490,26 +503,26 @@ in the `pg:dev` output. A **deleted** file needs `npm run pg:sync`.
   (`rateIsDirty`). A refactor that compares it with the last keystroke will
   clear the dirty flag in the middle of an edit.
 
-**Known dead code:** `syncFlushOnUnload` (line 5396) posts without
-`baseRevision`. The write route treats a missing revision as 0
-(`app/api/state/write/route.ts`). Once the stored revision has moved, that
-flush gets `409` and never lands. No data is lost because `save()` set the
-durable dirty flag — but the path gives false confidence. Fix or delete it,
-do not rely on it. This was re-read on 2026-12-02, not re-run against a server.
+**Was dead confidence, now fixed:** `syncFlushOnUnload` (was line 5358 at
+`f5b4ec3`) used to post without `baseRevision`, so a moved book yielded `409`
+and the durable dirty flag did the real work. As of 2026-12-02 it posts the same
+`baseRevision` claim as `sendState`. Keep the dirty flag; do not remove the
+revision claim again.
 
 ---
 
 ## Resuming after drift
 
-1. Read *Decisions needed*. Decisions 1–3 and 5 are taken (**3 = unbundled**,
-   **5 = section URLs A → C**). Decision 4 is open. Phase 1 and Phase 2
-   steps 1–3 are done; next is step 5 unless decision 4 takes step 4.
-2. Run `npm test`. The post–Phase 2-step-3 baseline is **660 pass / 660 total**.
-   If it has moved, the plan's counts have moved with it.
+1. Read *Decisions needed*. Decisions 1–5 are taken (**3 = unbundled**,
+   **4 = domain after step 5**, **5 = section URLs A → C**). Phase 1 and
+   Phase 2 steps 1–3 and **5** are done; next is **step 4**.
+2. Run `npm test`. The post–step-5 baseline is **662 pass / 662 total**.
+   If it has moved, the plan's counts have moved with it. Also run
+   `npm run e2e -- e2e/smoke.spec.mjs -g "section URLs"` after client routing
+   or boot changes.
 3. `git log --oneline -15` and `git status`. Compare against the phase table.
-   **Phase 0, Phase 1, and Phase 2 steps 1–3 are done.** Next: **Phase 2
-   step 5** — single commit point (replace direct `save()` calls) — unless
-   decision 4 takes **step 4** (`domain/`) first. Section-URL **A** landed
+   **Phase 0, Phase 1, and Phase 2 steps 1–3 and 5 are done.** Next: **Phase 2
+   step 4** (`domain/` mutators calling `commit`). Section-URL **A** landed
    2026-12-02 (live `/{section}` paths); **C** waits on step 7 (see
    *Section URLs and shell*).
 4. Re-measure rather than trust this file's numbers. Methods that match the
@@ -528,9 +541,9 @@ do not rely on it. This was re-read on 2026-12-02, not re-run against a server.
 5. Start at the first unfinished phase.
 
 **The one-line summary if you read nothing else:** Phase 0, Phase 1, and
-Phase 2 steps 1–3 are done (unbundled `shop-model.mjs` / `dom.mjs` /
-`presentation-state.mjs` in `public/`). Decision 3 = unbundled; decision 4
-still open; decision 5 = section URLs **A → C** (stage **A** done 2026-12-02 —
+Phase 2 steps 1–3 and **5** are done (unbundled modules in `public/`;
+`commit(mutate?)` is the sync persist point). Decision 3 = unbundled; decision 4
+= domain next; decision 5 = section URLs **A → C** (stage **A** done —
 `/products`, …; OrbynAdmin = look reference only).
-**Next:** **Phase 2 step 5** (single commit point) unless decision 4 takes
-step 4. **C** after step 7. When the views split, rate slots stay one file.
+**Next:** **Phase 2 step 4** (`domain/`). **C** after step 7. When the views
+split, rate slots stay one file.

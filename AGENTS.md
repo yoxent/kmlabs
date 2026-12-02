@@ -133,4 +133,4 @@ skip the pull when `pullIsSafe` (unsaved work on this device).
 - `.superpowers/` is gitignored scratch (including SDD artifacts); do not re-track those files.
 - Production schedule dates are per color-set/item (not one date for the whole quote); checking a line stamps Started and that item's date for the calendar; unchecking clears that item's date.
 - Customers monthly preview buckets by `statusDates.payment["DP paid"]` (unstamped → No DP date); month picker is a dropdown (not ‹ ›); mirrors the four lifetime metrics; sits beside the lifetime summary; stays full-book (ignores Hide completed).
-- Shop client is a `type="module"` app with unbundled `shop-model.mjs` / `dom.mjs` / `section-path.mjs` / `presentation-state.mjs` in `public/` (prebuild); Stage A section URLs are live; inventory management is a future module.
+- Shop client is a `type="module"` app with unbundled `shop-model.mjs` / `dom.mjs` / `section-path.mjs` / `presentation-state.mjs` in `public/` (prebuild); Stage A section URLs are live; sync persist is `commit(mutate?)` (Phase 2 step 5); next extraction is `domain/` (step 4); inventory management is a future module.

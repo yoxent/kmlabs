@@ -4977,7 +4977,7 @@
     lastSyncAt: "",
     revision: null,       /* the server revision this client last saw */
     timer: null,          /* Customers-tab refresh timer */
-    editGen: 0,           /* bumps on every local save() */
+    editGen: 0,           /* bumps on every local commit() */
     ackedGen: 0,          /* editGen last reconciled with a finished sync */
     remoteDirty: false,   /* a newer server revision arrived while we were editing */
   };
@@ -5191,7 +5191,7 @@
     renderQuote();
     renderCustomers();
     render();
-    if (movedNumbers) save();
+    if (movedNumbers) commit();
     return true;
   }
 
@@ -5365,6 +5365,8 @@
         headers: syncHeaders(),
         body: JSON.stringify(Object.assign({}, state, {
           products: productsForWrite(state.products)
+        }, {
+          baseRevision: SYNC.revision === null ? 0 : SYNC.revision
         }, pendingDeletedIds.length
           ? { deletedQuoteIds: pendingDeletedIds.slice() } : {},
           pendingDeletedProductIds.length
@@ -5670,7 +5672,8 @@
     return data;
   }
 
-  function save() {
+  function commit(mutate) {
+    if (typeof mutate === "function") mutate(state);
     SYNC.editGen++;
     writeStored(JSON.stringify(state));
     /* Local state now differs from whatever the server last accepted. */
@@ -5998,7 +6001,7 @@
     if (Array.isArray(slot.products) && slot.products.length) {
       state.products = productsWithRateSet(state.products, slot.products);
     }
-    if (!opts || opts.save !== false) save();
+    if (!opts || opts.save !== false) commit();
     syncInputs();
     syncFilamentLibrary();
     syncPrinterLibrary();
@@ -6013,7 +6016,7 @@
     if (!state.rateDraft) return false;
     restoreFromDraft();
     state.rateDraft = null;
-    save();
+    commit();
     syncInputs();
     syncFilamentLibrary();
     syncPrinterLibrary();
@@ -6060,7 +6063,7 @@
     /* The working copy already holds these figures; clearing the draft is what
        lets the next write publish them. */
     state.rateDraft = null;
-    save();
+    commit();
     renderQuoteLines();
     renderCustomers();
     syncRateBar();
@@ -6099,7 +6102,7 @@
     writeOpenSlotId(created.set.id);
     state.inputs = inputsWithRateSet(state.inputs, created.set.inputs);
     if (figures.products.length) state.products = productsWithRateSet(state.products, figures.products);
-    save();
+    commit();
     syncInputs();
     syncFilamentLibrary();
     syncPrinterLibrary();
@@ -6132,7 +6135,7 @@
     var next = list.slice();
     next[at] = renamed;
     state.rateSets = next;
-    save();
+    commit();
     syncRateBar();
     syncRateSetPicker();
     return renamed;
@@ -6154,7 +6157,7 @@
       }
     }
     state.rateDraft = null;
-    save();
+    commit();
     syncInputs();
     syncFilamentLibrary();
     syncPrinterLibrary();
@@ -6938,7 +6941,7 @@
        rather than a rail tab. Leaving the menu open over the panel it just
        opened would hide the thing that was asked for. */
     closeTabMore(false);
-    if (changed && (!opts || opts.persist !== false)) save();
+    if (changed && (!opts || opts.persist !== false)) commit();
     if (opts && opts.fromHistory) { /* popstate already moved the path */ }
     else if (changed) writeSectionPath(id, "push");
     else writeSectionPath(id, "replace");
@@ -7106,7 +7109,7 @@
         if (f.max !== undefined) v = Math.min(f.max, v);
         state.inputs[f.key] = v;
         rateMarkEdited();
-        save();
+        commit();
         render();
       });
       input.addEventListener("blur", function () {
@@ -7461,7 +7464,7 @@
       if (!fil || !field) return;
       readFilamentField(fil, field, el.value);
       rateMarkEdited();
-      save();
+      commit();
       render();
     });
     host.addEventListener("focusout", function (ev) {
@@ -7476,7 +7479,7 @@
       if (field === "name") el.value = fil.name;
       if (field === "spoolPrice") el.value = String(fil.spoolPrice);
       if (field === "netGrams") el.value = kgText(fil.netGrams);
-      save();
+      commit();
       render();
     });
     host.addEventListener("click", function (ev) {
@@ -7543,7 +7546,7 @@
             });
           });
           state.inputs.filaments = ensureFilaments().filter(function (f) { return f.id !== id; });
-          save();
+          commit();
           render();
           toast(fil.name + " removed");
         }
@@ -7592,7 +7595,7 @@
       ui.materialSearch = "";
       if (search) search.value = "";
       ensureFilaments().push(fil);
-      save();
+      commit();
       render();
       var input = document.getElementById("fil-name-" + fil.id);
       if (input) { input.focus(); input.select(); }
@@ -7782,7 +7785,7 @@
       /* A new colour is far more useful when its palette is already open. */
       setColorPanelOpen(fil.id, true);
     }
-    save();
+    commit();
     render();
     closeColorModal();
     toast((colorModal.colorId ? "Color updated" : name + " added"));
@@ -7792,7 +7795,7 @@
     var fil = findFilament(materialId);
     if (!fil || !Array.isArray(fil.colors)) return;
     fil.colors = fil.colors.filter(function (c) { return c.id !== colorId; });
-    save();
+    commit();
     render();
   }
 
@@ -7998,7 +8001,7 @@
       if (!printer || !field) return;
       readPrinterField(printer, field, el.value);
       rateMarkEdited();
-      save();
+      commit();
       render();
     });
     host.addEventListener("focusout", function (ev) {
@@ -8015,7 +8018,7 @@
       if (field === "purchasePrice") el.value = String(printer.purchasePrice);
       if (field === "lifeHours") el.value = String(printer.lifeHours);
       if (field === "maintPerHour") el.value = String(printer.maintPerHour);
-      save();
+      commit();
       render();
     });
     host.addEventListener("click", function (ev) {
@@ -8056,7 +8059,7 @@
             if (resolvePrinterId(p.printerId, ensurePrinters()) === id) p.printerId = fallback.id;
           });
           state.inputs.printers = ensurePrinters().filter(function (item) { return item.id !== id; });
-          save();
+          commit();
           render();
           toast(printer.name + " removed");
         }
@@ -8074,7 +8077,7 @@
           maintPerHour: 2
         };
         ensurePrinters().push(printer);
-        save();
+        commit();
         render();
         var input = document.getElementById("prn-name-" + printer.id);
         if (input) { input.focus(); input.select(); }
@@ -8301,7 +8304,7 @@
     if (result.added) {
       state.texts = result.texts;
       markTextDraft("");
-      save();
+      commit();
       renderTexts();
       toast("Text added");
       return result.preset;
@@ -8317,7 +8320,7 @@
     var preset = findTextPresetById(id);
     if (!preset) return;
     state.texts = ensureTexts().filter(function (p) { return p.id !== id; });
-    save();
+    commit();
     renderTexts();
     /* A quotation line holding these words keeps them: the words are the line's
        own copy. Only the preset goes. */
@@ -8387,7 +8390,7 @@
          decides — an empty box there is a removal. */
       if (problem) return;
       preset.text = value.trim();
-      save();
+      commit();
     });
     host.addEventListener("focusout", function (ev) {
       var el = ev.target;
@@ -8401,7 +8404,7 @@
          a preset of no words cannot be chosen and would only take up a slot. */
       if (!typed) {
         state.texts = ensureTexts().filter(function (p) { return p.id !== preset.id; });
-        save();
+        commit();
         renderTexts();
         return;
       }
@@ -8417,7 +8420,7 @@
       markTextRow(el, false);
       preset.text = typed;
       el.value = typed;
-      save();
+      commit();
     });
     host.addEventListener("click", function (ev) {
       var t = ev.target;
@@ -9134,7 +9137,7 @@
     var draft = state.current;
     var record = draft ? findRecord(draft.id) : null;
     if (record && rememberLinePrint(record, draft)) changed = true;
-    if (changed) save();
+    if (changed) commit();
   }
 
   function blankMaterial(label, grams) {
@@ -9199,7 +9202,7 @@
         /* Other lines are part of the open slot's product half, so adding one is
            a pending rate edit — same as changing an amount. */
         rateMarkEdited();
-        save();
+        commit();
         render();
         var nameInput = document.querySelector("[data-field=\"other:" + oprod.id + ":" + added.id + ":name\"]");
         if (nameInput) nameInput.focus();
@@ -9225,7 +9228,7 @@
             target.otherCosts = target.otherCosts.filter(function (line) { return line.id !== od[1]; });
             syncOtherTotal(target);
             rateMarkEdited();
-            save();
+            commit();
             render();
           }
         });
@@ -9239,7 +9242,7 @@
       if (mprod) {
         addPairedLine(mprod, "Line", 5, 30);
         ui.open[mprod.id] = true;
-        save(); render();
+        commit(); render();
         toast("Line added");
       }
       return;
@@ -9252,7 +9255,7 @@
       var mm = findProduct(mbits[0]);
       var midx = parseInt(mbits[1], 10);
       var mdir = parseInt(mbits[2], 10);
-      if (movePairedLine(mm, midx, mdir)) { save(); render(); }
+      if (movePairedLine(mm, midx, mdir)) { commit(); render(); }
       return;
     }
 
@@ -9273,7 +9276,7 @@
             if (!target) return;
             var index = lineIndex(target.materialRequirements, dm[1]);
             if (!removePairedLine(target, index)) return;
-            save(); render();
+            commit(); render();
             toast("Line deleted");
           }
         });
@@ -9287,7 +9290,7 @@
       if (prod) {
         addPairedLine(prod, "New print", 5, 30);
         ui.open[prod.id] = true;
-        save(); render();
+        commit(); render();
         toast("Print added");
       }
       return;
@@ -9311,7 +9314,7 @@
             if (!target) return;
             var index = lineIndex(target.parts, dp[1]);
             if (!removePairedLine(target, index)) return;
-            save(); render();
+            commit(); render();
             toast("Line deleted");
           }
         });
@@ -9350,7 +9353,7 @@
           /* Name the id so the server treats this as a real deletion rather than
              a page that simply never heard of the product. */
           rememberDeletedProduct(id);
-          save(); render();
+          commit(); render();
           toast("Product deleted");
         }
       });
@@ -9432,7 +9435,7 @@
        one is a pending edit like a spool price. A name is too — it travels to
        every slot on Update — but nothing else on a product does. */
     rateMarkEdited();
-    save();
+    commit();
     refreshProductNumbers(tabRates());
   });
 
@@ -9444,7 +9447,7 @@
       var rprod = findProduct(bits[1]);
       if (!rprod) return;
       rprod.roundPrice = !!el.checked;
-      save();
+      commit();
       refreshProductNumbers(tabRates());
       return;
     }
@@ -9452,7 +9455,7 @@
       var ofProd = findProduct(bits[1]);
       if (!ofProd) return;
       ofProd.showInOrderForm = !!el.checked;
-      save();
+      commit();
       return;
     }
     if (bits[0] === "part" && bits[3] === "isPrintText") {
@@ -9461,7 +9464,7 @@
       var pitPart = findPart(pitProd, bits[2]);
       if (!pitPart) return;
       pitPart.isPrintText = !!el.checked;
-      save();
+      commit();
       return;
     }
     if (bits[0] === "product" && bits[2] === "laborBasis") {
@@ -9470,7 +9473,7 @@
       if (!lprod) return;
       lprod.laborBasis = el.value;
       rateMarkEdited();
-      save();
+      commit();
       refreshProductNumbers(tabRates());
       return;
     }
@@ -9481,7 +9484,7 @@
       if (!knownPrinter) return;
       printerProd.printerId = el.value;
       rateMarkEdited();
-      save();
+      commit();
       refreshProductNumbers(tabRates());
       return;
     }
@@ -9494,7 +9497,7 @@
       if (!knownMaterial) return;
       req.materialId = el.value;
       rateMarkEdited();
-      save();
+      commit();
       refreshProductNumbers(tabRates());
       return;
     }
@@ -9505,7 +9508,7 @@
       var aPart = findPart(aProd, bits[2]);
       if (!aPart) return;
       aPart.assemblyBasis = el.value;
-      save();
+      commit();
       refreshProductNumbers(tabRates());
       return;
     }
@@ -9523,7 +9526,7 @@
         bpart.durationBasis = el.value;
       }
       rateMarkEdited();
-      save();
+      commit();
       refreshProductNumbers(tabRates());
     }
   });
@@ -9653,7 +9656,7 @@
     var at = state.products.indexOf(source);
     state.products.splice(at + 1, 0, copy);
     ui.open[copy.id] = true;
-    save();
+    commit();
     render();
     var nameInput = document.querySelector("[data-field=\"product:" + copy.id + ":name\"]");
     if (nameInput) {
@@ -9679,7 +9682,7 @@
     };
     state.products.unshift(p);
     ui.open[p.id] = true;
-    save(); render();
+    commit(); render();
     var nameInput = document.querySelector("[data-field=\"product:" + p.id + ":name\"]");
     if (nameInput) { nameInput.focus(); nameInput.select(); }
   });
@@ -10990,7 +10993,7 @@
         hex: picked.hex
       });
     }
-    save();
+    commit();
     renderQuoteLines();
     renderQuotePreview();
   }
@@ -11048,7 +11051,7 @@
        the shop asked for one. */
     if (!existing.length) {
       absorbRemainderIntoLastWay(Math.max(1, Math.round(num(line.qty, 1))), line.colorways);
-      save();
+      commit();
       renderQuoteLines();
       renderQuotePreview();
       return;
@@ -11066,7 +11069,7 @@
     });
     line.colorways.push({ id: uid("cw"), qty: 0, colors: seeded });
     absorbRemainderIntoLastWay(Math.max(1, Math.round(num(line.qty, 1))), line.colorways);
-    save();
+    commit();
     renderQuoteLines();
     renderQuotePreview();
   }
@@ -11112,7 +11115,7 @@
          remove button would look broken. */
       if (!kept) found.line.colorsCleared = true;
     }
-    save();
+    commit();
     renderQuoteLines();
     renderQuotePreview();
   }
@@ -11145,7 +11148,7 @@
     } else {
       delete found.line.qtyOverflow;
     }
-    save();
+    commit();
     renderQuoteLines();
     renderQuotePreview();
   }
@@ -11194,7 +11197,7 @@
       name: picked ? picked.name : "",
       hex: picked ? picked.hex : ""
     });
-    save();
+    commit();
     renderQuoteLines();
     renderQuotePreview();
   }
@@ -11595,7 +11598,7 @@
        it now means the row shows no mark until the next save captures the new
        one, rather than briefly comparing two different products. */
     delete line.costSnapshot;
-    save();
+    commit();
     renderQuoteLines();
     renderQuotePreview();
     renderQuoteSavedList();
@@ -11969,7 +11972,7 @@
     state.quotes.forEach(function (s) { if (s.id === id) found = s; });
     if (!found) return false;
     state.current = normalizeQuote(JSON.parse(JSON.stringify(found)));
-    save();
+    commit();
     renderQuote();
     toast("Opened " + migrateQuoteNumber(found.number));
     return true;
@@ -12932,7 +12935,7 @@
 
   /* ---------------- quotation wiring ---------------- */
 
-  function quoteTouch() { save(); renderQuoteLines(); renderQuotePreview(); }
+  function quoteTouch() { commit(); renderQuoteLines(); renderQuotePreview(); }
 
   function wireQuote() {
     qEls.qBuyer.addEventListener("input", function () {
@@ -12944,36 +12947,36 @@
     qEls.qDeliveryMode.addEventListener("change", function () {
       var mode = qEls.qDeliveryMode.value;
       ensureCurrentQuote().deliveryMode = DELIVERY_MODES.indexOf(mode) >= 0 ? mode : "";
-      save();
+      commit();
     });
     qEls.qContact.addEventListener("input", function () {
       ensureCurrentQuote().contact = qEls.qContact.value;
-      save();
+      commit();
     });
     qEls.qAddress.addEventListener("input", function () {
       ensureCurrentQuote().address = qEls.qAddress.value;
-      save();
+      commit();
     });
     qEls.qSocials.addEventListener("input", function (ev) {
       var el = ev.target;
       if (!el || !el.hasAttribute("data-social")) return;
       var q = ensureCurrentQuote();
       writeSocials(q, readSocialRows());
-      save();
+      commit();
     });
     qEls.qSocials.addEventListener("change", function (ev) {
       var el = ev.target;
       if (!el || !el.hasAttribute("data-social-platform")) return;
       var q = ensureCurrentQuote();
       writeSocials(q, readSocialRows());
-      save();
+      commit();
     });
     qEls.qAddSocial.addEventListener("click", function () {
       var q = ensureCurrentQuote();
       var list = readSocialRows();
       list.push({ platform: SOCIAL_PLATFORMS[0], handle: "" });
       writeSocials(q, list);
-      save();
+      commit();
       renderSocials(q, { rebuild: true, focus: list.length - 1 });
     });
     qEls.qSocials.addEventListener("click", function (ev) {
@@ -12987,7 +12990,7 @@
       list.splice(at, 1);
       if (!list.length) list.push({ platform: SOCIAL_PLATFORMS[0], handle: "" });
       writeSocials(q, list);
-      save();
+      commit();
       renderSocials(q, { rebuild: true, focus: Math.min(at, list.length - 1) });
     });
     qEls.qClientToggle.addEventListener("click", function () {
@@ -13066,7 +13069,7 @@
         list.push({ id: uid("sr"), amount: 0, note: "" });
         writeSpecialRequests(q, list);
         setSpecialOpen(true);
-        save();
+        commit();
         renderSpecialRequests(q, { rebuild: true, focus: list.length - 1 });
         renderQuotePreview();
         if (qEls.qGrand) qEls.qGrand.textContent = money(quoteTotal(q));
@@ -13099,7 +13102,7 @@
         var at = Number(del.getAttribute("data-special-del"));
         list.splice(at, 1);
         writeSpecialRequests(q, list);
-        save();
+        commit();
         renderSpecialRequests(q, { rebuild: true, focus: Math.min(at, Math.max(0, list.length - 1)) });
         renderQuotePreview();
         if (qEls.qGrand) qEls.qGrand.textContent = money(quoteTotal(q));
@@ -13108,37 +13111,37 @@
     qEls.qShowNumber.addEventListener("change", function () {
       var q = ensureCurrentQuote();
       q.showNumber = qEls.qShowNumber.checked;
-      save(); renderQuotePreview();
+      commit(); renderQuotePreview();
     });
     qEls.qShowProduction.addEventListener("change", function () {
       var q = ensureCurrentQuote();
       q.showProduction = qEls.qShowProduction.checked;
-      save(); renderQuotePreview();
+      commit(); renderQuotePreview();
     });
     qEls.qShowDiscount.addEventListener("change", function () {
       var q = ensureCurrentQuote();
       q.showDiscount = qEls.qShowDiscount.checked;
-      save(); renderQuotePreview();
+      commit(); renderQuotePreview();
     });
     qEls.qShowColors.addEventListener("change", function () {
       var q = ensureCurrentQuote();
       q.showColors = qEls.qShowColors.checked;
-      save(); renderQuotePreview();
+      commit(); renderQuotePreview();
     });
     qEls.qShowPrint.addEventListener("change", function () {
       var q = ensureCurrentQuote();
       q.showPrint = qEls.qShowPrint.checked;
-      save(); renderQuotePreview();
+      commit(); renderQuotePreview();
     });
     qEls.qShowSpecialRequest.addEventListener("change", function () {
       var q = ensureCurrentQuote();
       q.showSpecialRequest = qEls.qShowSpecialRequest.checked;
-      save(); renderQuotePreview();
+      commit(); renderQuotePreview();
     });
     qEls.qShowNotes.addEventListener("change", function () {
       var q = ensureCurrentQuote();
       q.showNotes = qEls.qShowNotes.checked;
-      save(); renderQuotePreview();
+      commit(); renderQuotePreview();
     });
     if (qEls.qIsTest) {
       qEls.qIsTest.addEventListener("change", function () {
@@ -13155,7 +13158,7 @@
           rec.number = nextSeriesNumber(q.isTest, rec.id);
           q.number = rec.number;
         }
-        save();
+        commit();
         renderQuote();
         renderCustomers();
         renderQuoteSavedList();
@@ -13183,7 +13186,7 @@
            disagree about what is finished. */
         if (pair[1] === "productionStatus" && q.productionStatus === "Done") completeAllPrints(q);
         syncStatusDateFields(q);
-        save();
+        commit();
         /* The table, the production line, and the day's load all read this
            value, so they repaint with it. */
         renderQuotePreview();
@@ -13195,7 +13198,7 @@
         var q = ensureCurrentQuote();
         var status = pair[1] === "productionStatus" ? productionStatusOf(q) : (q[pair[1]] || "");
         q.statusDates = overrideStatusDate(q.statusDates, pair[2], status, dateEl.value);
-        save();
+        commit();
       });
     });
 
@@ -13261,7 +13264,7 @@
       var f = el.dataset.lf;
       if (f === "notes") {
         line.notes = String(el.value || "");
-        save();
+        commit();
         return;
       }
       if (f === "printTextPart") {
@@ -13278,7 +13281,7 @@
             }
           });
         }
-        save();
+        commit();
         renderQuotePreview();
         /* The summary appears and disappears with the first and last character.
            In between, rewriting the row would throw the caret away. */
@@ -13300,7 +13303,7 @@
         if (nextQty == null || line.qty === nextQty) return;
         line.qty = nextQty;
         refreshLineQty(line, q, false);
-        save();
+        commit();
         renderQuotePreview();
         renderQuoteSavedList();
         return;
@@ -13330,7 +13333,7 @@
         syncShownUnitPrice(row, line, q);
       }
       qEls.qGrand.textContent = money(quoteTotal(q));
-      save(); renderQuotePreview(); renderQuoteSavedList();
+      commit(); renderQuotePreview(); renderQuoteSavedList();
     });
 
     qEls.qLines.addEventListener("change", function (ev) {
@@ -13374,7 +13377,7 @@
           });
         }
         if (!picked) return;
-        save();
+        commit();
         renderQuotePreview();
         /* The summary in the panel head follows the words, and it appears only
            once there are some, so the head is rebuilt when that changes. */
@@ -13407,7 +13410,7 @@
         var canonical = String(qtyLine.qty);
         if (el.value !== canonical) el.value = canonical;
         refreshLineQty(qtyLine, qtyQuote, true);
-        save();
+        commit();
         renderQuotePreview();
         renderQuoteSavedList();
         return;
@@ -13421,7 +13424,7 @@
         unitQuote.lines.forEach(function (l) { if (l.id === el.dataset.qline) unitLine = l; });
         if (!unitLine) return;
         convertLineDiscount(unitLine, el.value);
-        save();
+        commit();
         renderQuoteLines();
         renderQuotePreview();
         renderQuoteSavedList();
@@ -13434,7 +13437,7 @@
         if (!scopeLine) return;
         /* The digits stay. The choice is what those digits apply to. */
         scopeLine.discountScope = el.value === "total" ? "total" : "piece";
-        save();
+        commit();
         renderQuoteLines();
         renderQuotePreview();
         renderQuoteSavedList();
@@ -13455,7 +13458,7 @@
           syncShownUnitPrice(discountRow, discounted, quoted);
         }
         qEls.qGrand.textContent = money(quoteTotal(quoted));
-        save(); renderQuotePreview(); renderQuoteSavedList();
+        commit(); renderQuotePreview(); renderQuoteSavedList();
         return;
       }
       if (el.tagName !== "SELECT" || el.dataset.lf !== "productId") return;
@@ -13565,7 +13568,7 @@
         if (!cur.rateSetId && newestRateSetId()) {
           cur.rateSetId = newestRateSetId();
           cur.rateSetAt = new Date().toISOString();
-          save();
+          commit();
           renderQuote();
         }
         var same = quoteDisplayNumber(cur);
@@ -13573,7 +13576,7 @@
         return;
       }
       state.current = newQuote();
-      save(); renderQuote();
+      commit(); renderQuote();
       var shown = quoteDisplayNumber(state.current);
       toast("New quote " + shown);
     }
@@ -13862,7 +13865,7 @@
 
     /* keep the draft pointing at the record, so the next Save updates it */
     state.current = normalizeQuote(JSON.parse(JSON.stringify(snapshot)));
-    save();
+    commit();
     renderQuote();
     renderCustomers();
 
@@ -13894,7 +13897,7 @@
     var found = findRecord(id);
     if (!found) return null;
     state.current = normalizeQuote(JSON.parse(JSON.stringify(found)));
-    save();
+    commit();
     renderQuote();
     setTab("quotation", { persist: true, focus: false });
     toast("Editing " + migrateQuoteNumber(found.number));
@@ -15293,7 +15296,7 @@
       return false;
     }
     entry.date = value;
-    save();
+    commit();
     renderProduction();
     renderCalendar();
     return true;
@@ -15353,7 +15356,7 @@
          halves of a merge. */
       return moving.indexOf(e) < 0;
     });
-    save();
+    commit();
     renderProduction();
     renderCalendar();
     toast(moving.length > 1
@@ -15389,7 +15392,7 @@
     if (refusal) return false;
     q.deliveryDate = value;
     if (state.current && state.current.id === q.id) state.current.deliveryDate = value;
-    save();
+    commit();
     renderProduction();
     renderCalendar();
     if (state.current && state.current.id === q.id) renderQuoteEditor();
@@ -15420,7 +15423,7 @@
     /* A row with no date books nothing, so it carries what is left as the
        amount to place rather than taking it out of the day's room early. */
     q.production.push({ id: uid("prod"), date: "", minutes: remaining });
-    save();
+    commit();
     renderProduction();
     var input = document.querySelector("[data-prod-date=\"" + q.id + ":" + q.production[q.production.length - 1].id + "\"]");
     if (input) input.focus();
@@ -15455,7 +15458,7 @@
       state.current.statusDates = normalizeStatusDates(q.statusDates);
       if (next === "Done") state.current.completedPrints = normalizeCompletedPrints(q.completedPrints).slice();
     }
-    save();
+    commit();
     renderProduction();
     renderCalendar();
     renderCustomers();
@@ -15557,7 +15560,7 @@
         state.current.production = normalizeProductionEntries(q.production);
       }
     });
-    save();
+    commit();
     renderProduction();
     renderCalendar();
     renderCustomers();
@@ -15576,7 +15579,7 @@
       if (state.current && state.current.id === q.id && state.current !== q) {
         state.current.production = normalizeProductionEntries(q.production);
       }
-      save();
+      commit();
       renderProduction();
       renderCalendar();
       return true;
@@ -15595,7 +15598,7 @@
     if (state.current && state.current.id === q.id && state.current !== q) {
       state.current.production = normalizeProductionEntries(q.production);
     }
-    save();
+    commit();
     renderProduction();
     renderCalendar();
     return true;
@@ -15625,7 +15628,7 @@
     for (var i = 0; i < q.production.length; i++) {
       if (q.production[i].id === entryId) {
         q.production[i].minutes = nonNeg(value);
-        save();
+        commit();
         renderProduction();
         renderCalendar();
         return;
@@ -15637,7 +15640,7 @@
     var q = findRecord(quoteId);
     if (!q || !Array.isArray(q.production)) return;
     q.production = q.production.filter(function (e) { return e.id !== entryId; });
-    save();
+    commit();
     renderProduction();
     renderCalendar();
   }
@@ -15671,7 +15674,7 @@
         v = Math.min(60, Math.max(0, Math.round(v)));
         state.inputs.productionSoonDays = v;
         soonInput.value = String(v);
-        save();
+        commit();
         renderProduction();
       });
     }
@@ -17336,7 +17339,7 @@
         draft.number = nextRecordNumber();
         state.current = draft;
       }
-      save(); renderQuote(); renderCustomers();
+      commit(); renderQuote(); renderCustomers();
       toast(doneLabel || "Order deleted");
     });
   }
@@ -18780,7 +18783,7 @@
   if (!state.current) {
     /* A draft is free until it is saved; saving is what takes a number. */
     ensureCurrentQuote();
-    save();
+    commit();
   }
   wireQuote();
   wireCustomers();
@@ -18791,7 +18794,7 @@
      shared copy is upgraded without waiting for a product edit. */
   if (bootNeedsPush) {
     bootNeedsPush = false;
-    save();
+    commit();
   }
   renderQuote();
   renderCustomers();
@@ -18833,7 +18836,7 @@
         });
         q.lines.push(added);
         setLineItemOpen(added.id, true);
-        save(); renderQuote();
+        commit(); renderQuote();
         return JSON.parse(JSON.stringify(q.lines[q.lines.length - 1]));
       },
       save: function () { return saveQuote(); },
@@ -18842,7 +18845,7 @@
         state.quotes.forEach(function (s) { if (s.id === id) found = s; });
         if (!found) return null;
         state.current = normalizeQuote(JSON.parse(JSON.stringify(found)));
-        save(); renderQuote();
+        commit(); renderQuote();
         return JSON.parse(JSON.stringify(state.current));
       },
       saved: function () { return JSON.parse(JSON.stringify(state.quotes)); },
@@ -18905,14 +18908,14 @@
       setShowNumber: function (on) {
         var q = ensureCurrentQuote();
         q.showNumber = !!on;
-        save(); renderQuote();
+        commit(); renderQuote();
         return q.showNumber;
       },
       setLineName: function (index, name) {
         var q = ensureCurrentQuote();
         if (!q.lines[index]) return null;
         q.lines[index].name = String(name);
-        save(); renderQuote();
+        commit(); renderQuote();
         return q.lines[index].name;
       },
       /* the real wrapper the canvas uses, so tests measure production behaviour */
@@ -19029,7 +19032,7 @@
         r.orderStatus = 'Quote Sent';
         r.payStatus = 'Fully Paid';
         r.deliveryStatus = 'Delivered';
-        save(); renderCustomers();
+        commit(); renderCustomers();
         return { id: r.id, completed: isCompleted(r) };
       }
     },

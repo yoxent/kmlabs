@@ -75,6 +75,49 @@ test.describe("quotation", () => {
   });
 });
 
+test.describe("section URLs", () => {
+  test("Products boots from the section path", async ({ page }) => {
+    /* Fixture unlocks and lands on `/` (redirects to `/products`). Stage A keeps
+       the same shop markup; the path is what must select the tab. */
+    await page.goto("/products");
+    await page.waitForFunction(() => typeof window.KM === "object" && window.KM !== null, null, {
+      timeout: 30_000,
+    });
+
+    await expect(page.locator("#appRoot")).toBeVisible();
+    await expect(page.locator("#panel-products")).toBeVisible();
+    await expect(page.locator("body")).toHaveAttribute("data-tab", "products");
+    expect(new URL(page.url()).pathname).toBe("/products");
+  });
+
+  test("a section path selects the matching tab", async ({ page }) => {
+    await page.goto("/quotation");
+    await page.waitForFunction(() => typeof window.KM === "object" && window.KM !== null, null, {
+      timeout: 30_000,
+    });
+
+    await expect(page.locator("#panel-quotation")).toBeVisible();
+    await expect(page.locator("body")).toHaveAttribute("data-tab", "quotation");
+    expect(new URL(page.url()).pathname).toBe("/quotation");
+  });
+
+  test("history.back restores the prior section", async ({ page }) => {
+    await page.goto("/products");
+    await page.waitForFunction(() => typeof window.KM === "object" && window.KM !== null, null, {
+      timeout: 30_000,
+    });
+
+    await page.evaluate(() => window.KM.setTab("quotation"));
+    await expect(page.locator("#panel-quotation")).toBeVisible();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/quotation");
+
+    await page.goBack();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/products");
+    await expect(page.locator("#panel-products")).toBeVisible();
+    await expect(page.locator("body")).toHaveAttribute("data-tab", "products");
+  });
+});
+
 test.describe("customers", () => {
   test("the four cards tell one consistent story", async ({ page }) => {
     await openCustomers(page);
