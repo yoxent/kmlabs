@@ -130,3 +130,4 @@ skip the pull when `pullIsSafe` (unsaved work on this device).
 - New catalog products default `laborRate` to 20; do not rewrite existing products; warn when labor is 0.
 - `.superpowers/` is gitignored scratch (including SDD artifacts); do not re-track those files.
 - Production schedule dates are per color-set/item (not one date for the whole quote); checking a line stamps Started and that item's date for the calendar; unchecking clears that item's date.
+- Customers monthly preview buckets by `statusDates.payment["DP paid"]` (unstamped → No DP date); month picker is a dropdown (not ‹ ›); mirrors the four lifetime metrics; sits beside the lifetime summary; stays full-book (ignores Hide completed).

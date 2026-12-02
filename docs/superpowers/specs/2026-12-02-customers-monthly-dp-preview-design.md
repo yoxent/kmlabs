@@ -85,7 +85,7 @@ book), the lifetime panel spans the row.
 │  Orders     Value            │  Orders     Value            │
 │  Mfg cost   Profit           │  Mfg cost   Profit           │
 │  (+ demand / cost i)         │  Monthly · by DP paid        │
-│                              │  ‹ Month ›  No DP date (N)   │
+│                              │  [ Month dropdown        ▾ ] │
 └──────────────────────────────┴──────────────────────────────┘
 ```
 
@@ -99,9 +99,11 @@ Total manufacturing cost (+ cost `i`), Total profit — in one shared surface
 
 - Same four metrics in a 2×2; tabular nums; profit keeps green / loss coloring.
 - Controls under the figures: label + tip ("Orders land in the month their DP
-  was paid. Lifetime totals beside cover the whole book."), ‹ ›, No DP date.
+  was paid. Lifetime totals beside cover the whole book."), and one
+  `#custMonthPick` `<select>` — months newest-first as `Label (count)`, with
+  `No DP date (N)` as the last option when that bucket exists.
 - Empty customer book: hide the month panel — no ghost months.
-- Selected chip weight or underline. No glow, no purple accents.
+- No glow, no purple accents.
 
 Selected key lives in page memory only; `renderCustomers` refreshes both
 panels.

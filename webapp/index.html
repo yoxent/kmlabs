@@ -1370,12 +1370,10 @@
     font-size:var(--text-xs);letter-spacing:.07em;text-transform:uppercase;color:var(--km-muted);font-weight:650;
   }
   .cust-month-nav{display:flex;align-items:center;gap:8px;min-width:0}
-  .cust-month-title{
-    font-size:var(--text-lg);font-weight:680;color:var(--ink);letter-spacing:-.01em;
-    font-variant-numeric:tabular-nums;min-width:9ch;text-align:center;
-    transition:opacity .15s ease;
+  .cust-month-nav select{
+    width:auto;min-width:12rem;max-width:min(100%,18rem);
+    font-size:var(--text-sm);font-weight:650;padding:5px 28px 5px 8px;border-radius:var(--radius-md);
   }
-  .cust-month-title.is-swap{opacity:.35}
   .cust-month-metrics{
     display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;
   }
@@ -1388,7 +1386,6 @@
   }
   .cust-month-metric .val.profit-val{color:var(--green)}
   .cust-month-metric .val.profit-val.is-loss{color:var(--danger)}
-  .cust-month-none.is-on{font-weight:680;text-decoration:underline;text-underline-offset:3px}
   @media (max-width:900px){
     .cust-overview{grid-template-columns:1fr}
   }
@@ -3416,10 +3413,7 @@
               </div>
             </div>
             <div class="cust-month-nav">
-              <button class="btn small" type="button" id="custMonthPrev" aria-label="Previous month">‹</button>
-              <div class="cust-month-title" id="custMonthTitle">—</div>
-              <button class="btn small" type="button" id="custMonthNext" aria-label="Next month">›</button>
-              <button class="btn small cust-month-none" type="button" id="custMonthNone" hidden>No DP date</button>
+              <select id="custMonthPick" aria-label="Month by DP paid"></select>
             </div>
           </div>
         </div>
@@ -4763,7 +4757,6 @@
     var bucket = bucketForDpKey(book, ui.custDpMonthKey);
     if (!bucket) return;
 
-    if (cEls.custMonthTitle) cEls.custMonthTitle.textContent = bucket.label;
     if (cEls.custMonthCount) cEls.custMonthCount.textContent = String(bucket.count);
     if (cEls.custMonthValue) cEls.custMonthValue.textContent = money(bucket.value);
     if (cEls.custMonthCost) cEls.custMonthCost.textContent = money(bucket.cost);
@@ -4772,21 +4765,21 @@
       cEls.custMonthProfit.classList.toggle("is-loss", bucket.profit < 0);
     }
 
-    var monthKeys = (book.months || []).map(function (m) { return m.key; });
-    var onNone = ui.custDpMonthKey === "__none__";
-    var idx = monthKeys.indexOf(ui.custDpMonthKey);
-    if (cEls.custMonthPrev) {
-      cEls.custMonthPrev.disabled = onNone ? !monthKeys.length : idx >= monthKeys.length - 1;
-    }
-    if (cEls.custMonthNext) {
-      cEls.custMonthNext.disabled = onNone ? !monthKeys.length : idx <= 0;
-    }
-    if (cEls.custMonthNone) {
-      var n = book.unassigned ? book.unassigned.count : 0;
-      cEls.custMonthNone.hidden = !book.unassigned;
-      cEls.custMonthNone.textContent = "No DP date (" + n + ")";
-      cEls.custMonthNone.classList.toggle("is-on", onNone);
-      cEls.custMonthNone.setAttribute("aria-pressed", onNone ? "true" : "false");
+    if (cEls.custMonthPick) {
+      var options = (book.months || []).map(function (m) {
+        return { key: m.key, label: m.label + " (" + m.count + ")" };
+      });
+      if (book.unassigned) {
+        options.push({
+          key: "__none__",
+          label: book.unassigned.label + " (" + book.unassigned.count + ")"
+        });
+      }
+      var pickHtml = options.map(function (opt) {
+        return "<option value=\"" + esc(opt.key) + "\">" + esc(opt.label) + "</option>";
+      }).join("");
+      if (cEls.custMonthPick.innerHTML !== pickHtml) cEls.custMonthPick.innerHTML = pickHtml;
+      cEls.custMonthPick.value = ui.custDpMonthKey;
     }
   }
 
@@ -14048,7 +14041,7 @@
   var cEls = {};
   function custInit() {
     ["custBody", "custEmpty", "custCount", "custTotal", "custCost", "custCostNote", "custProfit", "custSearch", "custTable", "custCompleted", "custCompletedNote", "custFoot",
-      "custMonthPanel", "custMonthPrev", "custMonthNext", "custMonthTitle", "custMonthNone", "custMonthCount", "custMonthValue", "custMonthCost", "custMonthProfit"]
+      "custMonthPanel", "custMonthPick", "custMonthCount", "custMonthValue", "custMonthCost", "custMonthProfit"]
       .forEach(function (id) { cEls[id] = document.getElementById(id); });
     ui.custShowCompleted = readCustShowCompleted();
     if (ui.custDpMonthKey === undefined) ui.custDpMonthKey = "";
@@ -17178,32 +17171,8 @@
         ev.preventDefault(); first.focus();
       }
     });
-    if (cEls.custMonthPrev) cEls.custMonthPrev.addEventListener("click", function () {
-      var book = customerDpMonthBook();
-      var keys = (book.months || []).map(function (m) { return m.key; });
-      if (!keys.length) return;
-      if (ui.custDpMonthKey === "__none__") {
-        ui.custDpMonthKey = keys[keys.length - 1];
-      } else {
-        var i = keys.indexOf(ui.custDpMonthKey);
-        if (i >= 0 && i < keys.length - 1) ui.custDpMonthKey = keys[i + 1];
-      }
-      renderCustomerMonthPreview();
-    });
-    if (cEls.custMonthNext) cEls.custMonthNext.addEventListener("click", function () {
-      var book = customerDpMonthBook();
-      var keys = (book.months || []).map(function (m) { return m.key; });
-      if (!keys.length) return;
-      if (ui.custDpMonthKey === "__none__") {
-        ui.custDpMonthKey = keys[0];
-      } else {
-        var i = keys.indexOf(ui.custDpMonthKey);
-        if (i > 0) ui.custDpMonthKey = keys[i - 1];
-      }
-      renderCustomerMonthPreview();
-    });
-    if (cEls.custMonthNone) cEls.custMonthNone.addEventListener("click", function () {
-      ui.custDpMonthKey = "__none__";
+    if (cEls.custMonthPick) cEls.custMonthPick.addEventListener("change", function () {
+      ui.custDpMonthKey = cEls.custMonthPick.value;
       renderCustomerMonthPreview();
     });
     cEls.custSearch.addEventListener("input", function (ev) {
