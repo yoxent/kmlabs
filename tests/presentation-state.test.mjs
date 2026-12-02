@@ -145,6 +145,29 @@ test("compareCustomers and compareProduction use mode strings", () => {
   assert.ok(compareProduction(rowA, rowB, "need-desc") < 0);
 });
 
+test("a draft with no number still sorts where it was recorded", () => {
+  /* Same quote date, so the tie-break decides. A draft ranks 0 by number, so
+     ranking on the number alone would put every unrecorded quote above the
+     numbered ones on that day. `savedAt` has to come first. */
+  const base = {
+    buyer: "Ada", date: "2026-12-01", deliveryDate: "",
+    orderStatus: ORDER_STATUSES[0], payStatus: PAY_STATUSES[0],
+    deliveryStatus: DELIVERY_STATUSES[0], lines: [],
+  };
+  const draft = { ...base, number: "", savedAt: "2026-12-01T12:00:00.000Z" };
+  const numbered = { ...base, number: "KM00005", savedAt: "2026-12-01T01:00:00.000Z" };
+
+  assert.ok(compareCustomers(numbered, draft, "date-asc") < 0,
+    "the earlier-recorded order comes first, whichever one has a number");
+  assert.ok(compareCustomers(draft, numbered, "date-asc") > 0);
+
+  /* The number is still the final tie-break when the stamps match. */
+  const low = { ...base, number: "KM00001", savedAt: "2026-12-01T09:00:00.000Z" };
+  const high = { ...base, number: "KM00002", savedAt: "2026-12-01T09:00:00.000Z" };
+  assert.ok(compareCustomers(low, high, "date-asc") < 0);
+  assert.ok(compareCustomers(high, low, "date-asc") > 0);
+});
+
 test("status list exports match the shop labels", () => {
   assert.deepEqual(ORDER_STATUSES, ["Pending", "Quote Sent"]);
   assert.deepEqual(PAY_STATUSES, ["Pending", "DP paid", "Fully Paid"]);
