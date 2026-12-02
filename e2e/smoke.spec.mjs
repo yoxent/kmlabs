@@ -8,7 +8,7 @@
    They run against the PGlite copy on its own port, so nothing here touches the
    live shop. */
 
-import { test, expect, openQuotation, openCustomers } from "./fixtures.mjs";
+import { test, expect, openQuotation, openCustomers, expectCustomersSection } from "./fixtures.mjs";
 
 test.describe("quotation", () => {
   test("a saved quote keeps its buyer and its number", async ({ page }) => {
@@ -94,9 +94,13 @@ test.describe("section URLs", () => {
       });
 
       await expect(page.locator("#appRoot")).toBeVisible();
-      await expect(page.locator(`#panel-${section}`)).toBeVisible();
-      await expect(page.locator("body")).toHaveAttribute("data-tab", section);
-      expect(new URL(page.url()).pathname).toBe(`/${section}`);
+      if (section === "customers") {
+        await expectCustomersSection(page);
+      } else {
+        await expect(page.locator(`#panel-${section}`)).toBeVisible();
+        await expect(page.locator("body")).toHaveAttribute("data-tab", section);
+        expect(new URL(page.url()).pathname).toBe(`/${section}`);
+      }
     });
   }
 
@@ -119,9 +123,13 @@ test.describe("section URLs", () => {
   test("setTab visits every section without a page error", async ({ page }) => {
     for (const section of SECTIONS) {
       await page.evaluate((id) => window.KM.setTab(id), section);
-      await expect(page.locator(`#panel-${section}`)).toBeVisible();
-      await expect(page.locator("body")).toHaveAttribute("data-tab", section);
-      await expect.poll(() => new URL(page.url()).pathname).toBe(`/${section}`);
+      if (section === "customers") {
+        await expectCustomersSection(page);
+      } else {
+        await expect(page.locator(`#panel-${section}`)).toBeVisible();
+        await expect(page.locator("body")).toHaveAttribute("data-tab", section);
+        await expect.poll(() => new URL(page.url()).pathname).toBe(`/${section}`);
+      }
     }
   });
 });
@@ -134,12 +142,14 @@ test.describe("customers", () => {
        level, checked here against what is actually on screen: the cards have to
        agree with each other, not just with the data. */
     const cards = await page.evaluate(() => {
-      const money = (id) => {
-        const el = document.getElementById(id);
-        if (!el) return null;
-        return Number(el.textContent.replace(/[^\d.-]/g, ""));
+      const snap = window.__kmlabsShop?.getView?.("customers");
+      if (!snap?.summary) return { value: null, cost: null, profit: null };
+      const peso = (s) => Number(String(s).replace(/[^\d.-]/g, ""));
+      return {
+        value: peso(snap.summary.totalLabel),
+        cost: peso(snap.summary.costLabel),
+        profit: peso(snap.summary.profitLabel),
       };
-      return { value: money("custTotal"), cost: money("custCost"), profit: money("custProfit") };
     });
 
     expect(cards.value).not.toBeNull();

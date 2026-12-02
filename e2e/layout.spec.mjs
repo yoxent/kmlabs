@@ -16,20 +16,25 @@ test.describe("customers summary", () => {
     /* Recorded orders sits in a flex row because it carries an info button. When
        that row was centred, its label landed 16px below the other three — a
        difference the CSS gives no hint of. */
-    const origins = await page.evaluate(() =>
-      [...document.querySelectorAll("#panel-customers .cust-stat")].map((card) => {
+    const origins = await page.evaluate(() => {
+      const row = document.querySelector("[data-customers-panel] .lg\\:grid-cols-2 > .grid-cols-2");
+      const cards = row ? [...row.querySelectorAll(":scope > .rounded-xl")] : [];
+      return cards.map((card) => {
         const box = card.getBoundingClientRect();
-        const label = card.querySelector(".lab").getBoundingClientRect();
-        const value = card.querySelector(".val").getBoundingClientRect();
+        const label = card.querySelector(".uppercase");
+        const value = card.querySelector(".text-lg");
+        if (!label || !value) return null;
+        const labelBox = label.getBoundingClientRect();
+        const valueBox = value.getBoundingClientRect();
         return {
-          name: card.querySelector(".lab").textContent.trim().split("\n")[0],
-          labelLeft: Math.round((label.left - box.left) * 100) / 100,
-          labelTop: Math.round((label.top - box.top) * 100) / 100,
-          valueTop: Math.round((value.top - box.top) * 100) / 100,
+          name: label.textContent.trim(),
+          labelLeft: Math.round((labelBox.left - box.left) * 100) / 100,
+          labelTop: Math.round((labelBox.top - box.top) * 100) / 100,
+          valueTop: Math.round((valueBox.top - box.top) * 100) / 100,
           cardWidth: Math.round(box.width),
         };
-      }),
-    );
+      }).filter(Boolean);
+    });
 
     expect(origins).toHaveLength(4);
 
@@ -58,7 +63,9 @@ test.describe("customers summary", () => {
 
        Skips rather than passes when the record has no flagged order: an empty
        circle is not evidence that the centring rule works. */
-    const mark = page.locator("#custBody .issue-mark").first();
+    const mark = page
+      .locator('[data-customers-panel] tbody span.rounded-full[title*="open issue"]')
+      .first();
     if ((await mark.count()) === 0) {
       test.skip(true, "this record has no flagged order, so there is no mark to measure");
     }
@@ -191,7 +198,10 @@ test.describe("customers summary", () => {
   });
 
   test("the cost note states one basis per line and fits its card", async ({ page }) => {
-    const note = page.locator("#custCostNote");
+    const costCard = page
+      .locator("[data-customers-panel] .lg\\:grid-cols-2 > .grid-cols-2 > .rounded-xl")
+      .nth(2);
+    const note = costCard.locator("p.whitespace-pre-line");
     const text = (await note.textContent()) ?? "";
     test.skip(text.trim() === "", "this record's cost note is empty, so there is nothing to fit");
 
@@ -202,8 +212,10 @@ test.describe("customers summary", () => {
     expect(lines.length).toBeGreaterThan(0);
 
     const geometry = await page.evaluate(() => {
-      const el = document.getElementById("custCostNote");
-      const card = el.closest(".cust-stat");
+      const row = document.querySelector("[data-customers-panel] .lg\\:grid-cols-2 > .grid-cols-2");
+      const card = row?.children[2];
+      const el = card?.querySelector("p.whitespace-pre-line");
+      if (!el || !card) return { overflowsHorizontally: false, escapesCard: false };
       const a = el.getBoundingClientRect();
       const b = card.getBoundingClientRect();
       return {
@@ -222,13 +234,14 @@ test.describe("customers summary", () => {
       await page.waitForTimeout(150);
 
       const state = await page.evaluate(() => {
-        const note = document.getElementById("custCostNote");
-        const card = note ? note.closest(".cust-stat") : null;
-        const a = note ? note.getBoundingClientRect() : null;
-        const b = card ? card.getBoundingClientRect() : null;
+        const row = document.querySelector("[data-customers-panel] .lg\\:grid-cols-2 > .grid-cols-2");
+        const card = row?.children[2];
+        const note = card?.querySelector("p.whitespace-pre-line");
+        const a = note?.getBoundingClientRect();
+        const b = card?.getBoundingClientRect();
         return {
           horizontalScroll: document.documentElement.scrollWidth > window.innerWidth + 1,
-          noteClipped: !!(note && !note.hidden && a.bottom > b.bottom + 1),
+          noteClipped: !!(note && a && b && a.bottom > b.bottom + 1),
         };
       });
 

@@ -75,14 +75,30 @@ export const test = base.extend({
   },
 });
 
+/** Customers hard-C: vanilla `#panel-customers` surface may stay hidden; React peel is the UI. */
+export async function expectCustomersSection(page) {
+  await expect(page.locator("body")).toHaveAttribute("data-tab", "customers");
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/customers");
+  await expect(page.locator("html")).toHaveAttribute("data-customers-react", "1");
+  await expect(page.locator("[data-customers-panel]")).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search customer orders" })).toBeVisible();
+}
+
 /* Open a tab and wait for the figure on it to be real. An empty record shows
    ₱0.00 for a long time, and treating that as "loaded" is how a measurement
    reports zeros as geometry. */
 export async function openCustomers(page) {
   await page.evaluate(() => window.KM.setTab("customers"));
-  await expect(page.locator("#panel-customers")).toBeVisible();
+  await expectCustomersSection(page);
   await expect
-    .poll(async () => (await page.locator("#custCost").textContent())?.trim(), { timeout: 20_000 })
+    .poll(
+      async () =>
+        page.evaluate(() => {
+          const snap = window.__kmlabsShop?.getView?.("customers");
+          return snap?.summary?.costLabel?.trim() ?? "";
+        }),
+      { timeout: 20_000 },
+    )
     .not.toBe("₱0.00");
 }
 

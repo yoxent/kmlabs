@@ -30,6 +30,7 @@ out/
 /public/domain-line-fields.mjs
 /public/sync.mjs
 /public/view-rate-slots.mjs
+/public/view-customers.mjs
 
 # production
 build/

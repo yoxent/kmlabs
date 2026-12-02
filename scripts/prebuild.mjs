@@ -84,6 +84,7 @@ export const PREBUILD_MODULES = [
   "lib/domain-line-fields.mjs",
   "lib/sync.mjs",
   "lib/view-rate-slots.mjs",
+  "lib/view-customers.mjs",
 ];
 
 /* Everything whose change makes the generated output stale: the markup, the
@@ -137,6 +138,7 @@ const domainStatusSource = await readFile("lib/domain-status.mjs", "utf8");
 const domainLineFieldsSource = await readFile("lib/domain-line-fields.mjs", "utf8");
 const syncSource = await readFile("lib/sync.mjs", "utf8");
 const viewRateSlotsSource = await readFile("lib/view-rate-slots.mjs", "utf8");
+const viewCustomersSource = await readFile("lib/view-customers.mjs", "utf8");
 const modelHash = createHash("sha256").update(modelSource).digest("hex").slice(0, 12);
 const domHash = createHash("sha256").update(domSource).digest("hex").slice(0, 12);
 const sectionPathHash = createHash("sha256").update(sectionPathSource).digest("hex").slice(0, 12);
@@ -169,6 +171,7 @@ const domainLineFieldsHash = createHash("sha256")
   .slice(0, 12);
 const syncHash = createHash("sha256").update(syncSource).digest("hex").slice(0, 12);
 const viewRateSlotsHash = createHash("sha256").update(viewRateSlotsSource).digest("hex").slice(0, 12);
+const viewCustomersHash = createHash("sha256").update(viewCustomersSource).digest("hex").slice(0, 12);
 
 if (!js.includes("/* %%MODULE_IMPORTS%% */")) {
   console.error("prebuild: shop script is missing /* %%MODULE_IMPORTS%% */");
@@ -213,7 +216,8 @@ const imports =
     exportNames(domainLineFieldsSource),
   ) +
   moduleImportBlock("/sync.mjs", syncHash, exportNames(syncSource)) +
-  moduleImportBlock("/view-rate-slots.mjs", viewRateSlotsHash, exportNames(viewRateSlotsSource));
+  moduleImportBlock("/view-rate-slots.mjs", viewRateSlotsHash, exportNames(viewRateSlotsSource)) +
+  moduleImportBlock("/view-customers.mjs", viewCustomersHash, exportNames(viewCustomersSource));
 
 const clientJs = js.replace("/* %%MODULE_IMPORTS%% */", imports);
 const version = createHash("sha256").update(clientJs).digest("hex").slice(0, 12);
@@ -312,6 +316,28 @@ if (!viewRateSlotsPublic.includes("dom.mjs?v=")) {
   process.exit(1);
 }
 await writeFile("public/view-rate-slots.mjs", viewRateSlotsPublic);
+const viewCustomersPublic = rewriteShopModelImport(viewCustomersSource, "view-customers.mjs")
+  .replace(
+    /from\s+["']\.\/dom\.mjs["']/,
+    `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
+  )
+  .replace(
+    /from\s+["']\.\/presentation-state\.mjs["']/,
+    `from ${JSON.stringify("./presentation-state.mjs?v=" + presentationHash)}`,
+  );
+if (!viewCustomersPublic.includes("shop-model.mjs?v=")) {
+  console.error("prebuild: view-customers.mjs must import ./shop-model.mjs");
+  process.exit(1);
+}
+if (!viewCustomersPublic.includes("dom.mjs?v=")) {
+  console.error("prebuild: view-customers.mjs must import ./dom.mjs");
+  process.exit(1);
+}
+if (!viewCustomersPublic.includes("presentation-state.mjs?v=")) {
+  console.error("prebuild: view-customers.mjs must import ./presentation-state.mjs");
+  process.exit(1);
+}
+await writeFile("public/view-customers.mjs", viewCustomersPublic);
 await writeFile("app/globals.css", css);
 await writeFile("public/kmlabs.js", clientJs);
 await writeFile(

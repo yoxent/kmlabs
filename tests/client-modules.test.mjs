@@ -88,6 +88,7 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
   await access(join(root, "public/domain-line-fields.mjs"));
   await access(join(root, "public/sync.mjs"));
   await access(join(root, "public/view-rate-slots.mjs"));
+  await access(join(root, "public/view-customers.mjs"));
   await access(join(root, "public/kmlabs.js"));
 
   const modelSrc = await readFile(join(root, "lib/shop-model.mjs"), "utf8");
@@ -352,6 +353,15 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
   for (const name of ["mergeProducts", "quoteLineCost", "rateSetInputs", "esc"]) {
     assert.match(client, new RegExp(`\\b${name}\\b`), name + " must appear in kmlabs.js");
   }
+});
+
+test("shop client does not call sync-private quoteIn", async () => {
+  /* quoteIn lives only inside createSync. After the sync extract, the
+     saved-quote search box must look quotes up via findQuote (domain-schedule),
+     not the helper that no longer exists in page scope. */
+  const html = await readFile(join(root, "webapp/index.html"), "utf8");
+  assert.doesNotMatch(html, /\bquoteIn\b/);
+  assert.match(html, /function renderQuoteSavedList\(\)[\s\S]*?\bfindQuote\(state,\s*q\.id\)/);
 });
 
 test("generated public modules are gitignored", async () => {

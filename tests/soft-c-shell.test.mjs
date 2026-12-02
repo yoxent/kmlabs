@@ -10,6 +10,18 @@ test("client exposes __kmlabsShop bridge", async () => {
   assert.match(html, /subscribe/);
   assert.match(html, /requestShopSection/);
   assert.match(html, /notifyShopSection/);
+  assert.match(html, /isUnlocked/);
+  assert.match(html, /subscribeUnlocked/);
+  assert.match(html, /notifyShopUnlocked/);
+});
+
+test("shop shell withholds sidebar until unlock", async () => {
+  const src = await readFile(
+    new URL("../components/shop/shop-shell.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(src, /isUnlocked|subscribeUnlocked|useShopUnlocked/);
+  assert.match(src, /unlocked\s*\?\s*<AppSidebar/);
 });
 
 test("shell CSS hides tabbarShell under data-shop-shell", async () => {

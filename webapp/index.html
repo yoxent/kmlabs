@@ -652,6 +652,7 @@
   }
   /* Soft-C React sidebar owns section chrome; keep markup for hard-C deletion. */
   html[data-shop-shell="1"] #tabbarShell{display:none !important}
+  html[data-customers-react="1"] #customersVanillaSurface{display:none !important}
   /* The rail keeps the sideways scroll for the narrowest screens, where even
      four labels plus More can overflow. It is no longer the only way to reach a
      section, so it no longer has to fit them all. */
@@ -3340,6 +3341,7 @@
 
     <!-- ============ CUSTOMERS ============ -->
     <section class="tabpanel" id="panel-customers" role="tabpanel" aria-labelledby="tab-customers" tabindex="0" hidden>
+      <div id="customersVanillaSurface">
       <div class="cust-overview">
         <div class="cust-summary">
           <div class="cust-stat has-action">
@@ -3480,6 +3482,7 @@
         <div class="cust-foot" id="custFoot" hidden>
           <span class="sync-note" id="custCompletedNote" aria-live="polite"></span>
         </div>
+      </div>
       </div>
     </section>
 
@@ -6258,9 +6261,46 @@
 
   /* Soft-C React sidebar calls into the blob instead of remounting via Link. */
   var shopSectionListeners = [];
+  var shopUnlockedListeners = [];
+  var shopViews = { customers: null };
+  var shopViewListeners = { customers: [] };
+  function notifyShopView(sectionId) {
+    if (sectionId !== "customers") return;
+    var list = shopViewListeners.customers;
+    var snap = shopViews.customers;
+    for (var i = 0; i < list.length; i++) {
+      try { list[i](snap); } catch (e) { /* listener faults stay isolated */ }
+    }
+  }
+  function customersReactPeelActive() {
+    return document.documentElement.dataset.customersReact === "1";
+  }
+  function buildCustomersShopView() {
+    var snap = customersView(state, ui, {
+      findProduct: findProduct,
+      rates: compute(state.inputs),
+      todayYm: todayYearMonth(),
+      lineColorParts: lineColorParts,
+    });
+    if (snap && snap.month && snap.month.selectedKey) {
+      ui.custDpMonthKey = snap.month.selectedKey;
+    }
+    shopViews.customers = snap;
+    notifyShopView("customers");
+  }
   function notifyShopSection() {
     for (var i = 0; i < shopSectionListeners.length; i++) {
       try { shopSectionListeners[i](state.tab); } catch (e) { /* listener faults stay isolated */ }
+    }
+  }
+  function shopUnlockedNow() {
+    var root = document.getElementById("appRoot");
+    return !!(root && !root.hidden);
+  }
+  function notifyShopUnlocked() {
+    var unlocked = shopUnlockedNow();
+    for (var i = 0; i < shopUnlockedListeners.length; i++) {
+      try { shopUnlockedListeners[i](unlocked); } catch (e) { /* listener faults stay isolated */ }
     }
   }
   function requestShopSection(id, trigger) {
@@ -6279,7 +6319,55 @@
       return function () {
         shopSectionListeners = shopSectionListeners.filter(function (x) { return x !== fn; });
       };
-    }
+    },
+    /* Shell chrome (sidebar) stays off until the access gate has opened the shop. */
+    isUnlocked: shopUnlockedNow,
+    subscribeUnlocked: function (fn) {
+      if (typeof fn !== "function") return function () {};
+      shopUnlockedListeners.push(fn);
+      try { fn(shopUnlockedNow()); } catch (e) { /* listener faults stay isolated */ }
+      return function () {
+        shopUnlockedListeners = shopUnlockedListeners.filter(function (x) { return x !== fn; });
+      };
+    },
+    getView: function (sectionId) {
+      if (sectionId === "customers") return shopViews.customers;
+      return null;
+    },
+    subscribeView: function (sectionId, fn) {
+      if (sectionId !== "customers" || typeof fn !== "function") return function () {};
+      shopViewListeners.customers.push(fn);
+      try { fn(shopViews.customers); } catch (e) { /* listener faults stay isolated */ }
+      return function () {
+        shopViewListeners.customers = shopViewListeners.customers.filter(function (x) { return x !== fn; });
+      };
+    },
+    customers: {
+      setSearch: function (text) {
+        ui.custSearch = String(text || "");
+        renderCustomers();
+      },
+      setSort: function (key) {
+        ui.custSort = key || "date-asc";
+        renderCustomers();
+      },
+      setShowCompleted: function (on) {
+        ui.custShowCompleted = !!on;
+        writeCustShowCompleted(ui.custShowCompleted);
+        renderCustomers();
+      },
+      setMonth: function (key) {
+        ui.custDpMonthKey = String(key || "");
+        renderCustomers();
+      },
+      refresh: function () { void manualRefresh(); },
+      load: function (id) { loadRecord(id); },
+      delete: function (id) {
+        deleteRecordWithConfirm(findRecord(id), null, "Order deleted");
+      },
+      openDemand: function (trigger) { openDemandSummary(trigger || demandEls.info || null); },
+      openCost: function (trigger) { openCostBreakdown(trigger || costEls.info || null); },
+    },
   };
 
   /* ---------------- input rendering ---------------- */
@@ -10816,7 +10904,7 @@
        the query instead, and the focused check is what stops a background
        refresh from overwriting what is being typed. */
     if (qEls.qSavedSearch && !isSavedPickOpen()) {
-      var current = saved ? quoteIn(state.quotes, q.id) : null;
+      var current = saved ? findQuote(state, q.id) : null;
       var label = current ? savedQuoteLabel(current) : "";
       if (qEls.qSavedSearch.value !== label) qEls.qSavedSearch.value = label;
       qEls.qSavedSearch.classList.toggle("is-idle", true);
@@ -15621,6 +15709,12 @@
     renderCalendar();
     renderProduction();
     syncCustomerTabNotice();
+    buildCustomersShopView();
+    if (customersReactPeelActive()) {
+      if (demandModal.open) renderDemandSummary();
+      if (costModal.open) renderCostBreakdown();
+      return;
+    }
     if (!cEls.custBody) return;
     var stats = recordStats();
     cEls.custCount.textContent = String(stats.count);
@@ -16341,6 +16435,7 @@
     if (store) store.hidden = false;
     if (gate) gate.hidden = true;
     if (root) root.hidden = true;
+    notifyShopUnlocked();
     /* The shop can be scrolled far past the form, so start the order screen at
        the top instead of leaving the visitor at the shop's old offset. */
     if (window.scrollY > 0) window.scrollTo(0, 0);
@@ -16353,6 +16448,7 @@
     if (store) store.hidden = true;
     if (root) root.hidden = true;
     if (gate) gate.hidden = false;
+    notifyShopUnlocked();
     var input = document.getElementById("gateCode");
     if (input) { input.value = ""; input.focus(); }
   }
@@ -16378,6 +16474,7 @@
     if (store) store.hidden = true;
     if (gate) gate.hidden = true;
     if (root) root.hidden = false;
+    notifyShopUnlocked();
     gateError("");
     var firstBoot = !appBooted;
     bootApp();

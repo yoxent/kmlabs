@@ -3,6 +3,22 @@ export type KmlabsShopBridge = {
   requestSection: (id: string, trigger?: Element | null) => void;
   getSection: () => string | undefined;
   subscribe: (listener: (section: string) => void) => () => void;
+  /** True once the access gate has revealed #appRoot. */
+  isUnlocked: () => boolean;
+  subscribeUnlocked: (listener: (unlocked: boolean) => void) => () => void;
+  getView: (sectionId: string) => unknown | null;
+  subscribeView: (sectionId: string, listener: (snap: unknown) => void) => () => void;
+  customers: {
+    setSearch: (text: string) => void;
+    setSort: (key: string) => void;
+    setShowCompleted: (on: boolean) => void;
+    setMonth: (key: string) => void;
+    refresh: () => void;
+    load: (id: string) => void;
+    delete: (id: string) => void;
+    openDemand: (trigger?: Element | null) => void;
+    openCost: (trigger?: Element | null) => void;
+  };
 };
 
 declare global {
