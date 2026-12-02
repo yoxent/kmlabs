@@ -73,7 +73,9 @@ landings after that: Phase 1 + `dom` (`856c966`), step 2 unbundled modules
 (`f5b4ec3`). Sizes below are **at `f5b4ec3`** unless noted. After step 4
 tranches (through line fields): `npm test` **731** on verify (was **726**
 with the guard, **713** after status; **705** after products; **698** before
-products; **687** before colourways).
+products; **687** before colourways). Then **737** after the completed-order
+lock (sent + paid + delivered is read-only again, statuses and milestone dates
+included) and the Customers date tie-break fix — that is the baseline to hold.
 
 | | 2026-11-29 | After step 3 (`f5b4ec3`) |
 |---|---|---|
@@ -460,8 +462,9 @@ after view split. **A landed 2026-12-02**. Orbyn Look remains optional chrome.
 A fresh instance is revision 0 with no orders; if it shows real orders it found
 `.env.local` and you are editing production.
 
-**Baseline to hold:** **731** after line fields + the watcher guard (was
-**726** after line fields; **713** after status; **705** after products;
+**Baseline to hold:** **737** after the completed-order lock and the Customers
+date tie-break fix (was **731** after line fields + the watcher guard; **726**
+after line fields; **713** after status; **705** after products;
 **698** after colourways; **687** after quote-line identity). Earlier: 678
 after production-prints; 670 after schedule + rate-slots; 662 after step 5;
 660 after step 3. Three `inspect-script` cases need `npm run db:copy` when
@@ -510,6 +513,12 @@ in the `pg:dev` output. A **deleted** file needs `npm run pg:sync`.
   `f5b4ec3`)
 - the `merge*` helpers in `lib/state.ts` and the order of operations in `writeState`
 - completed-order preservation via `deletedQuoteIds`
+- a completed order is **read-only**, and that includes its statuses and milestone
+  dates: `mergeQuoteRecords` re-imposes the stored record rather than trusting a
+  payload that still reads as completed, and the editor's status controls refuse.
+  An earlier unlock let those four dates be corrected in place; it was reverted
+  once the three old orders were filled in. Correcting a date is not a reason to
+  reopen it — use a migration or a `--apply` script, not a temporary code change.
 - cost snapshots: `captureLineCost` / `quoteLineCost`, written once then defended
 - a quote costs at the rate slot it names; the live tabs do not price a saved quote
 - `targetMarkupPct` is markup on cost
