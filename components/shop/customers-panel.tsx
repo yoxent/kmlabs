@@ -1,7 +1,15 @@
 "use client";
 
 import * as React from "react";
-import { RiInformationLine } from "@remixicon/react";
+import {
+  RiFacebookFill,
+  RiInformationLine,
+  RiInstagramLine,
+  RiShareLine,
+  RiThreadsLine,
+  RiUserLine,
+  type RemixiconComponentType,
+} from "@remixicon/react";
 
 import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
 import { Button } from "@/components/ui/button";
@@ -175,6 +183,13 @@ function StatusPill({ status }: { status: StatusCell }) {
   );
 }
 
+function socialPlatformIcon(platform: string): RemixiconComponentType {
+  if (platform === "Instagram") return RiInstagramLine;
+  if (platform === "Threads") return RiThreadsLine;
+  if (platform === "Personal") return RiUserLine;
+  return RiFacebookFill;
+}
+
 function SocialCell({ social }: { social: SocialRow[] }) {
   const seen = new Set<string>();
   const items = social.filter((s) => {
@@ -189,14 +204,22 @@ function SocialCell({ social }: { social: SocialRow[] }) {
     return <span className="text-muted-foreground">—</span>;
   }
   return (
-    <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
-      {items.map((s) => (
-        <span key={s.platform} title={`${s.platform}: ${s.handle}`} className="truncate">
-          <span className="font-medium text-foreground">{s.platform}</span>{" "}
-          {s.handle}
-        </span>
-      ))}
-    </div>
+    <span className="inline-flex items-center justify-center gap-1">
+      {items.map((s) => {
+        const Icon = socialPlatformIcon(s.platform);
+        const label = `${s.platform}: ${s.handle}`;
+        return (
+          <span
+            key={s.platform}
+            title={label}
+            aria-label={s.platform}
+            className="inline-flex size-4 text-muted-foreground"
+          >
+            <Icon className="size-4" aria-hidden />
+          </span>
+        );
+      })}
+    </span>
   );
 }
 
@@ -336,7 +359,7 @@ export function CustomersPanel() {
                 Monthly preview · by DP paid
               </div>
               <select
-                className="h-8 max-w-full rounded-lg border border-input bg-input/30 px-2 text-sm"
+                className="h-8 max-w-full rounded-lg border border-input bg-input/30 px-2 !text-xs"
                 aria-label="Month by DP paid"
                 value={snap.month.selectedKey}
                 onChange={(e) => customers?.setMonth(e.target.value)}
@@ -411,7 +434,7 @@ export function CustomersPanel() {
 
       {showTable ? (
         <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full min-w-[48rem] border-collapse text-sm">
+          <table className="w-full min-w-[48rem] border-collapse text-sm [&_th]:!px-2.5 [&_td]:!px-2.5 [&_th.col-social]:!pl-8 [&_th.col-social]:!pr-3 [&_td.col-social]:!pl-8 [&_td.col-social]:!pr-3">
             <thead>
               <tr className="border-b border-border bg-muted/40 text-left text-xs font-semibold text-muted-foreground">
                 <th className="w-10 px-2 py-2" aria-label="Order progress" />
@@ -419,10 +442,10 @@ export function CustomersPanel() {
                   <React.Fragment key={col.key}>
                     {i === 2 ? (
                       <th
-                        className="hidden px-2 py-2 lg:table-cell"
+                        className="col-social hidden w-px whitespace-nowrap py-2 text-center lg:table-cell"
                         aria-label="Social platform"
                       >
-                        Social
+                        <RiShareLine className="mx-auto size-3.5" aria-hidden />
                       </th>
                     ) : null}
                     <th
@@ -449,7 +472,9 @@ export function CustomersPanel() {
                     </th>
                   </React.Fragment>
                 ))}
-                <th className="px-2 py-2">Actions</th>
+                <th className="px-2 py-2 text-right !normal-case">
+                  <span className="inline-flex items-center">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -496,7 +521,7 @@ export function CustomersPanel() {
                       </span>
                     ) : null}
                   </td>
-                  <td className="hidden px-2 py-2 lg:table-cell">
+                  <td className="col-social hidden w-px whitespace-nowrap py-2 text-center lg:table-cell">
                     <SocialCell social={row.social} />
                   </td>
                   <td className="hidden px-2 py-2 lg:table-cell">{row.quoteDateLabel}</td>
@@ -518,8 +543,8 @@ export function CustomersPanel() {
                       </td>
                     );
                   })}
-                  <td className="px-2 py-2">
-                    <div className="flex flex-wrap gap-1">
+                  <td className="px-2 py-2 text-right whitespace-nowrap">
+                    <div className="inline-flex items-center justify-end gap-1.5">
                       <Button
                         type="button"
                         size="xs"
