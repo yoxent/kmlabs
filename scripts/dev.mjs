@@ -3,9 +3,9 @@
    Why this exists: `npm run dev` used to be `prebuild && next dev`. Prebuild runs
    once, at startup, and produces `app/generated/markup.ts`, `app/globals.css` and
    `public/kmlabs.js` from `webapp/index.html`, `styles/shadcn.css`,
-   `lib/shop-model.mjs`, and `lib/dom.mjs`. Edit any of those four while the server is
-   running and nothing regenerates: Next goes on serving markup that no longer matches its
-   source, and nothing says so.
+   `lib/shop-model.mjs`, `lib/dom.mjs`, and `lib/section-path.mjs`. Edit any of those
+   while the server is running and nothing regenerates: Next goes on serving markup that
+   no longer matches its source, and nothing says so.
 
    The copy server has solved this for itself since `source-watch.mjs` was added —
    but the server a person actually develops against did not, which is the wrong way
@@ -31,6 +31,7 @@ const PREBUILD_INPUTS = [
   "styles/shadcn.css",
   "lib/shop-model.mjs",
   "lib/dom.mjs",
+  "lib/section-path.mjs",
 ];
 
 /* Prebuild in watch mode. `--watch` runs the script once before it starts

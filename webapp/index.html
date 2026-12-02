@@ -5195,6 +5195,7 @@
     syncInputs();
     renderTabBar();
     applyTab();
+    writeSectionPath(state.tab, "replace");
     renderQuote();
     renderCustomers();
     render();
@@ -6806,7 +6807,12 @@
        lists have different shapes. */
     if (window.matchMedia) {
       var mq = window.matchMedia(TAB_FOLD_QUERY);
-      var onChange = function () { closeTabMore(false); renderTabBar(); applyTab(); };
+      var onChange = function () {
+        closeTabMore(false);
+        renderTabBar();
+        applyTab();
+        writeSectionPath(state.tab, "replace");
+      };
       if (mq.addEventListener) mq.addEventListener("change", onChange);
       else if (mq.addListener) mq.addListener(onChange);
     }
@@ -6874,6 +6880,25 @@
     syncTabNotice("products");
   }
 
+  function readSectionFromLocation() {
+    try {
+      return sectionFromPathname(location.pathname);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function writeSectionPath(id, mode) {
+    var path = pathForSection(id);
+    if (!path) return;
+    var cur = location.pathname;
+    if (cur.length > 1 && cur.endsWith("/")) cur = cur.slice(0, -1);
+    if (cur === path) return;
+    var url = path + location.search + location.hash;
+    if (mode === "push") history.pushState({ section: id }, "", url);
+    else history.replaceState({ section: id }, "", url);
+  }
+
   function applyTab() {
     var active = tabExists(state.tab) ? state.tab : DEFAULT_TAB;
     state.tab = active;
@@ -6922,6 +6947,9 @@
        opened would hide the thing that was asked for. */
     closeTabMore(false);
     if (changed && (!opts || opts.persist !== false)) save();
+    if (opts && opts.fromHistory) { /* popstate already moved the path */ }
+    else if (changed) writeSectionPath(id, "push");
+    else writeSectionPath(id, "replace");
     if (!opts || opts.focus !== false) {
       var btn = document.getElementById("tab-" + id);
       /* Only move focus when the trigger was a rail tab. Choosing a section from
@@ -6992,6 +7020,31 @@
         };
         if (leaveRates) guardRateDraft(null, go);
         else go();
+      }
+    });
+    window.addEventListener("popstate", function () {
+      var id = readSectionFromLocation();
+      if (!id || !tabExists(id)) {
+        writeSectionPath(state.tab, "replace");
+        return;
+      }
+      if (id === state.tab) return;
+      var adopted = false;
+      var go = function () {
+        adopted = true;
+        setTab(id, { fromHistory: true, focus: false });
+      };
+      if (RATE_TABS.indexOf(state.tab) >= 0) {
+        guardRateDraft(null, go, {
+          onClose: function () {
+            /* popstate already moved history back. Replacing the path would
+               overwrite the prior entry (e.g. [products, products]) so the next
+               Back does nothing. Advance again to restore the rate-tab URL. */
+            if (!adopted) history.go(1);
+          }
+        });
+      } else {
+        go();
       }
     });
     wireTabMore();
@@ -17479,6 +17532,7 @@
       confirmLabel: "Update " + label,
       altLabel: "Discard changes",
       cancelLabel: "Stay",
+      onClose: typeof opts.onClose === "function" ? opts.onClose : null,
       onConfirm: function () {
         var result = rateCommit();
         if (result.recosted) {
@@ -18826,7 +18880,10 @@
   modalInit();
   if (ensureOpenRateSlot()) bootNeedsPush = true;
   wireRateSlots();
+  var fromUrl = readSectionFromLocation();
+  if (fromUrl) state.tab = fromUrl;
   applyTab();
+  writeSectionPath(state.tab, "replace");
   qInit();
   custInit();
   syncInit();

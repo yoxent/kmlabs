@@ -178,6 +178,7 @@ const watcher = createSourceWatcher({
   needsBuild: [
     /^lib\/shop-model\.mjs$/,
     /^lib\/dom\.mjs$/,
+    /^lib\/section-path\.mjs$/,
     /^webapp\/index\.html$/,
     /^styles\/shadcn\.css$/,
     /^assets\/images\//,

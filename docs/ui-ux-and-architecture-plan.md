@@ -1,7 +1,7 @@
 # UI/UX and architecture plan
 
 Date: 2026-11-29. Re-measured: 2026-12-02 at `f3e9b4c`.
-Status: **Phase 0–1 and Phase 2 steps 1–2 done; decision 3 = unbundled; step 3 next**
+Status: **Phase 0–1 and Phase 2 steps 1–2 done; decision 3 = unbundled; decision 5 stage A done (2026-12-02); step 3 next; C after step 7**
 
 > This file exists so a later session can pick this work up after drifting — a
 > live-server fix, a feature request, a week away. Read *Where we are* and
@@ -9,7 +9,9 @@ Status: **Phase 0–1 and Phase 2 steps 1–2 done; decision 3 = unbundled; step
 > when the relevant phase starts.
 >
 > Decisions 1–3 are taken (3 = native ES modules, no esbuild). Decision 4 is
-> open. Phase 2 step 1 put `lib/dom.mjs` in the client; step 2 (done) serves
+> open. Decision 5 is taken: section URLs via **A → C** (History sync first,
+> real App Router after views split) — see *Section URLs and shell*. Phase 2
+> step 1 put `lib/dom.mjs` in the client; step 2 (done) serves
 > `shop-model.mjs` and `dom.mjs` from `public/` with real imports — inject
 > markers for the model and dom helpers are gone. Next is step 3
 > (`presentation-state`). The Notion pages
@@ -48,7 +50,11 @@ These are the open items. The history under them is only context.
    `node:test` with no DOM. The UI-adjacent tests read source as text.
    Browser smoke on the worktree `pg:dev` was blocked once; re-verify Products
    boot after merge onto a checkout that can run `pg:dev`.
-6. **`syncFlushOnUnload` still posts with no `baseRevision`.** The write route
+6. ~~**Section URLs stage A.**~~ **Done 2026-12-02.** `setTab` ↔ `history`; Next
+   serves `/{section}` (`/products`, `/customers`, `/quotation`, …) with the same
+   shop markup. `/` redirects to `/products`. **C** (real App Router per view) still
+   waits on Phase 2 step 7. Does not block Phase 2 step 3.
+7. **`syncFlushOnUnload` still posts with no `baseRevision`.** The write route
    treats a missing revision as 0, so once the book has moved the flush gets
    `409`. The durable dirty flag is what actually protects the save.
 
@@ -168,9 +174,10 @@ and dialogs.
 
 ## Decisions needed before any code
 
-Decisions 1–3 are closed. Decision 3 chose unbundled modules, so step 2 can
-proceed and step 9 stays optional. Decision 4 gates the domain extraction
-(step 4). Phase 1 and Phase 2 steps 1–2 are done; step 3 is next.
+Decisions 1–3 and 5 are closed. Decision 3 chose unbundled modules, so step 2
+can proceed and step 9 stays optional. Decision 4 gates the domain extraction
+(step 4). Decision 5 sets the section-URL track (A → C). Phase 1 and Phase 2
+steps 1–2 are done; step 3 is next.
 
 | # | Question | Options | Notes |
 |---|---|---|---|
@@ -178,6 +185,7 @@ proceed and step 9 stays optional. Decision 4 gates the domain extraction
 | 2 | Does Phase 0 ship alone, before any refactor? | yes / no | **SETTLED: yes.** It shipped on 2026-11-29. The shop features after it did not wait for the refactor. |
 | 3 | Native ES modules unbundled, or add esbuild? | **(a)** unbundled (no dependency). **(b)** esbuild (one dev dep, dead-code elimination). | **DECIDED 2026-12-02: (a).** Serve `shop-model.mjs` / `dom.mjs` as static modules; no bundler until request count hurts. **Step 2 (2026-12-02)** implemented that split; `kmlabs.js` is the app shell plus imports. |
 | 4 | Is the domain extraction (step 4) in scope at all? | yes / defer | Still open. The new business rules already live in `shop-model.mjs`. What remains in the client is presentation and the `save()` call sites (43 functions after strings are stripped; 39 on 2026-11-29). Steps 1–3 are worth doing even if this is deferred. |
+| 5 | Section URLs + admin look/shell (OrbynAdmin as reference) | **(A)** History sync `setTab` ↔ path, then **(C)** real App Router after views split. **(B)** hash routes. Straight **(C)** now. | **DECIDED 2026-12-02: A → C.** Skip B. Do not rebase onto OrbynAdmin. Detail below. |
 
 ---
 
@@ -383,6 +391,38 @@ Recorded so a future session does not relitigate them:
 - typing the whole client closure
 - CRDTs or OT for edit conflicts (`docs/deferred-edit-conflicts.md` already
   rejects these with reasons)
+- rebasing the shop onto [OrbynAdmin](https://github.com/masondevx/orbynadmin)
+  (demo shell, mock data, no API) — look/shell reference only
+- hash routes (**B**) when path URLs are the goal
+- jumping straight to real App Router pages (**C**) while the UI is still one
+  generated blob on `app/page.tsx` — see *Section URLs and shell*
+
+### Section URLs and shell (A → C)
+
+**Decided 2026-12-02.** Wanted eventually: bookmarkable section paths
+(`/quotation`, `/customers`, …) and a denser admin look/shell. OrbynAdmin is a
+**visual and nav-shape reference** (sidebar density, tables, path style) — not
+a template to migrate onto. Its pages are client mock state; login and stock
+actions do not persist.
+
+**Why not C first.** The shop is one Next page that injects `webapp/index.html`
+markup and one client script (`setTab` / `body[data-tab]`). Cross-tab state
+(rate slots, dirty drafts, one `app_state` write path) spans sections. Real
+App Router pages only pay off after views can mount without the whole
+monolith — that is Phase 2 step 7 territory. Straight C forces routing and
+extraction together and usually costs more than A then C.
+
+**Track (do not reorder past Phase 2 dependencies):**
+
+| Stage | What | When | Notes |
+|---|---|---|---|
+| **Look (optional)** | Borrow Orbyn density/tokens inside the current tab shell | Anytime; does not block step 3 | Keep Phase 1 vocabulary; no Orbyn rebase |
+| **A — History sync** | `setTab` ↔ `history` path; load path selects the tab; Next `app/[section]/page.tsx` still serves the same shop markup | **Done 2026-12-02** | Live paths (`/products`, `/customers`, …). Soft routing; **C** waits on step 7 |
+| **C — App Router** | Real per-section routes (Orbyn-style slugs) | With or after step 7 (`view/` split); inventory can join here | Needs a clear home for shared client state. A’s path map should match C’s eventual slugs so A is not throwaway naming |
+
+**Skip B** (`#quotation` hashes). **A → C total work is less (or similar with less risk) than straight C**; A is cheap glue, not a second product.
+
+**Does not replace Phase 2.** Next code step remains **step 3** (`presentation-state`). **A landed 2026-12-02**; **C** waits on Phase 2 step 7 (view split).
 
 ---
 
@@ -454,14 +494,16 @@ do not rely on it. This was re-read on 2026-12-02, not re-run against a server.
 
 ## Resuming after drift
 
-1. Read *Decisions needed*. Decisions 1–3 are taken (**3 = unbundled**).
-   Decision 4 is open. Phase 1 and Phase 2 steps 1–2 are done; step 3 is next.
+1. Read *Decisions needed*. Decisions 1–3 and 5 are taken (**3 = unbundled**,
+   **5 = section URLs A → C**). Decision 4 is open. Phase 1 and Phase 2
+   steps 1–2 are done; step 3 is next.
 2. Run `npm test`. The post–Phase 2-step-2 baseline is **641 pass / 644 total**
    (640 after step 1). If it has moved, the plan's counts have moved with it.
 3. `git log --oneline -15` and `git status`. Compare against the phase table.
    **Phase 0, Phase 1, and Phase 2 steps 1–2 are done.** Next:
    **Phase 2 step 3** — `presentation-state` (`ui`, sort/filter helpers,
-   `productViewSignature`).
+   `productViewSignature`). Section-URL **A** landed 2026-12-02 (live
+   `/{section}` paths); **C** waits on step 7 (see *Section URLs and shell*).
 4. Re-measure rather than trust this file's numbers. Methods that match the
    2026-12-02 column:
    - line counts: the `<style>`, `<body>`, and `<script>` slices `prebuild` uses
@@ -479,6 +521,8 @@ do not rely on it. This was re-read on 2026-12-02, not re-run against a server.
 
 **The one-line summary if you read nothing else:** Phase 0, Phase 1, and
 Phase 2 steps 1–2 are done (unbundled `shop-model.mjs` / `dom.mjs` in
-`public/`). Decision 3 = unbundled; decision 4 still open.
-**Next:** **Phase 2 step 3** — `presentation-state`. When the views split, rate
-slots stay one file.
+`public/`). Decision 3 = unbundled; decision 4 still open; decision 5 =
+section URLs **A → C** (stage **A** done 2026-12-02 — `/products`, …; OrbynAdmin =
+look reference only).
+**Next:** **Phase 2 step 3** — `presentation-state`. **C** after step 7. When the
+views split, rate slots stay one file.

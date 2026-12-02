@@ -89,8 +89,10 @@ const body = html.slice(bodyStart + "<body>".length, scriptStart).trim();
 const js = html.slice(scriptStart + "<script>".length, scriptEnd).trim() + "\n";
 const modelSource = await readFile("lib/shop-model.mjs", "utf8");
 const domSource = await readFile("lib/dom.mjs", "utf8");
+const sectionPathSource = await readFile("lib/section-path.mjs", "utf8");
 const modelHash = createHash("sha256").update(modelSource).digest("hex").slice(0, 12);
 const domHash = createHash("sha256").update(domSource).digest("hex").slice(0, 12);
+const sectionPathHash = createHash("sha256").update(sectionPathSource).digest("hex").slice(0, 12);
 
 if (!js.includes("/* %%MODULE_IMPORTS%% */")) {
   console.error("prebuild: shop script is missing /* %%MODULE_IMPORTS%% */");
@@ -99,7 +101,8 @@ if (!js.includes("/* %%MODULE_IMPORTS%% */")) {
 
 const imports =
   moduleImportBlock("/shop-model.mjs", modelHash, exportNames(modelSource)) +
-  moduleImportBlock("/dom.mjs", domHash, exportNames(domSource));
+  moduleImportBlock("/dom.mjs", domHash, exportNames(domSource)) +
+  moduleImportBlock("/section-path.mjs", sectionPathHash, exportNames(sectionPathSource));
 
 const clientJs = js.replace("/* %%MODULE_IMPORTS%% */", imports);
 const version = createHash("sha256").update(clientJs).digest("hex").slice(0, 12);
@@ -109,6 +112,7 @@ await mkdir("public", { recursive: true });
 await copyFile("assets/images/logo.png", "public/logo.png");
 await writeFile("public/shop-model.mjs", modelSource);
 await writeFile("public/dom.mjs", domSource);
+await writeFile("public/section-path.mjs", sectionPathSource);
 await writeFile("app/globals.css", css);
 await writeFile("public/kmlabs.js", clientJs);
 await writeFile(

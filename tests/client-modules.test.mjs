@@ -30,6 +30,19 @@ function parseImportBindingNames(importBlock) {
     .filter(Boolean);
 }
 
+function importBlockForPublicModule(clientJs, moduleBasename) {
+  const fromRe = new RegExp(
+    `from\\s*["']\\/${moduleBasename}(?:\\?v=[a-f0-9]+)?["']`,
+  );
+  const fromMatch = clientJs.match(fromRe);
+  assert.ok(fromMatch, `kmlabs.js must import from /${moduleBasename}`);
+  const fromIdx = fromMatch.index;
+  const openIdx = clientJs.lastIndexOf("import {", fromIdx);
+  const closeIdx = clientJs.lastIndexOf("}", fromIdx);
+  assert.ok(openIdx >= 0 && closeIdx > openIdx, "import block bounds for " + moduleBasename);
+  return clientJs.slice(openIdx + "import {".length, closeIdx);
+}
+
 test("prebuild no longer defines stripExports", async () => {
   const prebuild = await readFile(join(root, "scripts/prebuild.mjs"), "utf8");
   assert.doesNotMatch(prebuild, /\bfunction stripExports\b/);
@@ -53,20 +66,46 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
 
   await access(join(root, "public/shop-model.mjs"));
   await access(join(root, "public/dom.mjs"));
+  await access(join(root, "public/section-path.mjs"));
   await access(join(root, "public/kmlabs.js"));
 
   const modelSrc = await readFile(join(root, "lib/shop-model.mjs"), "utf8");
   const domSrc = await readFile(join(root, "lib/dom.mjs"), "utf8");
+  const sectionPathSrc = await readFile(join(root, "lib/section-path.mjs"), "utf8");
   const publicModel = await readFile(join(root, "public/shop-model.mjs"), "utf8");
   const publicDom = await readFile(join(root, "public/dom.mjs"), "utf8");
+  const publicSectionPath = await readFile(join(root, "public/section-path.mjs"), "utf8");
   assert.equal(publicModel, modelSrc);
   assert.equal(publicDom, domSrc);
+  assert.equal(publicSectionPath, sectionPathSrc);
   assert.match(publicModel, /^export function /m);
 
   const client = await readFile(join(root, "public/kmlabs.js"), "utf8");
   assert.match(client, /^import \{/m);
   assert.match(client, /from\s+["']\/shop-model\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/dom\.mjs\?v=[a-f0-9]+["']/);
+  assert.match(client, /from\s+["']\/section-path\.mjs(?:\?v=[a-f0-9]+)?["']/);
+
+  const sectionPathImportBlock = importBlockForPublicModule(client, "section-path.mjs");
+  const sectionPathImportNames = parseImportBindingNames(sectionPathImportBlock);
+  for (const name of [
+    "sectionFromPathname",
+    "pathForSection",
+    "isShopSection",
+    "DEFAULT_SECTION",
+    "SHOP_SECTIONS",
+  ]) {
+    assert.match(
+      sectionPathImportBlock,
+      new RegExp(`\\b${name}\\b`),
+      name + " must appear in the section-path import list",
+    );
+    assert.ok(
+      sectionPathImportNames.includes(name),
+      name + " must be a named import binding",
+    );
+    assert.match(client, new RegExp(`\\b${name}\\b`), name + " must appear in kmlabs.js");
+  }
   assert.doesNotMatch(client, /^export function /m);
 
   for (const name of exportNames(domSrc)) {
@@ -112,5 +151,6 @@ test("generated public modules are gitignored", async () => {
   const gi = await readFile(join(root, ".gitignore"), "utf8");
   assert.match(gi, /\/public\/shop-model\.mjs/);
   assert.match(gi, /\/public\/dom\.mjs/);
+  assert.match(gi, /\/public\/section-path\.mjs/);
   assert.match(gi, /\/public\/kmlabs\.js/);
 });

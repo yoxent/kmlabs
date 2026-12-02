@@ -18,6 +18,7 @@ out/
 /public/kmlabs.js
 /public/shop-model.mjs
 /public/dom.mjs
+/public/section-path.mjs
 
 # production
 build/
