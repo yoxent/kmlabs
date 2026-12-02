@@ -5895,30 +5895,11 @@
     return isFinite(Number(totals.priceAtMargin));
   }
 
-  /* The figures a slot stores, from what is on the tabs right now. Only what a
-     price reads, plus the display label. */
-  function currentSlotFigures() {
-    return {
-      inputs: rateSetInputs(shownInputs()),
-      products: rateSetProducts(shownProducts())
-    };
-  }
-
-  function rateSlotFingerprint(figures) {
-    return rateSetFingerprint(figures.inputs) + "|" + JSON.stringify(productRateSetFingerprint(figures.products));
-  }
-
   /* True when the working copy holds figures the open slot does not have. Compared
      against the STORED slot, so it stays true however many edits follow the first
-     one. */
+     one. Domain owns the fingerprint compare. */
   function rateIsDirty() {
-    var slot = openSlot();
-    if (!slot) return false;
-    if (!state.rateDraft) return false;
-    return rateSlotFingerprint(currentSlotFigures()) !== rateSlotFingerprint({
-      inputs: rateSetInputs(slot.inputs || {}),
-      products: Array.isArray(slot.products) ? slot.products : []
-    });
+    return isRateSlotDirty(state, openSlot());
   }
 
   /* What the header says changed, in the words of the fields themselves. */
@@ -5963,29 +5944,14 @@
 
   /* Undo the edits: put the open slot's stored figures back on the working copy. */
   function restoreFromDraft() {
-    var slot = openSlot();
-    if (!slot) return false;
-    slot = ensureSlotProductBaseline(slot) || slot;
-    state.inputs = inputsWithRateSet(state.inputs, slot.inputs || {});
-    if (Array.isArray(slot.products) && slot.products.length) {
-      state.products = productsWithRateSet(state.products, slot.products);
-    }
-    return true;
+    return restoreWorkingCopyFromSlot(state, openSlot());
   }
 
   /* A slot saved before the product half existed has no `products` list. Opening
      it would leave the previous slot's Other lines on the tabs. Snapshot the live
      catalogue into that slot once so a later open can replace them. */
   function ensureSlotProductBaseline(slot) {
-    if (!slot) return null;
-    var filled = withProductBaseline(slot, state.products);
-    if (filled === slot) return slot;
-    var list = rateSetsList().map(function (s) {
-      if (!s || s.id !== slot.id) return s;
-      return Object.assign({}, s, { products: filled.products });
-    });
-    state.rateSets = list;
-    return findRateSetById(list, slot.id) || filled;
+    return ensureSlotHasProductBaseline(state, slot);
   }
 
   /* Opening a different slot: the draft goes, and the tabs show the new one. */
@@ -5993,14 +5959,10 @@
     var slot = findRateSetById(rateSetsList(), id);
     if (!slot) return false;
     writeOpenSlotId(slot.id);
-    state.rateDraft = null;
     /* Opening a slot is what puts its figures on the tabs. Without this the header
        would name a slot while every field still showed the previous one's numbers. */
-    slot = ensureSlotProductBaseline(slot) || slot;
-    state.inputs = inputsWithRateSet(state.inputs, slot.inputs || {});
-    if (Array.isArray(slot.products) && slot.products.length) {
-      state.products = productsWithRateSet(state.products, slot.products);
-    }
+    slot = applyOpenSlotFigures(state, slot);
+    if (!slot) return false;
     if (!opts || opts.save !== false) commit();
     syncInputs();
     syncFilamentLibrary();
@@ -6035,7 +5997,7 @@
     var slot = openSlot();
     if (!slot) { toast("No rate slot is open"); return { captured: 0, recosted: 0, set: null }; }
     if (!rateIsDirty()) { toast("No changes to update"); return { captured: 0, recosted: 0, set: slot }; }
-    var figures = currentSlotFigures();
+    var figures = currentWorkingSlotFigures(state);
     /* The rates being replaced are the STORED ones: orders with no capture of
        their own must be filled at the prices they were made under, which is what
        the slot still holds until this Update lands. An order already on this
@@ -15370,37 +15332,30 @@
      date is flagged rather than silently rewritten. The open draft is updated
      too, so a later Save cannot put the old date back. */
   function setDeliveryDate(quoteId, value) {
-    var q = findRecord(quoteId);
-    if (!q) return false;
-    if (!isIsoDate(value)) return false;
-    if (q.deliveryDate === value) return false;
-    if (isCompleted(q)) {
-      toast("Completed order " + migrateQuoteNumber(q.number) + " cannot be changed");
+    var result = applyDeliveryDate(state, quoteId, value);
+    if (!result.ok) {
+      if (result.reason === "completed") {
+        toast("Completed order " + migrateQuoteNumber(result.number) + " cannot be changed");
+        return false;
+      }
+      if (result.reason === "before-quote") {
+        toast("A delivery date cannot be before the quote date, " + formatQuoteDate(result.quoteDate));
+        return false;
+      }
+      if (result.reason === "before-production") {
+        toast("Production is booked on " + formatQuoteDate(latestOfDates(result.productionDates))
+          + ", so delivery must be later than that");
+        return false;
+      }
       return false;
     }
-    var productionDates = (q.production || []).map(function (e) { return e && e.date; });
-    var refusal = deliveryDateRefusal(value, q.date, productionDates);
-    if (refusal === "before-quote") {
-      toast("A delivery date cannot be before the quote date, " + formatQuoteDate(q.date));
-      return false;
-    }
-    if (refusal === "before-production") {
-      toast("Production is booked on " + formatQuoteDate(latestOfDates(productionDates))
-        + ", so delivery must be later than that");
-      return false;
-    }
-    if (refusal) return false;
-    q.deliveryDate = value;
-    if (state.current && state.current.id === q.id) state.current.deliveryDate = value;
+    var q = result.quote;
     commit();
     renderProduction();
     renderCalendar();
     if (state.current && state.current.id === q.id) renderQuoteEditor();
-    var stale = (q.production || []).filter(function (e) {
-      return e && isIsoDate(e.date) && !productionDateAllowed(e.date, q.deliveryDate, state.inputs.productionSoonDays, q.date);
-    }).length;
-    toast(stale
-      ? "Delivery moved to " + formatQuoteDate(value) + " · " + stale + " production date" + (stale === 1 ? "" : "s") + " now out of range"
+    toast(result.stale
+      ? "Delivery moved to " + formatQuoteDate(value) + " · " + result.stale + " production date" + (result.stale === 1 ? "" : "s") + " now out of range"
       : "Delivery moved to " + formatQuoteDate(value));
     return true;
   }

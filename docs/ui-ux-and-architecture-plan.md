@@ -2,7 +2,7 @@
 
 Date: 2026-11-29. Re-measured: 2026-12-02 at `f3e9b4c`; step 3 landed
 `f5b4ec3` (sizes/anchors below re-checked there).
-Status: **Phase 0–1 and Phase 2 steps 1–3 + 5 done; decision 3 = unbundled; decision 4 = yes after step 5 (next = 4); decision 5 stage A done (2026-12-02); C after step 7**
+Status: **Phase 0–1 and Phase 2 steps 1–3 + 5 done; step 4 in progress (schedule + rate-slot state); decision 3 = unbundled; decision 5 stage A done; C after step 7**
 
 > This file exists so a later session can pick this work up after drifting — a
 > live-server fix, a feature request, a week away. Read *Where we are* and
@@ -10,11 +10,11 @@ Status: **Phase 0–1 and Phase 2 steps 1–3 + 5 done; decision 3 = unbundled; 
 > when the relevant phase starts.
 >
 > Decisions 1–5 are taken (3 = native ES modules, no esbuild; 4 = domain after
-> step 5; 5 = section URLs **A → C**). Phase 2 steps 1–3 and **5** are done
-> (`commit(mutate?)` is the only sync persistence entry; reliability gate
-> landed with it). Next extraction step is **4** (`domain/`). The Notion pages
-> carry proposals too; a proposal in either place is not an accepted decision
-> until someone says so.
+> step 5; 5 = section URLs **A → C**). Phase 2 steps 1–3 and **5** are done.
+> Step 4 is **in progress**: `lib/domain-schedule.mjs` and
+> `lib/domain-rate-slots.mjs` (served from `public/`). More domain modules,
+> then step 6 → 7 → C. Spec:
+> `docs/superpowers/specs/2026-12-02-domain-extraction-design.md`.
 
 ---
 
@@ -42,16 +42,16 @@ These are the open items. The history under them is only context.
    (shop-model import content-hashed) and imports it into `kmlabs.js`. Plan:
    `docs/superpowers/plans/2026-12-02-phase2-step3-presentation-state.md`.
 4. ~~**Decision 4 / Phase 2 step 5.**~~ Decision 4 closed; **step 5 done
-   2026-12-02.** `commit(mutate?)` replaced sync `save()`; optional mutator is
-   ready for step 4. Next code step is **4** (`domain/`).
-5. **Rate slots are a client slice of their own.** The rules live in
-   `shop-model.mjs`. The open slot, the dirty draft, and the dialogs live in
-   two banners in `webapp/index.html`. They call `commit`, so they move with
-   the view extraction (step 7), after domain (step 4).
-6. **UI verification is thin but no longer hand-only.** `npm test` remains
-   `node:test` with no DOM for most suites; Playwright (`e2e/smoke.spec.mjs`)
-   covers Products boot and section-path round-trip on the e2e `pg:dev`. Broader
-   interaction coverage is still sparse.
+   2026-12-02.** Step 4 **started 2026-12-02**: schedule delivery-date mutate +
+   rate-slot dirty/open/restore state in domain modules. More mutators still
+   live only in the client.
+5. **Rate-slot dialogs / bars still in the client.** Dirty/open/restore state
+   is in `lib/domain-rate-slots.mjs`. Rename/delete/view dialogs and
+   `syncRateBar` stay in `webapp/index.html` until step 7 finishes the file
+   move (one rate-slots UI file, not split across tabs).
+6. ~~**UI verification hand-only.**~~ **Improved 2026-12-02.** Playwright
+   boots every shop section path and walks `setTab` across all seven.
+   Quotation/customers interaction smokes remain; broader flows still sparse.
 7. ~~**Section URLs stage A.**~~ **Done 2026-12-02.** `setTab` ↔ `history`; Next
    serves `/{section}` (`/products`, `/customers`, `/quotation`, …) with the same
    shop markup. `/` redirects to `/products`. **C** (real App Router per view) still
@@ -65,8 +65,8 @@ These are the open items. The history under them is only context.
 Morning re-measure 2026-12-02 at `f3e9b4c` (structural table below). Same-day
 landings after that: Phase 1 + `dom` (`856c966`), step 2 unbundled modules
 (`3d19e15`), Stage A section URLs (`f2935a7`), step 3 presentation-state
-(`f5b4ec3`). Sizes below are **at `f5b4ec3`** unless noted. After step 5 +
-reliability gate: `npm test` **662 pass / 662 total**.
+(`f5b4ec3`). Sizes below are **at `f5b4ec3`** unless noted. After step 4
+tranche (domain schedule + rate-slots state): `npm test` **670 pass / 670 total**.
 
 | | 2026-11-29 | After step 3 (`f5b4ec3`) |
 |---|---|---|
@@ -373,7 +373,7 @@ Order is by dependency. Do not reorder 1–3.
 | 1 | ~~`dom.js`~~ **`lib/dom.mjs` — done 2026-12-02.** `esc`, `money`, `nf`, `pct`, `minutes`, `stamp`, `roundTo` | Very low | Highest fan-in (`esc` 87), zero deps. Proves the workflow. |
 | 2 | ~~Delete the `export`-stripping from `prebuild.mjs`; serve `shop-model.mjs` as a real module~~ **Done 2026-12-02.** Copies to `public/`; client is `type="module"` | Low | Removes the hack. The model already imports cleanly, and it now holds the rate-slot and markup rules (195 exports). |
 | 3 | ~~`presentation-state.js`~~ **`lib/presentation-state.mjs` — done 2026-12-02.** `createUi`, sort/filter helpers, `productViewSignature`; order/pay/delivery status lists | Low | Read-only, no DOM. Makes the anti-flicker rule visible and testable. |
-| 4 | `domain/` — the functions that read or mutate **injected** state | Medium | The architectural win. Needs step 5 first. Deferring it does not block 1–3. The shop rules themselves are already in `shop-model.mjs`. |
+| 4 | `domain-*` — inject-state mutators (**in progress**). `domain-schedule` + `domain-rate-slots` landed 2026-12-02; more areas still client-only | Medium | Pattern: pure mutate → client `commit` + render. Spec/plan under `docs/superpowers/`. |
 | 5 | ~~Single commit point~~ **`commit(mutate?)` — done 2026-12-02.** Replaced sync `save()`; same debounce / dirty / push path | Medium | Makes domain functions testable. Spec/plan: `docs/superpowers/specs/2026-12-02-single-commit-point-design.md`, `docs/superpowers/plans/2026-12-02-phase2-step5-single-commit-point.md`. |
 | 6 | `sync/` — the section at line 4986, largely unchanged | Low | Already cohesive; just becomes a file. |
 | 7 | `view/` per tab — one tab per commit, and **rate slots as their own file** | Medium | The bulk, but mechanical once 1–5 exist. |
@@ -392,7 +392,8 @@ Do not split those functions across the three tab files.
 **`esc` was the keystone.** It lives in `lib/dom.mjs` (step 1). Step 2 serves
 `shop-model.mjs` and `dom.mjs` from `public/` without export stripping —
 decision 3 closed as unbundled. Step 3 serves `presentation-state.mjs` the
-same way. Decision 4 closed; step 5 done (`commit`). Next: step 4 (`domain/`).
+same way. Decision 4 closed; step 5 done (`commit`). Step 4 started
+(schedule + rate-slot state). Continue domain modules, then step 6.
 
 ### Not doing
 
@@ -440,8 +441,8 @@ extraction together and usually costs more than A then C.
 
 **Skip B** (`#quotation` hashes). **A → C total work is less (or similar with less risk) than straight C**; A is cheap glue, not a second product.
 
-**Does not replace Phase 2.** Next code step is **step 4** (`domain/`).
-**A landed 2026-12-02**; **C** waits on Phase 2 step 7 (view split).
+**Does not replace Phase 2.** Continue **step 4**, then 6 → 7; **C** only
+after view split. **A landed 2026-12-02**. Orbyn Look remains optional chrome.
 
 ---
 
@@ -451,10 +452,10 @@ extraction together and usually costs more than A then C.
 A fresh instance is revision 0 with no orders; if it shows real orders it found
 `.env.local` and you are editing production.
 
-**Baseline to hold:** **662** tests passing after Phase 2 step 5 + reliability
-gate. Earlier floors: 660 after step 3 (`f5b4ec3`); 641/644 after step 2; 640
-after step 1. Three `inspect-script` cases need `npm run db:copy` when
-`test-data/shop-copy.json` is absent.
+**Baseline to hold:** **670** tests after step 4 tranche (domain schedule +
+rate-slots state). Earlier: 662 after step 5; 660 after step 3. Three
+`inspect-script` cases need `npm run db:copy` when `test-data/shop-copy.json`
+is absent.
 `npm run guard:test` for anything touching the hook. The guard was 10/10 when
 Phase 0 landed and was **not** re-run on this measurement pass.
 
@@ -514,17 +515,14 @@ revision claim again.
 ## Resuming after drift
 
 1. Read *Decisions needed*. Decisions 1–5 are taken (**3 = unbundled**,
-   **4 = domain after step 5**, **5 = section URLs A → C**). Phase 1 and
-   Phase 2 steps 1–3 and **5** are done; next is **step 4**.
-2. Run `npm test`. The post–step-5 baseline is **662 pass / 662 total**.
-   If it has moved, the plan's counts have moved with it. Also run
-   `npm run e2e -- e2e/smoke.spec.mjs -g "section URLs"` after client routing
-   or boot changes.
-3. `git log --oneline -15` and `git status`. Compare against the phase table.
-   **Phase 0, Phase 1, and Phase 2 steps 1–3 and 5 are done.** Next: **Phase 2
-   step 4** (`domain/` mutators calling `commit`). Section-URL **A** landed
-   2026-12-02 (live `/{section}` paths); **C** waits on step 7 (see
-   *Section URLs and shell*).
+   **4 = domain after step 5**, **5 = section URLs A → C**). Steps 1–3 and 5
+   done; step 4 **in progress**.
+2. Run `npm test`. Baseline **670 pass / 670 total**. Also
+   `npm run e2e -- e2e/smoke.spec.mjs -g "section URLs"` after routing/boot
+   changes.
+3. `git log --oneline -15` and `git status`. Next: more **step 4** domain
+   modules, then **6** (`sync/`), **7** (views + rate-slot UI file), then
+   **C**. Section-URL **A** is live; **C** waits on step 7.
 4. Re-measure rather than trust this file's numbers. Methods that match the
    2026-12-02 column:
    - line counts: the `<style>`, `<body>`, and `<script>` slices `prebuild` uses
@@ -540,10 +538,8 @@ revision claim again.
      accessible name, not `textContent`.
 5. Start at the first unfinished phase.
 
-**The one-line summary if you read nothing else:** Phase 0, Phase 1, and
-Phase 2 steps 1–3 and **5** are done (unbundled modules in `public/`;
-`commit(mutate?)` is the sync persist point). Decision 3 = unbundled; decision 4
-= domain next; decision 5 = section URLs **A → C** (stage **A** done —
-`/products`, …; OrbynAdmin = look reference only).
-**Next:** **Phase 2 step 4** (`domain/`). **C** after step 7. When the views
-split, rate slots stay one file.
+**The one-line summary if you read nothing else:** Steps 1–3 and 5 done;
+step 4 started (`domain-schedule`, `domain-rate-slots`). Section e2e covers
+all seven paths. Rate-slot **UI** and App Router **C** still wait on step 7.
+OrbynAdmin = look reference only.
+**Next:** more domain modules → step 6 → 7 → C.

@@ -119,6 +119,7 @@ skip the pull when `pullIsSafe` (unsaved work on this device).
 - When presenting options for a decision, include your recommendation in the same question.
 - Treat third-party admin templates (e.g. OrbynAdmin) as look-and-shell references only; do not rebase the shop onto them or import unrelated features (auth, invoices, crypto).
 - Prefer shop section path URLs via History sync first, then real App Router after view split (A → C); skip hash routes.
+- Prefer `/sync-docs-then-commit` as the default commit path; use `/commit` only for code-only changes when docs are already correct.
 
 ## Learned Workspace Facts
 
@@ -133,4 +134,4 @@ skip the pull when `pullIsSafe` (unsaved work on this device).
 - `.superpowers/` is gitignored scratch (including SDD artifacts); do not re-track those files.
 - Production schedule dates are per color-set/item (not one date for the whole quote); checking a line stamps Started and that item's date for the calendar; unchecking clears that item's date.
 - Customers monthly preview buckets by `statusDates.payment["DP paid"]` (unstamped → No DP date); month picker is a dropdown (not ‹ ›); mirrors the four lifetime metrics; sits beside the lifetime summary; stays full-book (ignores Hide completed).
-- Shop client is a `type="module"` app with unbundled `shop-model.mjs` / `dom.mjs` / `section-path.mjs` / `presentation-state.mjs` in `public/` (prebuild); Stage A section URLs are live; sync persist is `commit(mutate?)` (Phase 2 step 5); next extraction is `domain/` (step 4); inventory management is a future module.
+- Shop client is a `type="module"` app with unbundled `shop-model.mjs` / `dom.mjs` / `section-path.mjs` / `presentation-state.mjs` / `domain-schedule.mjs` / `domain-rate-slots.mjs` in `public/` (prebuild); domain modules peel inject-state mutators (costing stays in shop-model); Stage A section URLs are live; sync persist is `commit(mutate?)`; Phase 2 step 5 done, step 4 in progress; inventory management is a future module.

@@ -58,9 +58,11 @@ const opening = (() => {
   return html.slice(start, start + 900);
 })();
 
-test("opening a slot applies its figures to the tabs", () => {
-  assert.match(opening, /inputsWithRateSet\(state\.inputs, slot\.inputs/, "openRateSlot must apply the slot's inputs");
-  assert.match(opening, /productsWithRateSet\(state\.products, slot\.products/, "openRateSlot must apply the slot's products");
+test("opening a slot applies its figures to the tabs", async () => {
+  assert.match(opening, /applyOpenSlotFigures\(state, slot\)/, "openRateSlot loads figures via domain");
+  const domain = await readFile(new URL("../lib/domain-rate-slots.mjs", import.meta.url), "utf8");
+  assert.match(domain, /inputsWithRateSet\(state\.inputs, slot\.inputs/, "domain applies the slot's inputs");
+  assert.match(domain, /productsWithRateSet\(state\.products, slot\.products/, "domain applies the slot's products");
 });
 
 test("opening a slot repaints the inputs and the library", () => {

@@ -50,6 +50,8 @@ test("prebuild no longer defines stripExports", async () => {
   assert.doesNotMatch(prebuild, /%%DOM_HELPERS%%/);
   assert.match(prebuild, /%%MODULE_IMPORTS%%/);
   assert.match(prebuild, /presentation-state\.mjs/);
+  assert.match(prebuild, /domain-schedule\.mjs/);
+  assert.match(prebuild, /domain-rate-slots\.mjs/);
 });
 
 test("AppScript loads the shop client as an ES module", async () => {
@@ -69,6 +71,8 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
   await access(join(root, "public/dom.mjs"));
   await access(join(root, "public/section-path.mjs"));
   await access(join(root, "public/presentation-state.mjs"));
+  await access(join(root, "public/domain-schedule.mjs"));
+  await access(join(root, "public/domain-rate-slots.mjs"));
   await access(join(root, "public/kmlabs.js"));
 
   const modelSrc = await readFile(join(root, "lib/shop-model.mjs"), "utf8");
@@ -79,11 +83,15 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
   const publicDom = await readFile(join(root, "public/dom.mjs"), "utf8");
   const publicSectionPath = await readFile(join(root, "public/section-path.mjs"), "utf8");
   const publicPresentation = await readFile(join(root, "public/presentation-state.mjs"), "utf8");
+  const publicDomainSchedule = await readFile(join(root, "public/domain-schedule.mjs"), "utf8");
+  const publicDomainRateSlots = await readFile(join(root, "public/domain-rate-slots.mjs"), "utf8");
   assert.equal(publicModel, modelSrc);
   assert.equal(publicDom, domSrc);
   assert.equal(publicSectionPath, sectionPathSrc);
   assert.match(publicPresentation, /from\s+["']\.\/shop-model\.mjs\?v=[a-f0-9]+["']/);
   assert.doesNotMatch(publicPresentation, /from\s+["']\.\/shop-model\.mjs["']/);
+  assert.match(publicDomainSchedule, /from\s+["']\.\/shop-model\.mjs\?v=[a-f0-9]+["']/);
+  assert.match(publicDomainRateSlots, /from\s+["']\.\/shop-model\.mjs\?v=[a-f0-9]+["']/);
   assert.match(publicModel, /^export function /m);
 
   const client = await readFile(join(root, "public/kmlabs.js"), "utf8");
@@ -92,6 +100,8 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
   assert.match(client, /from\s+["']\/dom\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/section-path\.mjs(?:\?v=[a-f0-9]+)?["']/);
   assert.match(client, /from\s+["']\/presentation-state\.mjs\?v=[a-f0-9]+["']/);
+  assert.match(client, /from\s+["']\/domain-schedule\.mjs\?v=[a-f0-9]+["']/);
+  assert.match(client, /from\s+["']\/domain-rate-slots\.mjs\?v=[a-f0-9]+["']/);
 
   const sectionPathImportBlock = importBlockForPublicModule(client, "section-path.mjs");
   const sectionPathImportNames = parseImportBindingNames(sectionPathImportBlock);
@@ -133,6 +143,25 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
     "statusRank",
   ]) {
     assert.ok(presentationImportNames.includes(name), name + " must be imported");
+  }
+
+  const scheduleImportNames = parseImportBindingNames(
+    importBlockForPublicModule(client, "domain-schedule.mjs"),
+  );
+  for (const name of ["applyDeliveryDate", "findQuote"]) {
+    assert.ok(scheduleImportNames.includes(name), name + " must be imported");
+  }
+  const rateSlotImportNames = parseImportBindingNames(
+    importBlockForPublicModule(client, "domain-rate-slots.mjs"),
+  );
+  for (const name of [
+    "isRateSlotDirty",
+    "restoreWorkingCopyFromSlot",
+    "ensureSlotHasProductBaseline",
+    "applyOpenSlotFigures",
+    "currentWorkingSlotFigures",
+  ]) {
+    assert.ok(rateSlotImportNames.includes(name), name + " must be imported");
   }
 
   assert.doesNotMatch(client, /^export function /m);
@@ -182,5 +211,7 @@ test("generated public modules are gitignored", async () => {
   assert.match(gi, /\/public\/dom\.mjs/);
   assert.match(gi, /\/public\/section-path\.mjs/);
   assert.match(gi, /\/public\/presentation-state\.mjs/);
+  assert.match(gi, /\/public\/domain-schedule\.mjs/);
+  assert.match(gi, /\/public\/domain-rate-slots\.mjs/);
   assert.match(gi, /\/public\/kmlabs\.js/);
 });

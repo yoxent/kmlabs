@@ -180,6 +180,8 @@ const watcher = createSourceWatcher({
     /^lib\/dom\.mjs$/,
     /^lib\/section-path\.mjs$/,
     /^lib\/presentation-state\.mjs$/,
+    /^lib\/domain-schedule\.mjs$/,
+    /^lib\/domain-rate-slots\.mjs$/,
     /^webapp\/index\.html$/,
     /^styles\/shadcn\.css$/,
     /^assets\/images\//,

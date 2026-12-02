@@ -20,6 +20,8 @@ out/
 /public/dom.mjs
 /public/section-path.mjs
 /public/presentation-state.mjs
+/public/domain-schedule.mjs
+/public/domain-rate-slots.mjs
 
 # production
 build/

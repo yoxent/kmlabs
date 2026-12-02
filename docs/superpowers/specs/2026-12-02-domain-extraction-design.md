@@ -1,0 +1,51 @@
+# Domain extraction (Phase 2 step 4)
+
+Date: 2026-12-02
+Status: accepted (incremental)
+
+## Problem
+
+Client handlers both mutate `state` and drive the DOM (`toast`, `render*`).
+That blocks unit tests without a browser and blocks peeling rate slots / views
+into files. Step 5 already gave `commit(mutate?)`.
+
+## Decision
+
+Extract **pure state transitions** into `lib/domain/*.mjs`:
+
+- Input: `state` (and small plain args).
+- Output: a result object (`{ ok, reason, … }` or the mutated fields described).
+- No DOM, no `commit`, no `toast`, no `localStorage`.
+
+The client wraps: call domain → on success `commit()` → render/toast.
+
+Shop **rules** stay in `lib/shop-model.mjs`. Domain orchestrates record
+mutations that used to live only in the HTML script.
+
+## First modules (this tranche)
+
+1. **`lib/domain/schedule.mjs`** — delivery date application (validation + mutate
+   quote / open draft). Client keeps toast/render.
+2. **`lib/domain/rate-slots.mjs`** — dirty check, restore working copy from
+   stored slot, ensure product baseline, open-slot figure swap (state only).
+   Dialogs and `syncRateBar` stay in the client until step 7 finishes the file
+   move.
+
+## Later modules (not this tranche)
+
+Quote line edits, product CRUD, status milestone stamps, production checkbox
+sync — same pattern, one cohesive area per commit.
+
+## Out of scope
+
+- Moving `sync/` (step 6) or full `view/` tabs (step 7)
+- App Router stage **C** (needs view modules that can mount without the
+  monolith)
+- OrbynAdmin rebase / Look tokens (optional, separate)
+
+## Verification
+
+- Unit tests import domain modules directly.
+- Client still calls the same user-visible paths; existing e2e smoke holds.
+- Architecture plan marks step 4 **in progress** with modules listed; next
+  after this tranche is more domain OR step 6 — not C.
