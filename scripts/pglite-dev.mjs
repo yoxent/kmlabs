@@ -171,11 +171,16 @@ const watcher = createSourceWatcher({
   /* The directories COPY mirrors. Root-level files are not followed; the ones
      that matter there (next.config.mjs, tsconfig.json) are read once at start. */
   dirs: COPY.filter((name) => name !== "public" && name !== "scripts"),
-  /* A change to either of these means the generated CSS, client script or markup
-     in the copy is now stale, so it is rebuilt rather than only copied. The model
-     is inlined into the client script and the HTML is the source of both the
-     markup and the styles, so those two are the whole list. */
-  needsBuild: [/^lib\/shop-model\.mjs$/, /^webapp\/index\.html$/, /^styles\/shadcn\.css$/, /^assets\/images\//],
+  /* A change to any prebuild input means the generated CSS, client script or markup
+     in the copy is now stale, so it is rebuilt rather than only copied — the HTML
+     and shadcn shell for CSS/markup, shop-model and dom for what the client inlines. */
+  needsBuild: [
+    /^lib\/shop-model\.mjs$/,
+    /^lib\/dom\.mjs$/,
+    /^webapp\/index\.html$/,
+    /^styles\/shadcn\.css$/,
+    /^assets\/images\//,
+  ],
   debounceMs: 200,
   onChange: function (change) {
     if (!change.copied && !change.rebuild) return;

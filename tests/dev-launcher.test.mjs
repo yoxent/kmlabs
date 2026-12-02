@@ -26,10 +26,10 @@ test("npm run dev starts the launcher, not a one-shot prebuild", () => {
     "a chained one-shot prebuild is exactly the behaviour this replaced");
 });
 
-test("the launcher watches the three files that feed the generated output", () => {
+test("the launcher watches the four files that feed the generated output", () => {
   /* Missing any one of these means a whole class of edit silently stops reaching
-     the app: the markup, the styles, or the inlined cost model. */
-  for (const input of ["webapp/index.html", "styles/shadcn.css", "lib/shop-model.mjs"]) {
+     the app: the markup, the styles, the inlined cost model, or the DOM helpers. */
+  for (const input of ["webapp/index.html", "styles/shadcn.css", "lib/shop-model.mjs", "lib/dom.mjs"]) {
     assert.ok(dev.includes(input), `the watcher does not watch ${input}`);
   }
 });

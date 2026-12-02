@@ -1,14 +1,14 @@
 # UI/UX and architecture plan
 
-Date: 2026-11-29
-Status: **assessment complete, Phase 0 done, no refactor started**
+Date: 2026-11-29. Re-measured: 2026-12-02 at `f3e9b4c`.
+Status: **Phase 0 done, Phase 1 done, Phase 2 step 1 done; decision 3 still open**
 
 > This file exists so a later session can pick this work up after drifting — a
 > live-server fix, a feature request, a week away. Read *Where we are* and
 > *Decisions needed* first; everything below them is detail you can reread only
 > when the relevant phase starts.
 >
-> One decision is taken (More menu). The rest are open, and no refactor has
+> Decisions 1 and 2 are taken. Decisions 3 and 4 are open. No refactor has
 > started. The Notion pages carry proposals too; a proposal in either place is
 > not an accepted decision until someone says so.
 
@@ -16,229 +16,243 @@ Status: **assessment complete, Phase 0 done, no refactor started**
 
 ## Where we are
 
-Assessed on 2026-11-29 against `main` at `7b4ed56`. Since then Phase 0 landed,
-two rounds of shop-requested changes were made, and the dev loop was automated;
-the first round and the dev loop are committed as `db680e6`, `7bda04e` and
-`a590d11`. The second round (the preset guard, the labor default and warning,
-the Products count chip, and the deleted-product cost) is **uncommitted** in the
-working tree. The refactor (Phases 1–2) has **not** started.
+The visible defects from the assessment are fixed. The shop then kept shipping
+features inside the same single file. On 2026-12-02 the monolith was measured
+again, against `f3e9b4c`, to see whether the nine steps still described it.
+They do. The order does not change. What changed is the baseline, one false
+"large function," and a client slice the original steps did not name: rate slots.
 
-What that produced:
+### Remaining gaps
+
+These are the open items. The history under them is only context.
+
+1. ~~**Phase 1.**~~ **Done 2026-12-02.** Type tokens, print theme inheritance,
+   vocabulary doc (`docs/ui-component-vocabulary.md`), Calculator proof pass.
+2. **Phase 2 step 1 is done (2026-12-02).** `esc` and the other formatting
+   helpers live in `lib/dom.mjs` and inject at `/* %%DOM_HELPERS%% */`. The next
+   code step is **Phase 2 step 2** — stop stripping `export` from
+   `lib/shop-model.mjs` (pending **decision 3**).
+3. **Decisions 3 and 4 are open** — unbundled modules or esbuild, and whether
+   the domain extraction is in scope now. Steps 1–3 are worth doing either way.
+4. **Rate slots are a client slice of their own.** The rules live in
+   `shop-model.mjs`. The open slot, the dirty draft, and the dialogs live in
+   two banners in `webapp/index.html` (line 5719 and line 17521). They call
+   `save`, so they move with the view extraction, after the single commit point.
+5. **A UI change still cannot be verified except by hand.** `npm test` is
+   `node:test` with no DOM. The UI-adjacent tests read source as text.
+6. **`syncFlushOnUnload` still posts with no `baseRevision`.** The write route
+   treats a missing revision as 0, so once the book has moved the flush gets
+   `409`. The durable dirty flag is what actually protects the save.
+
+### Current picture
+
+Measured 2026-12-02 at `f3e9b4c`. `npm test` after Phase 2 step 1: **640 pass,
+0 fail** (was 631 at the re-measure).
+
+| | 2026-11-29 | 2026-12-02 |
+|---|---|---|
+| `webapp/index.html` | 17,184 lines | **19,202** (CSS 2,658 / markup 1,038 / script 15,490) |
+| Two-space `function` declarations | 588 | **647**, plus 13 `async function` |
+| `lib/shop-model.mjs` exports | 153 | **195** (4,425 lines) |
+| Served JS | 767 KB / 191 KB gz | **877 KB / 223 KB gz** |
+| Tests | 446 | **640** (631 at re-measure) |
+
+`shop-model.mjs` is still a portable ES module: no `import`, no `import.meta`,
+no `process`, no `require`. `scripts/prebuild.mjs` still strips `export` and
+inlines it at `/* %%SHOP_MODEL%% */`. The new shop rules — rate slots, markup
+on cost, the electricity split — were added to that module. The client grew
+around it.
+
+The second shop round (preset guard, labor default, Products count, deleted
+product cost) is committed as `c92140c`. After it, the shop work through
+`f3e9b4c` is rate slots, markup on cost, the manufacturing cost breakdown,
+the electricity split, status milestone dates, per colour-set production
+dates, and the Customers monthly totals by DP paid.
+
+### What the first assessment produced
+
+Assessed on 2026-11-29 against `7b4ed56`. Phase 0 landed the same day. The
+first Texts round and the dev-loop watcher are `db680e6`, `7bda04e`, and
+`a590d11`.
 
 - a design and architecture review (findings below, all measured)
 - a recommended direction: **incremental**, not a rewrite
 - a nine-step extraction plan
-- **Phase 0 implemented and verified** — see below
+- **Phase 0 implemented and verified**
 
-### Changed since the assessment
+**Shop-requested UI that landed with Phase 0.** Colour palettes are listed
+alphabetically by name everywhere they appear, and each swatch shows its name
+beside the dot. The saved-quote list reads newest-first. The Products tab has
+a shop-wide **Texts** library (`state.texts`): a dropdown on every part flagged
+Print text, with *Custom text* for anything not listed. The line holds a copy
+of the words, never a pointer.
 
-These are not in the original findings because they came later. They matter to a
-future session mostly as *where the code moved*.
+**The second round, committed as `c92140c`.** All four in `webapp/index.html`:
 
-**Shop-requested UI changes (2026-11-29).** Colour palettes are listed
-alphabetically by name everywhere they appear (Materials panel, the quotation
-colour dialog, the public order form's picker, and the server-built catalog), and
-each swatch now shows its name beside the dot instead of relying on hover. The
-saved-quote list reads newest-first. The Products tab gained a shop-wide **Texts**
-library (`state.texts`), offered as a dropdown on every part flagged Print text,
-with *Custom text* for anything not listed — the line holds a copy of the words,
-never a pointer, so editing a preset cannot rewrite a saved order.
-
-**A second round of shop-requested changes (2026-11-29).** Four things, each in
-`webapp/index.html`:
-
-1. **Removing a preset text asks first.** The `×` on a Texts row used to call
-   `removeTextPreset` straight from the click. It now goes through the shared
-   `openConfirm` dialog — the same one the Materials `Remove` button uses — and
-   the removal runs only from its commit callback. It is the *only* new guard:
-   emptying a preset row's box still removes the row without asking, because
-   that is deliberate (see the rename handler) rather than a stray click. The
-   dialog re-reads the preset with `findTextPresetById` before asking, so a row
-   already removed on another device draws no question. Held by a test in
-   `tests/ui-sorting-and-texts.test.mjs` that fails if the call returns to the
+1. **Removing a preset text asks first.** The `×` goes through `openConfirm`.
+   Emptying a preset row's box still removes the row without asking. The dialog
+   re-reads the preset with `findTextPresetById` before asking. A test in
+   `tests/ui-sorting-and-texts.test.mjs` fails if the removal returns to the
    click path.
-2. **A new product starts with labor, not ₱0.** `DEFAULT_NEW_PRODUCT_LABOR` is
-   ₱20; a product that says ₱0 labor prices as if the work were free and quietly
-   inflates the margin. Duplicating a product with no labor fills the same value
-   instead of copying the blank. The field itself carries the warning (`.field`
-   gets `needs-attention` and the input `aria-invalid`), and it follows typing
-   in place so the caret is not lost.
-3. **The Products tab carries a count chip**, the way Customers does. Both read
-   the same `tabNoticeCount` / `tabNoticeLabel` pair, so the rail button, the
-   More button, and its menu row cannot disagree. The Products count is
-   `zeroLaborProductCount`, and its label says "no labor cost" rather than
-   "needs attention" — the second was Customers' wording leaking into a
-   different question.
-4. **A deleted product is costed from the words it was quoted with.** A saved
-   line keeps its production text ("Case PLA 100g · 60min"). When the product is
-   gone, `quoteLineCost` used to return ₱0, which moved the whole price into
-   profit. It now reads the grams and minutes back out of that text
-   (`parseMaterialText`) and costs material at each segment's own spool rate plus
-   machine time at the shop rate. That figure is a **floor**: labor and the
-   per-piece extras are left out, because the text never recorded them. It is
-   counted apart from both recorded and live figures (`recovered` in
-   `quoteProfitSummary`), and the Customers card says so in its own note.
-   Measured against the model: at ₱0.60/g and a ₱12.30/h printer, a line quoted
-   `Case PLA 100g · 60min` costs 100 × 0.60 + 1 h × 12.30 = **₱72.30** per piece
-   (₱144.60 at qty 2), and the summary reports `recovered: 1` while a custom item
-   in the same book reports `uncosted: 1`. Spec:
+2. **A new product starts with labor.** `DEFAULT_NEW_PRODUCT_LABOR` is ₱20
+   (line 4043). Duplicating a product with no labor fills the same value. The
+   field carries `needs-attention` / `aria-invalid` and follows typing in place.
+3. **The Products tab carries a count chip**, from the same
+   `tabNoticeCount` / `tabNoticeLabel` pair as Customers. The count is
+   `zeroLaborProductCount`, and the label says "no labor cost".
+4. **A deleted product is costed from the words it was quoted with.**
+   `quoteLineCost` reads grams and minutes out of the production text
+   (`parseMaterialText`) and costs material plus machine time only. That figure
+   is a floor (`recovered` in `quoteProfitSummary`). At ₱0.60/g and a ₱12.30/h
+   printer, `Case PLA 100g · 60min` costs **₱72.30** per piece. Spec:
    `docs/superpowers/specs/2026-11-28-quote-cost-snapshot-design.md`.
 
-**Two bugs fixed during that work, both worth remembering:**
+**Two bugs fixed with that work.** `.swatch` styling leaked into the Add-color
+dialog; it is scoped to `.color-panel`. The in-memory database used to reset on
+recompile because `lib/db.ts` cached PGlite in a module variable; it is cached
+on `globalThis`.
 
-1. `.swatch` styling for the named palette leaked into the Add-color dialog's
-   preset circles, which pushed them apart. Now scoped to `.color-panel`, with a
-   test (`tests/ui-sorting-and-texts.test.mjs`) that fails if the scope is lost.
-2. The in-memory database used to **reset itself** on any server-side recompile.
-   `lib/db.ts` cached PGlite in a module variable, so `next dev` re-evaluating
-   `lib/` threw it away and re-ran the seed — a running shop silently returned to
-   `test-data/shop-copy.json`. Now cached on `globalThis`. Verified by writing a
-   probe, forcing a recompile, and confirming the probe survived.
+**Tooling.** A running `pg:dev` mirrors the working tree into `.pglite-dev`
+(`scripts/source-watch.mjs`). It skips `.env.local` and never deletes. `npm run
+pg:sync` remains for a cold start, a deleted file, and a filesystem without
+recursive `watch`. Copying alone is not enough: `buildApp()` regenerates the
+CSS, JS, and markup, because the tree's generated files can be older than
+`webapp/index.html`.
 
-**Tooling.** `npm run pg:sync` copies the working tree into `.pglite-dev` and
-regenerates the CSS/JS/markup inside the copy, without touching `.env.local` or
-the data. `scripts/prebuild.mjs` now exports `buildApp()` so the dev script can
-regenerate the copy from the HTML it just copied — copying alone is not enough,
-because the tree's own generated files can be older than its `webapp/index.html`.
-
-**A running `pg:dev` now refreshes the copy by itself.** `scripts/source-watch.mjs`
-watches the working tree and mirrors each change into `.pglite-dev`, rebuilding
-the generated files when `webapp/index.html`, `lib/shop-model.mjs`,
-`styles/shadcn.css` or `assets/images/` change. It skips `.env.local`, `.env`,
-`node_modules`, `.next`, `.git`, `.pglite-dev` and `test-data` — rewriting the
-copy's environment file is the one way the directory could stop pointing at
-PGlite, so it is refused regardless of what a caller passes in. It copies but
-never deletes: removing a module under a live server breaks the page, so
-deletions are left to `pg:sync` or `--fresh`.
-
-This replaced a manual step that had already gone wrong once. During Phase 0 the
-page kept serving markup without the new `data-label` attributes and nothing said
-so, because an edit to the real tree does not reach a server running out of a
-copy. Restarting could not stand in for the sync either — a restart re-seeds the
-in-memory database and discards whatever was being tested. Automating it was the
-only option that kept both the server and its data intact.
-
-**Test count is 446**, of which 18 are the UI file and 8 are the watcher
-(`tests/source-watch.test.mjs`). Counted 2026-11-29 as declarations, and confirmed
-against the runner: `npm test` reports 446/446. The chain is worth recording
-because it has been wrong twice — 412 was quoted in the assessment, the real
-figure before the Texts work was 427, and the round after it is 446 (11 new model
-tests for the recovered-cost rule, 7 new UI tests, 1 new UI test for the preset
-guard). **A number in this file is a measurement with a date on it, not a
-constant**: re-derive it rather than trusting it.
+**A number in this file is a measurement with a date on it.** The test count
+has been wrong twice already — 412 in the assessment, 427 before the Texts
+work, 446 after that round, 631 on 2026-12-02. Re-derive it.
 
 ### The three findings that justify doing anything
 
 1. **Dark mode fails WCAG on the suggested selling price.** Measured 2.62:1
-   against a required 4.5:1. `.prod-meta .price` (`webapp/index.html:536`) used
-   `--accent-ink`, which aliased `--primary` — an *action* colour being reused as
-   *text*. Light theme passed at 5.85:1. **FIXED in Phase 0**; `--accent-ink` is
-   now a literal oklch pair (light 5.90:1, dark 8.77:1).
-2. **Two of seven sections were unreachable on a phone.** At a 390px viewport the
-   tab bar was 360px wide with 443px of content; Production sat at x=337 and
-   Calendar at x=401. The scrollbar is hidden, so nothing hinted that it scrolls.
-   **FIXED in Phase 0** — four tabs on the rail, the rest behind a More menu. The
-   stale "Six labels fit a common phone" comment is gone.
-3. **Every UI change is untested by construction.** All 446 tests are
-   `node:test` with no DOM. The only UI-adjacent tests read `webapp/index.html` as
-   a string and assert on selectors (`tests/ui-sorting-and-texts.test.mjs`, 18 of
-   them). A visual redesign or a structural move still cannot be verified except
-   by hand. Two of those 18 are worth knowing about as a pattern rather than a
-   count: they assert *where a call sits* (the removal must be inside
-   `onConfirm`, not before it) and *that a warning tracks typing*. Selector
-   presence would not have caught either.
+   against a required 4.5:1. `.prod-meta .price` used `--accent-ink`, which
+   aliased `--primary`. **FIXED in Phase 0.** `--accent-ink` is a literal oklch
+   pair (light 5.90:1, dark 8.77:1). The rule is still at line 544.
+2. **Two of seven sections were unreachable on a phone.** At 390px the tab bar
+   was 360px wide with 443px of content, and the scrollbar is hidden.
+   **FIXED in Phase 0** — four tabs on the rail, the rest behind a More menu.
+   The fold is `TAB_FOLD_QUERY` at line 6620. The shell is `#tabbarShell` at
+   line 2833.
+3. **Every UI change is untested by construction.** Still true on 2026-12-02.
+   All 640 tests are `node:test` with no DOM. UI-adjacent tests assert on
+   source text (`tests/ui-sorting-and-texts.test.mjs` and others). A visual
+   redesign or a structural move still cannot be verified except by hand.
 
 ### The finding that makes the plan cheap
 
-`lib/shop-model.mjs` is **already a portable ES module**: zero `import`, zero
-`import.meta`, zero `process`, zero `require`, and it imports cleanly in Node
-(153 exports). It is only textually inlined by `scripts/prebuild.mjs` because of
-a regex that strips `export` keywords. Costing, pricing, production scheduling
-and the merge rules are already centralized and covered by tests.
+`lib/shop-model.mjs` is **already a portable ES module**, now with 195 exports.
+It is only textually inlined because `scripts/prebuild.mjs` strips `export`.
+Costing, pricing, rate slots, production scheduling, and the merge rules are
+already centralized and covered by tests.
 
-That inverts the assumption in the Notion *Architecture Principles* page: the UI
-does **not** own business rules, and a `CostingService` is not needed. What is
-thick is the presentation layer.
+That inverts the assumption in the Notion *Architecture Principles* page: the
+UI does **not** own those rules, and a `CostingService` is not needed. What is
+thick is the presentation layer. The 2026-12-02 growth supports that reading:
+the new rules went into the module, and the client growth is views, drafts,
+and dialogs.
 
 ---
 
 ## Decisions needed before any code
 
-These are product calls, not technical ones. Nothing starts until they are made.
+Decisions 1 and 2 are closed. Decision 3 gates how modules are served (steps 2
+and 9). Decision 4 gates the domain extraction (step 4). Phase 1 and Phase 2
+step 1 are done; step 3 does not wait on decisions 3–4.
 
 | # | Question | Options | Notes |
 |---|---|---|---|
-| 1 | Mobile navigation on ≤640px | **(a)** scrolling bar with a visible affordance. **(b)** four primary tabs + a labelled More menu. | **DECIDED 2026-11-29: (b), the More menu.** Implemented in Phase 0. |
-| 2 | Does Phase 0 ship alone, before any refactor? | yes / no | Recommendation: **yes**. Four small CSS/markup edits with visible proof; gives the refactor a verified baseline. |
-| 3 | Native ES modules unbundled, or add esbuild? | **(a)** unbundled (~15–25 requests, no dependency). **(b)** esbuild (~20 lines, 1 dev dep, dead-code elimination). | Recommendation: **(a)** first. Reversible; add a bundler only if payload becomes real. |
-| 4 | Is the domain extraction (step 4) in scope at all? | yes / defer | It is the largest single win and the only step that changes call sites broadly. Steps 1–3 are worth doing even if this is deferred. |
+| 1 | Mobile navigation on ≤640px | **(a)** scrolling bar with a visible affordance. **(b)** four primary tabs + a labelled More menu. | **DECIDED 2026-11-29: (b).** Implemented in Phase 0. |
+| 2 | Does Phase 0 ship alone, before any refactor? | yes / no | **SETTLED: yes.** It shipped on 2026-11-29. The shop features after it did not wait for the refactor. |
+| 3 | Native ES modules unbundled, or add esbuild? | **(a)** unbundled (no dependency). **(b)** esbuild (one dev dep, dead-code elimination). | Still open. Recommendation: **(a)** first. Served JS is 877 KB / 223 KB gz, up from 767 / 191. That growth is the inlined model plus more UI. Add a bundler only if the request count becomes real. |
+| 4 | Is the domain extraction (step 4) in scope at all? | yes / defer | Still open. The new business rules already live in `shop-model.mjs`. What remains in the client is presentation and the `save()` call sites (43 functions after strings are stripped; 39 on 2026-11-29). Steps 1–3 are worth doing even if this is deferred. |
 
 ---
 
 ## Findings
 
-All numbers below were measured, not estimated. Each has a reproduction note.
+All numbers below were measured. Each later pass says which method it used.
+Line numbers drift; the 2026-12-02 anchors were checked against `f3e9b4c`.
 
 ### Measured defects
 
-Line numbers are as measured at assessment time (`7b4ed56`) and have since
-drifted. Defects 1 and 2 are now fixed; see Phase 0.
+Defects 1 and 2 are fixed; see Phase 0. The font-size row is a live measurement,
+not an open phase: **Phase 1 closed the design contract on 2026-12-02** (five-step
+type tokens, print theme inheritance, vocabulary doc, Calculator proof).
 
-| Finding | Evidence | Where (at assessment) |
+| Finding | Evidence | Where |
 |---|---|---|
-| Dark-mode price text 2.62:1 | computed `color`/`backgroundColor` off a live element, converted to WCAG | `webapp/index.html:525` |
-| Production + Calendar off-screen at 390px | `clientWidth` 360 vs `scrollWidth` 443; `getBoundingClientRect().right > innerWidth` | `:619-625`, `:2222` |
-| ~~Card headings are 300 / 321 / 579 chars~~ | **WITHDRAWN — false positive.** That was `textContent`. The `.sect-tip-box` is already `aria-hidden="true"`, so the accessible names are 40 / 43 / 29. | `:2487-2493` pattern |
-| ~~Three `<h1>` elements~~ | **WITHDRAWN.** They are in `#store`, `#gate` and `#appRoot`, which are mutually exclusive screens. Only one is ever rendered. | markup |
-| Customers loses date + all status columns on ≤520px | `display:none` rules | `:2254-2255` |
-| 20 distinct font sizes, 85 declarations ≤11.5px | regex over the style block | style block |
+| Dark-mode price text 2.62:1 | computed `color`/`backgroundColor`, converted to WCAG. **Fixed.** Token now at line 26 (light) and line 1539 (dark). | was `webapp/index.html:525` |
+| Production + Calendar off-screen at 390px | `clientWidth` 360 vs `scrollWidth` 443. **Fixed.** | was `:619-625` |
+| ~~Card headings are 300 / 321 / 579 chars~~ | **WITHDRAWN — false positive.** That was `textContent`. The `.sect-tip-box` is `aria-hidden="true"`. | `:2487-2493` pattern at the time |
+| ~~Three `<h1>` elements~~ | **WITHDRAWN.** They are in `#store`, `#gate` and `#appRoot`, mutually exclusive screens. | markup |
+| Customers loses date + all status columns on ≤520px | `display:none` rules. **Fixed** — a card per order on a phone. | was `:2254-2255` |
+| 20 distinct font sizes, 96 declarations ≤11.5px | `font-size: Npx` in the `<style>` block, 2026-12-02. 274 declarations, 20 distinct values. Was 85 declarations ≤11.5px. | style block |
 
-**The lesson is worth more than the finding was.** Both withdrawn rows came from
-measuring the DOM the wrong way: `textContent` counts nodes the accessibility
-tree never sees, and element counts ignore which subtree is actually mounted.
-Before reporting an accessibility defect, read the **accessible name**
-(`Accessibility.getFullAXTree`, or walk children skipping `aria-hidden`) — not the
-text. This is the same class of error as trusting a screenshot: measuring
-something adjacent to the claim.
+The twenty sizes are 9, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 14.5, 15,
+16, 17, 18, 19, 20, 24, 30, 36.
+
+**Measure the accessible name, not `textContent`.** Both withdrawn rows came
+from measuring the DOM the wrong way. Before reporting an accessibility defect,
+read the accessible name (`Accessibility.getFullAXTree`, or walk children
+skipping `aria-hidden`).
 
 ### Structural measurements
 
-Taken 2026-11-29. Line numbers drift; the ratios age slower.
+The 2026-11-29 column is the previous table. The 2026-12-02 column uses the
+same cheap counts: the prebuild slice for line totals, a regex for the event
+and id counts, and two-space `function` declarations for the function count.
 
-| Measure | Value |
-|---|---|
-| `webapp/index.html` | 17,184 lines — 2,483 CSS / 951 markup / 13,733 script (re-measured 2026-11-29) |
-| Functions in the client closure | 588 (re-measured; was 581) |
-| Call edges / crossing section boundaries | 1,476 / 823 (56%) — **not** re-derived, see note |
-| Direct mutual call pairs | **1** (`flushPush ↔ handleSyncFailure`) |
-| `addEventListener` / `innerHTML` writes | 196 / 49 (re-measured; was 192 / 47) |
-| `getElementById` / id attributes in markup | 170 / 252 (re-measured; was 167 / 247) |
-| Functions reading `state` / mutating it | 64 / 34 |
-| Functions touching no DOM, no `state`, no `SYNC` | 324 |
-| Highest fan-in | `esc` 73, `save` 39, `findRecord` 30, `toast` 30, `money` 25 — **not** re-derived, see note |
-| Largest functions (approx., to next top-level decl) | `wireQuote` 685, `drawQuoteCanvas` 449, `findMaterial` 368, `bootApp` 331 — re-measured, unchanged |
-| Functions over 100 lines | 16 (re-measured; was 14) |
-| Served payload | JS 767 KB / 191 KB gz · CSS 150 KB / 34 KB gz · markup 59 KB / 12 KB gz (re-measured) |
+| Measure | 2026-11-29 | 2026-12-02 |
+|---|---|---|
+| `webapp/index.html` | 17,184 — 2,483 CSS / 951 markup / 13,733 script | **19,202 — 2,658 / 1,038 / 15,490** |
+| Functions at two-space indent | 588 | **647** (`^  function`). **13** more are `async function` |
+| Call edges / crossing a section | 1,476 / 823 (56%) | See the recount below. The old pair is **not** replaced. |
+| Direct mutual call pairs | 1 (`flushPush ↔ handleSyncFailure`) | **2.** The same pair, plus `closeProductPick ↔ setProductPickOpen` (lines 11514 and 11491). The second pair is the product picker opening one list and closing the other. |
+| `addEventListener` / `innerHTML` writes | 196 / 49 | **217 / 54** |
+| `getElementById` / id attributes in markup | 170 / 252 | **186 / 276** |
+| Functions reading `state` / mutating it | 64 / 34 | **Not re-derived.** A coarser pass found 123 bodies mentioning `state` and 55 assigning through it. Different method; the 64 / 34 stand until someone repeats the original one. |
+| Functions touching no DOM, no `state`, no `SYNC` | 324 | **Not re-derived.** The coarser pass found 382 bodies with none of a DOM call, `state`, or `SYNC`. |
+| Highest fan-in | `esc` 73, `save` 39, `findRecord` 30, `toast` 30, `money` 25 | **`esc` 87, `save` 43, `toast` 37, `findRecord` 32, `money` 28.** Method below. |
+| Largest functions, to the next two-space declaration | `wireQuote` 685, `drawQuoteCanvas` 449, `findMaterial` 368, `bootApp` 331 | **`wireQuote` 726, `drawQuoteCanvas` 457, `bootApp` 337, `renderProducts` 227, `orderWire` 216, `wireProduction` 212.** `findMaterial` is **6 lines**. The 368 was the distance to the next named function, and that span is the click handler after it. |
+| Functions over 100 lines | 16 | **19**, counted to the next two-space declaration |
+| Served payload | JS 767 KB / 191 KB gz · CSS 150 / 34 · markup 59 / 12 | **JS 877 KB / 223 KB gz · CSS 161 / 36 · markup 59 / 12.** Rounded from 898,057 / 228,859, 164,519 / 36,957, and 60,132 / 12,517 bytes. Computed in memory the way `prebuild` writes them. Nothing was written. |
 
-**The two "not re-derived" rows are the interesting ones.** The cheap re-derivations
-elsewhere in this file count what a regex sees; the fan-in figure was measured
-per function body with duplicates collapsed, so a naive `\besc\s*\(` over the whole
-script returns 402 — a different quantity, not a newer one. Re-deriving a number
-with a different method is how this file has twice ended up with a baseline nobody
-could reproduce. Either use the original method or mark the figure stale; do not
-quietly replace it. The cost/size rows above were re-derived with the same trivial
-counts the table already used, so they are comparable, and every one of them grew.
+**Fan-in method, 2026-12-02.** Each body runs from a two-space `function` to
+the next one. A callee counts once per body. Comments and strings were
+stripped. For `esc` the strip changed nothing (87 either way). For `save` the
+unstripped count is 45 and the stripped count is 43. A bare `\besc\s*\(` over
+the script is 436, which counts mentions inside markup strings. That number is
+not fan-in.
 
-Current line anchors, re-verified 2026-11-29 after the Texts round (re-derive, do
-not trust): `.prod-meta .price` `:536`, the phone breakpoint `:1123`,
-`var TABS` `:3519`, `syncFlushOnUnload` `:4995`, `tabbarShell` `:2658`.
-`DEFAULT_NEW_PRODUCT_LABOR` is at `:3777` if you go looking for the labor default.
+The 87 `esc` callers are spread. The largest groups are quotation preview
+(14), production (13), the calendar (9), chip dragging (7), and the rate-slot
+dialogs (7). Product math has 1. The old sentence that the 73 calls sat in
+product math does not describe the file. **`esc` now lives in `lib/dom.mjs`**
+(Phase 2 step 1, 2026-12-02); fan-in is why it moved first.
 
-**Why "1 mutual pair" matters:** there is almost no cycle to untangle. Extraction
-is mechanically straightforward. The difficulty is entirely in the free variables
-(`state`, `qEls`, `ui`), not in the shape of the graph.
+**Call-graph recount, 2026-12-02. A new measurement, not a replacement.**
+Unique caller→callee pairs after the string strip: **1,821**. Pairs whose
+section banners differ: **1,031** (57%). The 2026-11-29 figure was 1,476 / 823
+(56%), taken per function body with duplicates collapsed, and its section cut
+was not reproduced. The ratio is the part that agrees. Use either row on its
+own; do not subtract them.
+
+**Why two mutual pairs still means the graph is easy to split.** Both pairs are
+local: sync failure handling, and the product picker. Extraction is still a
+problem of free variables (`state`, `qEls`, `ui`), not of cycles.
+
+Anchors checked 2026-12-02: `.prod-meta .price` line 544, `TAB_FOLD_QUERY`
+line 6620, `#tabbarShell` line 2833, `var TABS` line 3781,
+`DEFAULT_NEW_PRODUCT_LABOR` line 4043, `syncFlushOnUnload` line 5396,
+`function esc` line 8184, `wireQuote` line 12976, `drawQuoteCanvas` line 12402,
+`bootApp` line 18864.
 
 ### Function classification (by what each one actually touches)
+
+Taken 2026-11-29. **Not re-derived on 2026-12-02** — the later pass used a
+coarser token check, and a different method is not a newer edition of this
+table.
 
 | Responsibility | Count | Char share |
 |---|---|---|
@@ -256,86 +270,62 @@ Record corrections to the Notion pages when convenient:
 
 - *Architecture Principles* assumes the UI implements costing. It does not.
   `compute()` is `return deriveRates(inp)`. No `CostingService` is needed.
+  Rate slots and markup landed the same way: the rules are in `shop-model.mjs`.
 - Its hex token palette (`#F7F9FC`, `#2563EB`…) would **regress** dark mode. The
-  current oklch system derives every state with `color-mix`, which is why
-  everything except one token works in dark.
-- Its `webapp/scripts/{products,materials,quotation,…}.js` split would create six
-  shallow forwarders. That is the shape to avoid.
+  current oklch system derives every state with `color-mix`.
+- Its `webapp/scripts/{products,materials,quotation,…}.js` split would create
+  shallow forwarders. That is the shape to avoid. Rate slots in particular
+  must not be split across the Products, Materials, and Calculator files.
 - Its "extract CSS first" ordering misses that the visible problems are token
-  *values* and navigation *structure*, not file organisation.
+  *values* and navigation *structure*, not file organisation. Navigation is
+  fixed. The token-scale **design contract** closed in **Phase 1 on 2026-12-02**
+  (type tokens, print trim, vocabulary, Calculator proof); Phase 2 step 1
+  (`lib/dom.mjs`) landed the same day.
 
 ---
 
 ## Plan
 
 Nine steps, ordered by dependency. Each is independently shippable and
-reversible. Steps 1–3 are a day or two and carry almost no regression risk; if
-the work stops after step 3, the codebase is already meaningfully better.
+reversible. Steps 1–3 of Phase 2 are a day or two and carry almost no
+regression risk; if the work stops after step 3, the codebase is already
+meaningfully better. The 2026-12-02 re-measure did not change this order.
 
 ### Phase 0 — Defects (no architecture change)
 
-Do first, regardless of what follows. Small, independently verifiable.
-
-**Status: DONE 2026-11-29.** Verified on `:3999` with DOM assertions; 412 tests
-passed at the time (446 now), guard 10/10.
+**Status: DONE 2026-11-29.** Verified on `:3999` with DOM assertions. 412 tests
+passed at the time. The suite is 631 now, and that later count is not a
+re-verification of Phase 0.
 
 1. ~~Give text its own accent token.~~ **Done.** `--accent-ink` no longer aliases
    `--primary`. Light `oklch(0.5 0.134 242.749)` (#0069a8, 5.90:1), dark
-   `oklch(0.78 0.1 242.749)` (#7dbff2, 8.77:1 — was 2.31:1). Also reset in the
-   print block so an accent figure does not print nearly invisible from dark mode.
+   `oklch(0.78 0.1 242.749)` (#7dbff2, 8.77:1). Also reset in the print block.
 2. ~~Mobile navigation exposing all seven sections.~~ **Done — More menu.**
-   `#tabbarShell` became the pill, `#tabbar` the scrolling rail. Above 640px
-   nothing changes: all seven tabs, More hidden (verified `display:none`).
-   At 390px the rail holds Quotation / Customers / Production / Calendar
-   (294px in a 294px client, no overflow) and More holds Products, Materials,
-   Calculator. The More button names the open section when it is a folded one,
-   and carries the Customers attention count into the menu row.
-3. ~~Move help text out of `<h2>`.~~ **CANCELLED — false positive.** The
-   `.sect-tip-box` is already `aria-hidden="true"`, so the accessible names are
-   40 / 43 / 29 characters, not the 300 / 321 / 579 `textContent` reported. The
-   three `<h1>`s are in `#store`, `#gate` and `#appRoot`, which are mutually
-   exclusive screens. Nothing to fix; the original finding measured the wrong
-   thing. **Lesson: measure the accessible name, not `textContent`.**
+   `#tabbarShell` is the pill, `#tabbar` the scrolling rail. Above 640px all
+   seven tabs show and More is hidden. At 390px the rail holds Quotation /
+   Customers / Production / Calendar and More holds Products, Materials,
+   Calculator.
+3. ~~Move help text out of `<h2>`.~~ **CANCELLED — false positive.** Measure
+   the accessible name, not `textContent`.
 4. ~~Restore date and status on the Customers table at ≤520px.~~ **Done.**
-   The table is now a card per order on a phone rather than a table with its
-   columns deleted. Dates, items, total and any **non-default** status are
-   labelled lines inside the card; a status equal to the first value in its list
-   (the "Pending" every new order sits at) is left out so payment and delivery
-   are not buried under four identical labels. Verified: 14 of 17 rows show a
-   meaningful status; the table is 360px wide in a 390px viewport, no overflow.
+   The table is a card per order on a phone. A status equal to the first value
+   in its list is left out so payment and delivery are not buried under four
+   identical Pending labels.
 
-Also fixed while verifying: arrow-key navigation did nothing when the open
-section was folded behind More. It now starts from the near end of the rail
-instead of returning early.
-
-Verification for each: a numeric DOM assertion on `:3999`, not a screenshot. See
-`.cursor/rules/browser-evidence.mdc`.
-
-**`npm run pg:sync` is no longer a step you have to remember.** A running
-`pg:dev` now watches the working tree and copies each change into `.pglite-dev`
-by itself, rebuilding the generated files when `webapp/index.html`,
-`lib/shop-model.mjs`, `styles/shadcn.css` or `assets/images/` change
-(`scripts/source-watch.mjs`, 8 tests in `tests/source-watch.test.mjs`).
-
-This was added because the staleness cost a confusing round during Phase 0 — the
-page kept serving markup that no longer had the `data-label` attributes, and
-nothing said so. A restart could not stand in for the manual sync either, since a
-restart re-seeds the in-memory database and throws away the test data. Automating
-it was the only option that left both the running server and its data intact.
-
-`pg:sync` remains for the three cases the watcher does not cover: no server
-running, a **deleted** file (the watcher copies but never removes, because
-deleting a module under a live server breaks the page), and a filesystem without
-recursive `watch`.
+Also fixed while verifying: arrow-key navigation starts from the near end of
+the rail when the open section is folded behind More.
 
 ### Phase 1 — Design contract
 
-5. One type scale, five steps. Collapse 11 / 11.5 / 12 / 12.5 / 13 into two.
-6. One semantic colour set; delete the shadcn token re-declaration inside
-   `@media print` (`:2266-2284`) so print inherits and overrides only what it
-   needs. Three places currently declare the theme.
-7. Component vocabulary: document `.btn`, `.field`, `.card`, `.tabbtn`, badges,
-   modals with their states. Migrate one screen per commit.
+**Done 2026-12-02** (Tasks 1–3 in the phase-1 worktree).
+
+5. ~~One type scale, five steps.~~ **Done.** `:root` carries `--text-xs` …
+   `--text-xl`; declarations map to `var(--text-*)`. Display figures (hero /
+   grand total) keep raw px by comment in the style block.
+6. ~~One semantic colour set.~~ **Done.** Print inherits accent tokens instead
+   of redeclaring the light theme block.
+7. ~~Component vocabulary.~~ **Done.** `docs/ui-component-vocabulary.md`; one-screen
+   proof on `#panel-calculator` (heading/card rules only).
 
 ### Phase 2 — Extraction
 
@@ -343,19 +333,27 @@ Order is by dependency. Do not reorder 1–3.
 
 | # | Step | Risk | Why here |
 |---|---|---|---|
-| 1 | `dom.js` — `esc`, `money`, `nf`, `pct`, `minutes`, `stamp`, `roundTo` | Very low | Highest fan-in (`esc` 73), zero deps. Proves the workflow. |
-| 2 | Delete the `export`-stripping from `prebuild.mjs`; serve `shop-model.mjs` as a real module | Low | Removes the hack. Model already imports cleanly. |
+| 1 | ~~`dom.js`~~ **`lib/dom.mjs` — done 2026-12-02.** `esc`, `money`, `nf`, `pct`, `minutes`, `stamp`, `roundTo` | Very low | Highest fan-in (`esc` 87), zero deps. Proves the workflow. |
+| 2 | Delete the `export`-stripping from `prebuild.mjs`; serve `shop-model.mjs` as a real module | Low | Removes the hack. The model already imports cleanly, and it now holds the rate-slot and markup rules (195 exports). |
 | 3 | `presentation-state.js` — `ui`, sort/filter helpers, `productViewSignature` | Low | Read-only, no DOM. Makes the anti-flicker rule visible and testable. |
-| 4 | `domain/` — the 34 mutating + 64 reading functions over **injected** state | Medium | The real architectural win. Needs step 5 first. |
-| 5 | Single commit point — replace 39 direct `save()` calls with one mutation-then-commit helper | Medium | Makes domain functions testable. The only step changing call sites broadly. |
-| 6 | `sync/` — the existing section at `:4385`, largely unchanged | Low | Already cohesive; just becomes a file. |
-| 7 | `view/` per tab — 201 DOM functions, one tab per commit | Medium | The bulk, but mechanical once 1–4 exist. |
-| 8 | One quotation renderer — canvas draws from the HTML preview's layout description | **High** | Correctness work, not organisation. Needs parity tests. Do last. |
-| 9 | Bundle, if needed | Low | Optional. Only if module count becomes a real cost. |
+| 4 | `domain/` — the functions that read or mutate **injected** state | Medium | The architectural win. Needs step 5 first. Deferring it does not block 1–3. The shop rules themselves are already in `shop-model.mjs`. |
+| 5 | Single commit point — replace the direct `save()` calls (43 functions) with one mutation-then-commit helper | Medium | Makes domain functions testable. The only step changing call sites broadly. |
+| 6 | `sync/` — the section at line 4986, largely unchanged | Low | Already cohesive; just becomes a file. |
+| 7 | `view/` per tab — one tab per commit, and **rate slots as their own file** | Medium | The bulk, but mechanical once 1–5 exist. |
+| 8 | One quotation renderer — canvas draws from the HTML preview's layout description | **High** | `wireQuote` is 726 lines and `drawQuoteCanvas` is 457. Correctness work, not organisation. Needs parity tests. Do last. |
+| 9 | Bundle, if needed | Low | Optional. Served JS is 223 KB gzipped. Only if the module count becomes a real cost. |
 
-**`esc` is the keystone.** It is called 73 times from the "product math" section
-by accident. Until it has a home, no view module can be independent. That is why
-step 1 is step 1.
+**Rate slots, inside step 7.** They are not a tab. They are the layer the
+Quotation, Products, and Calculator tabs share: which slot is open, whether
+the draft is dirty, and the rename / delete / view dialogs. The two banners
+are line 5719 and line 17521. The calculations they call (`rateSetInputs`,
+`rateSetFingerprint`, `upsertRateSet`, and the rest) already live in
+`shop-model.mjs` and should be imported, not moved again. The client functions
+call `save` (6 of them in the first banner), so the file comes after step 5.
+Do not split those functions across the three tab files.
+
+**`esc` was the keystone.** It now lives in `lib/dom.mjs` (step 1 done). Step 2
+is serving `shop-model.mjs` without the export strip — gated by decision 3.
 
 ### Not doing
 
@@ -364,10 +362,11 @@ Recorded so a future session does not relitigate them:
 - a framework migration (React/Vue) — the domain layer is already sound; the risk
   is the untested UI, and a framework migration is the most expensive way to
   acquire tests
-- per-tab script files as a first move (creates shallow forwarders)
+- per-tab script files as a first move (creates shallow forwarders, and would
+  slice rate slots across three tabs)
 - replacing oklch with flat hex
-- splitting the 259 formatting helpers into their own module (imports without
-  understanding)
+- splitting the formatting helpers into their own module beyond the `dom.js`
+  list in step 1
 - typing the whole client closure
 - CRDTs or OT for edit conflicts (`docs/deferred-edit-conflicts.md` already
   rejects these with reasons)
@@ -380,29 +379,21 @@ Recorded so a future session does not relitigate them:
 A fresh instance is revision 0 with no orders; if it shows real orders it found
 `.env.local` and you are editing production.
 
-**Baseline to hold:** 446 tests passing (`npm test`), `npm run guard:test` for
-anything touching the hook. Both were run before this commit: 446/446 and 10/10.
+**Baseline to hold:** **640** tests passing (`npm test`, after Phase 2 step 1;
+631 at the 2026-12-02 re-measure, 634 after Phase 1 Tasks 1–3).
+`npm run guard:test` for anything touching the hook. The guard was 10/10 when
+Phase 0 landed and was **not** re-run on this measurement pass.
 
 **A flake that was here and is now fixed.** `tests/cost-snapshot-write-paths.test.mjs`
-→ "an incoming save that carries a cost keeps its own" used to fail roughly one run
-in five (measured: 2 in 10). It captured two snapshots back to back and compared
-them with `deepEqual`, and `captureLineCost` stamps `at` from the wall clock, so
-the two differed by a millisecond whenever the clock ticked between the calls.
-The fixture now pins the stored capture to a fixed past timestamp
-(`storedAt("2026-11-01T00:00:00.000Z")`), which also makes the rule it tests —
-"strictly newer wins" — true by construction instead of by luck. Verified: 0
-failures in 15 consecutive runs. Worth recording because of the shape of the bug,
-not the fix: the assertion was comparing a clock reading while claiming to compare
-a figure. Any future fixture that stamps itself at call time has the same defect.
-
-**The tree is clean as of this commit.** The uncommitted work that existed when
-this plan was first written has been committed, so there is no inherited diff to
-sort out before starting step 1.
+→ "an incoming save that carries a cost keeps its own" used to fail roughly one
+run in five. It compared two snapshots taken back to back, and `captureLineCost`
+stamps `at` from the wall clock. The fixture pins the stored capture with
+`storedAt("2026-11-01T00:00:00.000Z")`. Any future fixture that stamps itself
+at call time has the same defect.
 
 **Editing while `pg:dev` runs needs nothing.** The watcher mirrors changes into
-the copy. If a page ever seems not to have picked up an edit, check the
-`↻` lines in the `pg:dev` output before suspecting the app — and remember that a
-**deleted** file needs `npm run pg:sync`.
+the copy. If a page seems not to have picked up an edit, check the `↻` lines
+in the `pg:dev` output. A **deleted** file needs `npm run pg:sync`.
 
 **Behaviour that must not shift:**
 
@@ -410,61 +401,68 @@ the copy. If a page ever seems not to have picked up an edit, check the
 - the durable `kmlabs.sync.dirty` flag across reloads
 - `bootNeedsPush` for migrated records
 - `rehomeTestQuoteNumbers`
-- `esc()` semantics across all 47 `innerHTML` sites
-- the `merge*` helpers in `lib/state.ts` and the order of operations in
-  `writeState`
+- `esc()` semantics across the `innerHTML` writes (54 assignment sites on 2026-12-02)
+- the `merge*` helpers in `lib/state.ts` and the order of operations in `writeState`
 - completed-order preservation via `deletedQuoteIds`
 - cost snapshots: `captureLineCost` / `quoteLineCost`, written once then defended
+- a quote costs at the rate slot it names; the live tabs do not price a saved quote
+- `targetMarkupPct` is markup on cost
+- status milestone dates: a stamp the write omits survives
+- production dates are per colour-set, not one date for the quote
+- the Customers monthly preview buckets by `statusDates.payment["DP paid"]`
 
 **Specific traps:**
 
 - Unifying `pieceShare` with `productionPieceShare` is safe — identical bodies.
 - Unifying `scaledMeasure` with `scaledAssemblyTime` is **not** a rename: one
-  keys off `measurementBasis`, the other off `assemblyBasisOf`. A careless merge
-  silently changes assembly scheduling.
+  keys off `measurementBasis`, the other off `assemblyBasisOf`.
 - `drawQuoteCanvas` and `renderQuotePreview` must migrate together, or the
-  documented promise "the preview is exactly what the image contains" breaks
-  silently.
+  documented promise "the preview is exactly what the image contains" breaks.
 - `lib/state.ts` `mergeShowInOrderForm` and `mergeSharedAssembly` depend on the
-  record `version` high-water mark. Do not "tidy" the version handling.
+  record `version` high-water mark. Do not tidy the version handling.
 - `seedState()` writes `version: 3` while `migrateShopState` returns 4, so a fresh
   install bumps its own version and sets `bootNeedsPush` on first load. Harmless
   today; do not build on it.
+- Rate-slot dirty state compares the working copy with the **stored** slot
+  (`rateIsDirty`). A refactor that compares it with the last keystroke will
+  clear the dirty flag in the middle of an edit.
 
-**Known dead code:** `syncFlushOnUnload` (`:4958`) posts without `baseRevision`,
-so the route defaults it to 0 and `writeState` always answers `409`. The flush
-never lands. No data is lost because `save()` set the durable dirty flag — but
-that path gives false confidence. Fix or delete it, do not rely on it.
+**Known dead code:** `syncFlushOnUnload` (line 5396) posts without
+`baseRevision`. The write route treats a missing revision as 0
+(`app/api/state/write/route.ts`). Once the stored revision has moved, that
+flush gets `409` and never lands. No data is lost because `save()` set the
+durable dirty flag — but the path gives false confidence. Fix or delete it,
+do not rely on it. This was re-read on 2026-12-02, not re-run against a server.
 
 ---
 
 ## Resuming after drift
 
-1. Read *Decisions needed*. Decision 1 (More menu) is taken; 2, 3 and 4 are open.
-2. Run `npm test` — confirm 446 pass. If not, fix that first; the plan assumes
-   this baseline.
-3. `git log --oneline -15` and `git status`. Compare against the phase table to
-   see which step, if any, is done. **Phase 0 is done and committed**, as are the
-   first Texts round and the dev-loop automation; the second Texts round may still
-   be uncommitted (see *Where we are*). After that the next step is Phase 1
-   (design contract) or Phase 2 step 1 (`dom.js`), depending on whether the
-   refactor is approved.
-4. Re-measure rather than trust this file's numbers if a lot has changed. The
-   cheap re-derivations — and the one trap, which is that a *different* method of
-   counting is not a newer number:
-   - line counts per block: find `<style>`, `<body>`, `<script>` offsets
-   - function count: count `^  function (\w+)` at the script's two-space indent
-   - fan-in: **the original method, per function body with duplicates collapsed.**
-     A bare `\b(\w+)\s*\(` over the whole script gives 402 for `esc` against the
-     73 in the table; that is call sites in markup strings, not callers, and
-     substituting it silently makes the table wrong. Either reproduce the original
-     measurement or leave the row marked stale.
-   - dark contrast: read computed `color` / `backgroundColor`, convert to WCAG —
-     and read the **accessible name**, not `textContent`, or hidden nodes will
-     look like a bug that is not there
+1. Read *Decisions needed*. Decisions 1 and 2 are taken. **Decision 3 is open**
+   and gates Phase 2 step 2. Decision 4 is open. Phase 1 and Phase 2 step 1
+   are done.
+2. Run `npm test`. The post–Phase 2-step-1 baseline is **640 pass**. If it has
+   moved, the plan's counts have moved with it.
+3. `git log --oneline -15` and `git status`. Compare against the phase table.
+   **Phase 0, Phase 1, and Phase 2 step 1 are done.** Next:
+   **Phase 2 step 2** — serve `shop-model.mjs` without stripping `export`
+   (take decision 3 first; recommendation is unbundled).
+4. Re-measure rather than trust this file's numbers. Methods that match the
+   2026-12-02 column:
+   - line counts: the `<style>`, `<body>`, and `<script>` slices `prebuild` uses
+   - function count: `^  function name(` at two-space indent. Count
+     `^  async function` separately.
+   - fan-in: one count per function body, body ending at the next two-space
+     function, strings stripped. A bare `\besc\s*\(` over the script counted
+     436 on this pass and is the wrong quantity.
+   - largest function: lines until the next two-space `function`, `const`,
+     `let`, or `var`. Distance to the next named function is how `findMaterial`
+     was recorded as 368 lines when its body is 6.
+   - dark contrast: computed `color` / `backgroundColor`, then WCAG. Read the
+     accessible name, not `textContent`.
 5. Start at the first unfinished phase.
 
-**The one-line summary if you read nothing else:** the visible defects are fixed;
-next remove the `export`-stripping so the already-clean domain module can be
-imported normally, then move `esc` out of the middle of product math. Everything
-else is optional.
+**The one-line summary if you read nothing else:** Phase 0, Phase 1, and
+Phase 2 step 1 are done (`esc` in `lib/dom.mjs`). **Next:** stop stripping
+`export` for `shop-model` — **Phase 2 step 2**, pending **decision 3**
+(recommendation: unbundled). When the views split, rate slots stay one file.

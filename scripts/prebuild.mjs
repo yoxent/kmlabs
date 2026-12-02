@@ -30,6 +30,24 @@ if (process.env.VERCEL === "1") {
 }
 }
 
+/* The model is an ES module but the client script is a plain script, so the
+   export keyword has to go. Matching only at the start of a line is not enough:
+   a comment that ends on the same line as a declaration leaves the keyword
+   mid-line, and the browser then fails the whole script with "Unexpected token
+   'export'". Stripping the keyword wherever it begins a declaration, then
+   asserting none is left, turns that into a build error instead of a blank app. */
+function stripExports(source, label) {
+  const injected = source
+    .replace(/^export\s+/gm, "")
+    .replace(/(^|[;}\s])export\s+(?=function|const|let|var|class)/g, "$1")
+    .trim();
+  if (/(^|[^A-Za-z0-9_$])export\s+(function|const|let|var|class)\b/.test(injected)) {
+    console.error(`prebuild: ${label} still contains an 'export' the client cannot parse`);
+    process.exit(1);
+  }
+  return injected;
+}
+
 /* Rebuilds the generated files from webapp/index.html in whatever directory this
    is run from. Exported so scripts/pglite-dev.mjs can regenerate the COPY after
    it copies sources: copying is not enough, because the source tree's own
@@ -58,23 +76,18 @@ if (!shell.includes(marker)) {
 const css = shell.replace(marker, appCss.trim());
 const body = html.slice(bodyStart + "<body>".length, scriptStart).trim();
 const js = html.slice(scriptStart + "<script>".length, scriptEnd).trim() + "\n";
-const model = await readFile("lib/shop-model.mjs", "utf8");
-/* The model is an ES module but the client script is a plain script, so the
-   export keyword has to go. Matching only at the start of a line is not enough:
-   a comment that ends on the same line as a declaration leaves the keyword
-   mid-line, and the browser then fails the whole script with "Unexpected token
-   'export'". Stripping the keyword wherever it begins a declaration, then
-   asserting none is left, turns that into a build error instead of a blank app. */
-const injected = model.replace(/^export\s+/gm, "").replace(/(^|[;}\s])export\s+(?=function|const|let|var|class)/g, "$1").trim();
-if (/(^|[^A-Za-z0-9_$])export\s+(function|const|let|var|class)\b/.test(injected)) {
-  console.error("prebuild: shop-model.mjs still contains an 'export' the client cannot parse");
+const dom = stripExports(await readFile("lib/dom.mjs", "utf8"), "dom.mjs");
+if (!js.includes("/* %%DOM_HELPERS%% */")) {
+  console.error("prebuild: shop script is missing /* %%DOM_HELPERS%% */");
   process.exit(1);
 }
-if (!js.includes("/* %%SHOP_MODEL%% */")) {
+let clientJs = js.replace("/* %%DOM_HELPERS%% */", dom);
+const model = stripExports(await readFile("lib/shop-model.mjs", "utf8"), "shop-model.mjs");
+if (!clientJs.includes("/* %%SHOP_MODEL%% */")) {
   console.error("prebuild: shop script is missing /* %%SHOP_MODEL%% */");
   process.exit(1);
 }
-const clientJs = js.replace("/* %%SHOP_MODEL%% */", injected);
+clientJs = clientJs.replace("/* %%SHOP_MODEL%% */", model);
 const version = createHash("sha256").update(clientJs).digest("hex").slice(0, 12);
 
 await mkdir("app/generated", { recursive: true });
