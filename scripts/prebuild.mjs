@@ -82,6 +82,7 @@ export const PREBUILD_MODULES = [
   "lib/domain-products.mjs",
   "lib/domain-status.mjs",
   "lib/domain-line-fields.mjs",
+  "lib/sync.mjs",
 ];
 
 /* Everything whose change makes the generated output stale: the markup, the
@@ -132,7 +133,9 @@ const domainQuoteLinesSource = await readFile("lib/domain-quote-lines.mjs", "utf
 const domainColorwaysSource = await readFile("lib/domain-colorways.mjs", "utf8");
 const domainProductsSource = await readFile("lib/domain-products.mjs", "utf8");
 const domainStatusSource = await readFile("lib/domain-status.mjs", "utf8");
-const domainLineFieldsSource = await readFile("lib/domain-line-fields.mjs", "utf8");const modelHash = createHash("sha256").update(modelSource).digest("hex").slice(0, 12);
+const domainLineFieldsSource = await readFile("lib/domain-line-fields.mjs", "utf8");
+const syncSource = await readFile("lib/sync.mjs", "utf8");
+const modelHash = createHash("sha256").update(modelSource).digest("hex").slice(0, 12);
 const domHash = createHash("sha256").update(domSource).digest("hex").slice(0, 12);
 const sectionPathHash = createHash("sha256").update(sectionPathSource).digest("hex").slice(0, 12);
 const presentationHash = createHash("sha256").update(presentationSource).digest("hex").slice(0, 12);
@@ -162,6 +165,7 @@ const domainLineFieldsHash = createHash("sha256")
   .update(domainLineFieldsSource)
   .digest("hex")
   .slice(0, 12);
+const syncHash = createHash("sha256").update(syncSource).digest("hex").slice(0, 12);
 
 if (!js.includes("/* %%MODULE_IMPORTS%% */")) {
   console.error("prebuild: shop script is missing /* %%MODULE_IMPORTS%% */");
@@ -204,7 +208,8 @@ const imports =
     "/domain-line-fields.mjs",
     domainLineFieldsHash,
     exportNames(domainLineFieldsSource),
-  );
+  ) +
+  moduleImportBlock("/sync.mjs", syncHash, exportNames(syncSource));
 
 const clientJs = js.replace("/* %%MODULE_IMPORTS%% */", imports);
 const version = createHash("sha256").update(clientJs).digest("hex").slice(0, 12);
@@ -281,6 +286,15 @@ if (!domainLineFieldsPublic.includes("domain-colorways.mjs?v=")) {
   process.exit(1);
 }
 await writeFile("public/domain-line-fields.mjs", domainLineFieldsPublic);
+const syncPublic = rewriteShopModelImport(syncSource, "sync.mjs").replace(
+  /from\s+["']\.\/dom\.mjs["']/,
+  `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
+);
+if (!syncPublic.includes("dom.mjs?v=")) {
+  console.error("prebuild: sync.mjs must import ./dom.mjs");
+  process.exit(1);
+}
+await writeFile("public/sync.mjs", syncPublic);
 await writeFile("app/globals.css", css);
 await writeFile("public/kmlabs.js", clientJs);
 await writeFile(

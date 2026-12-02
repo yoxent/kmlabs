@@ -3,15 +3,15 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 test("syncFlushOnUnload posts the same baseRevision as sendState", async () => {
-  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
-  const start = html.indexOf("function syncFlushOnUnload()");
-  assert.ok(start >= 0, "syncFlushOnUnload must exist");
-  const sendStart = html.indexOf("async function sendState(");
-  assert.ok(sendStart >= 0, "sendState must exist");
+  const src = await readFile(new URL("../lib/sync.mjs", import.meta.url), "utf8");
+  const start = src.indexOf("function syncFlushOnUnload()");
+  assert.ok(start >= 0, "syncFlushOnUnload must exist in lib/sync.mjs");
+  const sendStart = src.indexOf("async function sendState(");
+  assert.ok(sendStart >= 0, "sendState must exist in lib/sync.mjs");
 
-  /* Body ends at the next two-space function declaration (same cut the plan uses). */
-  const afterFlush = html.slice(start + "function syncFlushOnUnload()".length);
-  const flushEndRel = afterFlush.search(/\n  (?:async )?function /);
+  /* Body ends at the next function declaration at the same indent. */
+  const afterFlush = src.slice(start + "function syncFlushOnUnload()".length);
+  const flushEndRel = afterFlush.search(/\n    (?:async )?function /);
   assert.ok(flushEndRel >= 0, "must find the end of syncFlushOnUnload");
   const flushBody = afterFlush.slice(0, flushEndRel);
 
@@ -21,8 +21,8 @@ test("syncFlushOnUnload posts the same baseRevision as sendState", async () => {
     "unload flush must claim the same revision sendState claims",
   );
 
-  const afterSend = html.slice(sendStart + "async function sendState(".length);
-  const sendEndRel = afterSend.search(/\n  (?:async )?function /);
+  const afterSend = src.slice(sendStart + "async function sendState(".length);
+  const sendEndRel = afterSend.search(/\n    (?:async )?function /);
   assert.ok(sendEndRel >= 0, "must find the end of sendState");
   const sendBody = afterSend.slice(0, sendEndRel);
   assert.match(

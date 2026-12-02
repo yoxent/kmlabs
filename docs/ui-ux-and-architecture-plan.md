@@ -2,7 +2,7 @@
 
 Date: 2026-11-29. Re-measured: 2026-12-02 at `f3e9b4c`; step 3 landed
 `f5b4ec3` (sizes/anchors below re-checked there).
-Status: **Phase 0–1 and Phase 2 steps 1–3 + 5 done; step 4 done; decision 3 = unbundled; decision 5 stage A done; next step 6 → 7, C after step 7**
+Status: **Phase 0–1 and Phase 2 steps 1–6 done; decision 3 = unbundled; decision 5 stage A done; next step 7 → C**
 
 > This file exists so a later session can pick this work up after drifting — a
 > live-server fix, a feature request, a week away. Read *Where we are* and
@@ -10,13 +10,12 @@ Status: **Phase 0–1 and Phase 2 steps 1–3 + 5 done; step 4 done; decision 3 
 > when the relevant phase starts.
 >
 > Decisions 1–5 are taken (3 = native ES modules, no esbuild; 4 = domain after
-> step 5; 5 = section URLs **A → C**). Phase 2 steps 1–3 and **5** are done.
-> Step 4 is **done**: `lib/domain-schedule.mjs`, `lib/domain-rate-slots.mjs`,
-> `lib/domain-production-prints.mjs`, `lib/domain-quote-lines.mjs`,
-> `lib/domain-colorways.mjs`, `lib/domain-products.mjs`,
-> `lib/domain-status.mjs`, and `lib/domain-line-fields.mjs` (served from
-> `public/`). Next: step 6 (`sync/`) → 7 (views + rate-slot UI) → C. Spec:
-> `docs/superpowers/specs/2026-12-02-domain-extraction-design.md`.
+> step 5; 5 = section URLs **A → C**). Phase 2 steps 1–**6** are done.
+> Step 4 is **done** (eight `domain-*` modules). Step 6 is **done**:
+> `lib/sync.mjs` (`createSync(deps)`), served from `public/`. Next: step 7
+> (views + rate-slot UI) → C. Spec:
+> `docs/superpowers/specs/2026-12-02-domain-extraction-design.md`. Plan:
+> `docs/superpowers/plans/2026-12-03-phase2-step6-sync.md`.
 
 ---
 
@@ -384,7 +383,7 @@ Order is by dependency. Do not reorder 1–3.
 | 3 | ~~`presentation-state.js`~~ **`lib/presentation-state.mjs` — done 2026-12-02.** `createUi`, sort/filter helpers, `productViewSignature`; order/pay/delivery status lists | Low | Read-only, no DOM. Makes the anti-flicker rule visible and testable. |
 | 4 | `domain-*` — inject-state mutators (**done 2026-12-02**). `domain-schedule` + `domain-rate-slots` + `domain-production-prints` + `domain-quote-lines` + `domain-colorways` + `domain-products` + `domain-status` + `domain-line-fields` landed 2026-12-02; no client-only `state` mutator is left | Medium | Pattern: pure mutate → client `commit` + render. Spec/plan under `docs/superpowers/`. |
 | 5 | ~~Single commit point~~ **`commit(mutate?)` — done 2026-12-02.** Replaced sync `save()`; same debounce / dirty / push path | Medium | Makes domain functions testable. Spec/plan: `docs/superpowers/specs/2026-12-02-single-commit-point-design.md`, `docs/superpowers/plans/2026-12-02-phase2-step5-single-commit-point.md`. |
-| 6 | `sync/` — the section at line 4986, largely unchanged | Low | Already cohesive; just becomes a file. |
+| 6 | ~~`sync/`~~ **`lib/sync.mjs` — done 2026-12-03.** `createSync(deps)` owns SYNC, dirty, tombstones, pull/push/`commit` | Low | Flat module (prebuild); client wires deps + aliases. |
 | 7 | `view/` per tab — one tab per commit, and **rate slots as their own file** | Medium | The bulk, but mechanical once 1–5 exist. |
 | 8 | One quotation renderer — canvas draws from the HTML preview's layout description | **High** | `wireQuote` is 726 lines and `drawQuoteCanvas` is 457. Correctness work, not organisation. Needs parity tests. Do last. |
 | 9 | Bundle, if needed | Low | Optional. Served JS is 223 KB gzipped. Only if the module count becomes a real cost. |
@@ -403,7 +402,7 @@ Do not split those functions across the three tab files.
 decision 3 closed as unbundled. Step 3 serves `presentation-state.mjs` the
 same way. Decision 4 closed; step 5 done (`commit`). **Step 4 is done**
 (schedule + rate-slots + production-prints + quote-lines + colourways +
-products + status + line fields landed). Next is step 6.
+products + status + line fields landed). Step 6 done (`lib/sync.mjs`). Next is step 7.
 
 ### Not doing
 
@@ -462,12 +461,13 @@ after view split. **A landed 2026-12-02**. Orbyn Look remains optional chrome.
 A fresh instance is revision 0 with no orders; if it shows real orders it found
 `.env.local` and you are editing production.
 
-**Baseline to hold:** **737** after the completed-order lock and the Customers
-date tie-break fix (was **731** after line fields + the watcher guard; **726**
-after line fields; **713** after status; **705** after products;
-**698** after colourways; **687** after quote-line identity). Earlier: 678
-after production-prints; 670 after schedule + rate-slots; 662 after step 5;
-660 after step 3. Three `inspect-script` cases need `npm run db:copy` when
+**Baseline to hold:** **740** after step 6 sync extraction (+3 controller
+tests; was **737** after the completed-order lock and the Customers date
+tie-break fix; **731** after line fields + the watcher guard; **726** after
+line fields; **713** after status; **705** after products; **698** after
+colourways; **687** after quote-line identity). Earlier: 678 after
+production-prints; 670 after schedule + rate-slots; 662 after step 5; 660
+after step 3. Three `inspect-script` cases need `npm run db:copy` when
 `test-data/shop-copy.json` is absent. `npm run guard:test` for anything
 touching the hook — **10/10** re-run 2026-12-02 on this pass.
 
@@ -554,15 +554,13 @@ revision claim again.
 ## Resuming after drift
 
 1. Read *Decisions needed*. Decisions 1–5 are taken (**3 = unbundled**,
-   **4 = domain after step 5**, **5 = section URLs A → C**). Steps 1–3 and 5
-   done; step 4 **done** (schedule, rate-slots, production-prints,
-   quote-lines, colourways, products, status, line fields).
+   **4 = domain after step 5**, **5 = section URLs A → C**). Steps 1–6
+   done (step 4: eight domain modules; step 6: `lib/sync.mjs`).
 2. Run `npm test`. Re-derive the pass count after each tranche. Also
    `npm run e2e -- e2e/smoke.spec.mjs -g "section URLs"` after routing/boot
    changes.
-3. `git log --oneline -15` and `git status`. Next: **6** (`sync/`), **7**
-   (views + rate-slot UI file), then **C**. Section-URL **A** is live; **C**
-   waits on step 7.
+3. `git log --oneline -15` and `git status`. Next: **7** (views + rate-slot
+   UI file), then **C**. Section-URL **A** is live; **C** waits on step 7.
 4. Re-measure rather than trust this file's numbers. Methods that match the
    2026-12-02 column:
    - line counts: the `<style>`, `<body>`, and `<script>` slices `prebuild` uses
@@ -578,10 +576,8 @@ revision claim again.
      accessible name, not `textContent`.
 5. Start at the first unfinished phase.
 
-**The one-line summary if you read nothing else:** Steps 1–3 and 5 done;
-step 4 **done** (`domain-schedule`, `domain-rate-slots`,
-`domain-production-prints`, `domain-quote-lines`, `domain-colorways`,
-`domain-products`, `domain-status`, `domain-line-fields`).
-Section e2e covers all seven paths. Rate-slot **UI** and App Router **C**
-still wait on step 7. OrbynAdmin = look reference only.
-**Next:** step 6 (`sync/`) → 7 → C.
+**The one-line summary if you read nothing else:** Steps 1–6 done;
+step 4 **done** (eight `domain-*`); step 6 **done** (`lib/sync.mjs`
+`createSync`). Section e2e covers all seven paths. Rate-slot **UI** and
+App Router **C** still wait on step 7. OrbynAdmin = look reference only.
+**Next:** step 7 → C.

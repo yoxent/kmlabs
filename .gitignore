@@ -28,6 +28,7 @@ out/
 /public/domain-products.mjs
 /public/domain-status.mjs
 /public/domain-line-fields.mjs
+/public/sync.mjs
 
 # production
 build/

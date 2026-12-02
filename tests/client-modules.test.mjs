@@ -58,6 +58,7 @@ test("prebuild no longer defines stripExports", async () => {
   assert.match(prebuild, /domain-products\.mjs/);
   assert.match(prebuild, /domain-status\.mjs/);
   assert.match(prebuild, /domain-line-fields\.mjs/);
+  assert.match(prebuild, /sync\.mjs/);
 });
 
 test("AppScript loads the shop client as an ES module", async () => {
@@ -85,6 +86,7 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
   await access(join(root, "public/domain-products.mjs"));
   await access(join(root, "public/domain-status.mjs"));
   await access(join(root, "public/domain-line-fields.mjs"));
+  await access(join(root, "public/sync.mjs"));
   await access(join(root, "public/kmlabs.js"));
 
   const modelSrc = await readFile(join(root, "lib/shop-model.mjs"), "utf8");
@@ -120,6 +122,7 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
     join(root, "public/domain-line-fields.mjs"),
     "utf8",
   );
+  const publicSync = await readFile(join(root, "public/sync.mjs"), "utf8");
   assert.equal(publicModel, modelSrc);
   assert.equal(publicDom, domSrc);
   assert.equal(publicSectionPath, sectionPathSrc);
@@ -141,6 +144,10 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
     /from\s+["']\.\/domain-colorways\.mjs\?v=[a-f0-9]+["']/,
   );
   assert.doesNotMatch(publicDomainLineFields, /from\s+["']\.\/domain-colorways\.mjs["']/);
+  assert.match(publicSync, /from\s+["']\.\/shop-model\.mjs\?v=[a-f0-9]+["']/);
+  assert.match(publicSync, /from\s+["']\.\/dom\.mjs\?v=[a-f0-9]+["']/);
+  assert.doesNotMatch(publicSync, /from\s+["']\.\/shop-model\.mjs["']/);
+  assert.doesNotMatch(publicSync, /from\s+["']\.\/dom\.mjs["']/);
   assert.match(publicModel, /^export function /m);
 
   const client = await readFile(join(root, "public/kmlabs.js"), "utf8");
@@ -157,6 +164,7 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
   assert.match(client, /from\s+["']\/domain-products\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/domain-status\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/domain-line-fields\.mjs\?v=[a-f0-9]+["']/);
+  assert.match(client, /from\s+["']\/sync\.mjs\?v=[a-f0-9]+["']/);
 
   const sectionPathImportBlock = importBlockForPublicModule(client, "section-path.mjs");
   const sectionPathImportNames = parseImportBindingNames(sectionPathImportBlock);
@@ -288,6 +296,10 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
   ]) {
     assert.ok(lineFieldsImportNames.includes(name), name + " must be imported");
   }
+  const syncImportNames = parseImportBindingNames(
+    importBlockForPublicModule(client, "sync.mjs"),
+  );
+  assert.ok(syncImportNames.includes("createSync"), "createSync must be imported");
 
   assert.doesNotMatch(client, /^export function /m);
 
@@ -344,5 +356,6 @@ test("generated public modules are gitignored", async () => {
   assert.match(gi, /\/public\/domain-products\.mjs/);
   assert.match(gi, /\/public\/domain-status\.mjs/);
   assert.match(gi, /\/public\/domain-line-fields\.mjs/);
+  assert.match(gi, /\/public\/sync\.mjs/);
   assert.match(gi, /\/public\/kmlabs\.js/);
 });

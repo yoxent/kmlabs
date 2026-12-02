@@ -60,7 +60,7 @@ Flat names (prebuild copies `lib/domain-*.mjs` → `public/`):
 
 ## Out of scope
 
-- Moving `sync/` (step 6) or full `view/` tabs (step 7)
+- ~~Moving `sync/` (step 6)~~ **done** — `lib/sync.mjs` / `createSync`. Full `view/` tabs (step 7) still open.
 - App Router stage **C** (needs view modules that can mount without the
   monolith)
 - OrbynAdmin rebase / Look tokens (optional, separate)
@@ -70,4 +70,4 @@ Flat names (prebuild copies `lib/domain-*.mjs` → `public/`):
 - Unit tests import domain modules directly.
 - Client still calls the same user-visible paths; existing e2e smoke holds.
 - Architecture plan marks step 4 **done** with all eight modules listed; next
-  is step 6, not C.
+  is step 7, not C (step 6 sync landed).
