@@ -36,11 +36,14 @@ Flat names (prebuild copies `lib/domain-*.mjs` → `public/`):
    prints ↔ production status ↔ colour-set schedule stamp/clear). Client
    precomputes per-owner keys + minutes; calendar board helpers
    (`setProductionSetDate`, capacity toasts) stay in the client.
+4. **`lib/domain-quote-lines.mjs`** — quote line identity (`add` / `remove` /
+   `applyLineProduct`). Client builds catalog seeds and fields; colourways,
+   discounts, and print/qty adapters stay in the client.
 
 ## Later modules
 
-Quote line edits, product CRUD, status milestone stamps — same pattern, one
-cohesive area per commit.
+Quote colourways / discounts / print-qty field patches, product CRUD, status
+milestone stamps — same pattern, one cohesive area per commit.
 
 ## Out of scope
 

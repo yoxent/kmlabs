@@ -11519,36 +11519,28 @@
       return;
     }
     closeProductPick(false);
-    applyLineProduct(line, next);
+    setLineProduct(line, next);
   }
 
-  function applyLineProduct(line, pid) {
+  /* Catalog lookups stay here; domain-quote-lines owns the record transition. */
+  function setLineProduct(line, pid) {
     var q = ensureCurrentQuote();
-    line.productId = pid || "";
-    var p = line.productId ? findProduct(line.productId) : null;
+    var productId = pid || "";
+    var p = productId ? findProduct(productId) : null;
+    var fields = {
+      productId: productId,
+      production: "",
+      materialIds: [],
+      locked: quoteIsLocked(q)
+    };
     if (p) {
-      line.name = p.name;
-      /* A locked order keeps the price that was agreed. An open one is
-         repriced from the slot when the row is drawn. */
-      if (!quoteIsLocked(q)) line.unitPrice = suggestedUnitPrice(line.productId);
-      line.production = productionSummary(p);
-      line.materialIds = materialIdsFor(p);
-    } else {
-      line.production = "";
-      line.materialIds = [];
+      fields.name = p.name;
+      fields.unitPrice = suggestedUnitPrice(productId);
+      fields.production = productionSummary(p);
+      fields.materialIds = materialIdsFor(p);
     }
-    /* Colours belong to the parts of the product that was chosen. A colour
-       left over from the previous product names a part this one does not
-       have, and a colour way of the old parts is not a colour way of these, so
-       both are cleared rather than carried onto the new item. */
-    line.colors = [];
-    delete line.colorways;
-    line.printTexts = [];
-    delete line.printText;
-    /* The recorded cost describes the product that was just replaced. Clearing
-       it now means the row shows no mark until the next save captures the new
-       one, rather than briefly comparing two different products. */
-    delete line.costSnapshot;
+    var result = applyLineProduct(q, line, fields);
+    if (!result.ok) return;
     commit();
     renderQuoteLines();
     renderQuotePreview();
@@ -13417,7 +13409,7 @@
       var line = null;
       q.lines.forEach(function (l) { if (l.id === el.dataset.qline) line = l; });
       if (!line) return;
-      applyLineProduct(line, el.value);
+      setLineProduct(line, el.value);
     });
 
     qEls.qLines.addEventListener("click", function (ev) {
@@ -13481,7 +13473,7 @@
       if (!del) return;
       var q = ensureCurrentQuote();
       var id = del.getAttribute("data-qdel");
-      q.lines = q.lines.filter(function (l) { return l.id !== id; });
+      if (!removeQuoteLine(q, id).ok) return;
       quoteTouch();
     });
 
@@ -13497,7 +13489,7 @@
         unitPrice: first ? suggestedUnitPrice(first.id) : 0,
         production: first ? productionSummary(first) : ""
       });
-      q.lines.push(added);
+      if (!addQuoteLine(q, added).ok) return;
       setLineItemOpen(added.id, true);
       quoteTouch();
     });
