@@ -7,9 +7,17 @@ test("root page redirects to /products", async () => {
   assert.match(src, /redirect\(\s*["']\/products["']\s*\)/);
 });
 
+test("shop layout mounts ShopUI once", async () => {
+  const src = await readFile(
+    new URL("../app/(shop)/layout.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(src, /ShopUI/);
+});
+
 test("section page validates with section-path and calls notFound", async () => {
   const src = await readFile(
-    new URL("../app/[section]/page.tsx", import.meta.url),
+    new URL("../app/(shop)/[section]/page.tsx", import.meta.url),
     "utf8",
   );
   assert.match(src, /isShopSection/);
@@ -17,7 +25,7 @@ test("section page validates with section-path and calls notFound", async () => 
   assert.match(src, /section-path/);
   assert.match(src, /export const dynamic\s*=\s*["']force-dynamic["']/);
   assert.match(src, /await params/);
-  assert.match(src, /<ShopUI\s*\/>/);
+  assert.doesNotMatch(src, /<ShopUI\s*\/>/);
 });
 
 test("shop-ui holds the shared shop shell", async () => {

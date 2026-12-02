@@ -327,9 +327,10 @@ test("the count inside the flag circle is nudged onto the circle's centre", () =
 
 test("calculator field is target markup with room above 99", async () => {
   const src = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  const viewRate = await readFile(new URL("../lib/view-rate-slots.mjs", import.meta.url), "utf8");
   assert.match(src, /key:"targetMarkupPct"/);
   assert.match(src, /label:"Target markup"/);
   assert.match(src, /targetMarkupPct:122/);
   assert.doesNotMatch(src, /key:"targetMarginPct"/);
-  assert.match(src, /viewTile\("Markup"/);
+  assert.match(viewRate, /viewTile\("Markup"/);
 });

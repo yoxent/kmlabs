@@ -87,6 +87,7 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
   await access(join(root, "public/domain-status.mjs"));
   await access(join(root, "public/domain-line-fields.mjs"));
   await access(join(root, "public/sync.mjs"));
+  await access(join(root, "public/view-rate-slots.mjs"));
   await access(join(root, "public/kmlabs.js"));
 
   const modelSrc = await readFile(join(root, "lib/shop-model.mjs"), "utf8");
@@ -123,6 +124,7 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
     "utf8",
   );
   const publicSync = await readFile(join(root, "public/sync.mjs"), "utf8");
+  const publicViewRateSlots = await readFile(join(root, "public/view-rate-slots.mjs"), "utf8");
   assert.equal(publicModel, modelSrc);
   assert.equal(publicDom, domSrc);
   assert.equal(publicSectionPath, sectionPathSrc);
@@ -148,6 +150,10 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
   assert.match(publicSync, /from\s+["']\.\/dom\.mjs\?v=[a-f0-9]+["']/);
   assert.doesNotMatch(publicSync, /from\s+["']\.\/shop-model\.mjs["']/);
   assert.doesNotMatch(publicSync, /from\s+["']\.\/dom\.mjs["']/);
+  assert.match(publicViewRateSlots, /from\s+["']\.\/shop-model\.mjs\?v=[a-f0-9]+["']/);
+  assert.match(publicViewRateSlots, /from\s+["']\.\/dom\.mjs\?v=[a-f0-9]+["']/);
+  assert.doesNotMatch(publicViewRateSlots, /from\s+["']\.\/shop-model\.mjs["']/);
+  assert.doesNotMatch(publicViewRateSlots, /from\s+["']\.\/dom\.mjs["']/);
   assert.match(publicModel, /^export function /m);
 
   const client = await readFile(join(root, "public/kmlabs.js"), "utf8");
@@ -165,6 +171,7 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
   assert.match(client, /from\s+["']\/domain-status\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/domain-line-fields\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/sync\.mjs\?v=[a-f0-9]+["']/);
+  assert.match(client, /from\s+["']\/view-rate-slots\.mjs\?v=[a-f0-9]+["']/);
 
   const sectionPathImportBlock = importBlockForPublicModule(client, "section-path.mjs");
   const sectionPathImportNames = parseImportBindingNames(sectionPathImportBlock);
@@ -300,6 +307,11 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
     importBlockForPublicModule(client, "sync.mjs"),
   );
   assert.ok(syncImportNames.includes("createSync"), "createSync must be imported");
+  const viewRateImportNames = parseImportBindingNames(
+    importBlockForPublicModule(client, "view-rate-slots.mjs"),
+  );
+  assert.ok(viewRateImportNames.includes("createRateSlotUi"), "createRateSlotUi must be imported");
+  assert.equal(viewRateImportNames.length, 1, "view-rate-slots must export only createRateSlotUi");
 
   assert.doesNotMatch(client, /^export function /m);
 

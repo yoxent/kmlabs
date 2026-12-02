@@ -15,6 +15,7 @@ import { readFile } from "node:fs/promises";
    module boundary to import, and the failure is "a key is not in a list". */
 
 const html = await readFile("webapp/index.html", "utf8");
+const viewRateSrc = await readFile(new URL("../lib/view-rate-slots.mjs", import.meta.url), "utf8");
 
 /* The block that maps a stored rate set into the loaded shape. */
 function rateSetNormalizer() {
@@ -74,12 +75,12 @@ test("opening a slot repaints the inputs and the library", () => {
 test("the Saved rates card is gone, because the header carries it", () => {
   /* The card repeated the header's name and figures, so it was removed. Its two
      unique facts — when the slot was saved and how many orders cost at it — moved
-     into the header's tooltip, which `syncRateBar` builds. */
+     into the header's tooltip, which `syncRateBar` builds (now in view-rate-slots). */
   assert.ok(!html.includes("id=\"savedRatesCard\""), "the card is not in the markup");
   assert.ok(!html.includes("function renderSavedRates"), "and not rendered");
-  const header = html.slice(html.indexOf("function syncRateBar()"), html.indexOf("function syncRateBar()") + 2600);
-  assert.match(header, /Saved \" \+ shortDate\(slot\.at\)/, "the header tooltip keeps the saved date");
-  assert.match(header, /rateSetUsage\(state\.quotes, slot\.id\)/, "and how many orders cost at it");
+  assert.match(viewRateSrc, /function syncRateBar\(/, "syncRateBar lives in view-rate-slots");
+  assert.match(viewRateSrc, /"Saved " \+ shortDate\(slot\.at\)/, "the header tooltip keeps the saved date");
+  assert.match(viewRateSrc, /rateSetUsage\(state\.quotes, slot\.id\)/, "and how many orders cost at it");
 });
 
 test("Recalculate costs is gone, and Update quote records the slot", () => {
@@ -112,12 +113,10 @@ test("Update on a rate slot recosts the orders that already name it", () => {
 
 test("the header can rename the open slot", () => {
   assert.ok(html.includes('id="rateHeaderRename"'), "the header offers Rename");
-  const start = html.indexOf('document.getElementById("rateHeaderRename")');
-  assert.ok(start > 0, "and it is wired");
-  const body = html.slice(start, start + 900);
-  assert.match(body, /askRateSlotName\(/, "Rename asks in the app's dialog");
-  assert.equal(body.includes("window.prompt"), false, "Rename does not use the browser prompt");
-  assert.match(body, /rateRenameSlot\(slot\.id, clean\)/, "which calls the one rename function");
+  assert.match(viewRateSrc, /rateHeaderRename/, "and it is wired in view-rate-slots");
+  assert.match(viewRateSrc, /askRateSlotName\(/, "Rename asks in the app's dialog");
+  assert.equal(viewRateSrc.includes("window.prompt"), false, "Rename does not use the browser prompt");
+  assert.match(viewRateSrc, /rateRenameSlot\(slot\.id, clean\)/, "which calls the one rename function");
 });
 
 test("a rename does not move the slot's date", () => {

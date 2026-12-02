@@ -29,6 +29,7 @@ out/
 /public/domain-status.mjs
 /public/domain-line-fields.mjs
 /public/sync.mjs
+/public/view-rate-slots.mjs
 
 # production
 build/

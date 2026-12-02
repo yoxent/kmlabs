@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
-import { isShopSection } from "../../lib/section-path.mjs";
-import ShopUI from "../shop-ui";
+import { isShopSection } from "../../../lib/section-path.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -11,5 +10,5 @@ export default async function SectionPage({
 }) {
   const { section } = await params;
   if (!isShopSection(section)) notFound();
-  return <ShopUI />;
+  return null;
 }

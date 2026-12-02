@@ -37,7 +37,7 @@ const root = process.cwd();
 
 /* Everything the app needs at runtime. Deliberately excludes .env.local: the
    whole point is a server that cannot reach the live database. */
-const COPY = ["app", "assets", "components", "lib", "migrations", "public", "scripts", "styles", "utils", "webapp"];
+const COPY = ["app", "assets", "components", "hooks", "lib", "migrations", "public", "scripts", "styles", "utils", "webapp"];
 const FILES = ["next.config.mjs", "package.json", "package-lock.json", "postcss.config.mjs", "proxy.ts", "tsconfig.json"];
 
 /* `--sync` refreshes the copy from the working tree and stops there.

@@ -1,0 +1,41 @@
+# UI/UX + architecture — done history
+
+**Load only when verifying what already landed.** Default resume: `docs/ui-ux-and-architecture-plan.md` only.
+
+---
+
+## Done (compact)
+
+| When | What |
+|---|---|
+| 2026-11-29 P0 | `--accent-ink` oklch (≠`--primary`); More menu (`#tabbarShell`/`#tabbar`, fold≤640); Customers phone cards; h2 help **cancelled** (a11y name ≠ `textContent`) |
+| +P0 shop | Palettes alpha+name; quotes newest-first; `state.texts` presets; `.swatch` scoped; PGlite on `globalThis` |
+| `c92140c` | Preset delete→`openConfirm`; `DEFAULT_NEW_PRODUCT_LABOR=20`; Products labor chip; deleted-product floor cost via `parseMaterialText` → `recovered` |
+| 2026-12-02 P1 | `--text-xs`…`--text-xl`; print inherits accents; `docs/ui-component-vocabulary.md`; Calculator proof |
+| P2.1 | `lib/dom.mjs`: `esc`,`money`,`nf`,`pct`,`minutes`,`stamp`,`roundTo` |
+| P2.2 | Unbundled; `public/` modules; `type="module"`; d3 closed |
+| P2.3 | `lib/presentation-state.mjs`: `createUi`, sort/filter, `productViewSignature`, status lists |
+| Stage A | `setTab`↔history; `/{section}`; `/`→`/products` |
+| P2.5 | `commit(mutate?)` replaces sync `save()` |
+| P2.4 | `domain-{schedule,rate-slots,production-prints,quote-lines,colorways,products,status,line-fields}` — no client-only `state` mutator left |
+| 2026-12-02 | `syncFlushOnUnload` posts `baseRevision` (=`sendState`); keep dirty flag |
+| 2026-12-03 P2.6 | `lib/sync.mjs` `createSync(deps)` |
+| 2026-12-03 P2.7a | `lib/view-rate-slots.mjs` `createRateSlotUi(deps)` — rate-slot chrome/dialogs; persist stays client |
+| 2026-12-03 soft-C | `(shop)` layout + Orbyn-shaped sidebar/header; `ShopUI` once; `__kmlabsShop` bridge; `#tabbarShell` hidden under `data-shop-shell` |
+
+---
+
+## Size snapshots (dated; re-derive live)
+
+| Metric | 2026-11-29 | post-step3 `f5b4ec3` | morning `f3e9b4c` |
+|---|---|---|---|
+| `webapp/index.html` | 17184 (2483/951/13733) | 19089 (2680/1039/15362) | 19202 (2658/1038/15490) |
+| 2-space `function` | 588 | 632 +13 async | 647 +13 async |
+| `shop-model` exports | 153 | 195 / 4425 L | — |
+| `presentation-state` | — | 14 exp / 140 L | — |
+| Tests (then) | 446 | 660 | — |
+| JS gz (era) | 191KB inlined | ~227KB w/ modules | 223KB served |
+
+Fan-in top `f3e9b4c`: `esc`87 `save`43 `toast`37 `findRecord`32 `money`28. Largest: `wireQuote`726 `drawQuoteCanvas`457 `bootApp`337… Mutual pairs: `flushPush↔handleSyncFailure`, `closeProductPick↔setProductPickOpen` (local → split OK). Classification 2026-11-29 (not re-derived): View DOM 124 / Pure 259 / markup 57 / domain 63 / markup+DOM 20 / infra 40 / presentation 9.
+
+P0 defects fixed: dark price contrast; phone tab overflow; Customers ≤520 cards. Withdrawn: long h2 / triple h1 (measure wrong). Font sizes: 20 distinct (Phase1 contracted tokens).
