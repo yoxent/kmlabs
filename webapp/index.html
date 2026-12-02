@@ -8821,9 +8821,21 @@
 
   /* ---------------- product event handling ---------------- */
 
+  /* Thin wrappers over domain-products for lookups and list mutators. */
   function findProduct(id) {
-    for (var i = 0; i < state.products.length; i++) if (state.products[i].id === id) return state.products[i];
-    return null;
+    return findCatalogProduct(state.products, id);
+  }
+
+  function applyAddProduct(product) {
+    return addProduct(state.products, product);
+  }
+
+  function applyDuplicateProduct(sourceId, copy) {
+    return insertDuplicate(state.products, sourceId, copy);
+  }
+
+  function applyRemoveProduct(id) {
+    return removeProduct(state.products, id);
   }
   function basisOptions(selected) {
     var basis = measurementBasis({ measurementBasis: selected });
@@ -9299,11 +9311,12 @@
         confirmLabel: "Delete product",
         confirmText: "DELETE",
         onConfirm: function () {
-          state.products = state.products.filter(function (x) { return x.id !== id; });
+          var result = applyRemoveProduct(id);
+          if (!result.ok) return;
           delete ui.open[id];
           /* Name the id so the server treats this as a real deletion rather than
              a page that simply never heard of the product. */
-          rememberDeletedProduct(id);
+          rememberDeletedProduct(result.deletedId);
           commit(); render();
           toast("Product deleted");
         }
@@ -9502,38 +9515,8 @@
     renderProducts(tabRates());
   });
 
-  /* Names match after trim, ignoring case. A duplicated product always gets a
-     fresh id and a name that is not already in the list. */
-  function productNameKey(name) {
-    return String(name || "").trim().toLowerCase();
-  }
-
-  function duplicateProductIds() {
-    var counts = {};
-    state.products.forEach(function (p) {
-      var key = productNameKey(p.name);
-      counts[key] = (counts[key] || 0) + 1;
-    });
-    var ids = {};
-    state.products.forEach(function (p) {
-      if (counts[productNameKey(p.name)] > 1) ids[p.id] = true;
-    });
-    return ids;
-  }
-
-  function copyProductName(sourceName) {
-    var stem = String(sourceName || "").trim() || "Untitled product";
-    var taken = {};
-    state.products.forEach(function (p) {
-      taken[productNameKey(p.name)] = true;
-    });
-    var name = stem + "_copy";
-    while (taken[productNameKey(name)]) name += "_copy";
-    return name;
-  }
-
   function syncProductNameFlags() {
-    var dupes = duplicateProductIds();
+    var dupes = duplicateProductIds(state.products);
     state.products.forEach(function (p) {
       var root = document.querySelector("[data-product=\"" + p.id + "\"]");
       if (!root) return;
@@ -9561,7 +9544,7 @@
       : materialRequirementsFor(source);
     var copy = {
       id: uid("p"),
-      name: copyProductName(source.name),
+      name: copyProductName(state.products, source.name),
       /* A copy of a product with no labor would inherit the free-labor blind
          spot, so the default fills it the same way a new product does. A source
          with a real figure copies that figure, which is the whole point of
@@ -9604,8 +9587,8 @@
         };
       })
     };
-    var at = state.products.indexOf(source);
-    state.products.splice(at + 1, 0, copy);
+    var result = applyDuplicateProduct(id, copy);
+    if (!result.ok) return;
     ui.open[copy.id] = true;
     commit();
     render();
@@ -9631,7 +9614,8 @@
       parts: [blankPart("Part 1", 0, 30)],
       materialRequirements: [blankMaterial("Part 1", 5)]
     };
-    state.products.unshift(p);
+    var added = applyAddProduct(p);
+    if (!added.ok) return;
     ui.open[p.id] = true;
     commit(); render();
     var nameInput = document.querySelector("[data-field=\"product:" + p.id + ":name\"]");
@@ -10359,12 +10343,7 @@
     return out;
   }
 
-  /* What the line already has stored for one part, if anything. */
-  function lineColorFor(l, partKey) {
-    var list = Array.isArray(l && l.colors) ? l.colors : [];
-    for (var i = 0; i < list.length; i++) if (list[i].part === partKey) return list[i];
-    return null;
-  }
+  /* lineColorFor lives in domain-colorways.mjs. */
 
   /* The collapsed summary: the colours this line has chosen, so an admin never
      has to open the panel just to see them. A product with many parts would
@@ -10470,69 +10449,12 @@
      paths address a set by id, so a blank one would be indistinguishable from
      "no set at all". The id is fixed per line so the same set keeps the same
      identity between renders. */
-  var COLORWAY_DRAFT_ID = "cw-draft";
-  function colorwaySetsFor(l, parts) {
-    var stored = lineColorways(l);
-    if (stored.length) return { sets: stored, synthetic: false };
-    /* Removing every set is a real state: the line has parts but no colours
-       chosen yet. Without this the draft set would be rebuilt on the next
-       render and the remove button would appear to do nothing. */
-    if (l && l.colorsCleared === true) return { sets: [], synthetic: false };
-    if (parts.length < 2) return { sets: [], synthetic: false };
-    var colors = parts.map(function (part) {
-      var single = lineColorFor(l, part.key);
-      return {
-        part: part.key,
-        materialId: part.materialId,
-        colorId: single ? single.colorId : "",
-        name: single ? single.name : "",
-        hex: single ? single.hex : ""
-      };
-    });
-    return {
-      sets: [{ id: COLORWAY_DRAFT_ID, qty: Math.max(1, Math.round(num(l.qty, 1))), colors: colors }],
-      synthetic: true
-    };
-  }
-
-  /* The line's stored sets, created from the displayed one the moment anything
-     writes to it.
-
-     `shown` is the set list the caller resolved, so it is the very objects the
-     caller may be holding a reference to. They are adopted as-is and only given
-     a real id, because copying them here would leave a caller writing into a
-     detached object while the line pointed at a different one. */
-  function materializeColorways(l, shown) {
-    if (Array.isArray(l.colorways) && l.colorways.length) return l.colorways;
-    var sets = shown && shown.sets ? shown.sets : colorwaySetsFor(l, lineColorParts(l)).sets;
-    sets.forEach(function (w) {
-      if (w.id === COLORWAY_DRAFT_ID) w.id = uid("cw");
-    });
-    l.colorways = sets;
-    return l.colorways;
-  }
-
-  /* Resolves a set by id, including the un-stored draft set, which the dialog
-     can be opened on before anything has been written. The whole displayed list
-     travels with the result so a caller can hand it straight to
-     materializeColorways and keep the same objects.
-
-     A synthetic set is rebuilt on every call, so its identity does not survive a
-     render. Callers must materialize before writing, which is why `shown` is
-     carried here: the caller hands back the very list it resolved. */
-  function resolveColorway(lineId, wayId) {
-    var line = null;
-    (ensureCurrentQuote().lines || []).forEach(function (l) { if (l.id === lineId) line = l; });
+  /* Colourway helpers and mutators live in domain-colorways.mjs. Client wrappers
+     below resolve stock, generate ids, look up the draft line, then commit. */
+  function resolveColorwayById(lineId, wayId) {
+    var line = findLine(ensureCurrentQuote(), lineId);
     if (!line) return null;
-    var parts = lineColorParts(line);
-    var stored = lineColorways(line);
-    var shown = stored.length ? { sets: stored, synthetic: false } : colorwaySetsFor(line, parts);
-    for (var i = 0; i < shown.sets.length; i++) {
-      if (shown.sets[i].id === wayId) {
-        return { line: line, way: shown.sets[i], parts: parts, shown: shown, synthetic: shown.synthetic };
-      }
-    }
-    return null;
+    return resolveColorway(line, wayId, lineColorParts(line));
   }
 
   /* Which parts of a set still have no colour, by their labels. Named rather
@@ -10922,232 +10844,51 @@
     };
   }
 
-  /* Sets or clears one part's colour on a line. */
-  function setLineColor(lineId, partKey, materialId, colorId) {
-    var q = ensureCurrentQuote();
-    var line = null;
-    (q.lines || []).forEach(function (l) { if (l.id === lineId) line = l; });
+  /* Sets or clears one part's colour on a line. Stock resolution stays here. */
+  function applySetLineColor(lineId, partKey, materialId, colorId) {
+    var line = findLine(ensureCurrentQuote(), lineId);
     if (!line) return;
-    if (!Array.isArray(line.colors)) line.colors = [];
-    /* Resolve before touching the line: an unknown or unavailable colour has to
-       leave the stored choice alone, not clear the part on its way to being
-       rejected. */
     var picked = colorId ? resolveLineColor(materialId, colorId) : null;
     if (colorId && !picked) return;
-    line.colors = line.colors.filter(function (c) { return c.part !== partKey; });
-    if (picked) {
-      line.colors.push({
-        part: partKey,
-        materialId: picked.materialId,
-        colorId: picked.colorId,
-        name: picked.name,
-        hex: picked.hex
-      });
-    }
+    if (!setLineColor(line, partKey, picked).ok) return;
     commit();
     renderQuoteLines();
     renderQuotePreview();
   }
 
-  /* ---------------- colorways on a line ---------------- */
-
-  /* A line with several colour combinations holds them as ways: each way is a
-     colour per part plus the number of pieces made in that combination. The
-     line's own quantity is their sum, so the price and the production
-     instruction can never disagree. */
-
-  /* The ways of one line, always an array. A line with no ways is a plain
-     single-colour order; `line.colors` still holds that case. */
-  function lineColorways(l) {
-    return l && Array.isArray(l.colorways) ? l.colorways : [];
-  }
-
-  function findColorway(lineId, wayId) {
-    var line = null;
-    (ensureCurrentQuote().lines || []).forEach(function (l) { if (l.id === lineId) line = l; });
-    if (!line) return null;
-    var list = lineColorways(line);
-    for (var i = 0; i < list.length; i++) if (list[i].id === wayId) return { line: line, way: list[i], index: i };
-    return null;
-  }
-
-  function findColorwayColor(way, partKey) {
-    var list = way && Array.isArray(way.colors) ? way.colors : [];
-    for (var i = 0; i < list.length; i++) if (list[i].part === partKey) return list[i];
-    return null;
-  }
-
-  /* Adds another set of colours to a multi-part line.
-
-     The first set is the line's own colours, so adding the second is what turns
-     them into a choice about how the order divides. The new set repeats the set
-     above it: a second set usually differs in one part, and starting blank would
-     mean choosing them all again. Its quantity is whatever the earlier sets left
-     of the line's own, since a split that began short would make the user
-     re-total an order they had already stated. */
-  function addColorway(lineId) {
-    var line = null;
-    (ensureCurrentQuote().lines || []).forEach(function (l) { if (l.id === lineId) line = l; });
+  function applyAddColorway(lineId) {
+    var line = findLine(ensureCurrentQuote(), lineId);
     if (!line) return;
-    var parts = lineColorParts(line);
-    /* One part is one colour, so there is nothing to group. */
-    if (parts.length < 2) return;
-    /* Asking for a set is the shop saying these colours matter again, so the
-       "removed them all" state is left behind. */
-    delete line.colorsCleared;
-    var existing = lineColorways(line);
-    materializeColorways(line, colorwaySetsFor(line, parts));
-    /* Coming back from "no colors", the draft set that materialize just adopted
-       is the whole list: adding another on top would open with two sets where
-       the shop asked for one. */
-    if (!existing.length) {
-      absorbRemainderIntoLastWay(Math.max(1, Math.round(num(line.qty, 1))), line.colorways);
-      commit();
-      renderQuoteLines();
-      renderQuotePreview();
-      return;
-    }
-    var previous = line.colorways[line.colorways.length - 1];
-    var seeded = parts.map(function (part) {
-      var prior = findColorwayColor(previous, part.key);
-      return {
-        part: part.key,
-        materialId: part.materialId,
-        colorId: prior ? prior.colorId : "",
-        name: prior ? prior.name : "",
-        hex: prior ? prior.hex : ""
-      };
-    });
-    line.colorways.push({ id: uid("cw"), qty: 0, colors: seeded });
-    absorbRemainderIntoLastWay(Math.max(1, Math.round(num(line.qty, 1))), line.colorways);
+    if (!addColorway(line, lineColorParts(line), { newWayId: uid("cw") }).ok) return;
     commit();
     renderQuoteLines();
     renderQuotePreview();
   }
 
-  function removeColorway(lineId, wayId) {
-    var found = resolveColorway(lineId, wayId);
-    if (!found) return;
-    /* The draft set is adopted before removal so the line has a real list to
-       filter. Adoption renames its id, so the live id on the adopted object is
-       what must be matched — filtering on the id that came in from the DOM would
-       find nothing and the set would appear impossible to delete. */
-    var target = found.way;
-    materializeColorways(found.line, found.shown);
-    /* A refusal recorded against this set means nothing once it is gone. */
-    clearQtyOverflow(found.line, target.id);
-    found.line.colorways = found.line.colorways.filter(function (w) { return w !== target; });
-    /* One set is not a split, so the stored list goes away and the plain picker
-       returns. The colours of the surviving set are written onto the line first:
-       the plain picker reads `line.colors`, and dropping the list without that
-       would silently discard the only copy of them.
-
-       Removing the very last set clears the colours entirely. The line keeps its
-       product and quantity, so it simply reads as "no colour chosen yet" rather
-       than leaving a stale colour behind from a set that no longer exists. */
-    if (found.line.colorways.length < 2) {
-      var kept = found.line.colorways[0];
-      found.line.colors = kept
-        ? (Array.isArray(kept.colors) ? kept.colors : [])
-            .filter(function (c) { return c && c.hex; })
-            .map(function (c) {
-              return {
-                part: c.part,
-                materialId: c.materialId,
-                colorId: c.colorId,
-                name: c.name,
-                hex: c.hex
-              };
-            })
-        : [];
-      delete found.line.colorways;
-      /* With nothing left, the line says so in its own field. Without this a
-         multi-part line would put its empty draft set straight back and the
-         remove button would look broken. */
-      if (!kept) found.line.colorsCleared = true;
-    }
+  function applyRemoveColorway(lineId, wayId) {
+    var line = findLine(ensureCurrentQuote(), lineId);
+    if (!line) return;
+    if (!removeColorway(line, wayId, lineColorParts(line), { newWayId: uid("cw") }).ok) return;
     commit();
     renderQuoteLines();
     renderQuotePreview();
   }
 
-  /* A set's quantity, capped by what the line has left.
-
-     Typing past the line's total does not silently trim to fit: the number the
-     user asked for is remembered on the line as a rejected attempt, so the
-     allocation line below can say what was refused and why. A toast would be the
-     wrong place — it disappears, and the reason a number was refused should stay
-     on screen next to the field that refused it. */
-  function setColorwayQty(lineId, wayId, value) {
-    var found = resolveColorway(lineId, wayId);
-    if (!found) return;
-    if (found.synthetic) materializeColorways(found.line, found.shown);
-    var total = Math.max(1, Math.round(num(found.line.qty, 1)));
-    var wanted = Math.max(0, Math.round(num(value, 0)));
-    var allowed = clampColorwayQty(total, found.line.colorways, wayId, wanted);
-    found.way.qty = allowed;
-    /* Remember the refusal so it survives the re-render that follows. `null`
-       clears it: every write that fits means there is nothing left to complain
-       about. */
-    if (wanted > allowed) {
-      found.line.qtyOverflow = {
-        wayId: wayId,
-        wanted: wanted,
-        allowed: allowed,
-        total: total
-      };
-    } else {
-      delete found.line.qtyOverflow;
-    }
+  function applySetColorwayQty(lineId, wayId, value) {
+    var line = findLine(ensureCurrentQuote(), lineId);
+    if (!line) return;
+    if (!setColorwayQty(line, wayId, value, lineColorParts(line), { newWayId: uid("cw") }).ok) return;
     commit();
     renderQuoteLines();
     renderQuotePreview();
   }
 
-  /* Clears a remembered refusal, e.g. when the set it belongs to is removed. */
-  function clearQtyOverflow(line, wayId) {
-    if (!line || !line.qtyOverflow) return;
-    if (!wayId || line.qtyOverflow.wayId === wayId) delete line.qtyOverflow;
-  }
-
-  /* Takes quantity back from the last way when the line's own quantity drops
-     below what the ways already claim, so the split can never describe more
-     pieces than the buyer ordered. Later ways are emptied before earlier ones,
-     and a way is never made negative. */
-  function trimColorwaysToLineQty(line) {
-    var ways = lineColorways(line);
-    if (!ways.length) return;
-    var total = Math.max(0, Math.round(num(line.qty, 0)));
-    /* Walk backwards, taking the excess from the last way first: the rows at the
-       bottom are the ones most recently added and least likely to be settled. */
-    for (var i = ways.length - 1; i >= 0 && colorwayTotalQty(ways) > total; i--) {
-      var over = colorwayTotalQty(ways) - total;
-      var held = Math.max(0, Math.round(num(ways[i].qty, 0)));
-      ways[i].qty = Math.max(0, held - over);
-    }
-  }
-
-  /* Sets one part's colour inside one set. Same resolution rule as a plain line:
-     out of stock is refused rather than written. */
-  function setColorwayColor(lineId, wayId, partKey, materialId, colorId) {
-    var found = resolveColorway(lineId, wayId);
-    if (!found) return;
+  function applySetColorwayColor(lineId, wayId, partKey, materialId, colorId) {
+    var line = findLine(ensureCurrentQuote(), lineId);
+    if (!line) return;
     var picked = colorId ? resolveLineColor(materialId, colorId) : null;
     if (colorId && !picked) return;
-    /* Writing to the set that was only on screen is what makes it real. The
-       resolved set is handed over so the object written below is the one the
-       line keeps. */
-    if (found.synthetic) materializeColorways(found.line, found.shown);
-    var way = found.way;
-    if (!Array.isArray(way.colors)) way.colors = [];
-    way.colors = way.colors.filter(function (c) { return c.part !== partKey; });
-    way.colors.push({
-      part: partKey,
-      materialId: materialId,
-      colorId: picked ? picked.colorId : "",
-      name: picked ? picked.name : "",
-      hex: picked ? picked.hex : ""
-    });
+    if (!setColorwayColor(line, wayId, partKey, picked, lineColorParts(line), { newWayId: uid("cw") }).ok) return;
     commit();
     renderQuoteLines();
     renderQuotePreview();
@@ -11195,7 +10936,7 @@
   function lineColorModalChosen(found) {
     if (!found) return null;
     if (lineColorModal.wayId) {
-      var hit = resolveColorway(lineColorModal.lineId, lineColorModal.wayId);
+      var hit = resolveColorwayById(lineColorModal.lineId, lineColorModal.wayId);
       if (!hit) return null;
       var inWay = findColorwayColor(hit.way, found.part.key);
       return inWay && inWay.hex ? inWay : null;
@@ -11232,7 +10973,7 @@
          never mistaken for each other. Only worth saying when there are several
          sets; with one, the dialog is simply the line's colour. */
       if (lineColorModal.wayId) {
-        var wayHit = resolveColorway(lineColorModal.lineId, lineColorModal.wayId);
+        var wayHit = resolveColorwayById(lineColorModal.lineId, lineColorModal.wayId);
         if (wayHit) {
           var allWays = colorwaySetsFor(wayHit.line, wayHit.parts).sets;
           if (allWays.length > 1) {
@@ -11311,13 +11052,13 @@
       return;
     }
     if (lineColorModal.wayId) {
-      setColorwayColor(found.line.id, lineColorModal.wayId, found.part.key, found.part.materialId, colorId || "");
+      applySetColorwayColor(found.line.id, lineColorModal.wayId, found.part.key, found.part.materialId, colorId || "");
       /* Writing to the displayed-but-unstored set gave it a real id, so the
          button to focus afterwards is the one holding that id now. */
       var after = colorwaySetsFor(found.line, lineColorParts(found.line)).sets;
       if (after.length === 1) lineColorModal.wayId = after[0].id;
     } else {
-      setLineColor(found.line.id, found.part.key, found.part.materialId, colorId || "");
+      applySetLineColor(found.line.id, found.part.key, found.part.materialId, colorId || "");
     }
     closeLineColorModal();
   }
@@ -13285,7 +13026,7 @@
       /* A colour way's own quantity. It writes the line's quantity as the sum,
          so the two can never disagree. */
       if (el.dataset.colorwayQty) {
-        setColorwayQty(el.dataset.colorwayLine, el.dataset.colorwayQty, el.value);
+        applySetColorwayQty(el.dataset.colorwayLine, el.dataset.colorwayQty, el.value);
         return;
       }
       /* Choosing a preset copies its words onto the line. Only the box beside
@@ -13457,12 +13198,12 @@
       /* Colourways: add one, remove one, or pick a colour inside one. */
       var wayAdd = t.closest("[data-colorway-add]");
       if (wayAdd) {
-        addColorway(wayAdd.getAttribute("data-colorway-add"));
+        applyAddColorway(wayAdd.getAttribute("data-colorway-add"));
         return;
       }
       var wayDel = t.closest("[data-colorway-del]");
       if (wayDel) {
-        removeColorway(
+        applyRemoveColorway(
           wayDel.getAttribute("data-colorway-line"),
           wayDel.getAttribute("data-colorway-del")
         );
@@ -17971,7 +17712,7 @@
     }
   }
 
-  function findCatalogProduct(id) {
+  function findOrderCatalogProduct(id) {
     for (var i = 0; i < orderCatalog.length; i++) {
       if (orderCatalog[i] && orderCatalog[i].id === id) return orderCatalog[i];
     }
@@ -17983,7 +17724,7 @@
     if (!list) return;
     var html = "";
     orderCart.forEach(function (row) {
-      var product = findCatalogProduct(row.productId);
+      var product = findOrderCatalogProduct(row.productId);
       var name = product ? product.name : "Product";
       var bits = ["×" + row.qty];
       (row.colors || []).forEach(function (c) {
@@ -18058,7 +17799,7 @@
   function renderOrderModalBody(productId, draft) {
     var body = document.getElementById("orderModalBody");
     if (!body) return;
-    var product = findCatalogProduct(productId);
+    var product = findOrderCatalogProduct(productId);
     if (!product) {
       body.innerHTML = "<p class=\"store-lead\">Choose a product to continue.</p>";
       return;
@@ -18092,7 +17833,7 @@
 
   function readOrderModalDraft() {
     var productId = String((document.getElementById("orderModalProduct") || {}).value || "");
-    var product = findCatalogProduct(productId);
+    var product = findOrderCatalogProduct(productId);
     var qty = Math.max(1, Math.round(Number((document.getElementById("orderModalQty") || {}).value) || 1));
     var colors = [];
     var printTexts = [];
@@ -18131,7 +17872,7 @@
      selected: changing the product while the palette is open leaves nothing to
      colour, and this returns null rather than a stale part. */
   function orderColorModalPart() {
-    var product = findCatalogProduct(String((document.getElementById("orderModalProduct") || {}).value || ""));
+    var product = findOrderCatalogProduct(String((document.getElementById("orderModalProduct") || {}).value || ""));
     if (!product) return null;
     var parts = product.parts || [];
     for (var i = 0; i < parts.length; i++) {
@@ -18250,7 +17991,7 @@
   }
 
   function validateOrderDraft(draft) {
-    var product = findCatalogProduct(draft.productId);
+    var product = findOrderCatalogProduct(draft.productId);
     if (!product) return "Choose a product.";
     if (!(draft.qty >= 1)) return "Enter a quantity of at least 1.";
     var parts = product.parts || [];

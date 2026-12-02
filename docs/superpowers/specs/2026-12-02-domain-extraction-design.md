@@ -37,13 +37,20 @@ Flat names (prebuild copies `lib/domain-*.mjs` → `public/`):
    precomputes per-owner keys + minutes; calendar board helpers
    (`setProductionSetDate`, capacity toasts) stay in the client.
 4. **`lib/domain-quote-lines.mjs`** — quote line identity (`add` / `remove` /
-   `applyLineProduct`). Client builds catalog seeds and fields; colourways,
-   discounts, and print/qty adapters stay in the client.
+   `applyLineProduct`). Client builds catalog seeds and fields.
+5. **`lib/domain-colorways.mjs`** — colourway add/remove/qty/color +
+   materialize/trim. Client resolves stock and supplies `parts` / `newWayId`.
+6. **`lib/domain-products.mjs`** — catalog identity (add / insertDuplicate /
+   remove) + name helpers (`findCatalogProduct` domain lookup; client
+   `findProduct(id)` wrapper). Client builds seeds/`uid`/labor default and
+   owns tombstone `localStorage` + `ui.open`. Order-form catalog lookup uses
+   `findOrderCatalogProduct` (no collision with domain export). Spec:
+   `docs/superpowers/specs/2026-12-02-domain-products-design.md`.
 
 ## Later modules
 
-Quote colourways / discounts / print-qty field patches, product CRUD, status
-milestone stamps — same pattern, one cohesive area per commit.
+Discounts / print-qty field patches, status milestone stamps — same pattern,
+one cohesive area per commit.
 
 ## Out of scope
 

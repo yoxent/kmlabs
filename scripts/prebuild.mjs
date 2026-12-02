@@ -95,6 +95,8 @@ const domainScheduleSource = await readFile("lib/domain-schedule.mjs", "utf8");
 const domainRateSlotsSource = await readFile("lib/domain-rate-slots.mjs", "utf8");
 const domainProductionPrintsSource = await readFile("lib/domain-production-prints.mjs", "utf8");
 const domainQuoteLinesSource = await readFile("lib/domain-quote-lines.mjs", "utf8");
+const domainColorwaysSource = await readFile("lib/domain-colorways.mjs", "utf8");
+const domainProductsSource = await readFile("lib/domain-products.mjs", "utf8");
 const modelHash = createHash("sha256").update(modelSource).digest("hex").slice(0, 12);
 const domHash = createHash("sha256").update(domSource).digest("hex").slice(0, 12);
 const sectionPathHash = createHash("sha256").update(sectionPathSource).digest("hex").slice(0, 12);
@@ -107,6 +109,14 @@ const domainProductionPrintsHash = createHash("sha256")
   .slice(0, 12);
 const domainQuoteLinesHash = createHash("sha256")
   .update(domainQuoteLinesSource)
+  .digest("hex")
+  .slice(0, 12);
+const domainColorwaysHash = createHash("sha256")
+  .update(domainColorwaysSource)
+  .digest("hex")
+  .slice(0, 12);
+const domainProductsHash = createHash("sha256")
+  .update(domainProductsSource)
   .digest("hex")
   .slice(0, 12);
 
@@ -131,6 +141,16 @@ const imports =
     "/domain-quote-lines.mjs",
     domainQuoteLinesHash,
     exportNames(domainQuoteLinesSource),
+  ) +
+  moduleImportBlock(
+    "/domain-colorways.mjs",
+    domainColorwaysHash,
+    exportNames(domainColorwaysSource),
+  ) +
+  moduleImportBlock(
+    "/domain-products.mjs",
+    domainProductsHash,
+    exportNames(domainProductsSource),
   );
 
 const clientJs = js.replace("/* %%MODULE_IMPORTS%% */", imports);
@@ -177,6 +197,12 @@ if (!domainProductionPrintsPublic.includes("domain-schedule.mjs?v=")) {
 await writeFile("public/domain-production-prints.mjs", domainProductionPrintsPublic);
 /* No shop-model import: client precomputes catalog fields. */
 await writeFile("public/domain-quote-lines.mjs", domainQuoteLinesSource);
+await writeFile(
+  "public/domain-colorways.mjs",
+  rewriteShopModelImport(domainColorwaysSource, "domain-colorways.mjs"),
+);
+/* No shop-model import: catalog list mutators are self-contained. */
+await writeFile("public/domain-products.mjs", domainProductsSource);
 await writeFile("app/globals.css", css);
 await writeFile("public/kmlabs.js", clientJs);
 await writeFile(
