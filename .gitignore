@@ -27,6 +27,7 @@ out/
 /public/domain-colorways.mjs
 /public/domain-products.mjs
 /public/domain-status.mjs
+/public/domain-line-fields.mjs
 
 # production
 build/

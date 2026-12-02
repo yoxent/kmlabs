@@ -20,7 +20,7 @@ import { cp, mkdir, readFile, rm, symlink, writeFile, readdir, stat } from "node
 import { existsSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
-import { buildApp } from "./prebuild.mjs";
+import { buildApp, PREBUILD_INPUTS } from "./prebuild.mjs";
 import { createSourceWatcher } from "./source-watch.mjs";
 
 const args = process.argv.slice(2);
@@ -173,17 +173,13 @@ const watcher = createSourceWatcher({
   dirs: COPY.filter((name) => name !== "public" && name !== "scripts"),
   /* A change to any prebuild input means the generated CSS, client script or markup
      in the copy is now stale, so it is rebuilt rather than only copied — the HTML
-     and shadcn shell for CSS/markup; shop-model and dom are copied into public/
-     and the client import block is regenerated. */
+     and shadcn shell for CSS/markup; every module is copied into public/ and the
+     client import block is regenerated. The list comes from prebuild itself: this
+     one used to be a hand-kept copy and had already fallen behind by two modules.
+     `assets/images/` is not a single input but a directory the build reads, so it
+     keeps its own prefix rule. */
   needsBuild: [
-    /^lib\/shop-model\.mjs$/,
-    /^lib\/dom\.mjs$/,
-    /^lib\/section-path\.mjs$/,
-    /^lib\/presentation-state\.mjs$/,
-    /^lib\/domain-schedule\.mjs$/,
-    /^lib\/domain-rate-slots\.mjs$/,
-    /^webapp\/index\.html$/,
-    /^styles\/shadcn\.css$/,
+    ...PREBUILD_INPUTS.map((p) => new RegExp("^" + p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$")),
     /^assets\/images\//,
   ],
   debounceMs: 200,

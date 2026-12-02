@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { PREBUILD_INPUTS } from "../scripts/prebuild.mjs";
 
 /* `npm run dev` used to be `prebuild && next dev`, so the generated files were
    produced once at startup. Editing `webapp/index.html` while the server ran left
@@ -28,15 +29,17 @@ test("npm run dev starts the launcher, not a one-shot prebuild", () => {
 
 test("the launcher watches the files that feed the generated output", () => {
   /* Missing any one of these means a whole class of edit silently stops reaching
-     the app: the markup, the styles, the cost model, DOM helpers, or section paths. */
-  for (const input of [
-    "webapp/index.html",
-    "styles/shadcn.css",
-    "lib/shop-model.mjs",
-    "lib/dom.mjs",
-    "lib/section-path.mjs",
-  ]) {
-    assert.ok(dev.includes(input), `the watcher does not watch ${input}`);
+     the app: the markup, the styles, or any module the client imports. The list
+     itself lives in `scripts/prebuild.mjs`; this pins that the launcher defers to
+     it instead of keeping a copy that can fall behind. */
+  assert.match(dev, /PREBUILD_INPUTS/, "it takes the watch list from prebuild");
+  assert.doesNotMatch(dev, /^\s*const PREBUILD_INPUTS\s*=/m,
+    "a second list here is how the copy server missed two modules and served a broken client");
+  for (const input of PREBUILD_INPUTS) {
+    assert.ok(
+      dev.includes(input) || dev.includes("PREBUILD_INPUTS"),
+      `the watcher does not reach ${input}`,
+    );
   }
 });
 

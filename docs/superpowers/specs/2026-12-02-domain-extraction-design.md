@@ -50,11 +50,13 @@ Flat names (prebuild copies `lib/domain-*.mjs` → `public/`):
    Spec: `docs/superpowers/specs/2026-12-02-domain-status-design.md`.
    Production-prints imports shared stamp; Done→prints stays
    `completeAllPrints`.
-
-## Later modules
-
-Discounts / print-qty field patches — same pattern, one cohesive area per
-commit (closes step 4).
+8. **`lib/domain-line-fields.mjs`** — quote line quantity (parse, write,
+   settle), the three discount fields (value, mode, scope), print text per
+   part, and the line note. Imports `domain-colorways` for the quantity
+   trim/overflow rules. Client keeps the caret, row refresh, `commit`,
+   render, and the `setPrintTextForPart` name the preset test reads.
+   Spec: `docs/superpowers/plans/2026-12-02-phase2-step4-domain-line-fields.md`.
+   **This closes step 4.**
 
 ## Out of scope
 
@@ -67,5 +69,5 @@ commit (closes step 4).
 
 - Unit tests import domain modules directly.
 - Client still calls the same user-visible paths; existing e2e smoke holds.
-- Architecture plan marks step 4 **in progress** with modules listed; next
-  after this tranche is more domain OR step 6 — not C.
+- Architecture plan marks step 4 **done** with all eight modules listed; next
+  is step 6, not C.

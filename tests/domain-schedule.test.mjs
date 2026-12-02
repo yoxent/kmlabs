@@ -10,7 +10,10 @@ function baseState(quote) {
   };
 }
 
-test("applyDeliveryDate refuses a completed order", () => {
+test("applyDeliveryDate refuses a delivered order", () => {
+  /* The calendar is a schedule, not a history editor. A delivered order is
+     refused here; its milestone days are corrected in the status date boxes,
+     which write through on change. */
   const q = {
     id: "q1",
     number: 12,
@@ -26,6 +29,20 @@ test("applyDeliveryDate refuses a completed order", () => {
   assert.equal(result.ok, false);
   assert.equal(result.reason, "completed");
   assert.equal(q.deliveryDate, "2026-11-10");
+});
+
+test("the calendar guard covers an order that is only partly finished", () => {
+  /* Completed is all three statuses. An order that is paid but not yet delivered
+     is still on the schedule, so the calendar must keep moving it. A guard that
+     refused on any single status would strand live work. */
+  const q = {
+    id: "q1", number: 3, date: "2026-11-01", deliveryDate: "2026-11-10",
+    orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Booking",
+    production: [],
+  };
+  const result = applyDeliveryDate(baseState(q), "q1", "2026-11-20");
+  assert.equal(result.ok, true);
+  assert.equal(q.deliveryDate, "2026-11-20");
 });
 
 test("applyDeliveryDate mutates the quote and the open draft", () => {

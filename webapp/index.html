@@ -4451,12 +4451,6 @@
     if (!state.current) state.current = newQuote();
     return state.current;
   }
-  /* Percent off this line only, after quantity times the listed unit price.
-     It does not change the unit price or the shop pricing rates. */
-  function clampLineDiscount(v) {
-    var n = Math.min(100, Math.max(0, num(v, 0)));
-    return Math.round(n * 10) / 10;
-  }
   /* The discount a line carries, as words for the buyer's copy. Percent came
      first and stays the default, so a line with no mode still reads as one.
      A flat amount leads with a minus: it is money taken off, not a price. */
@@ -4470,11 +4464,11 @@
     if (!n) return "—";
     return nf(n, Math.round(n * 10) % 10 === 0 ? 0 : 1) + "%";
   }
-  /* The number the Discount box holds, in whatever unit the line is in. */
+  /* The number the Discount box holds, in whatever unit the line is in.
+     The unit, the clamp, and the money-carrying switch live in
+     lib/domain-line-fields.mjs and shop-model.mjs. */
   function lineDiscountValue(l) {
-    return lineDiscountMode(l) === "amount"
-      ? clampLineDiscountAmount(l && l.discountAmount)
-      : clampLineDiscount(l && l.discountPct);
+    return lineDiscountFieldValue(l);
   }
   function lineTotal(l) {
     return quoteLineTotal(l);
@@ -4616,9 +4610,11 @@
   }
   function recordIsSaved(q) { return !!(q && findRecord(q.id)); }
 
-  /* A record is completed only when all three statuses say so. Completed
-     records stay locked against edits. Either tab can delete one, but both ask
-     the user to type DELETE first. */
+  /* A record is completed only when all three statuses say so. A completed
+     record is locked against edits: its statuses, milestone dates, lines, price,
+     buyer, and rate slot all stay as they were. Either tab can delete one, but
+     both ask the user to type DELETE first, and the way to make a new order for
+     the same buyer is Duplicate quote. */
   function isCompleted(q) {
     if (!q) return false;
     return (q.orderStatus === "Quote Sent" || q.orderStatus === "Sent to buyer") && (q.payStatus === "Fully Paid" || q.payStatus === "Paid") && q.deliveryStatus === "Delivered";
@@ -4656,6 +4652,18 @@
       if (!el || !el.value) return;
       q.statusDates = overrideStatusDate(q.statusDates, pair[0], pair[1], el.value);
     });
+  }
+
+  /* A completed order is locked. Its statuses and milestone dates are not
+     writable from the editor: they describe what the buyer agreed to and when it
+     happened, and a delivered order is closed business. Editing them is what
+     Duplicate quote is for — the copy starts a new order with every status
+     Pending, and this record stays as it was. */
+  function completedOrderBlocksEdit(q) {
+    var existing = findRecord(q && q.id);
+    if (!existing || !isCompleted(existing)) return false;
+    toast("Completed order " + migrateQuoteNumber(existing.number) + " cannot be changed");
+    return true;
   }
   function completedRecords() {
     return state.quotes.filter(isCompleted);
@@ -10733,20 +10741,10 @@
     }
     return "";
   }
+  /* Mutator in lib/domain-line-fields.mjs; this name stays because the preset
+     handler and its test both read it. */
   function setPrintTextForPart(l, partName, text) {
-    if (!l) return;
-    if (!Array.isArray(l.printTexts)) l.printTexts = [];
-    var next = String(text || "");
-    var found = false;
-    l.printTexts = l.printTexts.map(function (row) {
-      if (!row || row.part !== partName) return row;
-      found = true;
-      return { part: partName, text: next };
-    }).filter(function (row) {
-      return row && String(row.text || "").trim();
-    });
-    if (!found && next.trim()) l.printTexts.push({ part: partName, text: next });
-    delete l.printText;
+    setLinePrintText(l, partName, text);
   }
   function linePrintPanelHtml(l) {
     var flagged = printTextPartsForLine(l);
@@ -12855,6 +12853,13 @@
       if (!qEls[pair[0]]) return;
       qEls[pair[0]].addEventListener("change", function () {
         var q = ensureCurrentQuote();
+        /* A completed order is closed: the dropdowns do not move it. Refused
+           before the draft is touched, then the field is put back to the stored
+           value so the screen does not claim an edit that will not save. */
+        if (completedOrderBlocksEdit(q)) {
+          renderQuoteEditor();
+          return;
+        }
         var value = pair[1] === "productionStatus"
           ? normalizeProductionStatus(qEls[pair[0]].value)
           : qEls[pair[0]].value;
@@ -12874,22 +12879,16 @@
       if (!dateEl) return;
       dateEl.addEventListener("change", function () {
         var q = ensureCurrentQuote();
+        if (completedOrderBlocksEdit(q)) {
+          renderQuoteEditor();
+          return;
+        }
         var status = pair[1] === "productionStatus" ? productionStatusOf(q) : (q[pair[1]] || "");
         overrideQuoteStatusDate(q, pair[2], status, dateEl.value);
         commit();
       });
     });
 
-    /* A quantity the box is still holding. Empty and zero are mid-edit: the
-       field has to be clearable, the way the price box is, so a minimum is
-       applied when the edit ends rather than on the next key. */
-    function lineQtyFromField(raw) {
-      var text = String(raw == null ? "" : raw).trim();
-      if (!/^\d+$/.test(text)) return null;
-      var n = parseInt(text, 10);
-      if (!isFinite(n) || n < 1) return null;
-      return n;
-    }
     /* Totals and the line's own labels follow the quantity without rebuilding
        the row. A rebuild replaces the input, and a number input cannot take
        the caret back, so the next key lands nowhere. Way quantities are left
@@ -12941,7 +12940,7 @@
       if (!line) return;
       var f = el.dataset.lf;
       if (f === "notes") {
-        line.notes = String(el.value || "");
+        setLineNotes(line, el.value);
         commit();
         return;
       }
@@ -12977,9 +12976,9 @@
         return;
       }
       if (f === "qty") {
-        var nextQty = lineQtyFromField(el.value);
-        if (nextQty == null || line.qty === nextQty) return;
-        line.qty = nextQty;
+        /* A partially typed quantity leaves the line alone; only a whole
+           number of one or more is a quantity. */
+        if (!setLineQty(line, el.value).ok) return;
         refreshLineQty(line, q, false);
         commit();
         renderQuotePreview();
@@ -13001,8 +13000,7 @@
         return;
       }
       else if (f === "discount") {
-        if (lineDiscountMode(line) === "amount") line.discountAmount = clampLineDiscountAmount(el.value);
-        else line.discountPct = clampLineDiscount(el.value);
+        setLineDiscount(line, el.value);
       }
       var row = el.closest(".litem");
       if (row) {
@@ -13081,10 +13079,7 @@
         var qtyLine = null;
         qtyQuote.lines.forEach(function (l) { if (l.id === el.dataset.qline) qtyLine = l; });
         if (!qtyLine) return;
-        var committed = lineQtyFromField(el.value);
-        qtyLine.qty = committed == null ? 1 : committed;
-        trimColorwaysToLineQty(qtyLine);
-        clearQtyOverflow(qtyLine, "");
+        settleLineQty(qtyLine, el.value);
         var canonical = String(qtyLine.qty);
         if (el.value !== canonical) el.value = canonical;
         refreshLineQty(qtyLine, qtyQuote, true);
@@ -13101,7 +13096,7 @@
         var unitLine = null;
         unitQuote.lines.forEach(function (l) { if (l.id === el.dataset.qline) unitLine = l; });
         if (!unitLine) return;
-        convertLineDiscount(unitLine, el.value);
+        setLineDiscountMode(unitLine, el.value);
         commit();
         renderQuoteLines();
         renderQuotePreview();
@@ -13114,7 +13109,7 @@
         scopeQuote.lines.forEach(function (l) { if (l.id === el.dataset.qline) scopeLine = l; });
         if (!scopeLine) return;
         /* The digits stay. The choice is what those digits apply to. */
-        scopeLine.discountScope = el.value === "total" ? "total" : "piece";
+        setLineDiscountScope(scopeLine, el.value);
         commit();
         renderQuoteLines();
         renderQuotePreview();
@@ -13128,7 +13123,7 @@
         if (!discounted) return;
         /* Whatever the field holds is written back, so a value the model had to
            clamp is never left looking as if the box accepted it. */
-        el.value = String(lineDiscountValue(discounted));
+        el.value = String(setLineDiscount(discounted, el.value).value);
         var discountRow = el.closest(".litem");
         if (discountRow) {
           var discountTotal = discountRow.querySelector(".lt");

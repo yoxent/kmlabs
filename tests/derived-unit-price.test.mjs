@@ -153,6 +153,30 @@ test("the client's quoteIsLocked matches isCompleted for the same status triples
   assert.ok(!client.includes("productionStatus"), "production being done is not part of the lock");
 });
 
+test("a completed order's status controls refuse to write, and open orders still save", () => {
+  /* A completed order is locked. Both controls must check the lock before
+     touching the draft, and put the screen back to the stored value. A guard
+     placed after the mutation would leave an unsaved edit on screen. */
+  const body = fnBody(html, "completedOrderBlocksEdit(q)");
+  assert.match(body, /isCompleted\(existing\)/, "the lock is the three-status rule");
+  assert.match(body, /cannot be changed/, "and it says so");
+  for (const removed of ["statusDates =", "orderStatus =", "unitPrice", "savedAt ="]) {
+    assert.equal(body.includes(removed), false, "the block must not write " + removed);
+  }
+
+  /* Both handlers consult it, and both put the field back. */
+  const handlers = html.slice(
+    html.indexOf('["qOrderStatus", "orderStatus", "order"'),
+    html.indexOf("/* Totals and the line's own labels follow the quantity"),
+  );
+  assert.equal((handlers.match(/completedOrderBlocksEdit\(q\)/g) || []).length, 2,
+    "the dropdown and the date box both refuse");
+  assert.equal((handlers.match(/renderQuoteEditor\(\)/g) || []).length, 2,
+    "and both restore what is stored");
+  assert.equal(handlers.includes("saveStatusesToDeliveredRecord"), false,
+    "the write-through is gone");
+});
+
 test("the client prices a line from its slot after the slot is applied", () => {
   const body = fnBody(html, "applyRateSetToQuote(setId)");
   const slotAt = body.indexOf("q.rateSetId = set.id");

@@ -24,7 +24,9 @@ page that is *behind*:
 
 - a product the save never mentions is kept, unless its id is tombstoned
   (`mergeProducts` + `mergeTombstones`)
-- a completed order stays completed unless explicitly deleted (`mergeQuoteRecords`)
+- a completed order is locked: the stored record is re-imposed whatever the write
+  says, statuses and milestone dates included. A payload is not accepted just
+  because it still reads as completed, and deleting the order is the only removal.
 - a scalar setting a page has never heard of is not erased (`mergeSharedInputs`)
 - material and printer libraries only grow (`mergeSharedFilaments`,
   `mergeSharedPrinters`)

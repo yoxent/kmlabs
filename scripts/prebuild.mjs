@@ -59,6 +59,40 @@ function moduleImportBlock(modulePath, version, names) {
   );
 }
 
+/* Every module prebuild reads and serves to the client, in the order they are
+   written into `public/`. This is the single list: `PREBUILD_INPUTS` below is
+   derived from it plus the two non-module inputs, so a module cannot be served
+   without being watched, and the watchers cannot drift from what is built.
+
+   Why one list: `scripts/dev.mjs` and `scripts/pglite-dev.mjs` each used to keep
+   their own copy of the watch list. Neither was updated when `domain-status.mjs`
+   landed, so the copy server booted a client that imported modules its own
+   `public/` never received, and every page died on a module 404. A list that has
+   to be edited in three places is a list that will be wrong in two. */
+export const PREBUILD_MODULES = [
+  "lib/shop-model.mjs",
+  "lib/dom.mjs",
+  "lib/section-path.mjs",
+  "lib/presentation-state.mjs",
+  "lib/domain-schedule.mjs",
+  "lib/domain-rate-slots.mjs",
+  "lib/domain-production-prints.mjs",
+  "lib/domain-quote-lines.mjs",
+  "lib/domain-colorways.mjs",
+  "lib/domain-products.mjs",
+  "lib/domain-status.mjs",
+  "lib/domain-line-fields.mjs",
+];
+
+/* Everything whose change makes the generated output stale: the markup, the
+   styles, and every module above. `assets/images/` is a directory the build
+   reads, so it is watched by prefix rather than as a single entry. */
+export const PREBUILD_INPUTS = [
+  "webapp/index.html",
+  "styles/shadcn.css",
+  ...PREBUILD_MODULES,
+];
+
 /* Rebuilds the generated files from webapp/index.html in whatever directory this
    is run from. Exported so scripts/pglite-dev.mjs can regenerate the COPY after
    it copies sources: copying is not enough, because the source tree's own
@@ -98,7 +132,7 @@ const domainQuoteLinesSource = await readFile("lib/domain-quote-lines.mjs", "utf
 const domainColorwaysSource = await readFile("lib/domain-colorways.mjs", "utf8");
 const domainProductsSource = await readFile("lib/domain-products.mjs", "utf8");
 const domainStatusSource = await readFile("lib/domain-status.mjs", "utf8");
-const modelHash = createHash("sha256").update(modelSource).digest("hex").slice(0, 12);
+const domainLineFieldsSource = await readFile("lib/domain-line-fields.mjs", "utf8");const modelHash = createHash("sha256").update(modelSource).digest("hex").slice(0, 12);
 const domHash = createHash("sha256").update(domSource).digest("hex").slice(0, 12);
 const sectionPathHash = createHash("sha256").update(sectionPathSource).digest("hex").slice(0, 12);
 const presentationHash = createHash("sha256").update(presentationSource).digest("hex").slice(0, 12);
@@ -122,6 +156,10 @@ const domainProductsHash = createHash("sha256")
   .slice(0, 12);
 const domainStatusHash = createHash("sha256")
   .update(domainStatusSource)
+  .digest("hex")
+  .slice(0, 12);
+const domainLineFieldsHash = createHash("sha256")
+  .update(domainLineFieldsSource)
   .digest("hex")
   .slice(0, 12);
 
@@ -161,6 +199,11 @@ const imports =
     "/domain-status.mjs",
     domainStatusHash,
     exportNames(domainStatusSource),
+  ) +
+  moduleImportBlock(
+    "/domain-line-fields.mjs",
+    domainLineFieldsHash,
+    exportNames(domainLineFieldsSource),
   );
 
 const clientJs = js.replace("/* %%MODULE_IMPORTS%% */", imports);
@@ -226,6 +269,18 @@ await writeFile(
   "public/domain-status.mjs",
   rewriteShopModelImport(domainStatusSource, "domain-status.mjs"),
 );
+const domainLineFieldsPublic = rewriteShopModelImport(
+  domainLineFieldsSource,
+  "domain-line-fields.mjs",
+).replace(
+  /from\s+["']\.\/domain-colorways\.mjs["']/,
+  `from ${JSON.stringify("./domain-colorways.mjs?v=" + domainColorwaysHash)}`,
+);
+if (!domainLineFieldsPublic.includes("domain-colorways.mjs?v=")) {
+  console.error("prebuild: domain-line-fields.mjs must import ./domain-colorways.mjs");
+  process.exit(1);
+}
+await writeFile("public/domain-line-fields.mjs", domainLineFieldsPublic);
 await writeFile("app/globals.css", css);
 await writeFile("public/kmlabs.js", clientJs);
 await writeFile(

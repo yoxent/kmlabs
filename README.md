@@ -11,12 +11,13 @@ npm run dev
 `webapp/index.html`, then starts Next.js on http://localhost:3000.
 
 **The generated files follow your edits while it runs.** `npm run dev` starts
-`scripts/dev.mjs`, which watches the three inputs that feed them — `webapp/index.html`,
-`styles/shadcn.css`, `lib/shop-model.mjs` — and re-runs prebuild on each save. Before
-this, prebuild ran once at startup, so editing the markup left the running server
-serving markup that no longer matched its source, with nothing saying so. Prebuild
-takes about 70ms, so the watcher costs nothing. If the watcher ever stops, the
-server stops with it rather than going quietly stale.
+`scripts/dev.mjs`, which watches every input that feeds them — `webapp/index.html`,
+`styles/shadcn.css`, and every module listed in `PREBUILD_MODULES` in
+`scripts/prebuild.mjs` — and re-runs prebuild on each save. Before this, prebuild
+ran once at startup, so editing the markup left the running server serving markup
+that no longer matched its source, with nothing saying so. Prebuild takes about
+70ms, so the watcher costs nothing. If the watcher ever stops, the server stops
+with it rather than going quietly stale.
 
 Local dev uses an in-memory PGlite database unless `POSTGRES_URL` is set, so the
 app runs with no setup and loses its data when the process stops. Set the
@@ -59,10 +60,11 @@ directory is needed because Next refuses a second dev server in the same project
 
 `.pglite-dev/` is a **copy**, so it starts as a snapshot of the working tree. A
 running `pg:dev` watches the real files and copies each change across, rebuilding
-the generated CSS, client script and markup when `webapp/index.html`,
-`lib/shop-model.mjs`, `styles/shadcn.css` or `assets/images/` change. Next then
-reloads the module itself. In practice: **edit a file, the server follows** —
-there is nothing to run.
+the generated CSS, client script and markup when any prebuild input changes
+(`webapp/index.html`, `styles/shadcn.css`, every module in `PREBUILD_MODULES`, or
+`assets/images/`). Next then reloads the module itself. In practice: **edit a
+file, the server follows** — there is nothing to run. The watch list is the same
+one `prebuild` uses; do not keep a second copy in this script.
 
 The watcher prints one line per batch it copies:
 

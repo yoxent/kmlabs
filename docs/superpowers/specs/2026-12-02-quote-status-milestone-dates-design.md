@@ -66,6 +66,31 @@ omits `statusDates` or omits a milestone keeps the stored stamp. An incoming
 ISO date for a milestone wins so calendar backfill sticks. Same “behind page
 must not destroy data” rule as `costSnapshot` / `costHistory`.
 
+## A completed order is locked
+
+Reversal, 2026-12-02 (final). This section first said a delivered order's
+statuses and milestone dates stay correctable. That was built, used to fill in
+the three completed orders, and then **reverted at the shop's request**: once the
+dates were entered, the record had to close again.
+
+**Decision.** Quote Sent + Fully Paid + Delivered lock the record against edits,
+statuses and milestone dates included.
+
+- The four status dropdowns and their date boxes refuse on a completed order
+  (`completedOrderBlocksEdit`), and the field is put back to the stored value so
+  nothing unsaved sits on screen.
+- `mergeQuoteRecords` re-imposes the stored record for any completed order. It
+  does **not** accept a payload because that payload still reads as completed —
+  that was the hole a restamped milestone day slipped through.
+- `applyDeliveryDate` refuses a completed order, so calendar chips only move open
+  work.
+- Save quote is Duplicate quote: the copy starts a new order with every status
+  Pending, and the completed record stays as it was.
+
+Verified by `e2e/delivered-status-correction.spec.mjs`, which attempts both
+controls and a reload, so the refusal has to hold at the server and not only on
+screen.
+
 ## Out of scope
 
 - Customers table columns for these dates (hover tip on the status pill instead)

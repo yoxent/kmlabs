@@ -1224,6 +1224,69 @@ test("a completed order stays unless the write names it and leaves it out", () =
   assert.equal(mergeQuoteRecords([done], [], ["c1"]).length, 0);
 });
 
+test("a completed order is locked server-side, even against a newer write", () => {
+  /* Completed is sent, paid, and delivered. The server re-imposes the stored
+     record whatever the payload says, so a modified client cannot unlock a
+     finished order — and cannot restamp its milestone dates either. A later
+     `savedAt` is not authority: the whole record is refused, not merged. */
+  const prior = {
+    id: "c1", buyer: "Ada", rateSetId: "rs1", savedAt: "2026-12-01T00:00:00.000Z",
+    orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered",
+    lines: [{ id: "l1", qty: 2, unitPrice: 500 }],
+    statusDates: { delivery: { Delivered: "2026-12-01" } },
+  };
+  const later = "2026-12-05T00:00:00.000Z";
+  const tampered = {
+    ...prior, savedAt: later, deliveryStatus: "In transit", buyer: "Mallory",
+    rateSetId: "rs2", lines: [{ id: "l1", qty: 99, unitPrice: 1 }],
+    statusDates: { delivery: { "In transit": "2026-11-30", Delivered: "2026-11-15" } },
+  };
+  const out = mergeQuoteRecords([prior], [tampered], []).find((q) => q.id === "c1");
+
+  assert.equal(out.deliveryStatus, "Delivered", "the status is locked");
+  assert.equal(out.savedAt, prior.savedAt, "and so is the save stamp");
+  assert.equal(out.statusDates.delivery.Delivered, "2026-12-01", "the milestone date is locked");
+  assert.equal(out.buyer, "Ada", "the buyer is locked");
+  assert.equal(out.rateSetId, "rs1", "the rate slot is locked");
+  assert.equal(out.lines[0].qty, 2, "the lines are locked");
+  assert.equal(out.lines[0].unitPrice, 500, "and so is the agreed price");
+});
+
+test("a restamped milestone date on a delivered order is refused", () => {
+  /* The narrow case the unlock existed for: keep the statuses but change a
+     milestone day. Refused like any other edit to a completed order. */
+  const prior = {
+    id: "c1", savedAt: "2026-12-01T00:00:00.000Z",
+    orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered",
+    statusDates: { delivery: { Delivered: "2026-12-01" } },
+  };
+  const backfill = {
+    ...prior, savedAt: "2026-12-05T00:00:00.000Z",
+    statusDates: { delivery: { Delivered: "2026-11-15" } },
+  };
+  assert.equal(
+    mergeQuoteRecords([prior], [backfill], [])[0].statusDates.delivery.Delivered,
+    "2026-12-01",
+  );
+});
+
+test("an open order is still editable", () => {
+  /* The lock is only for completed orders. Anything short of all three statuses
+     saves normally, or the shop could not work on live orders at all. */
+  const prior = {
+    id: "o1", savedAt: "2026-12-01T00:00:00.000Z",
+    orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Booking",
+    statusDates: { delivery: { Booking: "2026-12-01" } },
+  };
+  const edited = {
+    ...prior, savedAt: "2026-12-05T00:00:00.000Z", deliveryStatus: "In transit",
+    statusDates: { delivery: { Booking: "2026-12-01", "In transit": "2026-12-04" } },
+  };
+  const out = mergeQuoteRecords([prior], [edited], [])[0];
+  assert.equal(out.deliveryStatus, "In transit");
+  assert.equal(out.statusDates.delivery["In transit"], "2026-12-04");
+});
+
 test("a fractional unit count rounds, and a missing hands-on value is 10", () => {
   const out = migrateShopState({
     products: [{ units: 2.6, parts: [{ grams: 13, minutes: 13 }] }],

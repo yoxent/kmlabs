@@ -22,17 +22,16 @@
 
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
+import { PREBUILD_INPUTS } from "./prebuild.mjs";
 
 const root = process.cwd();
 const passthrough = process.argv.slice(2);
 
-const PREBUILD_INPUTS = [
-  "webapp/index.html",
-  "styles/shadcn.css",
-  "lib/shop-model.mjs",
-  "lib/dom.mjs",
-  "lib/section-path.mjs",
-];
+/* Was a hand-kept list here, duplicated in `scripts/pglite-dev.mjs`. Neither copy
+   was updated when a domain module landed, so the dev copy served a client
+   importing `domain-status.mjs` and `domain-line-fields.mjs` from a `public/`
+   that never received them: every page died on a module 404. The list lives in
+   `prebuild.mjs` now, beside the code that consumes it. */
 
 /* Prebuild in watch mode. `--watch` runs the script once before it starts
    watching, so the first build happens here rather than in a separate call.

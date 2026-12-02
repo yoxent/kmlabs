@@ -41,10 +41,13 @@ everything else, do not spend the tokens.
 ## Database migrations
 
 `npm run migrate` applies pending `migrations/*.sql` into `schema_migrations`
-(idempotent by name; also runs in `npm run build` on Vercel). Prefer that over
-`node scripts/migrate.mjs` — bare Node skips `.env.local` and reports nothing to
-do. No `POSTGRES_URL` → local PGlite applies every migration at startup; with it
-set, schema is only as current as the last migrate.
+(idempotent by name; also runs in `npm run build` on Vercel). It reads
+`.env.local`, so it **writes to the live database** — the one command in the dev
+set that does. Prefer it over `node scripts/migrate.mjs` — bare Node skips
+`.env.local` and reports nothing to do. No `POSTGRES_URL` → local PGlite applies
+every migration at startup, so `npm run pg:dev` alone is enough and `npm run
+db:copy` only copies the `app_state` payload (optional, for real orders); with
+`POSTGRES_URL` set, schema is only as current as the last migrate.
 
 ## Access model
 
@@ -72,7 +75,9 @@ below are only here.
 - products: keep unmentioned unless tombstoned (`mergeProducts` +
   `mergeTombstones`). `deletedProductIds` is **server-owned** — discard the
   client copy; rebuild as stored ∪ this request's deletions
-- quotes: completed stays completed unless deleted (`mergeQuoteRecords`)
+- quotes: completed orders are locked server-side — the stored record is
+  re-imposed whatever the payload says, statuses and milestone dates included
+  (`mergeQuoteRecords`); deleting the order is the only way to remove it
 - scalars/libraries: unknown keys kept (`mergeSharedInputs`); filaments/printers
   only grow; assembly offsets backfilled (`mergeSharedAssembly`)
 - Show on order form changes only from the value the page read
@@ -81,7 +86,13 @@ below are only here.
   (`mergeQuoteCostSnapshots`); match by quote `number` or product+qty when ids
   differ
 - status milestone dates: keep any stamp the write omits (`mergeStatusDates`);
-  first day a non-Pending status was reached, calendar can override
+  first day a non-Pending status was reached, calendar can override. On an **open**
+  order the four status dropdowns and their date boxes are edited on the draft and
+  saved by **Update quote**; on a **completed** order they refuse
+  (`completedOrderBlocksEdit`) and the field snaps back. Clearing a box cannot
+  erase a stamp — an empty field is skipped, and the merge re-imposes omitted
+  stamps. The calendar refuses a completed order too (`applyDeliveryDate`), so
+  chips only move for open work
 - rate sets only grow (`mergeRateSets`); text presets: if the write sends a list
   it wins outright, else the stored list survives (`mergeTextPresets`)
 
@@ -113,11 +124,11 @@ skip the pull when `pullIsSafe` (unsaved work on this device).
 - Do not auto-assign rate slots onto existing live quotes; leave that for the shop owner.
 - Prefer tooltips or compact hints over inline copy that shifts quotation line layouts.
 - Quotation lines: unit price stays read-only from the quote's rate slot (adjust charged amount via discount, per-piece or total qty); on Save/Update quote, title-case the buyer name.
-- When asked to verify first or not act yet, report findings and wait for explicit go-ahead before editing code or live data.
+- When asked to verify first or not act yet, report findings and wait for explicit go-ahead before editing code or live data. When the user reports something not working or asks whether a guard is in place, verify the path the browser runs — source, built `public/` module, then a real interaction — and rule out a missing save step (open order → Update quote; delivered → saves on change) before calling it a bug.
 - Domain module gap audits must be thorough: first pass against current call sites/use-case, then a second pass across shop tabs/scenarios (Products, Materials, Calculator, Quotation, Customers, Production, Calendar, rate slots, order form); check prebuild exact-name import collisions with existing client helpers; do not stop at the happy-path Products-tab API shape.
-- Finish Phase 2 step 4 leftovers (discounts/print-qty only) before recommending step 6 or later architecture steps.
+- Phase 2 step 4 is **done** (all eight domain modules incl. `domain-line-fields`); the next architecture step is 6 (`sync/`), not C.
 - Widen content panels to use available side space so dense tables (e.g. Customers actions) fit without horizontal scrollbars.
-- When presenting options for a decision, include your recommendation in the same question.
+- When presenting options for a decision, include your recommendation in the same question; justify it against thinner leftovers and any already-shipped tab pattern worth mirroring.
 - Prefer shop section path URLs via History sync first, then real App Router after view split (A → C); skip hash routes. Treat third-party admin templates (e.g. OrbynAdmin) as Look/shell only — do not rebase onto them or import unrelated features; Look/shell does not close domain extraction, rate-slot UI, or Playwright gaps.
 - Prefer `/sync-docs-then-commit` as the default commit path; use `/commit` only for code-only changes when docs are already correct.
 
@@ -134,4 +145,4 @@ skip the pull when `pullIsSafe` (unsaved work on this device).
 - `.superpowers/` is gitignored scratch (including SDD artifacts); do not re-track those files.
 - Production schedule dates are per color-set/item (not one date for the whole quote); checking a line stamps Started and that item's date for the calendar; unchecking clears that item's date.
 - Customers monthly preview buckets by `statusDates.payment["DP paid"]` (unstamped → No DP date); month picker is a dropdown (not ‹ ›); mirrors the four lifetime metrics; sits beside the lifetime summary; stays full-book (ignores Hide completed).
-- Shop client is a `type="module"` app with unbundled `shop-model.mjs` / `dom.mjs` / `section-path.mjs` / `presentation-state.mjs` / flat `lib/domain-*.mjs` (copied to `public/` via prebuild; every export auto-imported by exact name — watch binding collisions, e.g. `findCatalogProduct` vs order-form helper); product-array mutators must mutate in place (do not rebind the parameter); catalog lookup export is `findCatalogProduct`. Domain modules peel inject-state mutators (costing stays in shop-model); Stage A section URLs are live with Playwright path smoke; sync persist is `commit(mutate?)`; Phase 2 step 5 done; step 4 almost done (schedule, rate-slots, production-prints, quote-line identity, colorways, products, status landed; discounts/print-qty remain); inventory management is a future module.
+- Shop client is a `type="module"` app with unbundled `shop-model.mjs` / `dom.mjs` / `section-path.mjs` / `presentation-state.mjs` / flat `lib/domain-*.mjs` (copied to `public/` via prebuild; every export auto-imported by exact name — watch binding collisions, e.g. `findCatalogProduct` vs order-form helper); product-array mutators must mutate in place (do not rebind the parameter); catalog lookup export is `findCatalogProduct`. Adding a servable module means adding it to `PREBUILD_MODULES` in `scripts/prebuild.mjs` only — `PREBUILD_INPUTS` is derived from it and both watchers import it, so a second hand-kept watch list silently serves a client importing a module `public/` never got (every page 404s). Domain modules peel inject-state mutators (costing stays in shop-model); Stage A section URLs are live with Playwright path smoke; sync persist is `commit(mutate?)`; Phase 2 step 5 done; step 4 done (schedule, rate-slots, production-prints, quote-line identity, colorways, products, status, line fields landed — next is step 6 `sync/`); inventory management is a future module.
