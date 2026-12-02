@@ -173,7 +173,8 @@ const watcher = createSourceWatcher({
   dirs: COPY.filter((name) => name !== "public" && name !== "scripts"),
   /* A change to any prebuild input means the generated CSS, client script or markup
      in the copy is now stale, so it is rebuilt rather than only copied — the HTML
-     and shadcn shell for CSS/markup, shop-model and dom for what the client inlines. */
+     and shadcn shell for CSS/markup; shop-model and dom are copied into public/
+     and the client import block is regenerated. */
   needsBuild: [
     /^lib\/shop-model\.mjs$/,
     /^lib\/dom\.mjs$/,

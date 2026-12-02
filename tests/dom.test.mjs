@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { esc, money, nf, pct, minutes, stamp, roundTo } from "../lib/dom.mjs";
 
-test("the client script source reserves a DOM helpers injection marker", async () => {
+test("the client script source reserves a module-imports marker (no inject placeholders)", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
-  assert.match(html, /\/\* %%DOM_HELPERS%% \*\//);
+  assert.match(html, /\/\* %%MODULE_IMPORTS%% \*\//);
+  assert.doesNotMatch(html, /\/\* %%DOM_HELPERS%% \*\//);
+  assert.doesNotMatch(html, /\/\* %%SHOP_MODEL%% \*\//);
   assert.doesNotMatch(html, /^  function esc\(/m);
   assert.doesNotMatch(html, /^  function money\(/m);
   assert.doesNotMatch(html, /^  function stamp\(/m);

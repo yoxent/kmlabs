@@ -1,6 +1,7 @@
 // webapp/index.html stays the source of the shop UI. This splits it into the
 // pieces a normal Next.js app serves: global CSS, the page markup, and a static
-// client script. Nothing is read from disk when a request arrives.
+// client ES module that imports shop-model and dom from public/. Nothing is read
+// from disk when a request arrives.
 //
 // The work is a function so another script can run it in a different directory.
 // scripts/pglite-dev.mjs does exactly that after copying sources into the copy:
@@ -30,22 +31,32 @@ if (process.env.VERCEL === "1") {
 }
 }
 
-/* The model is an ES module but the client script is a plain script, so the
-   export keyword has to go. Matching only at the start of a line is not enough:
-   a comment that ends on the same line as a declaration leaves the keyword
-   mid-line, and the browser then fails the whole script with "Unexpected token
-   'export'". Stripping the keyword wherever it begins a declaration, then
-   asserting none is left, turns that into a build error instead of a blank app. */
-function stripExports(source, label) {
-  const injected = source
-    .replace(/^export\s+/gm, "")
-    .replace(/(^|[;}\s])export\s+(?=function|const|let|var|class)/g, "$1")
-    .trim();
-  if (/(^|[^A-Za-z0-9_$])export\s+(function|const|let|var|class)\b/.test(injected)) {
-    console.error(`prebuild: ${label} still contains an 'export' the client cannot parse`);
+function exportNames(source) {
+  if (/^export\s+\{|^export\s+default\b/m.test(source)) {
+    console.error(
+      "prebuild: unsupported export form (only named export function/const/let/var/class)",
+    );
     process.exit(1);
   }
-  return injected;
+  const names = new Set();
+  for (const m of source.matchAll(
+    /^export (?:async )?(?:function\*?|const|let|var|class) ([A-Za-z0-9_$]+)/gm,
+  )) {
+    names.add(m[1]);
+  }
+  return [...names].sort();
+}
+
+function moduleImportBlock(modulePath, version, names) {
+  if (names.length === 0) {
+    console.error(`prebuild: ${modulePath} exported no names`);
+    process.exit(1);
+  }
+  return (
+    "import {\n  " +
+    names.join(",\n  ") +
+    `\n} from ${JSON.stringify(modulePath + "?v=" + version)};\n`
+  );
 }
 
 /* Rebuilds the generated files from webapp/index.html in whatever directory this
@@ -76,23 +87,28 @@ if (!shell.includes(marker)) {
 const css = shell.replace(marker, appCss.trim());
 const body = html.slice(bodyStart + "<body>".length, scriptStart).trim();
 const js = html.slice(scriptStart + "<script>".length, scriptEnd).trim() + "\n";
-const dom = stripExports(await readFile("lib/dom.mjs", "utf8"), "dom.mjs");
-if (!js.includes("/* %%DOM_HELPERS%% */")) {
-  console.error("prebuild: shop script is missing /* %%DOM_HELPERS%% */");
+const modelSource = await readFile("lib/shop-model.mjs", "utf8");
+const domSource = await readFile("lib/dom.mjs", "utf8");
+const modelHash = createHash("sha256").update(modelSource).digest("hex").slice(0, 12);
+const domHash = createHash("sha256").update(domSource).digest("hex").slice(0, 12);
+
+if (!js.includes("/* %%MODULE_IMPORTS%% */")) {
+  console.error("prebuild: shop script is missing /* %%MODULE_IMPORTS%% */");
   process.exit(1);
 }
-let clientJs = js.replace("/* %%DOM_HELPERS%% */", dom);
-const model = stripExports(await readFile("lib/shop-model.mjs", "utf8"), "shop-model.mjs");
-if (!clientJs.includes("/* %%SHOP_MODEL%% */")) {
-  console.error("prebuild: shop script is missing /* %%SHOP_MODEL%% */");
-  process.exit(1);
-}
-clientJs = clientJs.replace("/* %%SHOP_MODEL%% */", model);
+
+const imports =
+  moduleImportBlock("/shop-model.mjs", modelHash, exportNames(modelSource)) +
+  moduleImportBlock("/dom.mjs", domHash, exportNames(domSource));
+
+const clientJs = js.replace("/* %%MODULE_IMPORTS%% */", imports);
 const version = createHash("sha256").update(clientJs).digest("hex").slice(0, 12);
 
 await mkdir("app/generated", { recursive: true });
 await mkdir("public", { recursive: true });
 await copyFile("assets/images/logo.png", "public/logo.png");
+await writeFile("public/shop-model.mjs", modelSource);
+await writeFile("public/dom.mjs", domSource);
 await writeFile("app/globals.css", css);
 await writeFile("public/kmlabs.js", clientJs);
 await writeFile(

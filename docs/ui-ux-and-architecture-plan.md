@@ -1,16 +1,20 @@
 # UI/UX and architecture plan
 
 Date: 2026-11-29. Re-measured: 2026-12-02 at `f3e9b4c`.
-Status: **Phase 0 done, Phase 1 done, Phase 2 step 1 done; decision 3 still open**
+Status: **Phase 0–1 and Phase 2 steps 1–2 done; decision 3 = unbundled; step 3 next**
 
 > This file exists so a later session can pick this work up after drifting — a
 > live-server fix, a feature request, a week away. Read *Where we are* and
 > *Decisions needed* first; everything below them is detail you can reread only
 > when the relevant phase starts.
 >
-> Decisions 1 and 2 are taken. Decisions 3 and 4 are open. No refactor has
-> started. The Notion pages carry proposals too; a proposal in either place is
-> not an accepted decision until someone says so.
+> Decisions 1–3 are taken (3 = native ES modules, no esbuild). Decision 4 is
+> open. Phase 2 step 1 put `lib/dom.mjs` in the client; step 2 (done) serves
+> `shop-model.mjs` and `dom.mjs` from `public/` with real imports — inject
+> markers for the model and dom helpers are gone. Next is step 3
+> (`presentation-state`). The Notion pages
+> carry proposals too; a proposal in either place is not an accepted decision
+> until someone says so.
 
 ---
 
@@ -28,26 +32,31 @@ These are the open items. The history under them is only context.
 
 1. ~~**Phase 1.**~~ **Done 2026-12-02.** Type tokens, print theme inheritance,
    vocabulary doc (`docs/ui-component-vocabulary.md`), Calculator proof pass.
-2. **Phase 2 step 1 is done (2026-12-02).** `esc` and the other formatting
-   helpers live in `lib/dom.mjs` and inject at `/* %%DOM_HELPERS%% */`. The next
-   code step is **Phase 2 step 2** — stop stripping `export` from
-   `lib/shop-model.mjs` (pending **decision 3**).
-3. **Decisions 3 and 4 are open** — unbundled modules or esbuild, and whether
-   the domain extraction is in scope now. Steps 1–3 are worth doing either way.
+2. ~~**Phase 2 step 2.**~~ **Done 2026-12-02.** `scripts/prebuild.mjs` copies
+   `lib/shop-model.mjs` and `lib/dom.mjs` to `public/`, regenerates named
+   `import` lines at `/* %%MODULE_IMPORTS%% */`, and serves the client as
+   `type="module"`. **Decision 3 is closed: unbundled.** The next code step is
+   **Phase 2 step 3** — `presentation-state` (sort/filter helpers,
+   `productViewSignature`).
+3. **Decision 4 is open** — whether the domain extraction (step 4) is in
+   scope now. Steps 2–3 are worth doing either way.
 4. **Rate slots are a client slice of their own.** The rules live in
    `shop-model.mjs`. The open slot, the dirty draft, and the dialogs live in
    two banners in `webapp/index.html` (line 5719 and line 17521). They call
    `save`, so they move with the view extraction, after the single commit point.
 5. **A UI change still cannot be verified except by hand.** `npm test` is
    `node:test` with no DOM. The UI-adjacent tests read source as text.
+   Browser smoke on the worktree `pg:dev` was blocked once; re-verify Products
+   boot after merge onto a checkout that can run `pg:dev`.
 6. **`syncFlushOnUnload` still posts with no `baseRevision`.** The write route
    treats a missing revision as 0, so once the book has moved the flush gets
    `409`. The durable dirty flag is what actually protects the save.
 
 ### Current picture
 
-Measured 2026-12-02 at `f3e9b4c`. `npm test` after Phase 2 step 1: **640 pass,
-0 fail** (was 631 at the re-measure).
+Measured 2026-12-02 at `f3e9b4c`. `npm test` after Phase 2 step 2: **641 pass,
+3 fail** on `tests/inspect-script.test.mjs` when `test-data/shop-copy.json` is
+missing (**644** tests total; was 640 pass after step 1).
 
 | | 2026-11-29 | 2026-12-02 |
 |---|---|---|
@@ -55,19 +64,22 @@ Measured 2026-12-02 at `f3e9b4c`. `npm test` after Phase 2 step 1: **640 pass,
 | Two-space `function` declarations | 588 | **647**, plus 13 `async function` |
 | `lib/shop-model.mjs` exports | 153 | **195** (4,425 lines) |
 | Served JS | 767 KB / 191 KB gz | **877 KB / 223 KB gz** |
-| Tests | 446 | **640** (631 at re-measure) |
+| Tests | 446 | **644** (640 after step 1; needs `db:copy` for inspect-script) |
 
-`shop-model.mjs` is still a portable ES module: no `import`, no `import.meta`,
-no `process`, no `require`. `scripts/prebuild.mjs` still strips `export` and
-inlines it at `/* %%SHOP_MODEL%% */`. The new shop rules — rate slots, markup
-on cost, the electricity split — were added to that module. The client grew
+`lib/shop-model.mjs` is still a portable ES module: no `import`, no `import.meta`,
+no `process`, no `require`. **`scripts/prebuild.mjs` no longer strips `export` or
+inline the model or dom helpers** — it copies them to `public/shop-model.mjs`
+and `public/dom.mjs` and wires `public/kmlabs.js` with static imports (hashed
+`?v=` URLs in `app/generated/markup.ts`). The new shop rules — rate slots,
+markup on cost, the electricity split — live in that module. The client grew
 around it.
 
 The second shop round (preset guard, labor default, Products count, deleted
 product cost) is committed as `c92140c`. After it, the shop work through
 `f3e9b4c` is rate slots, markup on cost, the manufacturing cost breakdown,
 the electricity split, status milestone dates, per colour-set production
-dates, and the Customers monthly totals by DP paid.
+dates, and the Customers monthly totals by DP paid (month control is a
+dropdown, not ‹ › — `17eba1a`).
 
 ### What the first assessment produced
 
@@ -135,14 +147,14 @@ work, 446 after that round, 631 on 2026-12-02. Re-derive it.
    The fold is `TAB_FOLD_QUERY` at line 6620. The shell is `#tabbarShell` at
    line 2833.
 3. **Every UI change is untested by construction.** Still true on 2026-12-02.
-   All 640 tests are `node:test` with no DOM. UI-adjacent tests assert on
+   All **644** tests are `node:test` with no DOM. UI-adjacent tests assert on
    source text (`tests/ui-sorting-and-texts.test.mjs` and others). A visual
    redesign or a structural move still cannot be verified except by hand.
 
 ### The finding that makes the plan cheap
 
 `lib/shop-model.mjs` is **already a portable ES module**, now with 195 exports.
-It is only textually inlined because `scripts/prebuild.mjs` strips `export`.
+Phase 2 step 2 serves it from `public/shop-model.mjs` with `export` intact.
 Costing, pricing, rate slots, production scheduling, and the merge rules are
 already centralized and covered by tests.
 
@@ -156,15 +168,15 @@ and dialogs.
 
 ## Decisions needed before any code
 
-Decisions 1 and 2 are closed. Decision 3 gates how modules are served (steps 2
-and 9). Decision 4 gates the domain extraction (step 4). Phase 1 and Phase 2
-step 1 are done; step 3 does not wait on decisions 3–4.
+Decisions 1–3 are closed. Decision 3 chose unbundled modules, so step 2 can
+proceed and step 9 stays optional. Decision 4 gates the domain extraction
+(step 4). Phase 1 and Phase 2 steps 1–2 are done; step 3 is next.
 
 | # | Question | Options | Notes |
 |---|---|---|---|
 | 1 | Mobile navigation on ≤640px | **(a)** scrolling bar with a visible affordance. **(b)** four primary tabs + a labelled More menu. | **DECIDED 2026-11-29: (b).** Implemented in Phase 0. |
 | 2 | Does Phase 0 ship alone, before any refactor? | yes / no | **SETTLED: yes.** It shipped on 2026-11-29. The shop features after it did not wait for the refactor. |
-| 3 | Native ES modules unbundled, or add esbuild? | **(a)** unbundled (no dependency). **(b)** esbuild (one dev dep, dead-code elimination). | Still open. Recommendation: **(a)** first. Served JS is 877 KB / 223 KB gz, up from 767 / 191. That growth is the inlined model plus more UI. Add a bundler only if the request count becomes real. |
+| 3 | Native ES modules unbundled, or add esbuild? | **(a)** unbundled (no dependency). **(b)** esbuild (one dev dep, dead-code elimination). | **DECIDED 2026-12-02: (a).** Serve `shop-model.mjs` / `dom.mjs` as static modules; no bundler until request count hurts. **Step 2 (2026-12-02)** implemented that split; `kmlabs.js` is the app shell plus imports. |
 | 4 | Is the domain extraction (step 4) in scope at all? | yes / defer | Still open. The new business rules already live in `shop-model.mjs`. What remains in the client is presentation and the `save()` call sites (43 functions after strings are stripped; 39 on 2026-11-29). Steps 1–3 are worth doing even if this is deferred. |
 
 ---
@@ -334,7 +346,7 @@ Order is by dependency. Do not reorder 1–3.
 | # | Step | Risk | Why here |
 |---|---|---|---|
 | 1 | ~~`dom.js`~~ **`lib/dom.mjs` — done 2026-12-02.** `esc`, `money`, `nf`, `pct`, `minutes`, `stamp`, `roundTo` | Very low | Highest fan-in (`esc` 87), zero deps. Proves the workflow. |
-| 2 | Delete the `export`-stripping from `prebuild.mjs`; serve `shop-model.mjs` as a real module | Low | Removes the hack. The model already imports cleanly, and it now holds the rate-slot and markup rules (195 exports). |
+| 2 | ~~Delete the `export`-stripping from `prebuild.mjs`; serve `shop-model.mjs` as a real module~~ **Done 2026-12-02.** Copies to `public/`; client is `type="module"` | Low | Removes the hack. The model already imports cleanly, and it now holds the rate-slot and markup rules (195 exports). |
 | 3 | `presentation-state.js` — `ui`, sort/filter helpers, `productViewSignature` | Low | Read-only, no DOM. Makes the anti-flicker rule visible and testable. |
 | 4 | `domain/` — the functions that read or mutate **injected** state | Medium | The architectural win. Needs step 5 first. Deferring it does not block 1–3. The shop rules themselves are already in `shop-model.mjs`. |
 | 5 | Single commit point — replace the direct `save()` calls (43 functions) with one mutation-then-commit helper | Medium | Makes domain functions testable. The only step changing call sites broadly. |
@@ -352,8 +364,9 @@ are line 5719 and line 17521. The calculations they call (`rateSetInputs`,
 call `save` (6 of them in the first banner), so the file comes after step 5.
 Do not split those functions across the three tab files.
 
-**`esc` was the keystone.** It now lives in `lib/dom.mjs` (step 1 done). Step 2
-is serving `shop-model.mjs` without the export strip — gated by decision 3.
+**`esc` was the keystone.** It lives in `lib/dom.mjs` (step 1). Step 2 serves
+`shop-model.mjs` and `dom.mjs` from `public/` without export stripping —
+decision 3 closed as unbundled. Next: step 3 (`presentation-state`).
 
 ### Not doing
 
@@ -379,8 +392,10 @@ Recorded so a future session does not relitigate them:
 A fresh instance is revision 0 with no orders; if it shows real orders it found
 `.env.local` and you are editing production.
 
-**Baseline to hold:** **640** tests passing (`npm test`, after Phase 2 step 1;
-631 at the 2026-12-02 re-measure, 634 after Phase 1 Tasks 1–3).
+**Baseline to hold:** **641+** tests passing (`npm test`, **644** total after
+Phase 2 step 2; 640 after step 1; 631 at the 2026-12-02 re-measure). Three
+`inspect-script` cases need `npm run db:copy` when `test-data/shop-copy.json`
+is absent.
 `npm run guard:test` for anything touching the hook. The guard was 10/10 when
 Phase 0 landed and was **not** re-run on this measurement pass.
 
@@ -409,7 +424,8 @@ in the `pg:dev` output. A **deleted** file needs `npm run pg:sync`.
 - `targetMarkupPct` is markup on cost
 - status milestone dates: a stamp the write omits survives
 - production dates are per colour-set, not one date for the quote
-- the Customers monthly preview buckets by `statusDates.payment["DP paid"]`
+- the Customers monthly preview buckets by `statusDates.payment["DP paid"]`;
+  month choice is `#custMonthPick` (dropdown with `No DP date` as an option)
 
 **Specific traps:**
 
@@ -438,15 +454,14 @@ do not rely on it. This was re-read on 2026-12-02, not re-run against a server.
 
 ## Resuming after drift
 
-1. Read *Decisions needed*. Decisions 1 and 2 are taken. **Decision 3 is open**
-   and gates Phase 2 step 2. Decision 4 is open. Phase 1 and Phase 2 step 1
-   are done.
-2. Run `npm test`. The post–Phase 2-step-1 baseline is **640 pass**. If it has
-   moved, the plan's counts have moved with it.
+1. Read *Decisions needed*. Decisions 1–3 are taken (**3 = unbundled**).
+   Decision 4 is open. Phase 1 and Phase 2 steps 1–2 are done; step 3 is next.
+2. Run `npm test`. The post–Phase 2-step-2 baseline is **641 pass / 644 total**
+   (640 after step 1). If it has moved, the plan's counts have moved with it.
 3. `git log --oneline -15` and `git status`. Compare against the phase table.
-   **Phase 0, Phase 1, and Phase 2 step 1 are done.** Next:
-   **Phase 2 step 2** — serve `shop-model.mjs` without stripping `export`
-   (take decision 3 first; recommendation is unbundled).
+   **Phase 0, Phase 1, and Phase 2 steps 1–2 are done.** Next:
+   **Phase 2 step 3** — `presentation-state` (`ui`, sort/filter helpers,
+   `productViewSignature`).
 4. Re-measure rather than trust this file's numbers. Methods that match the
    2026-12-02 column:
    - line counts: the `<style>`, `<body>`, and `<script>` slices `prebuild` uses
@@ -463,6 +478,7 @@ do not rely on it. This was re-read on 2026-12-02, not re-run against a server.
 5. Start at the first unfinished phase.
 
 **The one-line summary if you read nothing else:** Phase 0, Phase 1, and
-Phase 2 step 1 are done (`esc` in `lib/dom.mjs`). **Next:** stop stripping
-`export` for `shop-model` — **Phase 2 step 2**, pending **decision 3**
-(recommendation: unbundled). When the views split, rate slots stay one file.
+Phase 2 steps 1–2 are done (unbundled `shop-model.mjs` / `dom.mjs` in
+`public/`). Decision 3 = unbundled; decision 4 still open.
+**Next:** **Phase 2 step 3** — `presentation-state`. When the views split, rate
+slots stay one file.

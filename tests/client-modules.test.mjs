@@ -1,0 +1,116 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile, access } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+function exportNames(source) {
+  const names = new Set();
+  for (const m of source.matchAll(
+    /^export (?:async )?(?:function\*?|const|let|var|class) ([A-Za-z0-9_$]+)/gm,
+  )) {
+    names.add(m[1]);
+  }
+  return [...names];
+}
+
+function shopModelImportBlock(clientJs) {
+  const m = clientJs.match(/^import\s*\{([\s\S]*?)\}\s*from\s*["']\/shop-model\.mjs/);
+  assert.ok(m, "kmlabs.js must start with a shop-model import block");
+  return m[1];
+}
+
+function parseImportBindingNames(importBlock) {
+  return importBlock
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+test("prebuild no longer defines stripExports", async () => {
+  const prebuild = await readFile(join(root, "scripts/prebuild.mjs"), "utf8");
+  assert.doesNotMatch(prebuild, /\bfunction stripExports\b/);
+  assert.doesNotMatch(prebuild, /%%SHOP_MODEL%%/);
+  assert.doesNotMatch(prebuild, /%%DOM_HELPERS%%/);
+  assert.match(prebuild, /%%MODULE_IMPORTS%%/);
+});
+
+test("AppScript loads the shop client as an ES module", async () => {
+  const src = await readFile(join(root, "app/AppScript.tsx"), "utf8");
+  assert.match(src, /script\.type\s*=\s*["']module["']/);
+});
+
+test("prebuild copies modules and emits named imports into kmlabs.js", async () => {
+  const run = spawnSync(process.execPath, ["scripts/prebuild.mjs"], {
+    cwd: root,
+    encoding: "utf8",
+    env: { ...process.env, VERCEL: "" },
+  });
+  assert.equal(run.status, 0, run.stderr || run.stdout);
+
+  await access(join(root, "public/shop-model.mjs"));
+  await access(join(root, "public/dom.mjs"));
+  await access(join(root, "public/kmlabs.js"));
+
+  const modelSrc = await readFile(join(root, "lib/shop-model.mjs"), "utf8");
+  const domSrc = await readFile(join(root, "lib/dom.mjs"), "utf8");
+  const publicModel = await readFile(join(root, "public/shop-model.mjs"), "utf8");
+  const publicDom = await readFile(join(root, "public/dom.mjs"), "utf8");
+  assert.equal(publicModel, modelSrc);
+  assert.equal(publicDom, domSrc);
+  assert.match(publicModel, /^export function /m);
+
+  const client = await readFile(join(root, "public/kmlabs.js"), "utf8");
+  assert.match(client, /^import \{/m);
+  assert.match(client, /from\s+["']\/shop-model\.mjs\?v=[a-f0-9]+["']/);
+  assert.match(client, /from\s+["']\/dom\.mjs\?v=[a-f0-9]+["']/);
+  assert.doesNotMatch(client, /^export function /m);
+
+  for (const name of exportNames(domSrc)) {
+    assert.match(client, new RegExp(`\\b${name}\\b`));
+  }
+
+  const modelImportBlock = shopModelImportBlock(client);
+  const modelImportNames = parseImportBindingNames(modelImportBlock);
+  const requiredVarExports = [
+    "DEFAULT_SOON_DAYS",
+    "PRODUCTION_STATUSES",
+    "STATUS_DATE_STEPS",
+    "DEFAULT_ASSEMBLY_MIN",
+  ];
+  for (const name of requiredVarExports) {
+    assert.match(
+      modelImportBlock,
+      new RegExp(`\\b${name}\\b`),
+      name + " must appear in the shop-model import list",
+    );
+    assert.ok(
+      modelImportNames.includes(name),
+      name + " must be a named import binding",
+    );
+  }
+
+  const namedExportLines = [
+    ...modelSrc.matchAll(/^export (?:async )?(?:function\*?|const|let|var|class) /gm),
+  ].length;
+  assert.equal(
+    exportNames(modelSrc).length,
+    namedExportLines,
+    "exportNames must cover every named export in shop-model.mjs",
+  );
+
+  // Spot-check high-fan-in model names stay in scope via the import list
+  for (const name of ["mergeProducts", "quoteLineCost", "rateSetInputs", "esc"]) {
+    assert.match(client, new RegExp(`\\b${name}\\b`), name + " must appear in kmlabs.js");
+  }
+});
+
+test("generated public modules are gitignored", async () => {
+  const gi = await readFile(join(root, ".gitignore"), "utf8");
+  assert.match(gi, /\/public\/shop-model\.mjs/);
+  assert.match(gi, /\/public\/dom\.mjs/);
+  assert.match(gi, /\/public\/kmlabs\.js/);
+});

@@ -11,7 +11,7 @@ export default function AppScript() {
     if (document.querySelector("script[data-kmlabs-app]")) return;
     const script = document.createElement("script");
     script.src = clientSrc;
-    script.async = false;
+    script.type = "module";
     script.dataset.kmlabsApp = "1";
     document.body.appendChild(script);
   }, []);

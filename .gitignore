@@ -16,6 +16,8 @@ out/
 /app/generated/
 /app/globals.css
 /public/kmlabs.js
+/public/shop-model.mjs
+/public/dom.mjs
 
 # production
 build/

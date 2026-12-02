@@ -3724,9 +3724,7 @@
 </div><!-- /#appRoot -->
 
 <script>
-(function () {
-  "use strict";
-  /* %%SHOP_MODEL%% */
+  /* %%MODULE_IMPORTS%% */
 
   var THEME_KEY = "kmlabs-theme";
   function themePreference() {
@@ -3815,7 +3813,6 @@
   }
 
   /* ---------------- formatting ---------------- */
-  /* %%DOM_HELPERS%% */
   function moneyOrDash(n) { return isFinite(Number(n)) ? money(n) : "—"; }
 
   /* Display rounding: the shown breakdown must add up to the shown total.
@@ -19140,7 +19137,6 @@
       }
     }
   };
-})();
 </script>
 </body>
 </html>
