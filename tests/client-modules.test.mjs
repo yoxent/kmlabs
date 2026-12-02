@@ -52,6 +52,7 @@ test("prebuild no longer defines stripExports", async () => {
   assert.match(prebuild, /presentation-state\.mjs/);
   assert.match(prebuild, /domain-schedule\.mjs/);
   assert.match(prebuild, /domain-rate-slots\.mjs/);
+  assert.match(prebuild, /domain-production-prints\.mjs/);
 });
 
 test("AppScript loads the shop client as an ES module", async () => {
@@ -73,6 +74,7 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
   await access(join(root, "public/presentation-state.mjs"));
   await access(join(root, "public/domain-schedule.mjs"));
   await access(join(root, "public/domain-rate-slots.mjs"));
+  await access(join(root, "public/domain-production-prints.mjs"));
   await access(join(root, "public/kmlabs.js"));
 
   const modelSrc = await readFile(join(root, "lib/shop-model.mjs"), "utf8");
@@ -85,6 +87,10 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
   const publicPresentation = await readFile(join(root, "public/presentation-state.mjs"), "utf8");
   const publicDomainSchedule = await readFile(join(root, "public/domain-schedule.mjs"), "utf8");
   const publicDomainRateSlots = await readFile(join(root, "public/domain-rate-slots.mjs"), "utf8");
+  const publicDomainProductionPrints = await readFile(
+    join(root, "public/domain-production-prints.mjs"),
+    "utf8",
+  );
   assert.equal(publicModel, modelSrc);
   assert.equal(publicDom, domSrc);
   assert.equal(publicSectionPath, sectionPathSrc);
@@ -92,6 +98,8 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
   assert.doesNotMatch(publicPresentation, /from\s+["']\.\/shop-model\.mjs["']/);
   assert.match(publicDomainSchedule, /from\s+["']\.\/shop-model\.mjs\?v=[a-f0-9]+["']/);
   assert.match(publicDomainRateSlots, /from\s+["']\.\/shop-model\.mjs\?v=[a-f0-9]+["']/);
+  assert.match(publicDomainProductionPrints, /from\s+["']\.\/shop-model\.mjs\?v=[a-f0-9]+["']/);
+  assert.match(publicDomainProductionPrints, /from\s+["']\.\/domain-schedule\.mjs\?v=[a-f0-9]+["']/);
   assert.match(publicModel, /^export function /m);
 
   const client = await readFile(join(root, "public/kmlabs.js"), "utf8");
@@ -102,6 +110,7 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
   assert.match(client, /from\s+["']\/presentation-state\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/domain-schedule\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/domain-rate-slots\.mjs\?v=[a-f0-9]+["']/);
+  assert.match(client, /from\s+["']\/domain-production-prints\.mjs\?v=[a-f0-9]+["']/);
 
   const sectionPathImportBlock = importBlockForPublicModule(client, "section-path.mjs");
   const sectionPathImportNames = parseImportBindingNames(sectionPathImportBlock);
@@ -163,6 +172,17 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
   ]) {
     assert.ok(rateSlotImportNames.includes(name), name + " must be imported");
   }
+  const productionPrintsImportNames = parseImportBindingNames(
+    importBlockForPublicModule(client, "domain-production-prints.mjs"),
+  );
+  for (const name of [
+    "normalizeCompletedPrints",
+    "completeAllPrints",
+    "applyPrintCompletion",
+    "applyProductionPrints",
+  ]) {
+    assert.ok(productionPrintsImportNames.includes(name), name + " must be imported");
+  }
 
   assert.doesNotMatch(client, /^export function /m);
 
@@ -213,5 +233,6 @@ test("generated public modules are gitignored", async () => {
   assert.match(gi, /\/public\/presentation-state\.mjs/);
   assert.match(gi, /\/public\/domain-schedule\.mjs/);
   assert.match(gi, /\/public\/domain-rate-slots\.mjs/);
+  assert.match(gi, /\/public\/domain-production-prints\.mjs/);
   assert.match(gi, /\/public\/kmlabs\.js/);
 });

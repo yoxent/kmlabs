@@ -22,19 +22,25 @@ The client wraps: call domain → on success `commit()` → render/toast.
 Shop **rules** stay in `lib/shop-model.mjs`. Domain orchestrates record
 mutations that used to live only in the HTML script.
 
-## First modules (this tranche)
+## Landed modules
 
-1. **`lib/domain/schedule.mjs`** — delivery date application (validation + mutate
+Flat names (prebuild copies `lib/domain-*.mjs` → `public/`):
+
+1. **`lib/domain-schedule.mjs`** — delivery date application (validation + mutate
    quote / open draft). Client keeps toast/render.
-2. **`lib/domain/rate-slots.mjs`** — dirty check, restore working copy from
+2. **`lib/domain-rate-slots.mjs`** — dirty check, restore working copy from
    stored slot, ensure product baseline, open-slot figure swap (state only).
    Dialogs and `syncRateBar` stay in the client until step 7 finishes the file
    move.
+3. **`lib/domain-production-prints.mjs`** — print checkbox sync (completed
+   prints ↔ production status ↔ colour-set schedule stamp/clear). Client
+   precomputes per-owner keys + minutes; calendar board helpers
+   (`setProductionSetDate`, capacity toasts) stay in the client.
 
-## Later modules (not this tranche)
+## Later modules
 
-Quote line edits, product CRUD, status milestone stamps, production checkbox
-sync — same pattern, one cohesive area per commit.
+Quote line edits, product CRUD, status milestone stamps — same pattern, one
+cohesive area per commit.
 
 ## Out of scope
 

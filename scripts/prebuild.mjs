@@ -93,12 +93,17 @@ const sectionPathSource = await readFile("lib/section-path.mjs", "utf8");
 const presentationSource = await readFile("lib/presentation-state.mjs", "utf8");
 const domainScheduleSource = await readFile("lib/domain-schedule.mjs", "utf8");
 const domainRateSlotsSource = await readFile("lib/domain-rate-slots.mjs", "utf8");
+const domainProductionPrintsSource = await readFile("lib/domain-production-prints.mjs", "utf8");
 const modelHash = createHash("sha256").update(modelSource).digest("hex").slice(0, 12);
 const domHash = createHash("sha256").update(domSource).digest("hex").slice(0, 12);
 const sectionPathHash = createHash("sha256").update(sectionPathSource).digest("hex").slice(0, 12);
 const presentationHash = createHash("sha256").update(presentationSource).digest("hex").slice(0, 12);
 const domainScheduleHash = createHash("sha256").update(domainScheduleSource).digest("hex").slice(0, 12);
 const domainRateSlotsHash = createHash("sha256").update(domainRateSlotsSource).digest("hex").slice(0, 12);
+const domainProductionPrintsHash = createHash("sha256")
+  .update(domainProductionPrintsSource)
+  .digest("hex")
+  .slice(0, 12);
 
 if (!js.includes("/* %%MODULE_IMPORTS%% */")) {
   console.error("prebuild: shop script is missing /* %%MODULE_IMPORTS%% */");
@@ -111,7 +116,12 @@ const imports =
   moduleImportBlock("/section-path.mjs", sectionPathHash, exportNames(sectionPathSource)) +
   moduleImportBlock("/presentation-state.mjs", presentationHash, exportNames(presentationSource)) +
   moduleImportBlock("/domain-schedule.mjs", domainScheduleHash, exportNames(domainScheduleSource)) +
-  moduleImportBlock("/domain-rate-slots.mjs", domainRateSlotsHash, exportNames(domainRateSlotsSource));
+  moduleImportBlock("/domain-rate-slots.mjs", domainRateSlotsHash, exportNames(domainRateSlotsSource)) +
+  moduleImportBlock(
+    "/domain-production-prints.mjs",
+    domainProductionPrintsHash,
+    exportNames(domainProductionPrintsSource),
+  );
 
 const clientJs = js.replace("/* %%MODULE_IMPORTS%% */", imports);
 const version = createHash("sha256").update(clientJs).digest("hex").slice(0, 12);
@@ -143,6 +153,18 @@ await writeFile(
   "public/domain-rate-slots.mjs",
   rewriteShopModelImport(domainRateSlotsSource, "domain-rate-slots.mjs"),
 );
+const domainProductionPrintsPublic = rewriteShopModelImport(
+  domainProductionPrintsSource,
+  "domain-production-prints.mjs",
+).replace(
+  /from\s+["']\.\/domain-schedule\.mjs["']/,
+  `from ${JSON.stringify("./domain-schedule.mjs?v=" + domainScheduleHash)}`,
+);
+if (!domainProductionPrintsPublic.includes("domain-schedule.mjs?v=")) {
+  console.error("prebuild: domain-production-prints.mjs must import ./domain-schedule.mjs");
+  process.exit(1);
+}
+await writeFile("public/domain-production-prints.mjs", domainProductionPrintsPublic);
 await writeFile("app/globals.css", css);
 await writeFile("public/kmlabs.js", clientJs);
 await writeFile(

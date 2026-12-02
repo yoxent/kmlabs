@@ -22,6 +22,7 @@ out/
 /public/presentation-state.mjs
 /public/domain-schedule.mjs
 /public/domain-rate-slots.mjs
+/public/domain-production-prints.mjs
 
 # production
 build/

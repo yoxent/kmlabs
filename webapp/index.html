@@ -4323,17 +4323,6 @@
   /* One finished print on the By color board. Keys are opaque strings built
      from the part, colour, material, and printed words, so two runs that look
      alike only merge when they really are the same job. */
-  function normalizeCompletedPrints(raw) {
-    if (!Array.isArray(raw)) return [];
-    var seen = {};
-    var out = [];
-    raw.forEach(function (key) {
-      if (typeof key !== "string" || !key || seen[key]) return;
-      seen[key] = true;
-      out.push(key);
-    });
-    return out;
-  }
   function normalizeQuote(q) {
     if (!q || typeof q !== "object") return null;
     var socials = quoteSocialList(q);
@@ -15390,15 +15379,8 @@
      Done and the print checkboxes are two views of one fact, so they are kept
      in step whichever moves first: setting Done ticks every print, and ticking
      the last one sets Done. Un-ticking a print on a Done order puts it back to
-     Started, because there is clearly still a piece to make. */
-  function completeAllPrints(q) {
-    var keys = quotePrintKeys(q);
-    if (!keys.length) return false;
-    var before = normalizeCompletedPrints(q.completedPrints);
-    if (before.length === keys.length && keys.every(function (k) { return before.indexOf(k) >= 0; })) return false;
-    q.completedPrints = keys.slice();
-    return true;
-  }
+     Started, because there is clearly still a piece to make.
+     Mutators live in domain-production-prints.mjs. */
   function setProductionStatus(quoteId, value) {
     var q = findRecord(quoteId);
     if (!q) return;
@@ -15407,7 +15389,7 @@
     stampQuoteStatus(q, "production", next);
     /* Choosing Done is a statement that the work is finished, so every print
        is ticked with it. A quote with nothing to tick is left alone. */
-    if (next === "Done") completeAllPrints(q);
+    if (next === "Done") completeAllPrints(q, quotePrintKeys(q));
     if (state.current && state.current.id === q.id && state.current !== q) {
       state.current.productionStatus = q.productionStatus;
       state.current.statusDates = normalizeStatusDates(q.statusDates);
@@ -15465,56 +15447,31 @@
   function quoteHasPrint(q, key) {
     return !!key && normalizeCompletedPrints(q && q.completedPrints).indexOf(key) >= 0;
   }
-  /* One checked print starts the order. Every print for that order finishes it.
-     Unchecking a finished order puts it back to Started, so the calendar chip
-     and the queue both come back. */
-  function applyPrintCompletion(q) {
-    var keys = quotePrintKeys(q);
-    var done = {};
-    normalizeCompletedPrints(q.completedPrints).forEach(function (k) { done[k] = true; });
-    var all = keys.length > 0 && keys.every(function (k) { return done[k]; });
-    var any = keys.some(function (k) { return done[k]; });
-    var status = productionStatusOf(q);
-    if (all) q.productionStatus = "Done";
-    else if (status === "Done") q.productionStatus = "Started";
-    else if (any && status === "Pending") q.productionStatus = "Started";
-    if (q.productionStatus !== status) stampQuoteStatus(q, "production", q.productionStatus);
-  }
   function setProductionPrints(keys, ownerIds, checked) {
     var list = (keys || []).filter(Boolean);
     if (!list.length) return;
+    var today = todayISO();
+    var owners = [];
     (ownerIds || []).forEach(function (id) {
       var q = findRecord(id);
       if (!q) return;
       /* By Color may pass a merged key list; only keys that belong on this
-         order become its colour-set schedule. */
+         order become its colour-set schedule. Minutes are taken before the
+         tick: after completion those pieces read as 0 open. */
+      var allKeys = quotePrintKeys(q);
       var mine = list.filter(function (key) {
-        return quotePrintKeys(q).indexOf(key) >= 0;
+        return allKeys.indexOf(key) >= 0;
       });
       if (!mine.length) mine = list.slice();
-      var setKey = productionSetKey(mine);
-      /* Minutes before the tick: after completion those pieces read as 0 open. */
-      var setMins = minutesForPrintKeys(q, mine);
-      var next = normalizeCompletedPrints(q.completedPrints);
-      mine.forEach(function (key) {
-        var at = next.indexOf(key);
-        if (checked && at < 0) next.push(key);
-        if (!checked && at >= 0) next.splice(at, 1);
+      owners.push({
+        quoteId: id,
+        keys: mine,
+        minutes: minutesForPrintKeys(q, mine),
+        allKeys: allKeys
       });
-      q.completedPrints = next;
-      applyPrintCompletion(q);
-      if (checked) {
-        upsertProductionSetSchedule(q, setKey, todayISO(), setMins, false);
-      } else {
-        clearProductionSetSchedule(q, setKey);
-      }
-      if (state.current && state.current.id === q.id && state.current !== q) {
-        state.current.completedPrints = next.slice();
-        state.current.productionStatus = q.productionStatus;
-        state.current.statusDates = normalizeStatusDates(q.statusDates);
-        state.current.production = normalizeProductionEntries(q.production);
-      }
     });
+    if (!owners.length) return;
+    applyProductionPrints(state, { checked: !!checked, today: today, owners: owners });
     commit();
     renderProduction();
     renderCalendar();

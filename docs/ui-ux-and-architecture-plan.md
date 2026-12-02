@@ -2,7 +2,7 @@
 
 Date: 2026-11-29. Re-measured: 2026-12-02 at `f3e9b4c`; step 3 landed
 `f5b4ec3` (sizes/anchors below re-checked there).
-Status: **Phase 0–1 and Phase 2 steps 1–3 + 5 done; step 4 in progress (schedule + rate-slot state); decision 3 = unbundled; decision 5 stage A done; C after step 7**
+Status: **Phase 0–1 and Phase 2 steps 1–3 + 5 done; step 4 in progress (schedule + rate-slots + production-prints); decision 3 = unbundled; decision 5 stage A done; C after step 7**
 
 > This file exists so a later session can pick this work up after drifting — a
 > live-server fix, a feature request, a week away. Read *Where we are* and
@@ -11,9 +11,10 @@ Status: **Phase 0–1 and Phase 2 steps 1–3 + 5 done; step 4 in progress (sche
 >
 > Decisions 1–5 are taken (3 = native ES modules, no esbuild; 4 = domain after
 > step 5; 5 = section URLs **A → C**). Phase 2 steps 1–3 and **5** are done.
-> Step 4 is **in progress**: `lib/domain-schedule.mjs` and
-> `lib/domain-rate-slots.mjs` (served from `public/`). More domain modules,
-> then step 6 → 7 → C. Spec:
+> Step 4 is **in progress**: `lib/domain-schedule.mjs`,
+> `lib/domain-rate-slots.mjs`, and `lib/domain-production-prints.mjs` (served
+> from `public/`). More domain modules (quote lines, product CRUD, status
+> stamps), then step 6 → 7 → C. Spec:
 > `docs/superpowers/specs/2026-12-02-domain-extraction-design.md`.
 
 ---
@@ -42,9 +43,10 @@ These are the open items. The history under them is only context.
    (shop-model import content-hashed) and imports it into `kmlabs.js`. Plan:
    `docs/superpowers/plans/2026-12-02-phase2-step3-presentation-state.md`.
 4. ~~**Decision 4 / Phase 2 step 5.**~~ Decision 4 closed; **step 5 done
-   2026-12-02.** Step 4 **started 2026-12-02**: schedule delivery-date mutate +
-   rate-slot dirty/open/restore state in domain modules. More mutators still
-   live only in the client.
+   2026-12-02.** Step 4 **in progress**: schedule delivery-date mutate,
+   rate-slot dirty/open/restore state, and production checkbox sync
+   (`lib/domain-production-prints.mjs`) landed 2026-12-02. Quote-line edits,
+   product CRUD, and status-stamp glue still live only in the client.
 5. **Rate-slot dialogs / bars still in the client.** Dirty/open/restore state
    is in `lib/domain-rate-slots.mjs`. Rename/delete/view dialogs and
    `syncRateBar` stay in `webapp/index.html` until step 7 finishes the file
@@ -66,7 +68,8 @@ Morning re-measure 2026-12-02 at `f3e9b4c` (structural table below). Same-day
 landings after that: Phase 1 + `dom` (`856c966`), step 2 unbundled modules
 (`3d19e15`), Stage A section URLs (`f2935a7`), step 3 presentation-state
 (`f5b4ec3`). Sizes below are **at `f5b4ec3`** unless noted. After step 4
-tranche (domain schedule + rate-slots state): `npm test` **670 pass / 670 total**.
+tranches (schedule + rate-slots + production-prints): `npm test` **678 pass /
+678 total**.
 
 | | 2026-11-29 | After step 3 (`f5b4ec3`) |
 |---|---|---|
@@ -373,7 +376,7 @@ Order is by dependency. Do not reorder 1–3.
 | 1 | ~~`dom.js`~~ **`lib/dom.mjs` — done 2026-12-02.** `esc`, `money`, `nf`, `pct`, `minutes`, `stamp`, `roundTo` | Very low | Highest fan-in (`esc` 87), zero deps. Proves the workflow. |
 | 2 | ~~Delete the `export`-stripping from `prebuild.mjs`; serve `shop-model.mjs` as a real module~~ **Done 2026-12-02.** Copies to `public/`; client is `type="module"` | Low | Removes the hack. The model already imports cleanly, and it now holds the rate-slot and markup rules (195 exports). |
 | 3 | ~~`presentation-state.js`~~ **`lib/presentation-state.mjs` — done 2026-12-02.** `createUi`, sort/filter helpers, `productViewSignature`; order/pay/delivery status lists | Low | Read-only, no DOM. Makes the anti-flicker rule visible and testable. |
-| 4 | `domain-*` — inject-state mutators (**in progress**). `domain-schedule` + `domain-rate-slots` landed 2026-12-02; more areas still client-only | Medium | Pattern: pure mutate → client `commit` + render. Spec/plan under `docs/superpowers/`. |
+| 4 | `domain-*` — inject-state mutators (**in progress**). `domain-schedule` + `domain-rate-slots` + `domain-production-prints` landed 2026-12-02; quote lines / product CRUD / status stamps still client-only | Medium | Pattern: pure mutate → client `commit` + render. Spec/plan under `docs/superpowers/`. |
 | 5 | ~~Single commit point~~ **`commit(mutate?)` — done 2026-12-02.** Replaced sync `save()`; same debounce / dirty / push path | Medium | Makes domain functions testable. Spec/plan: `docs/superpowers/specs/2026-12-02-single-commit-point-design.md`, `docs/superpowers/plans/2026-12-02-phase2-step5-single-commit-point.md`. |
 | 6 | `sync/` — the section at line 4986, largely unchanged | Low | Already cohesive; just becomes a file. |
 | 7 | `view/` per tab — one tab per commit, and **rate slots as their own file** | Medium | The bulk, but mechanical once 1–5 exist. |
@@ -392,8 +395,9 @@ Do not split those functions across the three tab files.
 **`esc` was the keystone.** It lives in `lib/dom.mjs` (step 1). Step 2 serves
 `shop-model.mjs` and `dom.mjs` from `public/` without export stripping —
 decision 3 closed as unbundled. Step 3 serves `presentation-state.mjs` the
-same way. Decision 4 closed; step 5 done (`commit`). Step 4 started
-(schedule + rate-slot state). Continue domain modules, then step 6.
+same way. Decision 4 closed; step 5 done (`commit`). Step 4 continues
+(schedule + rate-slots + production-prints landed). More domain modules,
+then step 6.
 
 ### Not doing
 
@@ -452,8 +456,8 @@ after view split. **A landed 2026-12-02**. Orbyn Look remains optional chrome.
 A fresh instance is revision 0 with no orders; if it shows real orders it found
 `.env.local` and you are editing production.
 
-**Baseline to hold:** **670** tests after step 4 tranche (domain schedule +
-rate-slots state). Earlier: 662 after step 5; 660 after step 3. Three
+**Baseline to hold:** **678** tests after production-prints domain. Earlier:
+670 after schedule + rate-slots; 662 after step 5; 660 after step 3. Three
 `inspect-script` cases need `npm run db:copy` when `test-data/shop-copy.json`
 is absent.
 `npm run guard:test` for anything touching the hook. The guard was 10/10 when
@@ -516,13 +520,14 @@ revision claim again.
 
 1. Read *Decisions needed*. Decisions 1–5 are taken (**3 = unbundled**,
    **4 = domain after step 5**, **5 = section URLs A → C**). Steps 1–3 and 5
-   done; step 4 **in progress**.
-2. Run `npm test`. Baseline **670 pass / 670 total**. Also
+   done; step 4 **in progress** (schedule, rate-slots, production-prints).
+2. Run `npm test`. Baseline **678 pass / 678 total**. Also
    `npm run e2e -- e2e/smoke.spec.mjs -g "section URLs"` after routing/boot
    changes.
 3. `git log --oneline -15` and `git status`. Next: more **step 4** domain
-   modules, then **6** (`sync/`), **7** (views + rate-slot UI file), then
-   **C**. Section-URL **A** is live; **C** waits on step 7.
+   modules (quote lines / product CRUD / status stamps), then **6**
+   (`sync/`), **7** (views + rate-slot UI file), then **C**. Section-URL
+   **A** is live; **C** waits on step 7.
 4. Re-measure rather than trust this file's numbers. Methods that match the
    2026-12-02 column:
    - line counts: the `<style>`, `<body>`, and `<script>` slices `prebuild` uses
@@ -539,7 +544,8 @@ revision claim again.
 5. Start at the first unfinished phase.
 
 **The one-line summary if you read nothing else:** Steps 1–3 and 5 done;
-step 4 started (`domain-schedule`, `domain-rate-slots`). Section e2e covers
-all seven paths. Rate-slot **UI** and App Router **C** still wait on step 7.
-OrbynAdmin = look reference only.
+step 4 in progress (`domain-schedule`, `domain-rate-slots`,
+`domain-production-prints`). Section e2e covers all seven paths. Rate-slot
+**UI** and App Router **C** still wait on step 7. OrbynAdmin = look
+reference only.
 **Next:** more domain modules → step 6 → 7 → C.
