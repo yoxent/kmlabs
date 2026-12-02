@@ -26,6 +26,7 @@ out/
 /public/domain-quote-lines.mjs
 /public/domain-colorways.mjs
 /public/domain-products.mjs
+/public/domain-status.mjs
 
 # production
 build/

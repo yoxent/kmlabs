@@ -112,13 +112,13 @@ skip the pull when `pullIsSafe` (unsaved work on this device).
 - When deduplicating rules or docs, keep user-level sources authoritative and prefer meaning over token count.
 - Do not auto-assign rate slots onto existing live quotes; leave that for the shop owner.
 - Prefer tooltips or compact hints over inline copy that shifts quotation line layouts.
-- Keep quotation line unit price read-only and derived from the quote's rate slot; adjust the charged amount via discount (per-piece or total qty), not free-edit unit price.
+- Quotation lines: unit price stays read-only from the quote's rate slot (adjust charged amount via discount, per-piece or total qty); on Save/Update quote, title-case the buyer name.
 - When asked to verify first or not act yet, report findings and wait for explicit go-ahead before editing code or live data.
+- Domain module gap audits must be thorough: first pass against current call sites/use-case, then a second pass across shop tabs/scenarios (Products, Materials, Calculator, Quotation, Customers, Production, Calendar, rate slots, order form); check prebuild exact-name import collisions with existing client helpers; do not stop at the happy-path Products-tab API shape.
+- Finish Phase 2 step 4 leftovers (discounts/print-qty only) before recommending step 6 or later architecture steps.
 - Widen content panels to use available side space so dense tables (e.g. Customers actions) fit without horizontal scrollbars.
-- On Save/Update quote, title-case the buyer name (capitalize each whitespace-separated word).
 - When presenting options for a decision, include your recommendation in the same question.
-- Treat third-party admin templates (e.g. OrbynAdmin) as look-and-shell references only; do not rebase the shop onto them or import unrelated features (auth, invoices, crypto); Look/shell does not close domain extraction, rate-slot UI, or Playwright gaps.
-- Prefer shop section path URLs via History sync first, then real App Router after view split (A → C); skip hash routes.
+- Prefer shop section path URLs via History sync first, then real App Router after view split (A → C); skip hash routes. Treat third-party admin templates (e.g. OrbynAdmin) as Look/shell only — do not rebase onto them or import unrelated features; Look/shell does not close domain extraction, rate-slot UI, or Playwright gaps.
 - Prefer `/sync-docs-then-commit` as the default commit path; use `/commit` only for code-only changes when docs are already correct.
 
 ## Learned Workspace Facts
@@ -134,4 +134,4 @@ skip the pull when `pullIsSafe` (unsaved work on this device).
 - `.superpowers/` is gitignored scratch (including SDD artifacts); do not re-track those files.
 - Production schedule dates are per color-set/item (not one date for the whole quote); checking a line stamps Started and that item's date for the calendar; unchecking clears that item's date.
 - Customers monthly preview buckets by `statusDates.payment["DP paid"]` (unstamped → No DP date); month picker is a dropdown (not ‹ ›); mirrors the four lifetime metrics; sits beside the lifetime summary; stays full-book (ignores Hide completed).
-- Shop client is a `type="module"` app with unbundled `shop-model.mjs` / `dom.mjs` / `section-path.mjs` / `presentation-state.mjs` / flat `lib/domain-*.mjs` (copied to `public/` via prebuild); domain modules peel inject-state mutators (costing stays in shop-model); Stage A section URLs are live with Playwright path smoke; sync persist is `commit(mutate?)`; Phase 2 step 5 done; step 4 in progress (schedule, rate-slots, production-prints, quote-line identity, colorways, products landed; discounts/print-qty / status-stamp glue remain); inventory management is a future module.
+- Shop client is a `type="module"` app with unbundled `shop-model.mjs` / `dom.mjs` / `section-path.mjs` / `presentation-state.mjs` / flat `lib/domain-*.mjs` (copied to `public/` via prebuild; every export auto-imported by exact name — watch binding collisions, e.g. `findCatalogProduct` vs order-form helper); product-array mutators must mutate in place (do not rebind the parameter); catalog lookup export is `findCatalogProduct`. Domain modules peel inject-state mutators (costing stays in shop-model); Stage A section URLs are live with Playwright path smoke; sync persist is `commit(mutate?)`; Phase 2 step 5 done; step 4 almost done (schedule, rate-slots, production-prints, quote-line identity, colorways, products, status landed; discounts/print-qty remain); inventory management is a future module.

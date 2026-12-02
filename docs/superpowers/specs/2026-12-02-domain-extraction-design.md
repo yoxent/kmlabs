@@ -46,11 +46,15 @@ Flat names (prebuild copies `lib/domain-*.mjs` → `public/`):
    owns tombstone `localStorage` + `ui.open`. Order-form catalog lookup uses
    `findOrderCatalogProduct` (no collision with domain export). Spec:
    `docs/superpowers/specs/2026-12-02-domain-products-design.md`.
+7. **`lib/domain-status.mjs`** — stamp / set track status / override date.
+   Spec: `docs/superpowers/specs/2026-12-02-domain-status-design.md`.
+   Production-prints imports shared stamp; Done→prints stays
+   `completeAllPrints`.
 
 ## Later modules
 
-Discounts / print-qty field patches, status milestone stamps — same pattern,
-one cohesive area per commit.
+Discounts / print-qty field patches — same pattern, one cohesive area per
+commit (closes step 4).
 
 ## Out of scope
 

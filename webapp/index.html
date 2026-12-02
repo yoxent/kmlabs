@@ -2932,8 +2932,8 @@
           <div class="card-h">
             <h2>
               <button class="card-toggle" type="button" aria-expanded="true" aria-controls="calc-panel-pricing">
-                <span class="sect-tip">Pricing<span class="sect-tip-box" aria-hidden="true"><span>One-piece cost adds design, hardware, finishing, packaging, and other on top of material, machine time, labor, and failure. Packaging wraps one finished piece. Packing on a quotation is the charge for the whole order.</span><span>Suggested selling price starts from that cost, keeps the target margin after tax, the platform fee, and any promo, and adds the fixed fee. Round price on the product rounds to the nearest whole amount. It is off until checked.</span><span>Wholesale, when it is set, is the ₱5 price minus the wholesale discount. The product card does not show it.</span></span></span>
-                <span class="sub">Target margin and tax</span>
+                <span class="sect-tip">Pricing<span class="sect-tip-box" aria-hidden="true"><span>One-piece cost adds design, hardware, finishing, packaging, and other on top of material, machine time, labor, and failure. Packaging wraps one finished piece. Packing on a quotation is the charge for the whole order.</span><span>Suggested selling price starts from that cost, applies the target markup after tax, the platform fee, and any promo, and adds the fixed fee. Round price on the product rounds to the nearest whole amount. It is off until checked.</span><span>Wholesale, when it is set, is the ₱5 price minus the wholesale discount. The product card does not show it.</span></span></span>
+                <span class="sub">Target markup and tax</span>
                 <span class="chev" aria-hidden="true"></span>
               </button>
             </h2>
@@ -4629,12 +4629,6 @@
     return isCompleted(q) && productionStatusOf(q) === "Done";
   }
 
-  /* First day a status was reached. Pending has none; a jump fills skipped
-     steps with the same day; the calendar can override any stamp. */
-  function stampQuoteStatus(q, track, status) {
-    if (!q) return;
-    q.statusDates = applyStatusProgression(q.statusDates, track, status, todayISO());
-  }
   function syncStatusDateFields(q) {
     [
       ["order", q && q.orderStatus || ORDER_STATUSES[0], qEls.qOrderStatusDate],
@@ -12861,14 +12855,14 @@
       if (!qEls[pair[0]]) return;
       qEls[pair[0]].addEventListener("change", function () {
         var q = ensureCurrentQuote();
-        q[pair[1]] = pair[1] === "productionStatus"
+        var value = pair[1] === "productionStatus"
           ? normalizeProductionStatus(qEls[pair[0]].value)
           : qEls[pair[0]].value;
-        stampQuoteStatus(q, pair[2], q[pair[1]]);
+        setQuoteTrackStatus(q, pair[2], value, todayISO());
         /* The editor's Production dropdown and the board's checkboxes are the
            same state. Done ticks every print here too, so the two never
            disagree about what is finished. */
-        if (pair[1] === "productionStatus" && q.productionStatus === "Done") completeAllPrints(q);
+        if (pair[1] === "productionStatus" && q.productionStatus === "Done") completeAllPrints(q, quotePrintKeys(q));
         syncStatusDateFields(q);
         commit();
         /* The table, the production line, and the day's load all read this
@@ -12881,7 +12875,7 @@
       dateEl.addEventListener("change", function () {
         var q = ensureCurrentQuote();
         var status = pair[1] === "productionStatus" ? productionStatusOf(q) : (q[pair[1]] || "");
-        q.statusDates = overrideStatusDate(q.statusDates, pair[2], status, dateEl.value);
+        overrideQuoteStatusDate(q, pair[2], status, dateEl.value);
         commit();
       });
     });
@@ -15118,8 +15112,7 @@
     var q = findRecord(quoteId);
     if (!q) return;
     var next = normalizeProductionStatus(value);
-    q.productionStatus = next;
-    stampQuoteStatus(q, "production", next);
+    setQuoteTrackStatus(q, "production", next, todayISO());
     /* Choosing Done is a statement that the work is finished, so every print
        is ticked with it. A quote with nothing to tick is left alone. */
     if (next === "Done") completeAllPrints(q, quotePrintKeys(q));

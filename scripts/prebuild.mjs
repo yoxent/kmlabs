@@ -97,6 +97,7 @@ const domainProductionPrintsSource = await readFile("lib/domain-production-print
 const domainQuoteLinesSource = await readFile("lib/domain-quote-lines.mjs", "utf8");
 const domainColorwaysSource = await readFile("lib/domain-colorways.mjs", "utf8");
 const domainProductsSource = await readFile("lib/domain-products.mjs", "utf8");
+const domainStatusSource = await readFile("lib/domain-status.mjs", "utf8");
 const modelHash = createHash("sha256").update(modelSource).digest("hex").slice(0, 12);
 const domHash = createHash("sha256").update(domSource).digest("hex").slice(0, 12);
 const sectionPathHash = createHash("sha256").update(sectionPathSource).digest("hex").slice(0, 12);
@@ -117,6 +118,10 @@ const domainColorwaysHash = createHash("sha256")
   .slice(0, 12);
 const domainProductsHash = createHash("sha256")
   .update(domainProductsSource)
+  .digest("hex")
+  .slice(0, 12);
+const domainStatusHash = createHash("sha256")
+  .update(domainStatusSource)
   .digest("hex")
   .slice(0, 12);
 
@@ -151,6 +156,11 @@ const imports =
     "/domain-products.mjs",
     domainProductsHash,
     exportNames(domainProductsSource),
+  ) +
+  moduleImportBlock(
+    "/domain-status.mjs",
+    domainStatusHash,
+    exportNames(domainStatusSource),
   );
 
 const clientJs = js.replace("/* %%MODULE_IMPORTS%% */", imports);
@@ -186,12 +196,21 @@ await writeFile(
 const domainProductionPrintsPublic = rewriteShopModelImport(
   domainProductionPrintsSource,
   "domain-production-prints.mjs",
-).replace(
-  /from\s+["']\.\/domain-schedule\.mjs["']/,
-  `from ${JSON.stringify("./domain-schedule.mjs?v=" + domainScheduleHash)}`,
-);
+)
+  .replace(
+    /from\s+["']\.\/domain-schedule\.mjs["']/,
+    `from ${JSON.stringify("./domain-schedule.mjs?v=" + domainScheduleHash)}`,
+  )
+  .replace(
+    /from\s+["']\.\/domain-status\.mjs["']/,
+    `from ${JSON.stringify("./domain-status.mjs?v=" + domainStatusHash)}`,
+  );
 if (!domainProductionPrintsPublic.includes("domain-schedule.mjs?v=")) {
   console.error("prebuild: domain-production-prints.mjs must import ./domain-schedule.mjs");
+  process.exit(1);
+}
+if (!domainProductionPrintsPublic.includes("domain-status.mjs?v=")) {
+  console.error("prebuild: domain-production-prints.mjs must import ./domain-status.mjs");
   process.exit(1);
 }
 await writeFile("public/domain-production-prints.mjs", domainProductionPrintsPublic);
@@ -203,6 +222,10 @@ await writeFile(
 );
 /* No shop-model import: catalog list mutators are self-contained. */
 await writeFile("public/domain-products.mjs", domainProductsSource);
+await writeFile(
+  "public/domain-status.mjs",
+  rewriteShopModelImport(domainStatusSource, "domain-status.mjs"),
+);
 await writeFile("app/globals.css", css);
 await writeFile("public/kmlabs.js", clientJs);
 await writeFile(
