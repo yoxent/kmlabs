@@ -658,6 +658,7 @@
   html[data-shop-shell="1"]{--topbar-h:0px}
   html[data-shop-shell="1"] .previewwrap{top:4rem}
   html[data-customers-react="1"] #customersVanillaSurface{display:none !important}
+  html[data-production-react="1"] #productionVanillaSurface{display:none !important}
   /* The rail keeps the sideways scroll for the narrowest screens, where even
      four labels plus More can overflow. It is no longer the only way to reach a
      section, so it no longer has to fit them all. */
@@ -3518,6 +3519,7 @@
 
     <!-- ============ PRODUCTION ============ -->
     <section class="tabpanel" id="panel-production" role="tabpanel" aria-labelledby="tab-production" tabindex="0" hidden>
+      <div id="productionVanillaSurface">
       <div class="cust-summary">
         <div class="cust-stat">
           <div class="lab">Waiting</div>
@@ -3571,6 +3573,7 @@
           <div class="big">Nothing waiting</div>
           <div class="sub2">Every order that still has to be made already has a production date.</div>
         </div>
+      </div>
       </div>
     </section>
 
@@ -6311,18 +6314,24 @@
   /* Soft-C React sidebar calls into the blob instead of remounting via Link. */
   var shopSectionListeners = [];
   var shopUnlockedListeners = [];
-  var shopViews = { customers: null };
-  var shopViewListeners = { customers: [] };
+  var shopViews = { customers: null, production: null };
+  var shopViewListeners = { customers: [], production: [] };
+  /* Calendar → Production focus; device-local, not persisted. */
+  var prodFocusQuoteId = null;
+  /* Bumps on every production snap so React date inputs remount after refuse. */
+  var prodPaintToken = 0;
   function notifyShopView(sectionId) {
-    if (sectionId !== "customers") return;
-    var list = shopViewListeners.customers;
-    var snap = shopViews.customers;
+    var list = shopViewListeners[sectionId] || [];
+    var snap = shopViews[sectionId];
     for (var i = 0; i < list.length; i++) {
       try { list[i](snap); } catch (e) { /* listener faults stay isolated */ }
     }
   }
   function customersReactPeelActive() {
     return document.documentElement.dataset.customersReact === "1";
+  }
+  function productionReactPeelActive() {
+    return document.documentElement.dataset.productionReact === "1";
   }
   function buildCustomersShopView() {
     var snap = customersView(state, ui, {
@@ -6336,6 +6345,35 @@
     }
     shopViews.customers = snap;
     notifyShopView("customers");
+  }
+  function prodFoldMap(kind) {
+    if (kind === "card") return PROD_CARD_CLOSED;
+    if (kind === "mat") return PROD_MAT_CLOSED;
+    if (kind === "product") return PROD_PRODUCT_CLOSED;
+    if (kind === "colors") return PROD_COLOR_CLOSED;
+    if (kind === "colorPanel") return PROD_COLOR_PANEL_CLOSED;
+    if (kind === "colorProduct") return PROD_COLOR_PRODUCT_CLOSED;
+    return null;
+  }
+  function buildProductionShopView() {
+    var snap = productionView(state, ui, {
+      folds: {
+        card: PROD_CARD_CLOSED,
+        mat: PROD_MAT_CLOSED,
+        product: PROD_PRODUCT_CLOSED,
+        colors: PROD_COLOR_CLOSED,
+        colorPanel: PROD_COLOR_PANEL_CLOSED,
+        colorProduct: PROD_COLOR_PRODUCT_CLOSED,
+      },
+      focusQuoteId: prodFocusQuoteId,
+      findProduct: findProduct,
+      findFilament: findFilament,
+      capacityMinutes: capacityMinutes,
+      todayISO: todayISO(),
+    });
+    snap.paintToken = ++prodPaintToken;
+    shopViews.production = snap;
+    notifyShopView("production");
   }
   function notifyShopSection() {
     for (var i = 0; i < shopSectionListeners.length; i++) {
@@ -6380,15 +6418,17 @@
       };
     },
     getView: function (sectionId) {
-      if (sectionId === "customers") return shopViews.customers;
+      if (Object.prototype.hasOwnProperty.call(shopViews, sectionId)) return shopViews[sectionId];
       return null;
     },
     subscribeView: function (sectionId, fn) {
-      if (sectionId !== "customers" || typeof fn !== "function") return function () {};
-      shopViewListeners.customers.push(fn);
-      try { fn(shopViews.customers); } catch (e) { /* listener faults stay isolated */ }
+      if (!Object.prototype.hasOwnProperty.call(shopViewListeners, sectionId) || typeof fn !== "function") {
+        return function () {};
+      }
+      shopViewListeners[sectionId].push(fn);
+      try { fn(shopViews[sectionId]); } catch (e) { /* listener faults stay isolated */ }
       return function () {
-        shopViewListeners.customers = shopViewListeners.customers.filter(function (x) { return x !== fn; });
+        shopViewListeners[sectionId] = shopViewListeners[sectionId].filter(function (x) { return x !== fn; });
       };
     },
     customers: {
@@ -6416,6 +6456,88 @@
       },
       openDemand: function (trigger) { openDemandSummary(trigger || demandEls.info || null); },
       openCost: function (trigger) { openCostBreakdown(trigger || costEls.info || null); },
+    },
+    production: {
+      setSearch: function (text) {
+        ui.prodSearch = String(text || "");
+        var search = document.getElementById("prodSearch");
+        if (search) search.value = ui.prodSearch;
+        renderProduction();
+      },
+      setView: function (view) {
+        ui.prodView = String(view || "waiting");
+        markProdSeg("prodFilter", "data-prod-view", ui.prodView);
+        renderProduction();
+      },
+      setGroup: function (group) {
+        var next = String(group || "owner");
+        ui.prodGroup = next === "material" || next === "color" ? next : "owner";
+        markProdSeg("prodGroup", "data-prod-group", ui.prodGroup);
+        renderProduction();
+      },
+      setShowCompleted: function (on) {
+        ui.prodShowCompleted = !!on;
+        markProdSeg("prodCompleted", "data-prod-completed", ui.prodShowCompleted ? "on" : "off");
+        renderProduction();
+      },
+      setSoonDays: function (n) {
+        var v = parseFloat(n);
+        if (!isFinite(v)) v = DEFAULT_SOON_DAYS;
+        v = Math.min(60, Math.max(0, Math.round(v)));
+        state.inputs.productionSoonDays = v;
+        if (prodEls.soonDays) prodEls.soonDays.value = String(v);
+        commit();
+        renderProduction();
+      },
+      setSort: function (key) {
+        var next = String(key || "");
+        var mode = ui.prodSort || "delivery-asc";
+        var cut = mode.lastIndexOf("-");
+        var curKey = cut < 0 ? "" : mode.slice(0, cut);
+        var curDir = cut < 0 ? "" : mode.slice(cut + 1);
+        /* Bare column key toggles direction; full "key-dir" assigns. */
+        if (next.indexOf("-") >= 0) {
+          ui.prodSort = next;
+        } else {
+          var dir = curKey === next ? (curDir === "asc" ? "desc" : "asc") : (next === "need" ? "desc" : "asc");
+          ui.prodSort = next + "-" + dir;
+        }
+        renderProduction();
+      },
+      setFold: function (kind, key, open) {
+        var map = prodFoldMap(kind);
+        if (!map || key == null || key === "") return;
+        var id = String(key);
+        if (open) delete map[id];
+        else map[id] = true;
+        renderProduction();
+      },
+      setPrints: function (printKeys, ownerIds, checked) {
+        setProductionPrints(printKeys, ownerIds, checked);
+      },
+      setSetDate: function (quoteId, printKeys, value) {
+        if (!setProductionSetDate(quoteId, printKeys, value)) renderProduction();
+      },
+      setEntryDate: function (quoteId, entryId, value) {
+        if (!setProductionDate(quoteId, entryId, value)) renderProduction();
+      },
+      addLegacyDate: function (quoteId) {
+        addProductionDate(quoteId);
+      },
+      removeLegacyDate: function (quoteId, entryId) {
+        removeProductionDate(quoteId, entryId);
+      },
+      setMinutes: function (quoteId, entryId, value) {
+        setProductionMinutes(quoteId, entryId, value);
+      },
+      setProdStatus: function (quoteId, status) {
+        setProductionStatus(quoteId, status);
+      },
+      clearFocus: function () {
+        if (prodFocusQuoteId == null) return;
+        prodFocusQuoteId = null;
+        renderProduction();
+      },
     },
   };
 
@@ -14563,6 +14685,9 @@
   }
 
   function renderProduction() {
+    /* Always notify the React channel before paint/early returns (mirror Customers). */
+    buildProductionShopView();
+    if (productionReactPeelActive()) return;
     if (!prodEls.board) return;
     var all = productionOrders();
     var scheduled = all.filter(quoteHasSchedule).length;
@@ -15468,41 +15593,31 @@
     /* The owner view is one card per order, so the line lands on this customer
        rather than a product buried under a spool. */
     ui.prodGroup = "owner";
-    markProdSeg("prodGroup", "data-prod-group", "owner");
     var view = ui.prodView || "waiting";
     var scheduled = quoteHasSchedule(q);
     if (q.deliveryStatus === "Delivered" || !productionIsOpen(q)) view = "all";
     else if (view === "waiting" && scheduled) view = "scheduled";
     else if (view === "scheduled" && !scheduled) view = "waiting";
     ui.prodView = view;
-    markProdSeg("prodFilter", "data-prod-view", view);
     /* Done or delivered work is only on the board when completed is shown. */
     if (productionBoardFinished(q) && ui.prodShowCompleted === false) {
       ui.prodShowCompleted = true;
-      markProdSeg("prodCompleted", "data-prod-completed", "on");
     }
     var term = String(ui.prodSearch || "").trim().toLowerCase();
     if (term && !productionSearchHit(q, term)) {
       ui.prodSearch = "";
-      var search = document.getElementById("prodSearch");
-      if (search) search.value = "";
     }
+    /* Visibility via view-model before notify — never query React/vanilla board DOM. */
+    var visible = false;
+    var rows = productionVisible();
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].quote && rows[i].quote.id === id) { visible = true; break; }
+    }
+    prodFocusQuoteId = visible ? id : null;
     setTab("production", { focus: false });
     renderProduction();
-    var card = prodEls.board ? prodEls.board.querySelector("[data-prod-row=\"" + id + "\"]") : null;
+    if (!visible) toast("That order is not on the production line");
     var panel = document.getElementById("panel-production");
-    if (!card) {
-      toast("That order is not on the production line");
-      if (panel) panel.focus();
-      return;
-    }
-    if (card instanceof HTMLDetailsElement && !card.open) {
-      card.open = true;
-      delete PROD_CARD_CLOSED[id];
-    }
-    card.classList.add("is-target");
-    card.scrollIntoView({ block: "center" });
-    window.setTimeout(function () { card.classList.remove("is-target"); }, 2200);
     if (panel) panel.focus();
   }
   function renderCalendar() {

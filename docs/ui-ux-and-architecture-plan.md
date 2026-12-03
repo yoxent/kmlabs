@@ -7,12 +7,12 @@
 | Created | 2026-11-29 |
 | Remeasure | 2026-12-02 `f3e9b4c` → `f5b4ec3` |
 | Roadmap rev | **2026-12-03** |
-| Status | P0–1 + P2 steps **1–7a done** + **soft-C done** + **hard-C Customers peel done**; d3=unbundled; d5=**A→soft-C→hard-C**; **NEXT=further hard-C peels** |
-| Specs | `docs/superpowers/specs/2026-12-03-hard-c-view-model-react-design.md` |
-| Last plan | `docs/superpowers/plans/2026-12-03-hard-c-customers.md` |
+| Status | P0–1 + P2 steps **1–7a done** + **soft-C done** + **hard-C Customers + Production peels done**; d3=unbundled; d5=**A→soft-C→hard-C**; **NEXT=further hard-C peels** |
+| Specs | `docs/superpowers/specs/2026-12-03-hard-c-production-design.md` (pattern: `2026-12-03-hard-c-view-model-react-design.md`) |
+| Last plan | `docs/superpowers/plans/2026-12-03-hard-c-production.md` |
 | History | `docs/ui-ux-and-architecture-plan.history.md` |
 
-**NEXT:** Further **hard-C** peels as needed (same **view-model + React dumb UI** pattern; Customers proved it). Soft-C shell hosts the blob.
+**NEXT:** Further **hard-C** peels as needed (same **view-model + React dumb UI** pattern; Customers + Production proved it). Soft-C shell hosts the blob.
 
 ---
 
@@ -23,6 +23,7 @@
 | ~~7a~~ | ~~Rate-slot UI~~ | **Done 2026-12-03.** `lib/view-rate-slots.mjs` / `createRateSlotUi`. Spec/plan under `docs/superpowers/`. |
 | ~~soft-C~~ | ~~Orbyn shell~~ | **Done 2026-12-03.** `(shop)` layout + sidebar/header; `ShopUI` once; `__kmlabsShop` bridge; `#tabbarShell` + vanilla `header.topbar` hidden. |
 | ~~hard-C Customers~~ | ~~First peel~~ | **Done 2026-12-03.** `lib/view-customers.mjs` + `CustomersPanel`; bridge `getView`/`subscribeView`; vanilla `#panel-customers` surface hidden when React active. Demand/cost modals stay blob. |
+| ~~hard-C Production~~ | ~~Second peel~~ | **Done 2026-12-03.** `lib/view-production.mjs` `productionView` + `ProductionPanel`; Calendar `focusQuoteId`; vanilla board hidden when React active. |
 | hard-C | Further section peels | **Next** when justified. Pattern: pure view-model → serialisable snapshot; React paints + intents; blob owns effects. Inventory can join. |
 | e2e | Sparse flows | Path+`setTab` smoke exists; quotation/customers smokes thin; broader flows sparse. |
 | 8 | Quote renderer | `wireQuote`~726 + `drawQuoteCanvas`~457; parity tests; **last**. |
@@ -49,7 +50,7 @@
 | A | History sync; same markup per `/{section}` | **done** |
 | 7a | `view-rate-slots` / `createRateSlotUi` | **done** |
 | soft-C | Orbyn React layout mounts blob | **done 2026-12-03** |
-| hard-C | Peel one section at a time | **in progress** — Customers **done 2026-12-03**; next peel TBD |
+| hard-C | Peel one section at a time | **in progress** — Customers + Production **done 2026-12-03**; next peel TBD |
 | Look | Chrome matches Orbyn shape (floating sidebar brand row, `h-16` header w/ Order form + theme); panel restyle later as needed | chrome **done 2026-12-03**; panels later |
 
 **Why soft-C:** vanilla `view-*`×7 then React under Orbyn = double tax. Soft-C = chrome early; peels when justified. Soft-C ≠ reimplement costing.
@@ -141,7 +142,7 @@ Do not reorder 1–3.
 4. Hook changes: `npm run guard:test` (was 10/10 @ 2026-12-02)
 5. `inspect-script`×3 need `npm run db:copy` if no `test-data/shop-copy.json`
 
-**Baseline hold:** **763** (post hard-C Customers peel; was 749 soft-C → 742 step7a → … → 660 step3).
+**Baseline hold:** **798** (post hard-C Production peel + refuse/paintToken contracts; was 796 Production → 763 Customers → 749 soft-C → … → 660 step3).
 
 ---
 

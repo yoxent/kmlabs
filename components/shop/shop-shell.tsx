@@ -5,6 +5,7 @@ import * as React from "react";
 import { AppHeader } from "@/components/shop/app-header";
 import { AppSidebar } from "@/components/shop/app-sidebar";
 import { CustomersPanel } from "@/components/shop/customers-panel";
+import { ProductionPanel } from "@/components/shop/production-panel";
 import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -72,6 +73,7 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
   const unlocked = useShopUnlocked();
   const section = useShopSection();
   const customersReact = unlocked && section === "customers";
+  const productionReact = unlocked && section === "production";
 
   React.useEffect(() => {
     if (customersReact) {
@@ -84,6 +86,17 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
     };
   }, [customersReact]);
 
+  React.useEffect(() => {
+    if (productionReact) {
+      document.documentElement.dataset.productionReact = "1";
+    } else {
+      delete document.documentElement.dataset.productionReact;
+    }
+    return () => {
+      delete document.documentElement.dataset.productionReact;
+    };
+  }, [productionReact]);
+
   return (
     <TooltipProvider delay={0}>
       <SidebarProvider>
@@ -92,6 +105,7 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
           {unlocked ? <AppHeader /> : null}
           <div className="app-main min-w-0 flex-1 p-3 md:p-4">
             {customersReact ? <CustomersPanel /> : null}
+            {productionReact ? <ProductionPanel /> : null}
             {children}
           </div>
         </SidebarInset>

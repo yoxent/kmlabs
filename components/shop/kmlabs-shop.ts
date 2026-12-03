@@ -19,6 +19,23 @@ export type KmlabsShopBridge = {
     openDemand: (trigger?: Element | null) => void;
     openCost: (trigger?: Element | null) => void;
   };
+  production: {
+    setSearch: (text: string) => void;
+    setView: (view: string) => void;
+    setGroup: (group: string) => void;
+    setShowCompleted: (on: boolean) => void;
+    setSoonDays: (n: number) => void;
+    setSort: (key: string) => void;
+    setFold: (kind: string, key: string, open: boolean) => void;
+    setPrints: (printKeys: string[], ownerIds: string[], checked: boolean) => void;
+    setSetDate: (quoteId: string, printKeys: string[], value: string) => void;
+    setEntryDate: (quoteId: string, entryId: string, value: string) => void;
+    addLegacyDate: (quoteId: string) => void;
+    removeLegacyDate: (quoteId: string, entryId: string) => void;
+    setMinutes: (quoteId: string, entryId: string, value: string | number) => void;
+    setProdStatus: (quoteId: string, status: string) => void;
+    clearFocus: () => void;
+  };
 };
 
 declare global {
