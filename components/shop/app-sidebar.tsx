@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import { SHOP_NAV } from "@/components/shop/shop-nav";
+import { useAppearance } from "@/components/shop/use-appearance";
 import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
 import {
   Sidebar,
@@ -47,10 +48,18 @@ function useShopSection() {
 
 export function AppSidebar() {
   const section = useShopSection();
+  const appearance = useAppearance();
   const { setOpenMobile, isMobile } = useSidebar();
 
   return (
-    <Sidebar collapsible="icon" variant="floating">
+    <Sidebar
+      collapsible={appearance.collapse === "offcanvas" ? "offcanvas" : "icon"}
+      variant={
+        appearance.sidebar === "inset" || appearance.sidebar === "sidebar"
+          ? appearance.sidebar
+          : "floating"
+      }
+    >
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>

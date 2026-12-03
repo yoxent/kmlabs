@@ -86,6 +86,7 @@ export const PREBUILD_MODULES = [
   "lib/view-rate-slots.mjs",
   "lib/view-customers.mjs",
   "lib/view-production.mjs",
+  "lib/view-materials.mjs",
 ];
 
 /* Everything whose change makes the generated output stale: the markup, the
@@ -141,6 +142,7 @@ const syncSource = await readFile("lib/sync.mjs", "utf8");
 const viewRateSlotsSource = await readFile("lib/view-rate-slots.mjs", "utf8");
 const viewCustomersSource = await readFile("lib/view-customers.mjs", "utf8");
 const viewProductionSource = await readFile("lib/view-production.mjs", "utf8");
+const viewMaterialsSource = await readFile("lib/view-materials.mjs", "utf8");
 const modelHash = createHash("sha256").update(modelSource).digest("hex").slice(0, 12);
 const domHash = createHash("sha256").update(domSource).digest("hex").slice(0, 12);
 const sectionPathHash = createHash("sha256").update(sectionPathSource).digest("hex").slice(0, 12);
@@ -175,6 +177,7 @@ const syncHash = createHash("sha256").update(syncSource).digest("hex").slice(0, 
 const viewRateSlotsHash = createHash("sha256").update(viewRateSlotsSource).digest("hex").slice(0, 12);
 const viewCustomersHash = createHash("sha256").update(viewCustomersSource).digest("hex").slice(0, 12);
 const viewProductionHash = createHash("sha256").update(viewProductionSource).digest("hex").slice(0, 12);
+const viewMaterialsHash = createHash("sha256").update(viewMaterialsSource).digest("hex").slice(0, 12);
 
 if (!js.includes("/* %%MODULE_IMPORTS%% */")) {
   console.error("prebuild: shop script is missing /* %%MODULE_IMPORTS%% */");
@@ -221,7 +224,8 @@ const imports =
   moduleImportBlock("/sync.mjs", syncHash, exportNames(syncSource)) +
   moduleImportBlock("/view-rate-slots.mjs", viewRateSlotsHash, exportNames(viewRateSlotsSource)) +
   moduleImportBlock("/view-customers.mjs", viewCustomersHash, exportNames(viewCustomersSource)) +
-  moduleImportBlock("/view-production.mjs", viewProductionHash, exportNames(viewProductionSource));
+  moduleImportBlock("/view-production.mjs", viewProductionHash, exportNames(viewProductionSource)) +
+  moduleImportBlock("/view-materials.mjs", viewMaterialsHash, exportNames(viewMaterialsSource));
 
 const clientJs = js.replace("/* %%MODULE_IMPORTS%% */", imports);
 const version = createHash("sha256").update(clientJs).digest("hex").slice(0, 12);
@@ -364,6 +368,28 @@ if (!viewProductionPublic.includes("presentation-state.mjs?v=")) {
   process.exit(1);
 }
 await writeFile("public/view-production.mjs", viewProductionPublic);
+const viewMaterialsPublic = rewriteShopModelImport(viewMaterialsSource, "view-materials.mjs")
+  .replace(
+    /from\s+["']\.\/dom\.mjs["']/,
+    `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
+  )
+  .replace(
+    /from\s+["']\.\/presentation-state\.mjs["']/,
+    `from ${JSON.stringify("./presentation-state.mjs?v=" + presentationHash)}`,
+  );
+if (!viewMaterialsPublic.includes("shop-model.mjs?v=")) {
+  console.error("prebuild: view-materials.mjs must import ./shop-model.mjs");
+  process.exit(1);
+}
+if (!viewMaterialsPublic.includes("dom.mjs?v=")) {
+  console.error("prebuild: view-materials.mjs must import ./dom.mjs");
+  process.exit(1);
+}
+if (!viewMaterialsPublic.includes("presentation-state.mjs?v=")) {
+  console.error("prebuild: view-materials.mjs must import ./presentation-state.mjs");
+  process.exit(1);
+}
+await writeFile("public/view-materials.mjs", viewMaterialsPublic);
 await writeFile("app/globals.css", css);
 await writeFile("public/kmlabs.js", clientJs);
 await writeFile(

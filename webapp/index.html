@@ -658,6 +658,7 @@
   html[data-shop-shell="1"]{--topbar-h:0px}
   html[data-shop-shell="1"] .previewwrap{top:4rem}
   html[data-customers-react="1"] #customersVanillaSurface{display:none !important}
+  html[data-materials-react="1"] #materialsVanillaSurface{display:none !important}
   html[data-production-react="1"] #productionVanillaSurface{display:none !important}
   /* The rail keeps the sideways scroll for the narrowest screens, where even
      four labels plus More can overflow. It is no longer the only way to reach a
@@ -2967,6 +2968,8 @@
 
     <!-- ============ MATERIALS ============ -->
     <section class="tabpanel" id="panel-materials" role="tabpanel" aria-labelledby="tab-materials" tabindex="0" hidden>
+      <div id="materialsReactHost"></div>
+      <div id="materialsVanillaSurface">
       <div class="products-head">
         <div>
           <h2>Materials</h2>
@@ -2997,6 +3000,7 @@
           <div class="big">No materials match</div>
           <div class="sub2">Try a different name, or clear the search.</div>
         </div>
+      </div>
       </div>
     </section>
 
@@ -6314,10 +6318,13 @@
   /* Soft-C React sidebar calls into the blob instead of remounting via Link. */
   var shopSectionListeners = [];
   var shopUnlockedListeners = [];
-  var shopViews = { customers: null, production: null };
-  var shopViewListeners = { customers: [], production: [] };
+  var shopViews = { customers: null, materials: null, production: null };
+  var shopViewListeners = { customers: [], materials: [], production: [] };
   /* Calendar → Production focus; device-local, not persisted. */
   var prodFocusQuoteId = null;
+  /* Name field mid-edit, and the row Add material should focus. Device-local. */
+  var materialEditingId = "";
+  var materialSelectNameId = "";
   /* Bumps on every production snap so React date inputs remount after refuse. */
   var prodPaintToken = 0;
   function notifyShopView(sectionId) {
@@ -6329,6 +6336,9 @@
   }
   function customersReactPeelActive() {
     return document.documentElement.dataset.customersReact === "1";
+  }
+  function materialsReactPeelActive() {
+    return document.documentElement.dataset.materialsReact === "1";
   }
   function productionReactPeelActive() {
     return document.documentElement.dataset.productionReact === "1";
@@ -6374,6 +6384,15 @@
     snap.paintToken = ++prodPaintToken;
     shopViews.production = snap;
     notifyShopView("production");
+  }
+  function buildMaterialsShopView() {
+    var snap = materialsView(state, ui, {
+      openIds: colorPanelMap(),
+      editingId: materialEditingId,
+      selectNameId: materialSelectNameId,
+    });
+    shopViews.materials = snap;
+    notifyShopView("materials");
   }
   function notifyShopSection() {
     for (var i = 0; i < shopSectionListeners.length; i++) {
@@ -6537,6 +6556,55 @@
         if (prodFocusQuoteId == null) return;
         prodFocusQuoteId = null;
         renderProduction();
+      },
+    },
+    materials: {
+      setSearch: function (text) {
+        ui.materialSearch = String(text == null ? "" : text);
+        var search = document.getElementById("materialSearch");
+        if (search && search.value !== ui.materialSearch) search.value = ui.materialSearch;
+        render();
+      },
+      setSort: function (key) { setMaterialSort(key); },
+      add: function () { addFilament(); },
+      setField: function (id, field, raw) {
+        var fil = findFilament(id);
+        if (!fil || !field) return;
+        readFilamentField(fil, field, raw);
+        rateMarkEdited();
+        commit();
+        render();
+      },
+      blurField: function (id, field) {
+        var fil = findFilament(id);
+        if (materialEditingId) materialEditingId = "";
+        if (!fil || !field) {
+          render();
+          return;
+        }
+        if (field === "name" && !String(fil.name || "").trim()) fil.name = "Material";
+        commit();
+        render();
+      },
+      setEditing: function (id) {
+        var next = String(id || "");
+        if (next === materialEditingId) return;
+        materialEditingId = next;
+        buildMaterialsShopView();
+      },
+      setOpen: function (id, open) {
+        setColorPanelOpen(id, !!open);
+        render();
+      },
+      remove: function (id, trigger) { removeFilamentWithConfirm(id, trigger || null); },
+      openColor: function (materialId, colorId, trigger) {
+        openColorModal(materialId, colorId || null, trigger || null);
+      },
+      removeColor: function (materialId, colorId) { removeMaterialColor(materialId, colorId); },
+      clearSelectName: function () {
+        if (!materialSelectNameId) return;
+        materialSelectNameId = "";
+        buildMaterialsShopView();
       },
     },
   };
@@ -6882,8 +6950,68 @@
     return html;
   }
 
+  function setMaterialSort(key) {
+    var mode = materialSortMode(ui);
+    var cut = mode.lastIndexOf("-");
+    var currentKey = cut < 0 ? "" : mode.slice(0, cut);
+    var currentDir = cut < 0 ? "" : mode.slice(cut + 1);
+    var dir = currentKey === key ? (currentDir === "asc" ? "desc" : "asc") : defaultMaterialSortDir(key);
+    ui.materialSort = key + "-" + dir;
+    render();
+  }
+
+  function addFilament() {
+    var fil = { id: uid("fil"), name: "New material", spoolPrice: 1000, netGrams: 1000 };
+    ui.materialSearch = "";
+    var search = $("#materialSearch");
+    if (search) search.value = "";
+    ensureFilaments().push(fil);
+    materialSelectNameId = fil.id;
+    commit();
+    render();
+    var input = document.getElementById("fil-name-" + fil.id);
+    if (input) { input.focus(); input.select(); }
+  }
+
+  function removeFilamentWithConfirm(id, trigger) {
+    var list = ensureFilaments();
+    if (list.length < 2) return;
+    var fil = findFilament(id);
+    if (!fil) return;
+    var fallback = null;
+    for (var i = 0; i < list.length; i++) if (list[i].id !== id) { fallback = list[i]; break; }
+    if (!fallback) return;
+    var used = materialsUsing(id);
+    openConfirm({
+      trigger: trigger || null,
+      title: "Remove material?",
+      body: used
+        ? "Remove <strong>" + esc(fil.name) + "</strong>? " + used + " material requirement" + (used === 1 ? " uses" : "s use")
+          + " it and will switch to <strong>" + esc(fallback.name) + "</strong>."
+        : "Remove <strong>" + esc(fil.name) + "</strong> from the library?",
+      confirmLabel: "Remove material",
+      onConfirm: function () {
+        state.products.forEach(function (p) {
+          (p.materialRequirements || []).forEach(function (req) {
+            if (req.materialId === id) req.materialId = fallback.id;
+          });
+          (p.parts || []).forEach(function (part) {
+            if (part.materialId === id) part.materialId = fallback.id;
+          });
+        });
+        state.inputs.filaments = ensureFilaments().filter(function (f) { return f.id !== id; });
+        commit();
+        render();
+        toast(fil.name + " removed");
+      }
+    });
+  }
+
   function syncFilamentLibrary() {
     var list = ensureFilaments();
+    state.inputs.pricePerKg = spoolPerGram(list[0]) * 1000;
+    buildMaterialsShopView();
+    if (materialsReactPeelActive()) return;
     syncMaterialSortHeaders();
     var shown = visibleFilaments(list);
     var host = $("#filamentLibrary");
@@ -6921,7 +7049,6 @@
       var rate = row.querySelector("[data-filament-rate]");
       if (rate) rate.textContent = money(spoolPerGram(fil));
     });
-    state.inputs.pricePerKg = spoolPerGram(list[0]) * 1000;
   }
 
   function readFilamentField(fil, field, raw) {
@@ -7016,37 +7143,7 @@
 
       var btn = t.closest("[data-del-filament]");
       if (!btn) return;
-      var id = btn.getAttribute("data-del-filament");
-      var list = ensureFilaments();
-      if (list.length < 2) return;
-      var fil = findFilament(id);
-      if (!fil) return;
-      var fallback = null;
-      for (var i = 0; i < list.length; i++) if (list[i].id !== id) { fallback = list[i]; break; }
-      var used = materialsUsing(id);
-      openConfirm({
-        trigger: btn,
-        title: "Remove material?",
-        body: used
-          ? "Remove <strong>" + esc(fil.name) + "</strong>? " + used + " material requirement" + (used === 1 ? " uses" : "s use")
-            + " it and will switch to <strong>" + esc(fallback.name) + "</strong>."
-          : "Remove <strong>" + esc(fil.name) + "</strong> from the library?",
-        confirmLabel: "Remove material",
-        onConfirm: function () {
-          state.products.forEach(function (p) {
-            (p.materialRequirements || []).forEach(function (req) {
-              if (req.materialId === id) req.materialId = fallback.id;
-            });
-            (p.parts || []).forEach(function (part) {
-              if (part.materialId === id) part.materialId = fallback.id;
-            });
-          });
-          state.inputs.filaments = ensureFilaments().filter(function (f) { return f.id !== id; });
-          commit();
-          render();
-          toast(fil.name + " removed");
-        }
-      });
+      removeFilamentWithConfirm(btn.getAttribute("data-del-filament"), btn);
     });
     /* The swatches are spans, so Enter and Space have to be handled explicitly
        for keyboard users; a click event covers the pointer. */
@@ -7075,27 +7172,11 @@
         if (!(t instanceof Element)) return;
         var btn = t.closest(".th-sort");
         if (!btn) return;
-        var key = btn.getAttribute("data-mat-sort");
-        var mode = materialSortMode(ui);
-        var cut = mode.lastIndexOf("-");
-        var currentKey = cut < 0 ? "" : mode.slice(0, cut);
-        var currentDir = cut < 0 ? "" : mode.slice(cut + 1);
-        var dir = currentKey === key ? (currentDir === "asc" ? "desc" : "asc") : defaultMaterialSortDir(key);
-        ui.materialSort = key + "-" + dir;
-        render();
+        setMaterialSort(btn.getAttribute("data-mat-sort"));
       });
     }
     syncMaterialSortHeaders();
-    $("#btnAddFilament").addEventListener("click", function () {
-      var fil = { id: uid("fil"), name: "New material", spoolPrice: 1000, netGrams: 1000 };
-      ui.materialSearch = "";
-      if (search) search.value = "";
-      ensureFilaments().push(fil);
-      commit();
-      render();
-      var input = document.getElementById("fil-name-" + fil.id);
-      if (input) { input.focus(); input.select(); }
-    });
+    $("#btnAddFilament").addEventListener("click", function () { addFilament(); });
     syncFilamentLibrary();
   }
 

@@ -7,12 +7,12 @@
 | Created | 2026-11-29 |
 | Remeasure | 2026-12-02 `f3e9b4c` → `f5b4ec3` |
 | Roadmap rev | **2026-12-03** |
-| Status | P0–1 + P2 steps **1–7a done** + **soft-C done** + **hard-C Customers + Production peels done**; d3=unbundled; d5=**A→soft-C→hard-C**; **NEXT=further hard-C peels** |
-| Specs | `docs/superpowers/specs/2026-12-03-hard-c-production-design.md` (pattern: `2026-12-03-hard-c-view-model-react-design.md`) |
+| Status | P0–1 + P2 steps **1–7a done** + **soft-C done** + **hard-C Customers + Production + Materials peels done**; d3=unbundled; d5=**A→soft-C→hard-C**; **NEXT=further hard-C peels** |
+| Specs | `docs/superpowers/specs/2026-12-03-hard-c-materials-design.md` (pattern: `2026-12-03-hard-c-view-model-react-design.md`) |
 | Last plan | `docs/superpowers/plans/2026-12-03-hard-c-production.md` |
 | History | `docs/ui-ux-and-architecture-plan.history.md` |
 
-**NEXT:** Further **hard-C** peels as needed (same **view-model + React dumb UI** pattern; Customers + Production proved it). Soft-C shell hosts the blob.
+**NEXT:** Further **hard-C** peels as needed (same **view-model + React dumb UI** pattern; Customers, Production, and Materials proved it). Soft-C shell hosts the blob.
 
 ---
 
@@ -24,7 +24,8 @@
 | ~~soft-C~~ | ~~Orbyn shell~~ | **Done 2026-12-03.** `(shop)` layout + sidebar/header; `ShopUI` once; `__kmlabsShop` bridge; `#tabbarShell` + vanilla `header.topbar` hidden. |
 | ~~hard-C Customers~~ | ~~First peel~~ | **Done 2026-12-03.** `lib/view-customers.mjs` + `CustomersPanel`; bridge `getView`/`subscribeView`; vanilla `#panel-customers` surface hidden when React active. Demand/cost modals stay blob. |
 | ~~hard-C Production~~ | ~~Second peel~~ | **Done 2026-12-03.** `lib/view-production.mjs` `productionView` + `ProductionPanel`; Calendar `focusQuoteId`; vanilla board hidden when React active. |
-| hard-C | Further section peels | **Next** when justified. Pattern: pure view-model → serialisable snapshot; React paints + intents; blob owns effects. Inventory can join. |
+| ~~hard-C Materials~~ | ~~Third peel~~ | **Done 2026-12-03.** `lib/view-materials.mjs` `materialsView` + `MaterialsPanel`; color modal and kg bounds stay blob; vanilla table hidden when React active. |
+| hard-C | Further section peels | **Next** when justified. Pattern: pure view-model → serialisable snapshot; React paints + intents; blob owns effects. Inventory can join. Calendar drag stays out until a peel is justified. |
 | e2e | Sparse flows | Path+`setTab` smoke exists; quotation/customers smokes thin; broader flows sparse. |
 | 8 | Quote renderer | `wireQuote`~726 + `drawQuoteCanvas`~457; parity tests; **last**. |
 | 9 | Bundle | Optional; only if module count hurts. |
@@ -50,7 +51,7 @@
 | A | History sync; same markup per `/{section}` | **done** |
 | 7a | `view-rate-slots` / `createRateSlotUi` | **done** |
 | soft-C | Orbyn React layout mounts blob | **done 2026-12-03** |
-| hard-C | Peel one section at a time | **in progress** — Customers + Production **done 2026-12-03**; next peel TBD |
+| hard-C | Peel one section at a time | **in progress** — Customers + Production + Materials **done 2026-12-03**; next peel TBD |
 | Look | Chrome matches Orbyn shape (floating sidebar brand row, `h-16` header w/ Order form + theme); panel restyle later as needed | chrome **done 2026-12-03**; panels later |
 
 **Why soft-C:** vanilla `view-*`×7 then React under Orbyn = double tax. Soft-C = chrome early; peels when justified. Soft-C ≠ reimplement costing.
@@ -131,18 +132,19 @@ Do not reorder 1–3.
 | `rateIsDirty` | Compare working vs **stored** slot, not last keystroke |
 | `syncFlushOnUnload` | Keep `baseRevision` **and** dirty flag |
 | a11y measure | Accessible name, not `textContent` / `aria-hidden` tips |
+| Rate-tab peel | Portal into the section under `#rateHeader` (`#materialsReactHost`). Mounting in `app-main` puts Update below the table |
 
 ---
 
 ## Verify / resume
 
-1. This file only (not history); next=**further hard-C peels**
+1. This file only (not history); next=**further hard-C peels** (Materials landed 2026-12-03)
 2. `npm test` — re-derive pass count (don’t trust stale numbers)
 3. After routing/shell: `npm run e2e -- e2e/smoke.spec.mjs -g "section URLs"`
 4. Hook changes: `npm run guard:test` (was 10/10 @ 2026-12-02)
 5. `inspect-script`×3 need `npm run db:copy` if no `test-data/shop-copy.json`
 
-**Baseline hold:** **798** (post hard-C Production peel + refuse/paintToken contracts; was 796 Production → 763 Customers → 749 soft-C → … → 660 step3).
+**Baseline hold:** **819** (post theme-driven sidebar + Materials peel; was 812 Materials → 798 Production → 763 Customers → 749 soft-C → … → 660 step3).
 
 ---
 

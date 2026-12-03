@@ -75,6 +75,15 @@ export const test = base.extend({
   },
 });
 
+/** Materials hard-C: vanilla `#panel-materials` surface may stay hidden; React peel is the UI. */
+export async function expectMaterialsSection(page) {
+  await expect(page.locator("body")).toHaveAttribute("data-tab", "materials");
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/materials");
+  await expect(page.locator("html")).toHaveAttribute("data-materials-react", "1");
+  await expect(page.locator("[data-materials-panel]")).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search materials" })).toBeVisible();
+}
+
 /** Customers hard-C: vanilla `#panel-customers` surface may stay hidden; React peel is the UI. */
 export async function expectCustomersSection(page) {
   await expect(page.locator("body")).toHaveAttribute("data-tab", "customers");

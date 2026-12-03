@@ -8,7 +8,7 @@
    They run against the PGlite copy on its own port, so nothing here touches the
    live shop. */
 
-import { test, expect, openQuotation, openCustomers, expectCustomersSection } from "./fixtures.mjs";
+import { test, expect, openQuotation, openCustomers, expectCustomersSection, expectMaterialsSection } from "./fixtures.mjs";
 
 test.describe("quotation", () => {
   test("a saved quote keeps its buyer and its number", async ({ page }) => {
@@ -96,6 +96,8 @@ test.describe("section URLs", () => {
       await expect(page.locator("#appRoot")).toBeVisible();
       if (section === "customers") {
         await expectCustomersSection(page);
+      } else if (section === "materials") {
+        await expectMaterialsSection(page);
       } else {
         await expect(page.locator(`#panel-${section}`)).toBeVisible();
         await expect(page.locator("body")).toHaveAttribute("data-tab", section);
@@ -125,6 +127,8 @@ test.describe("section URLs", () => {
       await page.evaluate((id) => window.KM.setTab(id), section);
       if (section === "customers") {
         await expectCustomersSection(page);
+      } else if (section === "materials") {
+        await expectMaterialsSection(page);
       } else {
         await expect(page.locator(`#panel-${section}`)).toBeVisible();
         await expect(page.locator("body")).toHaveAttribute("data-tab", section);

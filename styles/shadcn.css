@@ -138,6 +138,10 @@
   right: max(1.5rem, env(safe-area-inset-right));
   bottom: max(1.5rem, env(safe-area-inset-bottom));
 }
+html[data-content="centered"] .app-main {
+  width: min(100%, 80rem);
+  margin-inline: auto;
+}
 @media (max-width: 1020px) {
   body:not([data-tab="products"]):not([data-tab="materials"]):not([data-tab="quotation"]):not([data-tab="customers"]) .back-to-top {
     bottom: calc(64px + 12px + env(safe-area-inset-bottom, 0px));

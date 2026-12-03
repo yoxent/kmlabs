@@ -3,46 +3,17 @@
 import * as React from "react";
 
 import { shopNavTitle } from "@/components/shop/shop-nav";
+import { ThemeCustomizer } from "@/components/shop/theme-customizer";
+import { useAppearance } from "@/components/shop/use-appearance";
 import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
 import { Button } from "@/components/ui/button";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+import { patchAppearance } from "@/lib/appearance.mjs";
 import { cn } from "@/lib/utils";
-
-const THEME_KEY = "kmlabs-theme";
-type ThemePref = "light" | "dark" | "system";
-
-function readThemePref(): ThemePref {
-  try {
-    const stored = localStorage.getItem(THEME_KEY);
-    if (stored === "light" || stored === "dark" || stored === "system") {
-      return stored;
-    }
-  } catch {
-    /* ignore */
-  }
-  return "system";
-}
-
-function applyThemePref(pref: ThemePref) {
-  const dark =
-    pref === "dark"
-      ? true
-      : pref === "light"
-        ? false
-        : window.matchMedia("(prefers-color-scheme: dark)").matches;
-  document.documentElement.classList.toggle("dark", dark);
-  document.documentElement.style.colorScheme = dark ? "dark" : "light";
-  document.querySelectorAll("[data-theme-value]").forEach((el) => {
-    el.setAttribute(
-      "aria-pressed",
-      el.getAttribute("data-theme-value") === pref ? "true" : "false",
-    );
-  });
-}
 
 export function AppHeader() {
   const [section, setSection] = React.useState("products");
-  const [theme, setTheme] = React.useState<ThemePref>("system");
+  const appearance = useAppearance();
 
   React.useEffect(() => {
     const shop = getKmlabsShop();
@@ -65,28 +36,6 @@ export function AppHeader() {
       obs.disconnect();
     };
   }, []);
-
-  React.useEffect(() => {
-    const pref = readThemePref();
-    setTheme(pref);
-    applyThemePref(pref);
-    const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const onScheme = () => {
-      if (readThemePref() === "system") applyThemePref("system");
-    };
-    mq.addEventListener("change", onScheme);
-    return () => mq.removeEventListener("change", onScheme);
-  }, []);
-
-  const setThemePref = (next: ThemePref) => {
-    try {
-      localStorage.setItem(THEME_KEY, next);
-    } catch {
-      /* ignore */
-    }
-    setTheme(next);
-    applyThemePref(next);
-  };
 
   return (
     <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
@@ -123,19 +72,20 @@ export function AppHeader() {
               key={value}
               type="button"
               data-theme-value={value}
-              aria-pressed={theme === value}
+              aria-pressed={appearance.mode === value}
               className={cn(
                 "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                theme === value
+                appearance.mode === value
                   ? "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:text-foreground",
               )}
-              onClick={() => setThemePref(value)}
+              onClick={() => patchAppearance({ mode: value })}
             >
               {label}
             </button>
           ))}
         </div>
+        <ThemeCustomizer />
       </div>
     </header>
   );

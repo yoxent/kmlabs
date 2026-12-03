@@ -24,6 +24,7 @@
 | 2026-12-03 soft-C | `(shop)` layout + Orbyn-shaped sidebar/header; `ShopUI` once; `__kmlabsShop` bridge; `#tabbarShell` hidden under `data-shop-shell` |
 | 2026-12-03 hard-C Customers | First peel: `customersView` + React `CustomersPanel`; `__kmlabsShop` view channel; unlock-gated mount in `ShopShell`; project-wide view-model + dumb UI pattern named |
 | 2026-12-03 hard-C Production | Second peel: `productionView` + React `ProductionPanel`; Calendar `focusQuoteId`; vanilla board hidden when React active |
+| 2026-12-03 hard-C Materials | Third peel: `materialsView` + React `MaterialsPanel`; color modal, kg bounds, and remove-confirm stay blob |
 | 2026-12-03 Look chrome | Floating sidebar brand (logo + KMLabs + tagline); `AppHeader` `h-16` with Order form + theme; hide vanilla `header.topbar` under `data-shop-shell` |
 
 ---

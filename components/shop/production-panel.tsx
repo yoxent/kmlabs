@@ -437,6 +437,12 @@ function FoldDetails({
   const foldKind = foldKindFor(node);
   const foldKey = foldKeyFor(node);
   const open = node.open !== false;
+  const bar =
+    node.kind === "card" ||
+    node.kind === "color-panel" ||
+    node.kind === "color-product" ||
+    node.kind === "mat-panel" ||
+    node.kind === "product-panel";
 
   return (
     <details
@@ -452,11 +458,16 @@ function FoldDetails({
         production.setFold(foldKind, foldKey, el.open);
       }}
     >
-      <summary className="flex cursor-pointer list-none items-start gap-2 [&::-webkit-details-marker]:hidden">
+      <summary
+        className={cn(
+          "flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden",
+          bar && "min-h-9",
+        )}
+      >
         <span
           aria-hidden
           className={cn(
-            "mt-1 inline-block text-muted-foreground transition-transform",
+            "inline-block text-muted-foreground transition-transform",
             open && "rotate-90",
           )}
         >
@@ -689,11 +700,11 @@ function ProdNodeView({ node }: { node: ProdNode }) {
       <FoldDetails
         node={node}
         className={cn(
-          "rounded-xl border border-border bg-card",
+          "rounded-xl border border-border bg-card p-1",
           node.done && "opacity-80",
         )}
         summary={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 pr-2">
             <span className="inline-flex items-center gap-2 font-semibold">
               <i
                 aria-hidden
@@ -727,9 +738,9 @@ function ProdNodeView({ node }: { node: ProdNode }) {
     return (
       <FoldDetails
         node={node}
-        className="rounded-xl border border-border bg-card"
+        className="rounded-xl border border-border bg-card p-1"
         summary={
-          <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 pr-2">
             <div>
               <div className="font-semibold">{node.title}</div>
               <div className="text-xs text-muted-foreground">
@@ -753,11 +764,11 @@ function ProdNodeView({ node }: { node: ProdNode }) {
     return (
       <FoldDetails
         node={node}
-        className="rounded-xl border border-border bg-card"
+        className="rounded-xl border border-border bg-card p-1"
         summary={
-          <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 pr-2">
             <div>
-              <div className="text-base font-semibold">{node.title}</div>
+              <div className="font-semibold">{node.title}</div>
               <div className="text-xs text-muted-foreground">
                 {node.productCount === 1
                   ? "1 product"
@@ -779,7 +790,7 @@ function ProdNodeView({ node }: { node: ProdNode }) {
     return (
       <FoldDetails
         node={node}
-        className="rounded-lg border border-border/70 bg-muted/20"
+        className="rounded-lg border border-border/70 bg-muted/20 p-1"
         summary={
           <div className="flex flex-wrap items-baseline gap-2">
             <span className="font-semibold">{node.title}</span>
@@ -885,7 +896,7 @@ function ProdNodeView({ node }: { node: ProdNode }) {
         )}
         dataAttrs={{ "data-prod-row": node.quoteId }}
         summary={
-          <div className="flex flex-wrap items-start justify-between gap-2 pr-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 pr-2">
             <div>
               <div className="font-semibold">{node.buyer}</div>
               <div className="font-mono text-xs text-muted-foreground">

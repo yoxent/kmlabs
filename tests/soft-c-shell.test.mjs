@@ -40,7 +40,14 @@ test("AppSidebar uses floating Orbyn brand shape", async () => {
     new URL("../components/shop/app-sidebar.tsx", import.meta.url),
     "utf8",
   );
-  assert.match(src, /variant="floating"/);
+  const appearance = await readFile(
+    new URL("../lib/appearance.mjs", import.meta.url),
+    "utf8",
+  );
+  assert.match(src, /useAppearance/);
+  assert.match(src, /appearance\.sidebar === "inset" \|\| appearance\.sidebar === "sidebar"/);
+  assert.match(src, /: "floating"/);
+  assert.match(appearance, /sidebar:\s*"floating"/);
   assert.match(src, /size="lg"/);
   assert.match(src, /KMLabs/);
 });

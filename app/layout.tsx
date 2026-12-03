@@ -1,11 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import "./globals.css";
-import { Inter } from "next/font/google";
+import { Inter, Geist, Geist_Mono } from "next/font/google";
 import { cn } from "@/lib/utils";
+import { appearanceBootSource } from "@/lib/appearance.mjs";
 import { ScrollToTop } from "@/components/scroll-to-top";
 
 const inter = Inter({subsets:['latin'],variable:'--font-sans'});
+const geist = Geist({ subsets: ["latin"], variable: "--font-geist" });
+const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
 
 export const metadata: Metadata = {
   title: "KMLabs",
@@ -19,10 +22,10 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={cn("font-sans", inter.variable)} suppressHydrationWarning>
+    <html lang="en" className={cn("font-sans", inter.variable, geist.variable, geistMono.variable)} suppressHydrationWarning>
       <body>
         <Script id="kmlabs-theme" strategy="beforeInteractive">
-          {`(function(){try{var t=localStorage.getItem("kmlabs-theme")||"system";var d=t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);var h=document.documentElement;h.classList.toggle("dark",d);h.style.colorScheme=d?"dark":"light";}catch(e){}})();`}
+          {appearanceBootSource()}
         </Script>
         {children}
         <ScrollToTop />
