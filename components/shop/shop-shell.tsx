@@ -7,6 +7,7 @@ import { AppSidebar } from "@/components/shop/app-sidebar";
 import { CustomersPanel } from "@/components/shop/customers-panel";
 import { MaterialsPanel } from "@/components/shop/materials-panel";
 import { ProductionPanel } from "@/components/shop/production-panel";
+import { ProductsPanel } from "@/components/shop/products-panel";
 import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
 import { bindAppearance } from "@/lib/appearance.mjs";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -79,6 +80,7 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
   const customersReact = unlocked && section === "customers";
   const materialsReact = unlocked && section === "materials";
   const productionReact = unlocked && section === "production";
+  const productsReact = unlocked && section === "products";
 
   React.useEffect(() => {
     if (customersReact) {
@@ -113,6 +115,17 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
     };
   }, [productionReact]);
 
+  React.useEffect(() => {
+    if (productsReact) {
+      document.documentElement.dataset.productsReact = "1";
+    } else {
+      delete document.documentElement.dataset.productsReact;
+    }
+    return () => {
+      delete document.documentElement.dataset.productsReact;
+    };
+  }, [productsReact]);
+
   return (
     <TooltipProvider delay={0}>
       <SidebarProvider>
@@ -123,6 +136,7 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
             {customersReact ? <CustomersPanel /> : null}
             {materialsReact ? <MaterialsPanel /> : null}
             {productionReact ? <ProductionPanel /> : null}
+            {productsReact ? <ProductsPanel /> : null}
             {children}
           </div>
         </SidebarInset>

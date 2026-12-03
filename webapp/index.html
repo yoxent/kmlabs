@@ -660,6 +660,7 @@
   html[data-customers-react="1"] #customersVanillaSurface{display:none !important}
   html[data-materials-react="1"] #materialsVanillaSurface{display:none !important}
   html[data-production-react="1"] #productionVanillaSurface{display:none !important}
+  html[data-products-react="1"] #productsVanillaSurface{display:none !important}
   /* The rail keeps the sideways scroll for the narrowest screens, where even
      four labels plus More can overflow. It is no longer the only way to reach a
      section, so it no longer has to fit them all. */
@@ -3006,6 +3007,7 @@
 
     <!-- ============ PRODUCTS ============ -->
     <section class="tabpanel" id="panel-products" role="tabpanel" aria-labelledby="tab-products" tabindex="0">
+      <div id="productsVanillaSurface">
       <div class="products-head">
         <div>
           <h2>Products</h2>
@@ -3042,6 +3044,7 @@
           <div class="text-list" id="textList"></div>
         </div>
       </section>
+      </div>
     </section>
 
     <!-- ============ QUOTATION ============ -->
@@ -6318,13 +6321,18 @@
   /* Soft-C React sidebar calls into the blob instead of remounting via Link. */
   var shopSectionListeners = [];
   var shopUnlockedListeners = [];
-  var shopViews = { customers: null, materials: null, production: null };
-  var shopViewListeners = { customers: [], materials: [], production: [] };
+  var shopViews = { customers: null, materials: null, production: null, products: null };
+  var shopViewListeners = { customers: [], materials: [], production: [], products: [] };
   /* Calendar → Production focus; device-local, not persisted. */
   var prodFocusQuoteId = null;
   /* Name field mid-edit, and the row Add material should focus. Device-local. */
   var materialEditingId = "";
   var materialSelectNameId = "";
+  /* Product name focus after add/duplicate. Device-local. */
+  var productSelectNameId = "";
+  var productsTextsOpen = true;
+  var productsTextDraft = "";
+  var productsTextDraftBad = false;
   /* Bumps on every production snap so React date inputs remount after refuse. */
   var prodPaintToken = 0;
   function notifyShopView(sectionId) {
@@ -6342,6 +6350,9 @@
   }
   function productionReactPeelActive() {
     return document.documentElement.dataset.productionReact === "1";
+  }
+  function productsReactPeelActive() {
+    return document.documentElement.dataset.productsReact === "1";
   }
   function buildCustomersShopView() {
     var snap = customersView(state, ui, {
@@ -6393,6 +6404,17 @@
     });
     shopViews.materials = snap;
     notifyShopView("materials");
+  }
+  function buildProductsShopView() {
+    var snap = productsView(state, ui, {
+      rates: tabRates(),
+      selectNameId: productSelectNameId,
+      textsOpen: productsTextsOpen,
+      textDraft: productsTextDraft,
+      textDraftBad: productsTextDraftBad,
+    });
+    shopViews.products = snap;
+    notifyShopView("products");
   }
   function notifyShopSection() {
     for (var i = 0; i < shopSectionListeners.length; i++) {
@@ -6606,6 +6628,144 @@
         materialSelectNameId = "";
         buildMaterialsShopView();
       },
+    },
+    products: {
+      setSearch: function (text) {
+        ui.search = String(text == null ? "" : text);
+        var search = document.getElementById("search");
+        if (search && search.value !== ui.search) search.value = ui.search;
+        renderProducts(tabRates());
+      },
+      toggleSort: function () {
+        ui.productSort = ui.productSort === "za" ? "az" : "za";
+        syncProductSortButton();
+        renderProducts(tabRates());
+      },
+      toggleFoldAll: function () {
+        var items = visibleProducts();
+        if (!items.length) return;
+        var expand = items.some(function (p) { return !ui.open[p.id]; });
+        items.forEach(function (p) {
+          if (expand) ui.open[p.id] = true;
+          else delete ui.open[p.id];
+        });
+        renderProducts(tabRates());
+      },
+      setOpen: function (id, open) {
+        if (!id) return;
+        if (open) ui.open[id] = true;
+        else delete ui.open[id];
+        renderProducts(tabRates());
+      },
+      add: function () { addProductFromUi(); },
+      duplicate: function (id) { duplicateProduct(id); },
+      remove: function (id, trigger) { removeProductWithConfirm(id, trigger || null); },
+      copyQuote: function (id) { copyQuote(id); },
+      setField: function (path, raw) { applyReactProductField(path, raw); },
+      addOther: function (productId) {
+        var oprod = findProduct(productId);
+        if (!oprod) return;
+        if (!Array.isArray(oprod.otherCosts)) oprod.otherCosts = [];
+        oprod.otherCosts.push(blankOtherCost());
+        ui.open[oprod.id] = true;
+        rateMarkEdited();
+        commit();
+        render();
+      },
+      removeOther: function (productId, lineId) {
+        var oprod = findProduct(productId);
+        if (!oprod || !Array.isArray(oprod.otherCosts) || oprod.otherCosts.length <= 1) return;
+        oprod.otherCosts = oprod.otherCosts.filter(function (line) { return line.id !== lineId; });
+        syncOtherTotal(oprod);
+        rateMarkEdited();
+        commit();
+        render();
+      },
+      addLine: function (productId) {
+        var prod = findProduct(productId);
+        if (!prod) return;
+        addPairedLine(prod, "New print", 5, 30);
+        ui.open[prod.id] = true;
+        commit();
+        render();
+        toast("Print added");
+      },
+      removeLine: function (productId, reqId, partId, index, trigger) {
+        var target = findProduct(productId);
+        if (!target) return;
+        var label = "this line";
+        if (reqId) {
+          var req = findMaterial(target, reqId);
+          if (req && req.label) label = req.label;
+        } else if (partId) {
+          var part = findPart(target, partId);
+          if (part && part.name) label = part.name;
+        }
+        openConfirm({
+          trigger: trigger || null,
+          title: "Delete line?",
+          body: "Delete <strong>" + esc(label) + "</strong> from <strong>" + esc(target.name) + "</strong>?",
+          confirmLabel: "Delete line",
+          onConfirm: function () {
+            var live = findProduct(productId);
+            if (!live) return;
+            if (!removePairedLine(live, index)) return;
+            commit();
+            render();
+            toast("Line deleted");
+          }
+        });
+      },
+      moveLine: function (productId, index, dir) {
+        var mm = findProduct(productId);
+        if (!mm) return;
+        if (movePairedLine(mm, index, dir)) { commit(); render(); }
+      },
+      clearSelectName: function () {
+        if (!productSelectNameId) return;
+        productSelectNameId = "";
+        buildProductsShopView();
+      },
+      setTextsOpen: function (open) {
+        productsTextsOpen = !!open;
+        buildProductsShopView();
+      },
+      setTextDraft: function (text) {
+        productsTextDraft = String(text == null ? "" : text);
+        productsTextDraftBad = false;
+        buildProductsShopView();
+      },
+      addText: function () {
+        var result = addTextPreset(ensureTexts(), productsTextDraft);
+        if (result.added) {
+          state.texts = result.texts;
+          productsTextDraft = "";
+          productsTextDraftBad = false;
+          commit();
+          renderTexts();
+          buildProductsShopView();
+          toast("Text added");
+          return;
+        }
+        productsTextDraftBad = true;
+        buildProductsShopView();
+        toast(textRefusalReason(result.reason));
+      },
+      setText: function (id, text) {
+        var preset = findTextPresetById(id);
+        if (!preset) return;
+        var problem = textRowProblem(preset, text);
+        if (problem) {
+          toast(textRefusalReason(problem));
+          buildProductsShopView();
+          return;
+        }
+        preset.text = String(text || "");
+        commit();
+        renderTexts();
+        buildProductsShopView();
+      },
+      removeText: function (id) { removeTextPreset(id); buildProductsShopView(); },
     },
   };
 
@@ -7832,6 +7992,10 @@
      rebuild takes the caret with it (`captureFieldFocus` knows a preset row),
      so continuing to type never lands in a different phrase. */
   function renderTexts() {
+    if (productsReactPeelActive()) {
+      buildProductsShopView();
+      return;
+    }
     var host = $("#textList");
     if (!host) return;
     var list = textPresetsByName(ensureTexts());
@@ -8215,9 +8379,12 @@
   }
 
   function renderProducts(c) {
+    syncProductFoldButton();
+    syncProductSortButton();
+    buildProductsShopView();
+    if (productsReactPeelActive()) return;
     var list = $("#plist");
     if (!list) return;
-    syncProductFoldButton();
     var sig = productViewSignature(
       ui,
       visibleProducts(),
@@ -9216,19 +9383,22 @@
     var result = applyDuplicateProduct(id, copy);
     if (!result.ok) return;
     ui.open[copy.id] = true;
+    productSelectNameId = copy.id;
     commit();
     render();
-    var nameInput = document.querySelector("[data-field=\"product:" + copy.id + ":name\"]");
-    if (nameInput) {
-      var card = nameInput.closest(".prod");
-      if (card && card.scrollIntoView) card.scrollIntoView({ block: "nearest", behavior: "smooth" });
-      nameInput.focus();
-      nameInput.select();
+    if (!productsReactPeelActive()) {
+      var nameInput = document.querySelector("[data-field=\"product:" + copy.id + ":name\"]");
+      if (nameInput) {
+        var card = nameInput.closest(".prod");
+        if (card && card.scrollIntoView) card.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        nameInput.focus();
+        nameInput.select();
+      }
     }
     toast("Duplicated as " + copy.name);
   }
 
-  $("#btnAddProduct").addEventListener("click", function () {
+  function addProductFromUi() {
     var p = {
       id: uid("p"), name: "_New product",
       laborCost: DEFAULT_NEW_PRODUCT_LABOR, laborBasis: "per_unit", roundPrice: true,
@@ -9243,9 +9413,198 @@
     var added = applyAddProduct(p);
     if (!added.ok) return;
     ui.open[p.id] = true;
+    productSelectNameId = p.id;
     commit(); render();
-    var nameInput = document.querySelector("[data-field=\"product:" + p.id + ":name\"]");
-    if (nameInput) { nameInput.focus(); nameInput.select(); }
+    if (!productsReactPeelActive()) {
+      var nameInput = document.querySelector("[data-field=\"product:" + p.id + ":name\"]");
+      if (nameInput) { nameInput.focus(); nameInput.select(); }
+    }
+  }
+
+  function removeProductWithConfirm(id, trigger) {
+    var prodRec = findProduct(id);
+    if (!prodRec) return;
+    var pname = prodRec.name;
+    var partCount = prodRec.parts.length;
+    var materialCount = Array.isArray(prodRec.materialRequirements) ? prodRec.materialRequirements.length : 0;
+    var counts = [];
+    if (materialCount) counts.push(materialCount + " material" + (materialCount === 1 ? "" : "s"));
+    if (partCount) counts.push(partCount + " print" + (partCount === 1 ? "" : "s"));
+    openConfirm({
+      trigger: trigger || null,
+      title: "Delete product?",
+      body: "Delete <strong>" + esc(pname) + "</strong>"
+        + (counts.length ? " and its " + counts.join(" and ") : "")
+        + "?",
+      confirmLabel: "Delete product",
+      confirmText: "DELETE",
+      onConfirm: function () {
+        var result = applyRemoveProduct(id);
+        if (!result.ok) return;
+        delete ui.open[id];
+        rememberDeletedProduct(result.deletedId);
+        commit(); render();
+        toast("Product deleted");
+      }
+    });
+  }
+
+  function applyReactProductField(path, raw) {
+    if (!path) return;
+    var bits = String(path).split(":");
+    var value = raw == null ? "" : String(raw);
+
+    if (bits[0] === "product" && bits.length === 3) {
+      var prod = findProduct(bits[1]);
+      if (!prod) return;
+      if (bits[2] === "name") {
+        prod.name = value;
+        rateMarkEdited();
+        commit();
+        renderProducts(tabRates());
+        return;
+      }
+      if (bits[2] === "showInOrderForm") {
+        prod.showInOrderForm = value === "1" || value === "true";
+        commit();
+        renderProducts(tabRates());
+        return;
+      }
+      if (bits[2] === "roundPrice") {
+        prod.roundPrice = value === "1" || value === "true";
+        commit();
+        refreshProductNumbers(tabRates());
+        buildProductsShopView();
+        return;
+      }
+      if (bits[2] === "laborBasis") {
+        if (value !== "per_unit" && value !== "per_batch") return;
+        prod.laborBasis = value;
+        rateMarkEdited();
+        commit();
+        refreshProductNumbers(tabRates());
+        buildProductsShopView();
+        return;
+      }
+      if (bits[2] === "printerId") {
+        var knownPrinter = printersFromInputs(state.inputs).some(function (printer) { return printer.id === value; });
+        if (!knownPrinter) return;
+        prod.printerId = value;
+        rateMarkEdited();
+        commit();
+        refreshProductNumbers(tabRates());
+        buildProductsShopView();
+        return;
+      }
+      if (bits[2] === "laborCost" || bits[2] === "design" || bits[2] === "hardware"
+          || bits[2] === "finishing" || bits[2] === "packaging") {
+        prod[bits[2]] = nonNeg(value);
+        rateMarkEdited();
+        commit();
+        refreshProductNumbers(tabRates());
+        buildProductsShopView();
+        return;
+      }
+      if (bits[2] === "batchQuantity" || bits[2] === "successfulQuantity") {
+        var plan = batchPlan(prod);
+        if (bits[2] === "batchQuantity") {
+          var nextQty = Math.max(1, Math.round(num(value, plan.planned)));
+          if (!isFinite(nextQty) || nextQty < 1) nextQty = 1;
+          var full = prod.successfulQuantity == null || Number(prod.successfulQuantity) === plan.planned;
+          prod.batchQuantity = nextQty;
+          prod.successfulQuantity = full ? nextQty : Math.min(nextQty, Math.max(0, Math.round(num(prod.successfulQuantity, nextQty))));
+        } else {
+          var nextOk = Math.round(num(value, plan.planned));
+          if (!isFinite(nextOk) || nextOk < 0) nextOk = 0;
+          if (nextOk > plan.planned) nextOk = plan.planned;
+          prod.successfulQuantity = nextOk;
+        }
+        rateMarkEdited();
+        commit();
+        refreshProductNumbers(tabRates());
+        buildProductsShopView();
+        return;
+      }
+      return;
+    }
+
+    if (bits[0] === "other" && bits.length === 4) {
+      var oprod2 = findProduct(bits[1]);
+      if (!oprod2) return;
+      var oline = findOtherCost(oprod2, bits[2]);
+      if (!oline) return;
+      if (bits[3] === "name") {
+        oline.name = value;
+        if (!oprod2.otherCostNames || typeof oprod2.otherCostNames !== "object") oprod2.otherCostNames = {};
+        oprod2.otherCostNames[oline.id] = value;
+      }
+      if (bits[3] === "amount") {
+        oline.amount = nonNeg(value);
+        syncOtherTotal(oprod2);
+      }
+      rateMarkEdited();
+      commit();
+      refreshProductNumbers(tabRates());
+      buildProductsShopView();
+      return;
+    }
+
+    if (bits[0] === "material" && bits.length === 4) {
+      var mprod = findProduct(bits[1]);
+      if (!mprod) return;
+      var req = findMaterial(mprod, bits[2]);
+      if (!req) return;
+      if (bits[3] === "label") {
+        mirrorPairedName(mprod, lineIndex(mprod.materialRequirements, req.id), value, null);
+      } else if (bits[3] === "grams") {
+        req.grams = Math.max(0, num(value, 0));
+      } else if (bits[3] === "material") {
+        var knownMaterial = filamentsFromInputs(state.inputs).some(function (f) { return f.id === value; });
+        if (!knownMaterial) return;
+        req.materialId = value;
+      } else if (bits[3] === "basis") {
+        if (value !== "per_unit" && value !== "per_batch") return;
+        req.measurementBasis = value;
+      } else return;
+      rateMarkEdited();
+      commit();
+      refreshProductNumbers(tabRates());
+      buildProductsShopView();
+      return;
+    }
+
+    if (bits[0] === "part" && bits.length === 4) {
+      var prod2 = findProduct(bits[1]);
+      if (!prod2) return;
+      var part = findPart(prod2, bits[2]);
+      if (!part) return;
+      if (bits[3] === "name") {
+        mirrorPairedName(prod2, lineIndex(prod2.parts, part.id), value, null);
+      } else if (bits[3] === "minutes") {
+        part.minutes = Math.max(0, num(value, 0));
+      } else if (bits[3] === "assemblyMin") {
+        part.assemblyMin = Math.max(0, num(value, 0));
+      } else if (bits[3] === "isPrintText") {
+        part.isPrintText = value === "1" || value === "true";
+        commit();
+        buildProductsShopView();
+        return;
+      } else if (bits[3] === "basis") {
+        if (value !== "per_unit" && value !== "per_batch") return;
+        part.durationBasis = value;
+      } else if (bits[3] === "assemblyBasis") {
+        if (value !== "per_unit" && value !== "per_batch") return;
+        part.assemblyBasis = value;
+      } else return;
+      rateMarkEdited();
+      commit();
+      refreshProductNumbers(tabRates());
+      buildProductsShopView();
+    }
+  }
+
+  $("#btnAddProduct").addEventListener("click", function () {
+    addProductFromUi();
   });
 
   /* ---------------- quote ---------------- */

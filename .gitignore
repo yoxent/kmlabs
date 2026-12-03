@@ -32,6 +32,8 @@ out/
 /public/view-rate-slots.mjs
 /public/view-customers.mjs
 /public/view-materials.mjs
+/public/view-products.mjs
+/public/view-production.mjs
 
 # production
 build/

@@ -26,6 +26,7 @@
 | 2026-12-03 hard-C Production | Second peel: `productionView` + React `ProductionPanel`; Calendar `focusQuoteId`; vanilla board hidden when React active |
 | 2026-12-03 hard-C Materials | Third peel: `materialsView` + React `MaterialsPanel`; color modal, kg bounds, and remove-confirm stay blob |
 | 2026-12-03 Look chrome | Floating sidebar brand (logo + KMLabs + tagline); `AppHeader` `h-16` with Order form + theme; hide vanilla `header.topbar` under `data-shop-shell` |
+| 2026-12-04 hard-C Products | Fourth peel: `productsView` + React `ProductsPanel`; peel-as-today accordion + Texts; Add product page CTA; no Storefront/nested routes |
 
 ---
 

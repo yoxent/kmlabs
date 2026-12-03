@@ -49,6 +49,34 @@ export type KmlabsShopBridge = {
     removeColor: (materialId: string, colorId: string) => void;
     clearSelectName: () => void;
   };
+  products: {
+    setSearch: (text: string) => void;
+    toggleSort: () => void;
+    toggleFoldAll: () => void;
+    setOpen: (id: string, open: boolean) => void;
+    add: () => void;
+    duplicate: (id: string) => void;
+    remove: (id: string, trigger?: Element | null) => void;
+    copyQuote: (id: string) => void;
+    setField: (path: string, raw: string) => void;
+    addOther: (productId: string) => void;
+    removeOther: (productId: string, lineId: string) => void;
+    addLine: (productId: string) => void;
+    removeLine: (
+      productId: string,
+      reqId: string | null,
+      partId: string | null,
+      index: number,
+      trigger?: Element | null,
+    ) => void;
+    moveLine: (productId: string, index: number, dir: number) => void;
+    clearSelectName: () => void;
+    setTextsOpen: (open: boolean) => void;
+    setTextDraft: (text: string) => void;
+    addText: () => void;
+    setText: (id: string, text: string) => void;
+    removeText: (id: string) => void;
+  };
 };
 
 declare global {

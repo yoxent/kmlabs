@@ -91,6 +91,7 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
   await access(join(root, "public/view-customers.mjs"));
   await access(join(root, "public/view-production.mjs"));
   await access(join(root, "public/view-materials.mjs"));
+  await access(join(root, "public/view-products.mjs"));
   await access(join(root, "public/kmlabs.js"));
 
   const modelSrc = await readFile(join(root, "lib/shop-model.mjs"), "utf8");
