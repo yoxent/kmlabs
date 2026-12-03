@@ -416,6 +416,7 @@
   .ctl.disc input{padding-right:10px}
   input:hover,select:hover{border-color:var(--line-hover)}
   input:focus,select:focus{outline:none;border-color:var(--km-accent);box-shadow:var(--focus)}
+  input::placeholder,textarea::placeholder{color:var(--muted-2);opacity:1}
   input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
   input[type=number]{-moz-appearance:textfield;appearance:textfield}
 
@@ -1231,6 +1232,14 @@
   @media (max-width:640px){
     .special-row{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto}
     .special-row .field:first-child{grid-column:1 / -1}
+  }
+  .payment-ledger{margin-top:12px;display:flex;flex-direction:column;gap:10px}
+  .payment-rows{display:flex;flex-direction:column;gap:8px}
+  .payment-row{display:grid;grid-template-columns:minmax(7rem,8.5rem) minmax(8rem,11rem) auto;gap:8px;align-items:end}
+  .payment-row .field{margin:0}
+  @media (max-width:640px){
+    .payment-row{grid-template-columns:minmax(0,1fr) auto}
+    .payment-row .field:first-child{grid-column:1 / -1}
   }
   .with-copy{display:flex;align-items:center;gap:8px}
   .with-copy > input,.with-copy > textarea{flex:1;width:auto;min-width:0}
@@ -3158,6 +3167,19 @@
                   </div>
                 </div>
               </div>
+              <div class="payment-ledger">
+                <div class="field">
+                  <label for="qDownPaymentDue">Down payment due</label>
+                  <div class="ctl money"><span class="pre">₱</span>
+                    <input type="number" id="qDownPaymentDue" min="0" step="0.01" inputmode="decimal" />
+                  </div>
+                  <p class="note">Default is half of the items. Edit to pin a custom amount. Payment status mirrors money received and can add the shortfall.</p>
+                </div>
+                <div class="payment-rows" id="qPaymentList"></div>
+                <div class="row-actions">
+                  <button class="btn" type="button" id="qAddPayment">Add payment</button>
+                </div>
+              </div>
             </div>
           </section>
 
@@ -3332,6 +3354,10 @@
             <label class="check-inline" for="qShowNotes">
               <input type="checkbox" id="qShowNotes" />
               <span>Show notes</span>
+            </label>
+            <label class="check-inline" for="qShowPayments">
+              <input type="checkbox" id="qShowPayments" checked />
+              <span>Show amount paid</span>
             </label>
           </div>
           <p class="note" id="qFootNote">The preview is exactly what the image contains. Copy image pastes the PNG straight into Messenger or a chat.</p>
@@ -4339,7 +4365,7 @@
     rawLines.forEach(function (l) {
       if (l && typeof l === "object") legacyRush += Math.max(0, num(l.rushFee, 0));
     });
-    return {
+    var out = {
       id: typeof q.id === "string" && q.id ? q.id : uid("q"),
       /* A blank number stays blank. Inventing KM00001 here is what let a new
          test quote collide with a real code and then steal KT00001. */
@@ -4371,6 +4397,8 @@
       showSpecialRequest: q.showSpecialRequest === false ? false : true,
       /* Buyer notes stay off the image until the shop turns them on. */
       showNotes: q.showNotes === true,
+      /* Amount-paid history on the buyer image; on unless the shop turns it off. */
+      showPayments: q.showPayments !== false,
       /* order/payment/delivery tracking, stored with the record.
          "Sent to buyer" is the previous name of "Quote Sent". */
       orderStatus: (function (order) {
@@ -4424,6 +4452,17 @@
       production: normalizeProductionEntries(q.production),
       lines: rawLines.map(normalizeQuoteLine).filter(Boolean)
     };
+    /* Payment ledger: keep the key only when the record already has it, so
+       legacy status-only quotes are not forced onto amount-true derive. */
+    if (Object.prototype.hasOwnProperty.call(q, "payments")) {
+      out.payments = normalizeQuotePayments(q.payments);
+      out.payStatus = derivePayStatusFromPayments(out);
+    }
+    if (q.downPaymentDue != null && String(q.downPaymentDue).trim() !== "") {
+      var pinnedDp = Number(q.downPaymentDue);
+      if (isFinite(pinnedDp)) out.downPaymentDue = Math.round(Math.max(0, pinnedDp) * 100) / 100;
+    }
+    return out;
   }
   /* A draft has no number of its own until it is saved; the number shown is
      always nextQuoteNumber(), so it can never drift from the records. */
@@ -4439,6 +4478,7 @@
       buyer: "",
       notes: "",
       lines: [],
+      payments: [],
       showProduction: false,
       rateSetId: startSet,
       rateSetAt: startSet ? new Date().toISOString() : "",
@@ -4495,30 +4535,35 @@
       var mark = settled ? " settled" : "";
       return "<div class=\"qcharge-group\"><span class=\"lab\">" + esc(line.label) + "</span>"
         + items.map(function (item) {
+            var amountText = item.credit === true
+              ? ("−" + money(item.amount))
+              : money(item.amount);
             return "<div class=\"qcharge-item" + mark + "\"><span class=\"lab\">"
               + esc(item.note || item.label || "—")
-              + "</span><span class=\"val\">" + money(item.amount) + "</span></div>";
+              + "</span><span class=\"val\">" + amountText + "</span></div>";
           }).join("")
         + "</div>";
     }
     return "<div class=\"qcharge\"><span class=\"lab\">" + esc(line.label) + "</span>"
       + "<span class=\"val\">" + money(line.amount) + "</span></div>";
   }
-  /* Half the items is the down payment, rounded to cents. Packing, rush fee, and
-     shipping are fees on carrying the order, so they are not part of what gets
-     halved; they are billed in full. Parentheses on that amount mean it is
-     already inside the total. Remaining balance follows payment status: pending
-     still owes the whole total, DP paid owes the total minus the down payment,
-     and fully paid owes nothing. */
-  function quotePaymentSplit(total, payStatus, downBase) {
-    var centsTotal = Math.round((Number(total) || 0) * 100);
-    var centsBase = Math.round((Number(downBase) || 0) * 100);
-    var down = Math.round(centsBase * 0.5);
-    var pay = payStatus || "Pending";
-    var balanceCents = centsTotal;
-    if (pay === "Fully Paid" || pay === "Paid") balanceCents = 0;
-    else if (pay === "DP paid") balanceCents = Math.max(0, centsTotal - down);
-    return { down: down / 100, balance: balanceCents / 100 };
+
+  /* Paid history for the buyer image: same shape as Miscellaneous fees, with a
+     minus so each amount reads as money already taken off the total. */
+  function quotePaidGroup(q) {
+    var rows = compactQuotePayments(q && q.payments);
+    if (!rows.length) return null;
+    return {
+      label: "Amount paid",
+      kind: "feeGroup",
+      items: rows.map(function (row, index) {
+        return {
+          label: rows.length > 1 ? ("Payment " + (index + 1)) : "Payment",
+          amount: row.amount,
+          credit: true,
+        };
+      }),
+    };
   }
   function suggestedUnitPrice(productId) {
     var p = findProduct(productId);
@@ -9060,7 +9105,7 @@
 
   var qEls = {};
   function qInit() {
-    ["qBuyer","qDeliveryMode","qNumberText","qDate","qDeliveryDate","qNotes","qPacking","qRushFee","qShipping","qFeeFold","qFeeToggle","qFeeBody","qFeeSummary","qSpecialFold","qSpecialToggle","qSpecialBody","qSpecialList","qSpecialSummary","qAddSpecial","qLines","qGrand","qPreview","qLineCount","qSavedSearch","qSavedPick","qSavedList","qSavedToggle","qShowNumber","qShowProduction","qShowDiscount","qShowColors","qShowPrint","qShowSpecialRequest","qShowNotes","qIsTest","qDeleteSaved","qOrderStatus","qOrderStatusDate","qPayStatus","qPayStatusDate","qDeliveryStatus","qDeliveryStatusDate","qProductionStatus","qProductionStatusDate","qClientFold","qClientToggle","qClientBody","qContact","qAddress","qSocials","qAddSocial","qQuoteCard","qQuoteToggle","qQuoteBody","qBuyerCard","qBuyerToggle","qBuyerBody"]
+    ["qBuyer","qDeliveryMode","qNumberText","qDate","qDeliveryDate","qNotes","qPacking","qRushFee","qShipping","qFeeFold","qFeeToggle","qFeeBody","qFeeSummary","qSpecialFold","qSpecialToggle","qSpecialBody","qSpecialList","qSpecialSummary","qAddSpecial","qDownPaymentDue","qPaymentList","qAddPayment","qLines","qGrand","qPreview","qLineCount","qSavedSearch","qSavedPick","qSavedList","qSavedToggle","qShowNumber","qShowProduction","qShowDiscount","qShowColors","qShowPrint","qShowSpecialRequest","qShowNotes","qShowPayments","qIsTest","qDeleteSaved","qOrderStatus","qOrderStatusDate","qPayStatus","qPayStatusDate","qDeliveryStatus","qDeliveryStatusDate","qProductionStatus","qProductionStatusDate","qClientFold","qClientToggle","qClientBody","qContact","qAddress","qSocials","qAddSocial","qQuoteCard","qQuoteToggle","qQuoteBody","qBuyerCard","qBuyerToggle","qBuyerBody"]
       .forEach(function (id) { qEls[id] = document.getElementById(id); });
     /* The recorded-cost mark carries a pinned tip, because the line list is
        rebuilt and a plain tooltip would be cut off by the panel. */
@@ -9191,7 +9236,8 @@
     quotePreviewCharges(q).forEach(function (line) {
       html += quoteChargeBlockHtml(line);
     });
-    var pay = q.payStatus || "";
+    var split = quotePaymentSummary(q);
+    var pay = split.payStatus || "";
     var billSettled = (pay === "Fully Paid" || pay === "Paid") ? " settled" : "";
     var downSettled = (pay === "DP paid" || billSettled) ? " settled" : "";
     /* The summary reads downward as arithmetic: what the items cost, the half
@@ -9202,13 +9248,16 @@
        and the total are the same number, so it is shown once. */
     var goodsTotal = quoteDownPaymentBase(q);
     var feeTotal = quoteFeesTotal(q);
-    var split = quotePaymentSplit(total, pay, goodsTotal);
+    var defaultDp = Math.round(goodsTotal * 100 * 0.5) / 100;
+    var dpLabel = Math.abs(split.down - defaultDp) < 0.005
+      ? "Down payment (50%)"
+      : "Down payment";
     if (feeTotal > 0) {
       html += "<div class=\"qpay subtotal" + billSettled + "\"><span class=\"lab\">Items subtotal</span><span class=\"val\">" + money(goodsTotal) + "</span></div>";
     } else {
       html += "<div class=\"qsum" + billSettled + "\"><span class=\"lab\">Total</span><span class=\"val\">" + money(total) + "</span></div>";
     }
-    html += "<div class=\"qpay" + downSettled + "\"><span class=\"lab\">Down payment (50%)</span><span class=\"val\">(" + money(split.down) + ")</span></div>";
+    html += "<div class=\"qpay" + downSettled + "\"><span class=\"lab\">" + esc(dpLabel) + "</span><span class=\"val\">(" + money(split.down) + ")</span></div>";
     /* Packing, rush fee, and shipping sit below the down payment rather than
        under the items: they are not goods, and next to the item table they read
        as another line of the order. The subtotal above already shows what the
@@ -9219,6 +9268,10 @@
     });
     if (feeBlocks.length) {
       html += "<div class=\"qsum" + billSettled + "\"><span class=\"lab\">Total</span><span class=\"val\">" + money(total) + "</span></div>";
+    }
+    if (q.showPayments !== false) {
+      var paidGroup = quotePaidGroup(q);
+      if (paidGroup) html += quoteChargeBlockHtml(paidGroup);
     }
     html += "<div class=\"qpay balance" + billSettled + "\"><span class=\"lab\">Remaining balance</span><span class=\"val\">" + money(split.balance) + "</span></div>";
     if (q.showNotes === true && q.notes && q.notes.trim()) {
@@ -9264,14 +9317,18 @@
     if (qEls.qShowNotes && document.activeElement !== qEls.qShowNotes) {
       qEls.qShowNotes.checked = q.showNotes === true;
     }
+    if (qEls.qShowPayments && document.activeElement !== qEls.qShowPayments) {
+      qEls.qShowPayments.checked = q.showPayments !== false;
+    }
     if (qEls.qIsTest && document.activeElement !== qEls.qIsTest) {
       qEls.qIsTest.checked = q.isTest === true;
     }
     setIfIdle(qEls.qOrderStatus, q.orderStatus || ORDER_STATUSES[0]);
-    setIfIdle(qEls.qPayStatus, q.payStatus || PAY_STATUSES[0]);
+    setIfIdle(qEls.qPayStatus, effectivePayStatus(q));
     setIfIdle(qEls.qDeliveryStatus, q.deliveryStatus || DELIVERY_STATUSES[0]);
     setIfIdle(qEls.qProductionStatus, productionStatusOf(q));
     syncStatusDateFields(q);
+    syncPaymentLedger(q);
     syncSaveQuoteButton();
     renderQuoteLines();
     renderQuoteSavedList();
@@ -9556,6 +9613,128 @@
     if (fold.getAttribute("data-for-quote") === q.id) return;
     fold.setAttribute("data-for-quote", q.id);
     setSpecialOpen(ensureSpecialRequests(q).length > 0);
+  }
+
+  function paymentRowsForEditor(q) {
+    if (!quoteUsesPaymentLedger(q) || !Array.isArray(q.payments)) return [];
+    return q.payments.filter(function (row) {
+      return row && typeof row.id === "string" && row.id.trim();
+    }).map(function (row) {
+      var day = String(row.date || "").trim();
+      return {
+        id: row.id.trim(),
+        amount: nonNeg(row.amount),
+        date: isIsoDate(day) ? day : "",
+      };
+    });
+  }
+
+  function readPaymentRows() {
+    var root = qEls.qPaymentList;
+    if (!root) return [];
+    var rows = [];
+    root.querySelectorAll(".payment-row").forEach(function (rowEl) {
+      var id = rowEl.getAttribute("data-payment-id") || uid("pay");
+      var amountEl = rowEl.querySelector("[data-payment-amount]");
+      var dateEl = rowEl.querySelector("[data-payment-date]");
+      var amount = nonNeg(amountEl && amountEl.value);
+      var day = dateEl ? String(dateEl.value || "").trim() : "";
+      rows.push({ id: id, amount: amount, date: isIsoDate(day) ? day : "" });
+    });
+    return rows;
+  }
+
+  function writePaymentRows(q, list) {
+    ensureQuotePaymentLedger(q);
+    q.payments = Array.isArray(list) ? list : [];
+  }
+
+  function paymentAmountOrDateFocused() {
+    var root = qEls.qPaymentList;
+    var active = document.activeElement;
+    if (!root || !active || !root.contains(active)) return false;
+    return active.hasAttribute("data-payment-amount") || active.hasAttribute("data-payment-date");
+  }
+
+  function renderPayments(q, opts) {
+    opts = opts || {};
+    var root = qEls.qPaymentList;
+    if (!root) return;
+    /* Never rewrite the payment DOM while an amount/date field is focused —
+       sync re-renders were wiping the caret mid-keystroke. */
+    if (paymentAmountOrDateFocused()) return;
+    var list = paymentRowsForEditor(q);
+    if (!opts.rebuild) {
+      var inputs = root.querySelectorAll("[data-payment-amount], [data-payment-date]");
+      var focused = false;
+      for (var i = 0; i < inputs.length; i++) {
+        if (document.activeElement === inputs[i]) { focused = true; break; }
+      }
+      if (focused && root.querySelectorAll(".payment-row").length === list.length) {
+        for (var j = 0; j < list.length; j++) {
+          var amountEl = root.querySelector("[data-payment-amount=\"" + j + "\"]");
+          var dateEl = root.querySelector("[data-payment-date=\"" + j + "\"]");
+          /* Empty when zero so typing does not append onto a leftover 0. */
+          setIfIdle(amountEl, list[j].amount > 0 ? list[j].amount : "");
+          setIfIdle(dateEl, list[j].date || "");
+        }
+        return;
+      }
+    }
+    var active = document.activeElement;
+    var activeIndex = active && active.getAttribute
+      ? (active.getAttribute("data-payment-amount") || active.getAttribute("data-payment-date"))
+      : null;
+    var activeKind = active && active.getAttribute && active.hasAttribute("data-payment-date")
+      ? "date" : "amount";
+    var locked = completedOrderBlocksEdit(q);
+    root.innerHTML = list.map(function (row, index) {
+      var amountVal = row.amount > 0 ? String(row.amount) : "";
+      return "<div class=\"payment-row\" data-payment-id=\"" + esc(row.id || ("pay" + index)) + "\">"
+        + "<div class=\"field\"><label for=\"qPaymentAmount" + index + "\">Amount</label>"
+        + "<div class=\"ctl money\"><span class=\"pre\">₱</span>"
+        + "<input type=\"number\" id=\"qPaymentAmount" + index + "\" min=\"0\" step=\"0.01\" inputmode=\"decimal\" "
+        + "data-payment-amount=\"" + index + "\" value=\"" + esc(amountVal) + "\" "
+        + "placeholder=\"0.00\""
+        + (locked ? " disabled" : "") + " /></div></div>"
+        + "<div class=\"field\"><label for=\"qPaymentDate" + index + "\">Date</label>"
+        + "<input type=\"date\" id=\"qPaymentDate" + index + "\" data-payment-date=\"" + index + "\" "
+        + "value=\"" + esc(row.date || "") + "\"" + (locked ? " disabled" : "") + " /></div>"
+        + "<button class=\"btn icon btn-x\" type=\"button\" data-payment-del=\"" + index + "\" "
+        + "aria-label=\"Remove payment\"" + (locked ? " disabled" : "") + ">×</button>"
+        + "</div>";
+    }).join("");
+    if (opts.focus != null) {
+      var focusAt = opts.focus;
+      var next = root.querySelector(
+        activeKind === "date"
+          ? "[data-payment-date=\"" + focusAt + "\"]"
+          : "[data-payment-amount=\"" + focusAt + "\"]"
+      ) || root.querySelector("[data-payment-date=\"" + focusAt + "\"]")
+        || root.querySelector("[data-payment-amount=\"" + focusAt + "\"]");
+      if (next) next.focus();
+    } else if (activeIndex != null) {
+      var keep = root.querySelector(
+        (activeKind === "date" ? "[data-payment-date=\"" : "[data-payment-amount=\"")
+        + activeIndex + "\"]"
+      );
+      if (keep) keep.focus();
+    }
+  }
+
+  function syncPaymentLedger(q) {
+    if (qEls.qDownPaymentDue && document.activeElement !== qEls.qDownPaymentDue) {
+      qEls.qDownPaymentDue.value = String(quoteDownPaymentDue(q));
+      qEls.qDownPaymentDue.disabled = completedOrderBlocksEdit(q);
+    }
+    if (qEls.qAddPayment) qEls.qAddPayment.disabled = completedOrderBlocksEdit(q);
+    renderPayments(q);
+  }
+
+  function refreshPayStatusFromLedger(q) {
+    syncPayStatusFromPayments(q, todayISO());
+    setIfIdle(qEls.qPayStatus, effectivePayStatus(q));
+    syncStatusDateFields(q);
   }
 
   function copyPlain(text, okMsg, emptyMsg) {
@@ -11500,7 +11679,9 @@
     /* Base covers the opening rule, subtotal-or-total row, down payment,
        balance and its rule. A fee group adds its own lines plus the closing
        total row. */
-    var sumH = 206 + groupExtra(charges) + (feeLines.length ? groupExtra(feeLines) + 46 : 0);
+    var paidRowsForH = q.showPayments !== false ? compactQuotePayments(q.payments) : [];
+    var paidH = paidRowsForH.length ? 28 + paidRowsForH.length * 26 : 0;
+    var sumH = 206 + groupExtra(charges) + (feeLines.length ? groupExtra(feeLines) + 46 : 0) + paidH;
     var notesH = noteLines.length ? 46 + noteLines.length * 26 : 0;
     var H = Math.round(Math.ceil((headH + toH + tableH + sumH + notesH + pad * 2) / 2) * 2);
 
@@ -11716,8 +11897,9 @@
             ctx.textAlign = "right";
             ctx.fillStyle = "#0f172a";
             qCanvasFont(ctx, "600", 19);
-            ctx.fillText(money(item.amount), W - pad, amountY);
-            if (strike) strikeCanvasText(ctx, money(item.amount), W - pad, amountY);
+            var itemAmt = item.credit === true ? ("−" + money(item.amount)) : money(item.amount);
+            ctx.fillText(itemAmt, W - pad, amountY);
+            if (strike) strikeCanvasText(ctx, itemAmt, W - pad, amountY);
             ctx.textAlign = "left";
             y += Math.max(1, noteLines.length) * 20 + 8;
           });
@@ -11741,7 +11923,8 @@
     ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
     y += totalLead;
-    var pay = q.payStatus || "";
+    var split = quotePaymentSummary(q);
+    var pay = split.payStatus || "";
     var strikeBill = pay === "Fully Paid" || pay === "Paid";
     var strikeDown = pay === "DP paid" || strikeBill;
     /* The summary reads downward as arithmetic, the way the preview does: the
@@ -11776,12 +11959,15 @@
       ctx.textAlign = "left";
       y += 48;
     }
-    var split = quotePaymentSplit(total, pay, goodsTotal);
+    var defaultDpCanvas = Math.round(goodsTotal * 100 * 0.5) / 100;
+    var downLabel = Math.abs(split.down - defaultDpCanvas) < 0.005
+      ? "DOWN PAYMENT (50%)"
+      : "DOWN PAYMENT";
     var downText = "(" + money(split.down) + ")";
     ctx.fillStyle = "#64748b";
     qCanvasFont(ctx, "600", 15);
-    ctx.fillText("DOWN PAYMENT (50%)", pad, y);
-    if (strikeDown) strikeCanvasText(ctx, "DOWN PAYMENT (50%)", pad, y);
+    ctx.fillText(downLabel, pad, y);
+    if (strikeDown) strikeCanvasText(ctx, downLabel, pad, y);
     ctx.textAlign = "right";
     ctx.fillStyle = "#0f172a";
     qCanvasFont(ctx, "600", 22);
@@ -11815,9 +12001,16 @@
       ctx.textAlign = "left";
       y += payGap + (ctx.measureText(money(total)).actualBoundingBoxDescent || 6);
     } else {
-      /* No fees: the total is already printed above, so the balance follows it
-         directly under the same rule the preview draws. */
+      /* No fees: the total is already printed above, so paid history / balance
+         follow it under the same rule the preview draws. */
       y += payGap;
+    }
+    if (q.showPayments !== false) {
+      var paidGroupCanvas = quotePaidGroup(q);
+      if (paidGroupCanvas) {
+        drawChargeLines([paidGroupCanvas], false);
+        y += 4;
+      }
     }
     ctx.strokeStyle = "#cbd5e1";
     ctx.lineWidth = 1;
@@ -12123,6 +12316,85 @@
         if (qEls.qGrand) qEls.qGrand.textContent = money(quoteTotal(q));
       });
     }
+    if (qEls.qDownPaymentDue) {
+      qEls.qDownPaymentDue.addEventListener("change", function () {
+        var q = ensureCurrentQuote();
+        if (completedOrderBlocksEdit(q)) {
+          syncPaymentLedger(q);
+          return;
+        }
+        ensureQuotePaymentLedger(q);
+        var raw = String(qEls.qDownPaymentDue.value || "").trim();
+        if (raw === "") delete q.downPaymentDue;
+        else q.downPaymentDue = nonNeg(raw);
+        refreshPayStatusFromLedger(q);
+        syncPaymentLedger(q);
+        commit();
+        renderQuotePreview();
+        renderCustomers();
+      });
+    }
+    if (qEls.qAddPayment) {
+      qEls.qAddPayment.addEventListener("click", function () {
+        var q = ensureCurrentQuote();
+        if (completedOrderBlocksEdit(q)) {
+          renderQuoteEditor();
+          return;
+        }
+        ensureQuotePaymentLedger(q);
+        var list = paymentRowsForEditor(q);
+        list.push({ id: uid("pay"), amount: 0, date: todayISO() });
+        q.payments = list;
+        renderPayments(q, { rebuild: true, focus: list.length - 1 });
+        commit();
+      });
+    }
+    if (qEls.qPaymentList) {
+      qEls.qPaymentList.addEventListener("input", function (ev) {
+        var t = ev.target;
+        if (!(t instanceof Element)) return;
+        if (!t.hasAttribute("data-payment-amount") && !t.hasAttribute("data-payment-date")) return;
+        var q = ensureCurrentQuote();
+        if (completedOrderBlocksEdit(q)) return;
+        writePaymentRows(q, readPaymentRows());
+        refreshPayStatusFromLedger(q);
+        /* Preview only while typing — commit/sync re-render was rebuilding the
+           amount field and resetting the caret. Persist on blur. */
+        setDirty(true);
+        renderQuotePreview();
+      });
+      qEls.qPaymentList.addEventListener("blur", function (ev) {
+        var t = ev.target;
+        if (!(t instanceof Element)) return;
+        if (!t.hasAttribute("data-payment-amount") && !t.hasAttribute("data-payment-date")) return;
+        var q = ensureCurrentQuote();
+        if (completedOrderBlocksEdit(q)) return;
+        writePaymentRows(q, readPaymentRows());
+        refreshPayStatusFromLedger(q);
+        commit();
+        renderQuotePreview();
+        renderCustomers();
+      }, true);
+      qEls.qPaymentList.addEventListener("click", function (ev) {
+        var btn = ev.target && ev.target.closest && ev.target.closest("[data-payment-del]");
+        if (!btn) return;
+        var q = ensureCurrentQuote();
+        if (completedOrderBlocksEdit(q)) {
+          renderQuoteEditor();
+          return;
+        }
+        var at = Number(btn.getAttribute("data-payment-del"));
+        var list = paymentRowsForEditor(q);
+        if (!isFinite(at) || at < 0 || at >= list.length) return;
+        list.splice(at, 1);
+        q.payments = list;
+        refreshPayStatusFromLedger(q);
+        renderPayments(q, { rebuild: true, focus: Math.min(at, Math.max(0, list.length - 1)) });
+        commit();
+        renderQuotePreview();
+        renderCustomers();
+      });
+    }
     if (qEls.qSpecialList) {
       qEls.qSpecialList.addEventListener("input", function (ev) {
         var t = ev.target;
@@ -12191,6 +12463,13 @@
       q.showNotes = qEls.qShowNotes.checked;
       commit(); renderQuotePreview();
     });
+    if (qEls.qShowPayments) {
+      qEls.qShowPayments.addEventListener("change", function () {
+        var q = ensureCurrentQuote();
+        q.showPayments = qEls.qShowPayments.checked;
+        commit(); renderQuotePreview();
+      });
+    }
     if (qEls.qIsTest) {
       qEls.qIsTest.addEventListener("change", function () {
         var q = ensureCurrentQuote();
@@ -12240,6 +12519,10 @@
            same state. Done ticks every print here too, so the two never
            disagree about what is finished. */
         if (pair[1] === "productionStatus" && q.productionStatus === "Done") completeAllPrints(q, quotePrintKeys(q));
+        if (pair[2] === "payment") {
+          setIfIdle(qEls.qPayStatus, effectivePayStatus(q));
+          syncPaymentLedger(q);
+        }
         syncStatusDateFields(q);
         commit();
         /* The table, the production line, and the day's load all read this
@@ -12704,6 +12987,18 @@
     qEls.qDeleteSaved.addEventListener("click", function (ev) {
       deleteRecordWithConfirm(findRecord(ensureCurrentQuote().id), ev.currentTarget, "Quote deleted");
     });
+
+    /* Closing or reloading with quotation edits that have not been Save /
+       Update quote'd. The browser only shows its own wording; the Save button
+       is what names the action. Rate slots already guard themselves this way. */
+    window.addEventListener("beforeunload", function (ev) {
+      var draft = state.current;
+      var record = draft && draft.id ? findRecord(draft.id) : null;
+      if (!quoteDraftIsDirty(draft, record)) return;
+      ev.preventDefault();
+      ev.returnValue = "";
+      return "";
+    });
   }
 
   /* A saved quote keeps its buyer until Save. A different name on screen is a
@@ -12748,6 +13043,8 @@
     q.productionStatus = normalizeProductionStatus("");
     q.statusDates = {};
     q.completedPrints = [];
+    q.payments = [];
+    delete q.downPaymentDue;
     /* A new order is costed fresh at its own first save; the previous order's
        recorded cost and its trail describe a different sale. */
     (q.lines || []).forEach(function (l) {
@@ -12865,12 +13162,27 @@
     q.showPrint = !!(qEls.qShowPrint && qEls.qShowPrint.checked);
     q.showSpecialRequest = !(qEls.qShowSpecialRequest && qEls.qShowSpecialRequest.checked === false);
     q.showNotes = !!(qEls.qShowNotes && qEls.qShowNotes.checked);
+    q.showPayments = !!(qEls.qShowPayments && qEls.qShowPayments.checked);
     writeSpecialRequests(q, readSpecialRows());
     q.isTest = !!(qEls.qIsTest && qEls.qIsTest.checked);
     q.orderStatus = qEls.qOrderStatus.value || ORDER_STATUSES[0];
-    q.payStatus = qEls.qPayStatus.value || PAY_STATUSES[0];
     q.deliveryStatus = qEls.qDeliveryStatus.value || DELIVERY_STATUSES[0];
     q.productionStatus = normalizeProductionStatus(qEls.qProductionStatus && qEls.qProductionStatus.value);
+    if (qEls.qDownPaymentDue) {
+      var dpRaw = String(qEls.qDownPaymentDue.value || "").trim();
+      if (dpRaw === "") delete q.downPaymentDue;
+      else {
+        ensureQuotePaymentLedger(q);
+        q.downPaymentDue = nonNeg(dpRaw);
+      }
+    }
+    if (quoteUsesPaymentLedger(q) || (qEls.qPaymentList && qEls.qPaymentList.querySelector(".payment-row"))) {
+      ensureQuotePaymentLedger(q);
+      writePaymentRows(q, readPaymentRows());
+      q.payments = compactQuotePayments(q.payments);
+      syncPayStatusFromPayments(q, todayISO());
+    }
+    q.payStatus = effectivePayStatus(q);
     /* Calendar overrides only. Auto-stamps happen on dropdown/board changes so
        Update Quote does not invent today's date for older settled orders. */
     readStatusDateFieldsInto(q);

@@ -81,10 +81,20 @@ import {
   convertLineDiscount,
   quoteChargeLines,
   quoteFeeLines,
+  quoteUsesPaymentLedger,
+  normalizeQuotePayments,
+  compactQuotePayments,
+  quotePaymentsTotal,
+  quoteDownPaymentDue,
+  derivePayStatusFromPayments,
+  effectivePayStatus,
+  quotePaymentSummary,
+  mergeQuotePayments,
   migrateShopState,
   spoolPerGram,
   tabAfterSync,
   draftAfterAdopt,
+  quoteDraftIsDirty,
   lowestFreeQuoteNumber,
   quoteNumberOf,
   quoteNumberRank,
@@ -1067,6 +1077,93 @@ test("the payment summary adds up: goods plus fees is the total, and the half is
   assert.equal(quoteFeesTotal(bare), 0);
 });
 
+test("payment ledger: normalize, due, derive, summary, merge", () => {
+  assert.equal(quoteUsesPaymentLedger({}), false);
+  assert.equal(quoteUsesPaymentLedger({ payments: [] }), true);
+  assert.deepEqual(
+    normalizeQuotePayments([
+      { id: "p1", amount: 50, date: "2026-12-01" },
+      { id: "", amount: 10, date: "2026-12-01" },
+      { id: "p2", amount: 0, date: "2026-12-01" },
+      { id: "p3", amount: -5, date: "nope" },
+      { id: "p4", amount: "12.5", date: "2026-12-02" },
+    ]),
+    [
+      { id: "p1", amount: 50, date: "2026-12-01" },
+      { id: "p2", amount: 0, date: "2026-12-01" },
+      { id: "p3", amount: 0, date: "" },
+      { id: "p4", amount: 12.5, date: "2026-12-02" },
+    ],
+  );
+  assert.deepEqual(
+    compactQuotePayments([
+      { id: "p1", amount: 50, date: "2026-12-01" },
+      { id: "p2", amount: 0, date: "2026-12-01" },
+    ]),
+    [{ id: "p1", amount: 50, date: "2026-12-01" }],
+  );
+
+  const goods = {
+    lines: [{ qty: 1, unitPrice: 100 }],
+    packing: 20,
+    payments: [],
+  };
+  assert.equal(quoteDownPaymentDue(goods), 50);
+  assert.equal(quoteDownPaymentDue({ ...goods, downPaymentDue: 40 }), 40);
+  assert.equal(quotePaymentsTotal(goods), 0);
+  assert.equal(derivePayStatusFromPayments(goods), "Pending");
+  assert.equal(effectivePayStatus(goods), "Pending");
+
+  const afterDp = {
+    ...goods,
+    payments: [{ id: "a", amount: 50, date: "2026-12-01" }],
+  };
+  assert.equal(derivePayStatusFromPayments(afterDp), "DP paid");
+  assert.equal(quotePaymentSummary(afterDp).balance, 70);
+
+  const partial = {
+    ...goods,
+    payments: [
+      { id: "a", amount: 50, date: "2026-12-01" },
+      { id: "b", amount: 20, date: "2026-12-03" },
+    ],
+  };
+  assert.equal(derivePayStatusFromPayments(partial), "DP paid");
+  assert.equal(quotePaymentSummary(partial).paid, 70);
+  assert.equal(quotePaymentSummary(partial).balance, 50);
+
+  const full = {
+    ...goods,
+    payments: [{ id: "a", amount: 120, date: "2026-12-01" }],
+  };
+  assert.equal(derivePayStatusFromPayments(full), "Fully Paid");
+  assert.equal(quotePaymentSummary(full).balance, 0);
+
+  assert.equal(derivePayStatusFromPayments({ lines: [], payments: [] }), "Pending");
+  assert.equal(
+    effectivePayStatus({ payStatus: "Fully Paid", lines: [{ qty: 1, unitPrice: 10 }] }),
+    "Fully Paid",
+  );
+  assert.equal(
+    quotePaymentSummary({ payStatus: "DP paid", lines: [{ qty: 1, unitPrice: 100 }], packing: 20 }).balance,
+    70,
+  );
+
+  const stored = [{
+    id: "q1",
+    payments: [{ id: "a", amount: 50, date: "2026-12-01" }],
+  }];
+  const omitted = mergeQuotePayments(stored, [{ id: "q1", buyer: "Ada" }]);
+  assert.deepEqual(omitted[0].payments, [{ id: "a", amount: 50, date: "2026-12-01" }]);
+  const cleared = mergeQuotePayments(stored, [{ id: "q1", payments: [] }]);
+  assert.deepEqual(cleared[0].payments, []);
+  const replaced = mergeQuotePayments(stored, [{
+    id: "q1",
+    payments: [{ id: "b", amount: 30, date: "2026-12-04" }],
+  }]);
+  assert.deepEqual(replaced[0].payments, [{ id: "b", amount: 30, date: "2026-12-04" }]);
+});
+
 test("several special requests share one header then list each note", () => {
   const quote = {
     lines: [{ qty: 1, unitPrice: 40 }],
@@ -1192,6 +1289,19 @@ test("a sync reply keeps an unsaved edit on the open quote", () => {
   const unsaved = draftAfterAdopt({ id: "q3", number: "", buyer: "Cia", lines: [] }, null, null);
   assert.equal(unsaved.buyer, "Cia");
   assert.equal(draftAfterAdopt(null, null, remote), null);
+});
+
+test("a quotation draft is dirty until Save / Update quote", () => {
+  assert.equal(quoteDraftIsDirty(null, null), false);
+  assert.equal(quoteDraftIsDirty({ id: "q1", buyer: "", lines: [] }, null), false);
+  assert.equal(quoteDraftIsDirty({ id: "q1", buyer: "Ana", lines: [] }, null), true);
+  assert.equal(quoteDraftIsDirty({ id: "q1", buyer: "", lines: [{ id: "l1" }] }, null), true);
+  assert.equal(quoteDraftIsDirty({ id: "q1", buyer: "", lines: [], notes: "rush" }, null), true);
+  assert.equal(quoteDraftIsDirty({ id: "q1", buyer: "", lines: [], contact: "09" }, null), true);
+
+  const saved = { id: "q2", number: "KM00002", buyer: "Bea", lines: [] };
+  assert.equal(quoteDraftIsDirty(saved, saved), false);
+  assert.equal(quoteDraftIsDirty({ ...saved, buyer: "Bea Cruz" }, saved), true);
 });
 
 test("a sync reply keeps the tab already open on this device", () => {

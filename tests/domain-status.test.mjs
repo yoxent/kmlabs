@@ -4,8 +4,15 @@ import {
   stampQuoteStatus,
   overrideQuoteStatusDate,
   setQuoteTrackStatus,
+  applyPayStatusShortcut,
+  syncPayStatusFromPayments,
+  appendQuotePayment,
 } from "../lib/domain-status.mjs";
-import { statusDateFor } from "../lib/shop-model.mjs";
+import {
+  statusDateFor,
+  quotePaymentsTotal,
+  quotePaymentSummary,
+} from "../lib/shop-model.mjs";
 
 test("stampQuoteStatus refuses missing quote", () => {
   assert.equal(
@@ -38,6 +45,7 @@ test("setQuoteTrackStatus sets order/payment/delivery fields and stamps", () => 
     orderStatus: "Pending",
     payStatus: "Pending",
     deliveryStatus: "Pending",
+    lines: [{ qty: 1, unitPrice: 100 }],
     statusDates: {},
   };
   assert.equal(setQuoteTrackStatus(q, "order", "Quote Sent", "2026-12-02").ok, true);
@@ -46,9 +54,54 @@ test("setQuoteTrackStatus sets order/payment/delivery fields and stamps", () => 
 
   assert.equal(setQuoteTrackStatus(q, "payment", "DP paid", "2026-12-02").ok, true);
   assert.equal(q.payStatus, "DP paid");
+  assert.equal(quotePaymentsTotal(q), 50);
+  assert.equal(statusDateFor(q, "payment", "DP paid"), "2026-12-02");
 
   assert.equal(setQuoteTrackStatus(q, "delivery", "In transit", "2026-12-02").ok, true);
   assert.equal(q.deliveryStatus, "In transit");
+});
+
+test("payment shortcut: DP paid then Fully Paid append shortfalls; Pending does not clear", () => {
+  const q = {
+    id: "q1",
+    lines: [{ qty: 1, unitPrice: 100 }],
+    packing: 20,
+    downPaymentDue: 40,
+    payStatus: "Pending",
+    statusDates: {},
+  };
+  assert.equal(applyPayStatusShortcut(q, "DP paid", "2026-12-01").ok, true);
+  assert.equal(q.payStatus, "DP paid");
+  assert.equal(quotePaymentsTotal(q), 40);
+
+  appendQuotePayment(q, 15, "2026-12-03");
+  syncPayStatusFromPayments(q, "2026-12-03");
+  assert.equal(q.payStatus, "DP paid");
+  assert.equal(quotePaymentSummary(q).balance, 65);
+
+  assert.equal(applyPayStatusShortcut(q, "Fully Paid", "2026-12-04").ok, true);
+  assert.equal(q.payStatus, "Fully Paid");
+  assert.equal(quotePaymentsTotal(q), 120);
+  assert.equal(quotePaymentSummary(q).balance, 0);
+
+  const before = q.payments.length;
+  assert.equal(applyPayStatusShortcut(q, "Pending", "2026-12-05").ok, true);
+  assert.equal(q.payments.length, before);
+  assert.equal(q.payStatus, "Fully Paid");
+});
+
+test("payment shortcut Fully Paid with no prior DP is one full payment", () => {
+  const q = {
+    id: "q1",
+    lines: [{ qty: 2, unitPrice: 50 }],
+    payStatus: "Pending",
+    statusDates: {},
+  };
+  assert.equal(setQuoteTrackStatus(q, "payment", "Fully Paid", "2026-12-02").ok, true);
+  assert.equal(q.payStatus, "Fully Paid");
+  assert.equal(quotePaymentsTotal(q), 100);
+  assert.equal(statusDateFor(q, "payment", "DP paid"), "2026-12-02");
+  assert.equal(statusDateFor(q, "payment", "Fully Paid"), "2026-12-02");
 });
 
 test("setQuoteTrackStatus normalizes production status then stamps", () => {
