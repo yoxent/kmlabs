@@ -30,6 +30,31 @@ test("shell CSS hides tabbarShell under data-shop-shell", async () => {
   assert.match(html, /html\[data-shop-shell="1"\]\s*#tabbarShell/);
 });
 
+test("shell CSS hides vanilla topbar under data-shop-shell", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.match(html, /html\[data-shop-shell="1"\]\s*header\.topbar/);
+});
+
+test("AppSidebar uses floating Orbyn brand shape", async () => {
+  const src = await readFile(
+    new URL("../components/shop/app-sidebar.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(src, /variant="floating"/);
+  assert.match(src, /size="lg"/);
+  assert.match(src, /KMLabs/);
+});
+
+test("AppHeader is h-16 with shop actions", async () => {
+  const src = await readFile(
+    new URL("../components/shop/app-header.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(src, /h-16/);
+  assert.match(src, /storeBack/);
+  assert.match(src, /data-theme-value/);
+});
+
 test("AppScript marks the document for the shop shell", async () => {
   const src = await readFile(new URL("../app/AppScript.tsx", import.meta.url), "utf8");
   assert.match(src, /dataset\.shopShell\s*=\s*["']1["']/);

@@ -21,7 +21,7 @@
 | # | Item | Notes |
 |---|---|---|
 | ~~7a~~ | ~~Rate-slot UI~~ | **Done 2026-12-03.** `lib/view-rate-slots.mjs` / `createRateSlotUi`. Spec/plan under `docs/superpowers/`. |
-| ~~soft-C~~ | ~~Orbyn shell~~ | **Done 2026-12-03.** `(shop)` layout + sidebar/header; `ShopUI` once; `__kmlabsShop` bridge; `#tabbarShell` hidden. |
+| ~~soft-C~~ | ~~Orbyn shell~~ | **Done 2026-12-03.** `(shop)` layout + sidebar/header; `ShopUI` once; `__kmlabsShop` bridge; `#tabbarShell` + vanilla `header.topbar` hidden. |
 | ~~hard-C Customers~~ | ~~First peel~~ | **Done 2026-12-03.** `lib/view-customers.mjs` + `CustomersPanel`; bridge `getView`/`subscribeView`; vanilla `#panel-customers` surface hidden when React active. Demand/cost modals stay blob. |
 | hard-C | Further section peels | **Next** when justified. Pattern: pure view-model → serialisable snapshot; React paints + intents; blob owns effects. Inventory can join. |
 | e2e | Sparse flows | Path+`setTab` smoke exists; quotation/customers smokes thin; broader flows sparse. |
@@ -50,7 +50,7 @@
 | 7a | `view-rate-slots` / `createRateSlotUi` | **done** |
 | soft-C | Orbyn React layout mounts blob | **done 2026-12-03** |
 | hard-C | Peel one section at a time | **in progress** — Customers **done 2026-12-03**; next peel TBD |
-| Look | Chrome landed with soft-C; panel restyle later as needed | post soft-C |
+| Look | Chrome matches Orbyn shape (floating sidebar brand row, `h-16` header w/ Order form + theme); panel restyle later as needed | chrome **done 2026-12-03**; panels later |
 
 **Why soft-C:** vanilla `view-*`×7 then React under Orbyn = double tax. Soft-C = chrome early; peels when justified. Soft-C ≠ reimplement costing.
 

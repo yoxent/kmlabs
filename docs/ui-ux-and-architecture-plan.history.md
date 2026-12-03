@@ -23,6 +23,7 @@
 | 2026-12-03 P2.7a | `lib/view-rate-slots.mjs` `createRateSlotUi(deps)` — rate-slot chrome/dialogs; persist stays client |
 | 2026-12-03 soft-C | `(shop)` layout + Orbyn-shaped sidebar/header; `ShopUI` once; `__kmlabsShop` bridge; `#tabbarShell` hidden under `data-shop-shell` |
 | 2026-12-03 hard-C Customers | First peel: `customersView` + React `CustomersPanel`; `__kmlabsShop` view channel; unlock-gated mount in `ShopShell`; project-wide view-model + dumb UI pattern named |
+| 2026-12-03 Look chrome | Floating sidebar brand (logo + KMLabs + tagline); `AppHeader` `h-16` with Order form + theme; hide vanilla `header.topbar` under `data-shop-shell` |
 
 ---
 

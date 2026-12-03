@@ -653,6 +653,10 @@
   }
   /* Soft-C React sidebar owns section chrome; keep markup for hard-C deletion. */
   html[data-shop-shell="1"] #tabbarShell{display:none !important}
+  /* Brand + theme + order-form live in React AppSidebar / AppHeader. */
+  html[data-shop-shell="1"] header.topbar{display:none !important}
+  html[data-shop-shell="1"]{--topbar-h:0px}
+  html[data-shop-shell="1"] .previewwrap{top:4rem}
   html[data-customers-react="1"] #customersVanillaSurface{display:none !important}
   /* The rail keeps the sideways scroll for the narrowest screens, where even
      four labels plus More can overflow. It is no longer the only way to reach a

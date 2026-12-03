@@ -50,11 +50,35 @@ export function AppSidebar() {
   const { setOpenMobile, isMobile } = useSidebar();
 
   return (
-    <Sidebar collapsible="icon">
-      <SidebarHeader className="border-b border-sidebar-border px-3 py-3">
-        <div className="truncate px-1 text-sm font-semibold tracking-tight">
-          KMLabs
-        </div>
+    <Sidebar collapsible="icon" variant="floating">
+      <SidebarHeader>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              size="lg"
+              className="pointer-events-none"
+              aria-label="KMLabs"
+            >
+              <span className="flex aspect-square size-9 items-center justify-center overflow-hidden rounded-lg bg-sidebar-accent">
+                <img
+                  src="/logo.png"
+                  alt=""
+                  width={28}
+                  height={28}
+                  className="size-7 object-contain"
+                />
+              </span>
+              <span className="grid flex-1 text-left leading-tight">
+                <span className="truncate font-semibold tracking-tight">
+                  KMLabs
+                </span>
+                <span className="truncate text-xs text-muted-foreground">
+                  3D · Laser · Paper
+                </span>
+              </span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
       </SidebarHeader>
       <SidebarContent className="overscroll-contain">
         <SidebarGroup>

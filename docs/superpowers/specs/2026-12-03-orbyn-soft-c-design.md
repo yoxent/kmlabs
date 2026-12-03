@@ -43,11 +43,18 @@ URL: existing `writeSectionPath` / `popstate` (Stage A). Active nav:
 `html[data-shop-shell="1"]` → CSS-hide `#tabbarShell` (markup kept for hard-C).
 Mobile More unused while shell is on; collapsible sidebar/sheet replaces it.
 
+### Hide vanilla topbar (Look chrome, 2026-12-03)
+
+Same flag hides `header.topbar`. Brand moves to floating `AppSidebar` lg
+row; Order form + theme live in `AppHeader` (`h-16`). Markup kept so
+`#storeBack` / theme listeners still work via click-through.
+
 ### Look this tranche
 
 Chrome only. Do not restyle every shop panel; do not restyle `#tabbar` then
 replace it. Remix icons; shadcn `sidebar` for this repo’s base-maia / `@base-ui`
-stack — not Tabler, not wholesale Orbyn vendor.
+stack — not Tabler, not wholesale Orbyn vendor. Floating brand + header
+actions shaped after Orbyn without TeamSwitcher / ⌘K / NavUser.
 
 ## Out of scope
 
@@ -62,5 +69,6 @@ stack — not Tabler, not wholesale Orbyn vendor.
 - [x] Section page validates + empty body
 - [x] `__kmlabsShop.requestSection` uses rate-leave guard + `setTab`
 - [x] `#tabbarShell` hidden under `data-shop-shell`
+- [x] `header.topbar` hidden under `data-shop-shell` (Look chrome)
 - [x] No Orbyn mock nav/data/customizer
 - [x] E2e section URLs green; unit floor held
