@@ -241,3 +241,15 @@ test("formatQuoteDate and drawCanvas run without throwing", () => {
   assert.ok(canvas.width > 0);
   assert.ok(canvas.height > 0);
 });
+
+test("the canvas font follows the theme instead of hardcoding a stack", async () => {
+  const src = await readFile(new URL("../lib/quote-renderer.mjs", import.meta.url), "utf8");
+  /* The buyer PNG measured while it drew. A hardcoded family meant a theme
+     change moved every measureText but not the HTML preview. */
+  assert.match(src, /--font-sans/, "qImgFont must read --font-sans");
+  assert.doesNotMatch(
+    src,
+    /-apple-system,\s*BlinkMacSystemFont/,
+    "the hardcoded platform stack must be gone",
+  );
+});
