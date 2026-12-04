@@ -140,6 +140,18 @@ export type QuotationSnapshot = {
   specialSummary: string;
   specials: Special[];
   downPaymentDue: string;
+  /** Remaining balance after the rows, e.g. "₱1,712.00". */
+  paymentBalanceLabel: string;
+  /** False while the last row is blank or the rows already cover the total. */
+  canAddPayment: boolean;
+  /** Worded confirmation for one typed amount, or null when nothing is asked. */
+  paymentCheck: (amount: string, hadValue?: boolean) => {
+    title: string;
+    body: string;
+    confirmLabel: string;
+    cancelLabel: string;
+    canRevert: boolean;
+  } | null;
   payments: Payment[];
   orderStatus: string;
   payStatus: string;
@@ -162,6 +174,8 @@ export type QuotationSnapshot = {
   };
   lines: LineSnap[];
   lineCountLabel: string;
+  /** Sub-line beside the "Notes for the buyer" title (vanilla `.card-h .sub`). */
+  notesSubLabel: string;
   grandLabel: string;
   previewFlags: Record<string, boolean>;
   previewFlagDefs: { key: string; label: string }[];
@@ -197,6 +211,15 @@ const compactFieldClass =
   "h-8 min-w-0 rounded-md border border-input bg-transparent px-2 text-sm";
 const shopThTd =
   "[&_th]:px-2 [&_td]:px-2 [&_th]:py-1.5 [&_td]:py-1.5 [&_th]:text-sm [&_td]:text-sm";
+/** Card heads match the shop's `.card-h h2` face: `--text-sm`, 650, uppercase,
+ *  muted, slightly tracked. The peel builds its own header row instead of
+ *  using `.card-h`, so the token pair is applied here rather than duplicated. */
+const cardHeadClass =
+  "m-0 text-sm font-[650] tracking-[.02em] uppercase text-muted-foreground";
+/** Field label, one size everywhere. `.field label` sets `--text-sm` at weight
+ *  500 and outranks a `text-xs` utility, so a label's own size class cannot win
+ *  inside a `.field` — pass this instead of mixing label sizes per card. */
+const fieldLabelClass = "mb-1 block text-sm font-medium text-muted-foreground";
 
 function MoneyField({
   children,
@@ -280,7 +303,7 @@ function StatusField({
 }) {
   return (
     <div className="field min-w-0">
-      <label className="mb-1 block text-xs text-muted-foreground" htmlFor={statusId}>
+      <label className={fieldLabelClass} htmlFor={statusId}>
         {label}
       </label>
       <div className="status-row">
@@ -335,6 +358,10 @@ export function QuotationPanel() {
     };
   }, []);
 
+  /* The amount each row held before the current edit. Captured on focus because
+     typing overwrites the stored figure — by blur there is nothing to go back to. */
+  const committedRef = React.useRef<Record<string, { text: string; had: boolean }>>({});
+
   if (!snap || !editorHost) return null;
   const q = getKmlabsShop()?.quotation;
 
@@ -388,7 +415,7 @@ export function QuotationPanel() {
       <div className="qeditor stack flex flex-col gap-3">
         <section className={cn("card rounded-lg border border-border p-3", !snap.folds.quote && "opacity-90")}>
           <div className="mb-2 flex items-center justify-between gap-2">
-            <h2 className="text-base font-semibold">Quote</h2>
+            <h2 className={cardHeadClass}>Quote</h2>
             <Button type="button" variant="ghost" size="sm" onClick={() => q?.setFold("quote", !snap.folds.quote)}>
               {snap.folds.quote ? "Fold" : "Unfold"}
             </Button>
@@ -397,13 +424,13 @@ export function QuotationPanel() {
             <div className="flex flex-col gap-3">
               <div className="grid gap-3 md:grid-cols-3">
                 <div>
-                  <label className="mb-1 block text-xs text-muted-foreground">Quote no.</label>
+                  <label className={fieldLabelClass}>Quote no.</label>
                   <output className="ro-field block rounded-md border border-input px-2 py-1.5 text-sm" aria-live="polite">
                     {snap.numberLabel}
                   </output>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-muted-foreground" htmlFor="qDateReact">
+                  <label className={fieldLabelClass} htmlFor="qDateReact">
                     Quote date
                   </label>
                   <input
@@ -416,7 +443,7 @@ export function QuotationPanel() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-muted-foreground" htmlFor="qDeliveryDateReact">
+                  <label className={fieldLabelClass} htmlFor="qDeliveryDateReact">
                     Delivery date
                   </label>
                   <input
@@ -430,7 +457,7 @@ export function QuotationPanel() {
                 </div>
               </div>
               <div>
-                <label className="mb-1 block text-xs text-muted-foreground" htmlFor="qSavedSearchReact">
+                <label className={fieldLabelClass} htmlFor="qSavedSearchReact">
                   Saved quotes
                 </label>
                 <div className="flex gap-2">
@@ -559,7 +586,7 @@ export function QuotationPanel() {
               </div>
               <div className="payment-ledger">
                 <div className="field w-full max-w-[14rem]">
-                  <label className="mb-1 block text-xs text-muted-foreground" htmlFor="qDownPaymentDueReact">
+                  <label className={fieldLabelClass} htmlFor="qDownPaymentDueReact">
                     Down payment due
                   </label>
                   <MoneyField>
@@ -589,8 +616,49 @@ export function QuotationPanel() {
                             value={p.amountText}
                             disabled={snap.completedLocked}
                             aria-label="Payment amount"
-                            onFocus={() => q?.setPaymentFocus(true)}
-                            onBlur={() => q?.setPaymentFocus(false)}
+                            onFocus={(e) => {
+                              /* Remember the committed figure before a keystroke
+                                 reaches it: `setPayment` overwrites the stored
+                                 amount as you type, so by blur the original is
+                                 gone. */
+                              committedRef.current[p.id] = {
+                                text: e.target.value,
+                                had: String(e.target.value).trim() !== "" && Number(e.target.value) > 0,
+                              };
+                              q?.setPaymentFocus(true);
+                            }}
+                            onBlur={(e) => {
+                              const prior = committedRef.current[p.id] || { text: "", had: false };
+                              const copy = snap.paymentCheck(e.target.value, prior.had);
+                              /* Ask before the blur commit, so a revert restores the
+                                 stored figure rather than rewriting a saved one. */
+                              if (!copy || snap.completedLocked) {
+                                q?.setPaymentFocus(false);
+                                return;
+                              }
+                              const bridge = getKmlabsShop() as
+                                | { openConfirm?: (o: Record<string, unknown>) => void }
+                                | undefined;
+                              let keep = false;
+                              bridge?.openConfirm?.({
+                                title: copy.title,
+                                body: copy.body,
+                                confirmLabel: copy.confirmLabel,
+                                cancelLabel: copy.cancelLabel,
+                                hideCancel: copy.canRevert === false,
+                                warn: false,
+                                onConfirm: () => {
+                                  keep = true;
+                                  q?.setPaymentFocus(false);
+                                },
+                                onClose: () => {
+                                  if (keep) return;
+                                  /* Revert to the figure that was there before focus. */
+                                  q?.setPayment(p.id, "amount", prior.text);
+                                  q?.setPaymentFocus(false);
+                                },
+                              });
+                            }}
                             onChange={(e) => q?.setPayment(p.id, "amount", e.target.value)}
                           />
                         </MoneyField>
@@ -624,11 +692,14 @@ export function QuotationPanel() {
                   variant="outline"
                   size="sm"
                   className="self-start w-auto"
-                  disabled={snap.completedLocked}
+                  disabled={snap.completedLocked || !snap.canAddPayment}
                   onClick={() => q?.addPayment()}
                 >
                   Add payment
                 </Button>
+                <p className="payment-balance m-0 text-xs text-muted-foreground">
+                  Remaining balance <b>{snap.paymentBalanceLabel}</b>
+                </p>
               </div>
             </div>
           ) : null}
@@ -636,7 +707,7 @@ export function QuotationPanel() {
 
         <section className="card rounded-lg border border-border p-3">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <h2 className="text-base font-semibold">Buyer</h2>
+            <h2 className={cardHeadClass}>Buyer</h2>
             <Button type="button" variant="ghost" size="sm" onClick={() => q?.setFold("buyer", !snap.folds.buyer)}>
               {snap.folds.buyer ? "Fold" : "Unfold"}
             </Button>
@@ -645,7 +716,7 @@ export function QuotationPanel() {
             <div className="flex flex-col gap-3">
               <div className="buyer-row">
                 <div className="buyer-name field">
-                  <label className="mb-1 block text-xs text-muted-foreground" htmlFor="qBuyerReact">
+                  <label className={fieldLabelClass} htmlFor="qBuyerReact">
                     Buyer name *
                   </label>
                   <input
@@ -659,7 +730,7 @@ export function QuotationPanel() {
                   {snap.buyerHint ? <p className="attn mt-1 text-xs text-amber-700">Add a buyer name first.</p> : null}
                 </div>
                 <div className="field">
-                  <label className="mb-1 block text-xs text-muted-foreground" htmlFor="qDeliveryModeReact">
+                  <label className={fieldLabelClass} htmlFor="qDeliveryModeReact">
                     Delivery
                   </label>
                   <select
@@ -749,8 +820,8 @@ export function QuotationPanel() {
 
         <section className="card rounded-lg border border-border p-3">
           <div className="mb-2 flex items-center justify-between">
-            <h2 className="text-base font-semibold">Line items</h2>
-            <span className="text-xs text-muted-foreground">{snap.lineCountLabel}</span>
+            <h2 className={cardHeadClass}>Line items</h2>
+            <span className="text-sm text-muted-foreground">{snap.lineCountLabel}</span>
           </div>
           <div className="lineitems flex flex-col gap-2">
             {snap.lines.map((line) => (
@@ -788,7 +859,7 @@ export function QuotationPanel() {
                   <div className="litem-body" id={"litem-body-react-" + line.id}>
                     <div className="litem-top">
                       <div className="field relative">
-                        <label className="mb-1 block text-xs text-muted-foreground">Item</label>
+                        <label className={fieldLabelClass}>Item</label>
                         <input
                           type="text"
                           role="combobox"
@@ -857,7 +928,7 @@ export function QuotationPanel() {
                     </div>
                     <div className="litem-nums">
                       <div className="field">
-                        <label className="mb-1 block text-xs text-muted-foreground">Qty</label>
+                        <label className={fieldLabelClass}>Qty</label>
                         <input
                           type="number"
                           min={1}
@@ -868,7 +939,7 @@ export function QuotationPanel() {
                         />
                       </div>
                       <div className="field">
-                        <label className="mb-1 block text-xs text-muted-foreground">Unit price</label>
+                        <label className={fieldLabelClass}>Unit price</label>
                         <MoneyField>
                           <input
                             type="number"
@@ -884,7 +955,7 @@ export function QuotationPanel() {
                         </MoneyField>
                       </div>
                       <div className="field">
-                        <label className="mb-1 block text-xs text-muted-foreground">Discount</label>
+                        <label className={fieldLabelClass}>Discount</label>
                         <div className="ctl disc">
                           <select
                             className={compactFieldClass}
@@ -917,7 +988,7 @@ export function QuotationPanel() {
                         </div>
                       </div>
                       <div className="field">
-                        <label className="mb-1 block text-xs text-muted-foreground">Line total</label>
+                        <label className={fieldLabelClass}>Line total</label>
                         <div className="lt">{line.lineTotalLabel}</div>
                       </div>
                     </div>
@@ -1164,7 +1235,7 @@ export function QuotationPanel() {
                       </div>
                     ) : null}
                     <div className="field">
-                      <label className="mb-1 block text-xs text-muted-foreground">Line notes</label>
+                      <label className={fieldLabelClass}>Line notes</label>
                       <textarea
                         className={cn(fieldClass, "min-h-14 py-2")}
                         value={line.notes}
@@ -1258,7 +1329,10 @@ export function QuotationPanel() {
         </section>
 
         <section className="card rounded-lg border border-border p-3">
-          <h2 className="mb-2 text-base font-semibold">Notes for the buyer</h2>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h2 className={cardHeadClass}>Notes for the buyer</h2>
+            <span className="sub text-sm text-muted-foreground">{snap.notesSubLabel}</span>
+          </div>
           <textarea
             className={cn(fieldClass, "min-h-24 py-2")}
             value={snap.notes}

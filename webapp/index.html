@@ -1253,7 +1253,10 @@
     .special-row .field:first-child{grid-column:1 / -1}
   }
   .payment-ledger{margin-top:12px;display:flex;flex-direction:column;gap:10px}
-  #qDownPaymentDue[readonly]{color:var(--km-muted);cursor:default}
+  /* Scoped to the ledger, not one id: the vanilla field and the React panel's
+     `#qDownPaymentDueReact` both sit here, and a read-only figure must not put
+     a text caret on the row. */
+  .payment-ledger .ctl.money input[readonly]{color:var(--km-muted);cursor:default}
   .payment-rows{display:flex;flex-direction:column;gap:8px}
   .payment-row{display:grid;grid-template-columns:minmax(7rem,8.5rem) minmax(8rem,11rem) auto;gap:8px;align-items:end}
   .payment-row .field{margin:0}
@@ -1361,7 +1364,7 @@
     opacity:.4;cursor:default;
   }
   /* .btn sets display:inline-flex, which beats the [hidden] attribute. */
-  #confirmAlt[hidden]{display:none !important}
+  #confirmAlt[hidden],#confirmCancel[hidden],#confirmOk[hidden]{display:none !important}
   .modal-actions .btn.danger{background:var(--danger);border-color:var(--danger);color:var(--primary-foreground)}
   .modal-actions .btn.danger:hover{background:var(--danger-strong);border-color:var(--danger-strong)}
 
@@ -3220,6 +3223,7 @@
                 <div class="row-actions">
                   <button class="btn" type="button" id="qAddPayment">Add payment</button>
                 </div>
+                <p class="note payment-balance">Remaining balance <b id="qPaymentBalance">₱0.00</b></p>
               </div>
             </div>
           </section>
@@ -6359,6 +6363,8 @@
      repaint (sync pull) must not rebuild under the caret. */
   var quotationPaymentFocus = false;
   var quotationPaymentDirty = false;
+  /* What each payment amount held before the current edit, keyed by row id. */
+  var paymentCommitBefore = {};
   var quotationProductPickFocus = false;
   /* React peel comboboxes (vanilla SAVED_PICK / PRODUCT_PICK stay on the hidden
      surface). One product list at a time, same as vanilla. */
@@ -7046,6 +7052,12 @@
       if (Object.prototype.hasOwnProperty.call(shopViews, sectionId)) return shopViews[sectionId];
       return null;
     },
+    /* One dialog for the whole shop. A React panel asks a question the same way
+       the blob does, rather than growing a second modal that looks different. */
+    openConfirm: function (opts) { return openConfirm(opts); },
+    /* Pesos, formatted the one way the shop prints them, so a panel does not
+       reimplement the money helper to word a confirmation. */
+    money: function (n) { return money(n); },
     subscribeView: function (sectionId, fn) {
       if (!Object.prototype.hasOwnProperty.call(shopViewListeners, sectionId) || typeof fn !== "function") {
         return function () {};
@@ -10655,7 +10667,7 @@
 
   var qEls = {};
   function qInit() {
-    ["qBuyer","qDeliveryMode","qNumberText","qDate","qDeliveryDate","qNotes","qPacking","qRushFee","qShipping","qFeeFold","qFeeToggle","qFeeBody","qFeeSummary","qSpecialFold","qSpecialToggle","qSpecialBody","qSpecialList","qSpecialSummary","qAddSpecial","qDownPaymentDue","qPaymentList","qAddPayment","qLines","qGrand","qPreview","qLineCount","qSavedSearch","qSavedPick","qSavedList","qSavedToggle","qShowNumber","qShowProduction","qShowDiscount","qShowColors","qShowPrint","qShowSpecialRequest","qShowNotes","qShowPayments","qIsTest","qDeleteSaved","qOrderStatus","qOrderStatusDate","qPayStatus","qPayStatusDate","qDeliveryStatus","qDeliveryStatusDate","qProductionStatus","qProductionStatusDate","qClientFold","qClientToggle","qClientBody","qContact","qAddress","qSocials","qAddSocial","qQuoteCard","qQuoteToggle","qQuoteBody","qBuyerCard","qBuyerToggle","qBuyerBody"]
+    ["qBuyer","qDeliveryMode","qNumberText","qDate","qDeliveryDate","qNotes","qPacking","qRushFee","qShipping","qFeeFold","qFeeToggle","qFeeBody","qFeeSummary","qSpecialFold","qSpecialToggle","qSpecialBody","qSpecialList","qSpecialSummary","qAddSpecial","qDownPaymentDue","qPaymentList","qAddPayment","qPaymentBalance","qLines","qGrand","qPreview","qLineCount","qSavedSearch","qSavedPick","qSavedList","qSavedToggle","qShowNumber","qShowProduction","qShowDiscount","qShowColors","qShowPrint","qShowSpecialRequest","qShowNotes","qShowPayments","qIsTest","qDeleteSaved","qOrderStatus","qOrderStatusDate","qPayStatus","qPayStatusDate","qDeliveryStatus","qDeliveryStatusDate","qProductionStatus","qProductionStatusDate","qClientFold","qClientToggle","qClientBody","qContact","qAddress","qSocials","qAddSocial","qQuoteCard","qQuoteToggle","qQuoteBody","qBuyerCard","qBuyerToggle","qBuyerBody"]
       .forEach(function (id) { qEls[id] = document.getElementById(id); });
     /* The recorded-cost mark carries a pinned tip, because the line list is
        rebuilt and a plain tooltip would be cut off by the panel. */
@@ -11170,7 +11182,8 @@
       qEls.qDownPaymentDue.readOnly = true;
       qEls.qDownPaymentDue.disabled = completedOrderBlocksEdit(q);
     }
-    if (qEls.qAddPayment) qEls.qAddPayment.disabled = completedOrderBlocksEdit(q);
+    if (qEls.qAddPayment) qEls.qAddPayment.disabled = completedOrderBlocksEdit(q) || !canAddPayment(q);
+    if (qEls.qPaymentBalance) qEls.qPaymentBalance.textContent = money(quotePaymentSummary(q).balance);
     renderPayments(q);
   }
 
@@ -13190,12 +13203,72 @@
         setDirty(true);
         renderQuotePreview();
       });
+      /* Remember what a payment amount held before it is edited. `setPayment`
+         overwrites the stored figure as you type, so by blur the original is
+         gone — a revert would have nothing to restore. */
+      qEls.qPaymentList.addEventListener("focus", function (ev) {
+        var t = ev.target;
+        if (!(t instanceof Element)) return;
+        if (!t.hasAttribute("data-payment-amount")) return;
+        var rowEl = t.closest(".payment-row");
+        var rowId = rowEl ? rowEl.getAttribute("data-payment-id") : "";
+        if (!rowId) return;
+        paymentCommitBefore[rowId] = {
+          text: String(t.value || ""),
+          had: String(t.value || "").trim() !== "" && Number(t.value) > 0,
+        };
+      }, true);
       qEls.qPaymentList.addEventListener("blur", function (ev) {
         var t = ev.target;
         if (!(t instanceof Element)) return;
         if (!t.hasAttribute("data-payment-amount") && !t.hasAttribute("data-payment-date")) return;
         var q = ensureCurrentQuote();
         if (completedOrderBlocksEdit(q)) return;
+
+        /* A typed amount that is neither the down payment nor the whole order is
+           worth confirming before it is written. The check runs on the amount
+           only, and its wording says what the figure is, not that it is wrong. */
+        if (t.hasAttribute("data-payment-amount")) {
+          var rowForPrior = t.closest(".payment-row");
+          var priorId = rowForPrior ? rowForPrior.getAttribute("data-payment-id") : "";
+          var prior = paymentCommitBefore[priorId] || { text: "", had: false };
+          var copy = paymentConfirmCopy(
+            paymentAmountCheck(q, t.value),
+            money,
+            prior.had,
+          );
+          if (copy) {
+            var keep = false;
+            openConfirm({
+              title: copy.title,
+              body: copy.body,
+              confirmLabel: copy.confirmLabel,
+              cancelLabel: copy.cancelLabel,
+              /* Nothing was there before focus, so there is nothing to go back
+                 to: one outcome, and no Cancel that would appear to do nothing. */
+              hideCancel: copy.canRevert === false,
+              warn: false,
+              onConfirm: function () {
+                keep = true;
+                writePaymentRows(q, readPaymentRows());
+                refreshPayStatusFromLedger(q);
+                commit();
+                renderQuotePreview();
+                renderCustomers();
+              },
+              onClose: function () {
+                if (keep) return;
+                /* Revert to the figure the input held before it was edited. */
+                t.value = prior.text;
+                writePaymentRows(q, readPaymentRows());
+                refreshPayStatusFromLedger(q);
+                renderQuotePreview();
+              },
+            });
+            return;
+          }
+        }
+
         writePaymentRows(q, readPaymentRows());
         refreshPayStatusFromLedger(q);
         commit();

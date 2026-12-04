@@ -112,6 +112,9 @@ test("lines and grand total use shop-model totals", () => {
   assert.equal(snap.lines[0].qty, 2);
   assert.match(snap.grandLabel, /^₱/);
   assert.match(snap.lineCountLabel, /1 line/);
+  /* The vanilla Notes card head shows this sub-line. The React header row
+     replaced `.card-h`, so without a snapshot field the copy silently vanished. */
+  assert.equal(snap.notesSubLabel, "Terms, lead time, down payment");
   assert.match(snap.feeSummary, /₱/);
 });
 

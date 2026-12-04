@@ -32,6 +32,9 @@
 | 2026-12-04 hard-C Quotation | Seventh peel: `quotationView` + React `QuotationPanel` (portal `#quotationReactHost`; settings `#quotationPreviewSettingsHost`); `#qPreview` + canvas + line-color + leave-guard stay blob |
 | 2026-12-04 #8 quote renderer | `lib/quote-renderer.mjs` `createQuoteRenderer`; dual HTML+canvas paint extracted; blob thin wrappers; content-model parity tests |
 | 2026-12-04 Order form URL | Leaving unlocked shop clears `/{section}` to `/` (`clearSectionPath` / `shopPublicPath`); cold deep links kept until unlock; re-entry restores tab path |
+| 2026-12-04 Quotation readonly | DP-due showed a text caret: rule was scoped to `#qDownPaymentDue`, which misses the React `#qDownPaymentDueReact`. Rescoped to `.payment-ledger .ctl.money input[readonly]` |
+| 2026-12-04 Quotation type | `cardHeadClass` / `fieldLabelClass` in `QuotationPanel`; heads → `.card-h h2` face (12.5px/650 uppercase/muted); one label size (12.5px/500); Notes head regained its lost `.sub` line via a snapshot field. Cause: `.field label` is unlayered and outranks layered `text-xs` **inside a `.field` only** — utilities elsewhere apply normally |
+| 2026-12-04 Payments | Migration 007 backfills two rows on legacy `Fully Paid` quotes (DP due + remainder, dated the `Fully Paid` day). Editor guard: confirm on blur when a row is neither DP nor total, revert restores the value captured on focus, one button when there was nothing to revert, balance line beside the rows, Add payment disabled while the last row is blank or the sum covers the total. `[hidden]` loses to `.btn{display:inline-flex}` — id-scoped rule added for Cancel |
 
 ---
 
@@ -45,6 +48,8 @@
 | `presentation-state` | — | 14 exp / 140 L | — |
 | Tests (then) | 446 | 660 | — |
 | JS gz (era) | 191KB inlined | ~227KB w/ modules | 223KB served |
+
+**Tests 2026-12-04 (re-derived): 899.** Sequence 660 step3 → 869 Calendar → 883 Quotation peel → 897 quote renderer → **899** after the Quotation type/readonly pass.
 
 Fan-in top `f3e9b4c`: `esc`87 `save`43 `toast`37 `findRecord`32 `money`28. Largest: `wireQuote`726 `drawQuoteCanvas`457 `bootApp`337… Mutual pairs: `flushPush↔handleSyncFailure`, `closeProductPick↔setProductPickOpen` (local → split OK). Classification 2026-11-29 (not re-derived): View DOM 124 / Pure 259 / markup 57 / domain 63 / markup+DOM 20 / infra 40 / presentation 9.
 

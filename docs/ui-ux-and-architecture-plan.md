@@ -7,12 +7,12 @@
 | Created | 2026-11-29 |
 | Remeasure | 2026-12-02 `f3e9b4c` → `f5b4ec3` |
 | Roadmap rev | **2026-12-03** |
-| Status | P0–1 + P2 steps **1–8 done** + **soft-C done** + **hard-C Customers → Quotation peels done**; d3=unbundled; d5=**A→soft-C→hard-C**; **NEXT=optional Inventory / #9 bundle** |
+| Status | P0–1 + P2 steps **1–8 done** + **soft-C done** + **hard-C 7 section peels done**; d3=unbundled; d5=**A→soft-C→hard-C**; **NEXT=typography/cascade, else optional Inventory / #9** |
 | Specs | `docs/superpowers/specs/2026-12-04-quote-renderer-design.md` (prior: hard-C quotation) |
 | Last plan | `docs/superpowers/plans/2026-12-04-quote-renderer.md` |
 | History | `docs/ui-ux-and-architecture-plan.history.md` |
 
-**NEXT:** Optional **Inventory** (greenfield) and/or **#9 bundle** if module count hurts. Soft-C shell hosts the blob; seven section peels + quote renderer (#8) landed.
+**NEXT:** **Typography & cascade** (see below) — one item covering the type tokens *and* the panel restyle, since the 44 `!` overrides are the unrestyled panels. Then optional **Inventory** (greenfield) and/or **#9 bundle** if module count hurts. Soft-C shell hosts the blob; seven section peels + quote renderer (#8) landed.
 
 ---
 
@@ -22,16 +22,11 @@
 |---|---|---|
 | ~~7a~~ | ~~Rate-slot UI~~ | **Done 2026-12-03.** `lib/view-rate-slots.mjs` / `createRateSlotUi`. Spec/plan under `docs/superpowers/`. |
 | ~~soft-C~~ | ~~Orbyn shell~~ | **Done 2026-12-03.** `(shop)` layout + sidebar/header; `ShopUI` once; `__kmlabsShop` bridge; `#tabbarShell` + vanilla `header.topbar` hidden. |
-| ~~hard-C Customers~~ | ~~First peel~~ | **Done 2026-12-03.** `lib/view-customers.mjs` + `CustomersPanel`; bridge `getView`/`subscribeView`; vanilla `#panel-customers` surface hidden when React active. Demand/cost modals stay blob. |
-| ~~hard-C Production~~ | ~~Second peel~~ | **Done 2026-12-03.** `lib/view-production.mjs` `productionView` + `ProductionPanel`; Calendar `focusQuoteId`; vanilla board hidden when React active. |
-| ~~hard-C Materials~~ | ~~Third peel~~ | **Done 2026-12-03.** `lib/view-materials.mjs` `materialsView` + `MaterialsPanel`; color modal and kg bounds stay blob; vanilla table hidden when React active. |
-| ~~hard-C Products~~ | ~~Fourth peel~~ | **Done 2026-12-04.** `lib/view-products.mjs` `productsView` + `ProductsPanel`; peel-as-today (accordion + Texts); Add product page CTA; no Storefront/nested routes; delete/confirm stay blob. |
-| ~~hard-C Calculator~~ | ~~Fifth peel~~ | **Done 2026-12-04.** `lib/view-calculator.mjs` `calculatorView` + `CalculatorPanel`; Machine/Loss/Pricing + printers; rate header / sticky / leave-guard stay blob. |
-| ~~hard-C Calendar~~ | ~~Sixth peel~~ | **Done 2026-12-04.** `lib/view-calendar.mjs` `calendarView` + `CalendarPanel` (portal into `#calendarReactHost`); DnD + peek modal stay blob via `data-cal-*`. |
-| ~~hard-C Quotation~~ | ~~Seventh peel~~ | **Done 2026-12-04.** `lib/view-quotation.mjs` `quotationView` + `QuotationPanel` (portal `#quotationReactHost`; settings into `#quotationPreviewSettingsHost`); `#qPreview` + canvas + line-color modal + leave-guard stay blob. |
-| hard-C | Further peels | Section peels complete. Inventory optional (greenfield). |
-| e2e | Sparse flows | Path+`setTab` smoke exists; quotation/customers smokes thin; broader flows sparse. |
+| ~~hard-C~~ | ~~7 section peels~~ | **Done 2026-12-03→04.** Customers → Production → Materials → Products → Calculator → Calendar → Quotation. Each: `lib/view-*.mjs` + `*Panel` + vanilla surface hidden when React active. |
 | ~~8~~ | ~~Quote renderer~~ | **Done 2026-12-04.** `lib/quote-renderer.mjs` `createQuoteRenderer`; HTML `#qPreview` + canvas PNG; blob thin wrappers; content-model parity tests. |
+| type | Typography system + panel restyle | **Open 2026-12-04.** One item, not two: the 44 `!` overrides *are* the unrestyled panels. Family + size guarded; weight (8 ad hoc) / tracking (11 ad hoc) not tokenized; no `text-md` utility; canvas PNG opts out of `--font-sans`. Scope ≈ ½ day → *Typography & cascade* below. |
+| ~~pay~~ | ~~Payment ledger guard~~ | **Done 2026-12-04.** Migration 007 backfill; blur confirm (DP / total / over-total), on-focus revert, one-button when nothing to revert, balance line, Add payment disabled while blank or settled → *Payment ledger* below. |
+| e2e | Sparse flows | Path+`setTab` smoke exists; quotation/customers smokes thin; broader flows sparse. |
 | 9 | Bundle | Optional; only if module count hurts. |
 
 ---
@@ -57,7 +52,7 @@
 | soft-C | Orbyn React layout mounts blob | **done 2026-12-03** |
 | hard-C | Peel one section at a time | **done 2026-12-04** — Customers → Quotation (seven section peels) |
 | 8 | Quote renderer (`createQuoteRenderer`) | **done 2026-12-04** |
-| Look | Chrome matches Orbyn shape (floating sidebar brand row, `h-16` header w/ Order form + theme); panel restyle later as needed | chrome **done 2026-12-03**; panels later |
+| Look | Chrome matches Orbyn shape (floating sidebar brand row, `h-16` header w/ Order form + theme) | chrome **done 2026-12-03**. Panel restyle **not separate** — folded into `type` (its 44 `!` overrides *are* the unrestyled panels) |
 
 **Why soft-C:** vanilla `view-*`×7 then React under Orbyn = double tax. Soft-C = chrome early; peels when justified. Soft-C ≠ reimplement costing.
 
@@ -79,6 +74,70 @@
 | 9 | Bundle | L | optional |
 
 Do not reorder 1–3.
+
+---
+
+## Typography & cascade (open, 2026-12-04)
+
+Family and size are systems; weight and tracking are not. A font swap is one
+line today but not *safe*. This item also owns the **panel restyle** — the 44 `!`
+occurrences are what an unrestyled panel looks like when it fights the cascade, so
+there is nothing to restyle separately once they are gone.
+
+**Utilities do apply outside a `.field`.** The Quotation line count rendered 11px
+from `text-xs` (measured), so this is scoped to `.field` descendants — not a
+blanket failure. Do not "fix" a size that is already correct.
+
+| Axis | State |
+|---|---|
+| Family | `--font-sans` on `<html>` (theme customizer, device-local `localStorage`); `webapp/index.html:69` is the sheet's only `font-family`; body / React peels / `#qPreview` all inherit it |
+| Size | `--text-xs/sm/md/lg/xl` = 11 / 12.5 / 14 / 16 / 20px; `tests/ui-type-scale.test.mjs` rejects raw `px` except `0`, `0px`, 24 / 30 / 36 |
+| Weight | **not tokenized** — 400, 500, 550, 600, 650, 680, 700, 750 |
+| Tracking | **not tokenized** — `0` plus ten em values |
+
+**The cascade inversion (root cause of the Quotation type bug).** Tailwind v4 emits
+utilities inside `@layer utilities` (`node_modules/tailwindcss/index.css:1` declares
+`@layer theme, base, components, utilities`). The shop block is injected
+**unlayered** (`%%APP_CSS%%` at `app/globals.css:7`, before Tailwind's `@layer base`
+at 2843). Unlayered beats every layered rule **regardless of specificity** — which
+is why `.field label` wins over `text-xs` and why raising specificity never helps.
+It is not a specificity contest; `!` was the peel's only lever.
+
+- Consequence: the peel carries **44 `!` occurrences** across `components/shop` — count of *occurrences*, not distinct sites. Symptom, not style.
+- Fix shape: wrap the shop block in `@layer components`. Utilities then win naturally; the `!` sites become droppable.
+- Verify before trusting: `!important` beats normal declarations **across** layers, so the **34 `!important`** in the shop block — **13 of them inside `@media print`** — must be re-checked in print.
+- Staging: this is a **global visual change** — every place shop CSS silently won over a shadcn/Tailwind class shifts at once. Snapshot computed styles on all seven panels before/after.
+- `--text-base` (1rem) ≡ `--text-lg` (16px); `--text-md` (14px) exists as a token but has **no utility emitted**, so the shop's 14px body has no class name. Peels reach for `text-base`/`text-lg` where vanilla writes `--text-md`/`--text-lg`.
+- `lib/quote-renderer.mjs` `qImgFont()` hardcodes `-apple-system … Inter, Roboto, Arial` — the buyer PNG does not follow `--font-sans`, and measures while it draws (`fontBox`), so a family change moves every `measureText`.
+
+**Order:** layer the block → drop the freed `!` → weight/tracking tokens → canvas font stack.
+
+---
+
+## Payment ledger (done 2026-12-04)
+
+**`migrations/007_backfill_payment_ledger.sql`** gives every `Fully Paid` quote with
+no `payments` key the two rows it would have had. Split B: row 1 = the DP actually
+due (half the goods), row 2 = the rest of the grand total; both dated the `Fully Paid`
+day. Two halves of the grand total were rejected — that overstates the DP whenever
+fees exist and row 1 would stop matching the DP printed on the quote. `payStatus`,
+status dates and prices untouched; `payments: []` left alone.
+
+- SQL, not a state write: `mergeQuoteRecords` re-imposes any completed record, so `/api/state/write` silently drops these.
+- **`pg:dev` caveat:** migrations run at startup, then `loadSeed` overwrites `payload`. A migration is invisible on `pg:dev` until the seed itself contains it — apply with `scripts/migrate-seed.mjs` (keeps a `.before`; `test-data/` is gitignored, so that copy is the only undo) and restart.
+- Verified by `scripts/check-payment-backfill.mjs`: runs the SQL against the real payload in throwaway PGlite and compares every figure to the model. `scripts/audit-payment-rows.mjs` re-checks stored rows against the editor rules.
+- On seed data: `No DP date` 5 → 2, November 12 → 15.
+
+**Payment editor guard (done).** `paymentAmountCheck` asks on blur when a row is
+neither the DP nor the full total — over-total outranks ambiguous, so one number
+never raises two questions. Wording states the difference; it never calls the figure
+wrong, because paying above the DP is ordinary (customer settled what they had, then
+added items). Cancel reverts to the value captured **on focus** (typing overwrites
+the stored amount, so blur has nothing left to restore); a row that was blank offers
+one button. `canAddPayment` blocks a second row while the last is blank or the sum
+already covers the total. Balance line beside the rows uses `quotePaymentSummary`.
+
+- `[hidden]` on a `.btn` does nothing: `.btn{display:inline-flex}` beats the UA `display:none`. Id-scoped `#confirmCancel[hidden]` added beside the existing `#confirmAlt` rule.
 
 ---
 
@@ -143,13 +202,13 @@ Do not reorder 1–3.
 
 ## Verify / resume
 
-1. This file only (not history); next=**optional Inventory / #9 bundle** (#8 quote renderer landed 2026-12-04)
-2. `npm test` — re-derive pass count (don’t trust stale numbers)
+1. This file only (not history); next=**Typography & cascade** (payment ledger guard landed 2026-12-04), then optional Inventory / #9 bundle
+2. `npm test` — re-derive pass count (don't trust stale numbers)
 3. After routing/shell: `npm run e2e -- e2e/smoke.spec.mjs -g "section URLs"`
 4. Hook changes: `npm run guard:test` (was 10/10 @ 2026-12-02)
 5. `inspect-script`×3 need `npm run db:copy` if no `test-data/shop-copy.json`
 
-**Baseline hold:** **897** (post quote renderer #8; was 883 Quotation peel → 869 Calendar → … → 660 step3).
+**Baseline hold:** **914** (verified 2026-12-04; was 913 payment rules → 902 → 897 quote renderer → 883 Quotation peel → 869 Calendar → … → 660 step3).
 
 ---
 
