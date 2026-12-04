@@ -57,6 +57,13 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* Theme tokens go in `base`, not unlayered. Unlayered custom properties beat
+   every layered rule regardless of specificity, so leaving these bare meant the
+   shop's own print override (`@media print { html.dark { --background: white … } }`,
+   now in `@layer components`) silently lost: printing from dark mode produced
+   white text on a dark block instead of dark text on white paper. Theme tokens
+   are base-level by nature, and component CSS must be able to override them. */
+@layer base {
 :root {
   --radius: 0.625rem;
   --card: oklch(1 0 0);
@@ -125,6 +132,7 @@
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.56 0.021 213.5);
 }
+}
 
 @layer base {
   * {
@@ -136,6 +144,22 @@
   html {
     @apply font-sans;
   }
+}
+
+/* Dense-panel label overrides, in the utilities layer.
+
+   `.litem .field label` and `.prod-extras .field label` deliberately render at
+   --text-xs (11px) while the default is --text-sm (12.5px). The React peels put a
+   `text-sm` utility on those same labels, and the shop sheet now lives in
+   @layer components — where a utilities-layer class wins on layer order no matter
+   how specific the component rule is. The intent can only survive by joining the
+   utilities layer; within it, specificity decides and these selectors win.
+
+   A `!` escape would also work. It is not used because the whole point of the
+   cascade work was to stop expressing "the shop means this" as an escape. */
+@layer utilities {
+  .litem .field label{font-size:var(--text-xs)}
+  .prod-extras .field label{font-size:var(--text-xs);line-height:1.5}
 }
 
 /* Back to top. Sits in the corner, and lifts above the compact result bar

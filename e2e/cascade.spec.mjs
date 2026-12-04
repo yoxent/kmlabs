@@ -192,3 +192,78 @@ test("the 14px body size has a working text-md utility", async ({ page }) => {
   expect(probe.inheritedIfNoUtility).toBe("20px");
   expect(probe.size).toBe("14px");
 });
+
+test("a dense quote-line label keeps its 11px despite the text-sm utility", async ({ page }) => {
+  /* Regression guard for the layering change. `.litem .field label` intends 11px,
+     and the React peel puts `text-sm` (12.5px) on the same label. Once the shop
+     sheet moved into @layer components, a utilities-layer class beat it on layer
+     order no matter how specific the shop rule was, and those labels silently grew
+     1.5px. The rule now lives in the utilities layer so specificity decides. */
+  await page.evaluate(() => window.KM.setTab("quotation"));
+  await expect(page.locator("#panel-quotation")).toBeVisible();
+
+  const probe = await page.evaluate(() => {
+    /* Build the exact shape the peel renders, so the real utility and the real
+       shop selector both participate. */
+    const litem = document.createElement("div");
+    litem.className = "litem";
+    litem.innerHTML =
+      '<div class="field"><label class="mb-1 block text-sm font-medium text-muted-foreground">Item</label></div>';
+    const size = (() => {
+      document.body.appendChild(litem);
+      const px = getComputedStyle(litem.querySelector("label")).fontSize;
+      litem.remove();
+      return px;
+    })();
+
+    /* And the control: the same label outside a .litem should be the default
+       12.5px, which proves the utility is genuinely present and being beaten. */
+    const loose = document.createElement("div");
+    loose.innerHTML =
+      '<div class="field"><label class="mb-1 block text-sm font-medium text-muted-foreground">Item</label></div>';
+    document.body.appendChild(loose);
+    const loosePx = getComputedStyle(loose.querySelector("label")).fontSize;
+    loose.remove();
+
+    return { size, loosePx };
+  });
+
+  expect(probe.loosePx, "the text-sm utility must be in play for this to mean anything").toBe("12.5px");
+  expect(probe.size).toBe("11px");
+});
+
+test("printing from dark mode still prints dark text on white paper", async ({ page }) => {
+  /* Regression guard. The shop's `@media print { html.dark { --background: white … } }`
+     used to beat the shell's `.dark` block because it was more specific and both
+     were unlayered. Once the shop sheet was layered, the shell's unlayered `.dark`
+     won instead and a customer printing from dark mode got white text on a dark
+     block. The shell's theme tokens are now in @layer base so the shop's print
+     override can win. */
+  await page.evaluate(() => document.documentElement.classList.add("dark"));
+  await page.emulateMedia({ media: "print" });
+
+  const print = await page.evaluate(() => {
+    const cs = getComputedStyle(document.documentElement);
+    return {
+      foreground: cs.getPropertyValue("--foreground").trim(),
+      background: cs.getPropertyValue("--background").trim(),
+    };
+  });
+
+  await page.emulateMedia({ media: "screen" });
+  await page.evaluate(() => document.documentElement.classList.remove("dark"));
+
+  const light = await page.evaluate(() => {
+    const cs = getComputedStyle(document.documentElement);
+    return {
+      foreground: cs.getPropertyValue("--foreground").trim(),
+      background: cs.getPropertyValue("--background").trim(),
+    };
+  });
+
+  /* Compare to the light theme rather than to a hardcoded colour string: what
+     matters is that paper looks the same whichever theme the screen was in. */
+  expect(print.foreground, "print text colour should match the light theme").toBe(light.foreground);
+  expect(print.background, "print paper should match the light theme").toBe(light.background);
+});
+

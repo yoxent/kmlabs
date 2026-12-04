@@ -631,7 +631,9 @@
   .kv b{color:var(--ink-2);font-weight:var(--weight-strong)}
   .empty{padding:26px 14px;text-align:center;color:var(--km-muted);font-size:var(--text-sm);border:1px dashed var(--line);border-radius:var(--radius-xl);background:var(--surface)}
   .prod-extras{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
-  .prod-extras .field label{font-size:var(--text-xs);line-height:1.5}
+  /* The smaller label lives in the utilities layer in styles/shadcn.css,
+     because a text-sm utility on the same labels would otherwise win on
+     layer order now that this sheet is in @layer components. */
   /* Other sits on its own row under the four per-piece amounts. Each line is a name and a price. */
   .other-sheet{grid-column:1 / -1;display:flex;flex-direction:column;gap:8px;margin-top:2px}
   .other-head{display:flex;align-items:center;gap:8px}
@@ -1019,7 +1021,9 @@
     gap:8px;align-items:end;
   }
   .litem [data-qdel]{justify-self:end}
-  .litem .field label{font-size:var(--text-xs)}
+  /* The smaller label lives in the utilities layer in styles/shadcn.css,
+     because a text-sm utility on the same labels would otherwise win on
+     layer order now that this sheet is in @layer components. */
   .litem .lt{
     display:flex;align-items:center;justify-content:flex-end;min-height:37px;padding:0;
     font-size:var(--text-md);font-weight:var(--weight-strong);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;
