@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { quoteDownPaymentDue } from "../lib/shop-model.mjs";
 import { quotationView } from "../lib/view-quotation.mjs";
 
 function sampleQuote(overrides) {
@@ -138,6 +139,20 @@ test("payments and specials appear as descriptors", () => {
   assert.equal(snap.specials.length, 1);
   assert.equal(snap.specials[0].note, "Rush pack");
   assert.equal(snap.downPaymentDue, "200");
+});
+
+test("down payment due shows half of goods pesos when unset", () => {
+  const quote = sampleQuote({ downPaymentDue: "" });
+  delete quote.downPaymentDue;
+  const snap = quotationView(sampleState(quote), {
+    saveLabel: "Save quote",
+    folds: {},
+    lineOpen: {},
+    completedLocked: false,
+  });
+  assert.equal(snap.downPaymentDue, String(quoteDownPaymentDue(quote)));
+  assert.notEqual(snap.downPaymentDue, "");
+  assert.notEqual(snap.downPaymentDue, "50%");
 });
 
 test("buyer hint and fee summary copy match vanilla wording", () => {

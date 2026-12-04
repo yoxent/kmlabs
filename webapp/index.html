@@ -672,8 +672,7 @@
   /* The toolbar used to span both grid columns via subgrid. It now lives inside
      the editor column, where there is no grid to inherit, so it wraps instead. */
   #quotationVanillaSurface{display:flex;flex-direction:column;gap:12px;min-width:0}
-  .quote-editor-col .quote-toolbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:8px 12px}
-  .quote-editor-col .quote-actions,.quote-editor-col .preview-actions{flex-wrap:wrap}
+  html[data-quotation-react="1"] #quotationToolbarHost > [data-quotation-vanilla-toolbar]{display:none !important}
   /* The rail keeps the sideways scroll for the narrowest screens, where even
      four labels plus More can overflow. It is no longer the only way to reach a
      section, so it no longer has to fit them all. */
@@ -1254,6 +1253,7 @@
     .special-row .field:first-child{grid-column:1 / -1}
   }
   .payment-ledger{margin-top:12px;display:flex;flex-direction:column;gap:10px}
+  #qDownPaymentDue[readonly]{color:var(--km-muted);cursor:default}
   .payment-rows{display:flex;flex-direction:column;gap:8px}
   .payment-row{display:grid;grid-template-columns:minmax(7rem,8.5rem) minmax(8rem,11rem) auto;gap:8px;align-items:end}
   .payment-row .field{margin:0}
@@ -1864,13 +1864,23 @@
      chosen colours are always readable above it. */
   .line-colors{margin-top:2px;border-top:1px dashed var(--line-2)}
   .line-colors-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 0 0}
+  /* Toggle fills the head so empty space (and the summary) collapses the fold. */
   .line-colors-toggle{
     appearance:none;border:0;background:transparent;padding:0;margin:0;cursor:pointer;
-    display:inline-flex;align-items:center;gap:5px;font:inherit;
-    font-size:var(--text-xs);letter-spacing:.06em;text-transform:uppercase;font-weight:650;color:var(--km-muted);
+    display:inline-flex;align-items:center;gap:8px;flex:1 1 auto;min-width:0;flex-wrap:wrap;
+    font:inherit;font-size:var(--text-xs);color:var(--km-muted);text-align:left;
   }
   .line-colors-toggle:hover{color:var(--ink)}
-  .line-colors-toggle .caret{margin:0}
+  .line-colors-toggle .caret{margin:0;flex:none}
+  .line-colors-lab{
+    flex:none;letter-spacing:.06em;text-transform:uppercase;font-weight:650;color:inherit;
+  }
+  .line-colors-toggle .color-summary,
+  .line-colors-toggle .color-none{
+    text-transform:none;letter-spacing:0;font-weight:500;font-size:var(--text-sm);color:var(--ink-2);
+    min-width:0;
+  }
+  .line-colors-toggle .color-none{color:var(--km-muted)}
   .line-colors.is-open .line-colors-toggle .caret{transform:rotate(90deg)}
   .line-colors-body{padding:8px 0 2px;display:flex;flex-direction:column;gap:7px}
   /* A settings row: the part and its material read on the left, the one control
@@ -3065,11 +3075,9 @@
     <!-- ============ QUOTATION ============ -->
     <section class="tabpanel" id="panel-quotation" role="tabpanel" aria-labelledby="tab-quotation" tabindex="0" hidden>
       <div class="quote-layout">
-        <div class="quote-editor-col">
-        <div id="quotationReactHost"></div>
-        <div id="quotationVanillaSurface">
-        <div class="quote-toolbar">
-          <div class="quote-actions">
+        <!-- Toolbar is a direct child so subgrid can place preview-actions above #qPreview. -->
+        <div class="quote-toolbar" id="quotationToolbarHost">
+          <div class="quote-actions" data-quotation-vanilla-toolbar>
             <button class="btn ghost" id="btnNewQuote" type="button">New quote</button>
             <button class="btn blue" id="btnSaveQuote" type="button">Save quote</button>
             <div class="rate-set-pick">
@@ -3077,13 +3085,16 @@
               <select id="qRateSet" aria-label="Which rate slot this order costs at"></select>
             </div>
           </div>
-          <div class="preview-actions">
+          <div class="preview-actions" data-quotation-vanilla-toolbar>
             <button class="btn" id="btnPreviewImage" type="button">Preview image</button>
             <button class="btn primary" id="btnCopyImage" type="button">Copy image</button>
             <button class="btn" id="btnDownloadPng" type="button">Download PNG</button>
             <button class="btn" id="btnPrintPdf" type="button">Save as PDF</button>
           </div>
         </div>
+        <div class="quote-editor-col">
+        <div id="quotationReactHost"></div>
+        <div id="quotationVanillaSurface">
         <div class="qeditor stack">
           <section class="card" id="qQuoteCard">
             <div class="card-h card-h-fold">
@@ -3201,9 +3212,9 @@
                 <div class="field">
                   <label for="qDownPaymentDue">Down payment due</label>
                   <div class="ctl money"><span class="pre">₱</span>
-                    <input type="number" id="qDownPaymentDue" min="0" step="0.01" inputmode="decimal" />
+                    <input type="number" id="qDownPaymentDue" min="0" step="0.01" inputmode="decimal" readonly aria-readonly="true" title="Half of the items (pesos)" />
                   </div>
-                  <p class="note">Default is half of the items. Edit to pin a custom amount. Payment status mirrors money received and can add the shortfall.</p>
+                  <p class="note">Half of the items (pesos). Not editable. Payment status mirrors money received and can add the shortfall.</p>
                 </div>
                 <div class="payment-rows" id="qPaymentList"></div>
                 <div class="row-actions">
@@ -6451,9 +6462,7 @@
     ["packing", "rushFee", "shipping"].forEach(function (key) {
       snap[key] = quotationDraftText("fee:" + key, Number(snap[key]) || 0, snap[key]);
     });
-    if (snap.downPaymentDue !== "" || Object.prototype.hasOwnProperty.call(quotationDrafts, "dp")) {
-      snap.downPaymentDue = quotationDraftText("dp", Number(snap.downPaymentDue) || 0, snap.downPaymentDue);
-    }
+    delete quotationDrafts.dp;
     /* Slots live on state.rateSets and read by rateSetLabel, same as the vanilla
        picker. A quote on no slot shows "Not chosen" rather than the first one. */
     var slots = rateSetsList().filter(function (s) { return s && s.inputs; });
@@ -6470,6 +6479,7 @@
       var line = findLine(q, row.id);
       row.productLabel = lineProductLabel(line);
       row.colors = quotationLineColorsSnap(line);
+      row.print = quotationLinePrintSnap(line);
     });
     if (quotationSavedPick.open) {
       snap.savedSearchText = quotationSavedPick.query;
@@ -6524,18 +6534,92 @@
       }),
     };
   }
+  function quotationLinePrintSnap(line) {
+    var flagged = printTextPartsForLine(line);
+    if (!flagged.length) return null;
+    ensureLinePrintTexts(line);
+    var presets = textPresetsByName(ensureTexts());
+    return {
+      open: isQuoteLinePrintOpen(line.id),
+      summary: linePrintShown(line),
+      presets: presets.map(function (p) {
+        return { id: String(p.id), text: String(p.text || "") };
+      }),
+      rows: flagged.map(function (part) {
+        var name = typeof part.name === "string" && part.name.trim() ? part.name.trim() : "Part";
+        var val = printTextForPart(line, name);
+        var matched = findTextPreset(presets, val);
+        return {
+          partId: String(part.id || name),
+          partName: name,
+          text: val,
+          presetId: matched ? String(matched.id) : "",
+        };
+      }),
+    };
+  }
+  /* Collapsed Colors head — same wording as colorwayChipsHtml / lineColorSummaryHtml
+     so the peel never shows a bare "N of N set" count. */
+  function quotationColorsSummarySnap(line, parts, grouped) {
+    var empty = { text: "No colors", chips: [] };
+    if (!line || !parts.length) return empty;
+    function chipFromWay(way, qtyOverride) {
+      var qty = qtyOverride == null
+        ? Math.max(0, Math.round(num(way && way.qty, 0)))
+        : Math.max(0, Math.round(num(qtyOverride, 0)));
+      var dots = [];
+      var names = [];
+      parts.forEach(function (part) {
+        var c = grouped ? findColorwayColor(way, part.key) : lineColorFor(line, part.key);
+        var hex = c && c.hex ? String(c.hex) : "";
+        dots.push(hex);
+        if (hex) names.push(parts.length > 1 ? part.label + " " + c.name : String(c.name || ""));
+      });
+      return {
+        dots: dots,
+        text: names.length ? names.join(" · ") : "No colors yet",
+        qty: qty,
+      };
+    }
+    if (!grouped) {
+      var only = lineColorFor(line, parts[0].key);
+      if (!only || !only.hex) return empty;
+      var one = chipFromWay(null, line.qty);
+      one.text = String(only.name || "Chosen");
+      one.dots = [String(only.hex)];
+      return { text: one.text + " ×" + one.qty, chips: [one] };
+    }
+    var shown = colorwaySetsFor(line, parts);
+    var ways = shown.sets;
+    if (!ways.length) return empty;
+    if (ways.length === 1) {
+      var single = chipFromWay(ways[0], line.qty);
+      if (!single.dots.some(Boolean)) return empty;
+      return { text: single.text + " ×" + single.qty, chips: [single] };
+    }
+    var real = ways.filter(function (w) { return Math.max(0, Math.round(num(w && w.qty, 0))) > 0; });
+    if (!real.length) return empty;
+    var visible = real.length > COLORWAY_CHIP_MAX ? real.slice(0, COLORWAY_CHIP_MAX) : real;
+    var chips = visible.map(function (w) { return chipFromWay(w); });
+    var text = chips.map(function (c) { return c.text + " ×" + c.qty; }).join("; ");
+    if (real.length > visible.length) text += " +" + (real.length - visible.length);
+    return { text: text, chips: chips };
+  }
   function quotationLineColorsSnap(line) {
     if (!line) {
-      return { open: false, grouped: false, summary: "No colors", empty: "Pick a product for this line to choose its colors.", parts: [], ways: [] };
+      return {
+        open: false,
+        grouped: false,
+        summary: "No colors",
+        summaryChips: [],
+        empty: "Pick a product for this line to choose its colors.",
+        parts: [],
+        ways: [],
+        addLabel: "Add colors",
+      };
     }
     var parts = lineColorParts(line);
     var open = isQuoteLineColorsOpen(line.id);
-    var summary = "No colors";
-    if (parts.length) {
-      var chosen = 0;
-      parts.forEach(function (p) { if (lineColorFor(line, p.key)) chosen += 1; });
-      summary = chosen ? (chosen + " of " + parts.length + " set") : "No colors";
-    }
     var grouped = parts.length > 1;
     var waysSnap = [];
     if (grouped) {
@@ -6590,10 +6674,12 @@
         }],
       }];
     }
+    var head = quotationColorsSummarySnap(line, parts, grouped);
     return {
       open: open,
       grouped: grouped,
-      summary: summary,
+      summary: head.text,
+      summaryChips: head.chips,
       empty: parts.length ? "" : "Pick a product for this line to choose its colors.",
       parts: parts.map(function (p) {
         return { key: p.key, label: p.label, materialId: p.materialId };
@@ -7352,23 +7438,10 @@
       },
       setStatus: function (kind, value) { quotationSetStatus(String(kind || ""), value); },
       setStatusDate: function (kind, value) { quotationSetStatusDate(String(kind || ""), value); },
-      setDownPaymentDue: function (raw) {
-        var q = ensureCurrentQuote();
-        if (completedOrderBlocksEdit(q)) {
-          delete quotationDrafts.dp;
-          buildQuotationShopView();
-          return;
-        }
-        var text = String(raw == null ? "" : raw);
-        quotationDrafts.dp = text;
-        ensureQuotePaymentLedger(q);
-        if (text.trim() === "") delete q.downPaymentDue;
-        else q.downPaymentDue = nonNeg(text.trim());
-        refreshPayStatusFromLedger(q);
-        commit();
+      setDownPaymentDue: function () {
+        /* DP due is always half of goods — display-only; ignore edits. */
+        delete quotationDrafts.dp;
         buildQuotationShopView();
-        renderQuotePreview();
-        renderCustomers();
       },
       addPayment: function () {
         var q = ensureCurrentQuote();
@@ -7595,6 +7668,50 @@
       setLineColorsOpen: function (lineId, open) {
         setQuoteLineColorsOpen(String(lineId || ""), !!open);
         buildQuotationShopView();
+      },
+      setLinePrintOpen: function (lineId, open) {
+        setQuoteLinePrintOpen(String(lineId || ""), !!open);
+        buildQuotationShopView();
+      },
+      setPrintText: function (lineId, partName, raw) {
+        var q = ensureCurrentQuote();
+        if (completedOrderBlocksEdit(q)) { buildQuotationShopView(); return; }
+        var line = findLine(q, lineId);
+        if (!line) return;
+        setPrintTextForPart(line, String(partName || ""), raw == null ? "" : String(raw));
+        var printed = findRecord(q.id);
+        if (printed) {
+          (printed.lines || []).forEach(function (saved) {
+            if (saved && saved.id === line.id) {
+              saved.printTexts = normalizePrintTexts(line.printTexts);
+              delete saved.printText;
+            }
+          });
+        }
+        quotationEdited();
+      },
+      setPrintPreset: function (lineId, partName, presetId) {
+        var q = ensureCurrentQuote();
+        if (completedOrderBlocksEdit(q)) { buildQuotationShopView(); return; }
+        var line = findLine(q, lineId);
+        if (!line) return;
+        var picked = presetId ? findTextPresetById(String(presetId)) : null;
+        if (!picked) {
+          /* Custom: keep current words; React focuses the textarea. */
+          buildQuotationShopView();
+          return;
+        }
+        setPrintTextForPart(line, String(partName || ""), picked.text);
+        var printed = findRecord(q.id);
+        if (printed) {
+          (printed.lines || []).forEach(function (saved) {
+            if (saved && saved.id === line.id) {
+              saved.printTexts = normalizePrintTexts(line.printTexts);
+              delete saved.printText;
+            }
+          });
+        }
+        quotationEdited();
       },
       openLineColor: function (lineId, partKey, wayId, trigger) {
         var line = findLine(ensureCurrentQuote(), lineId);
@@ -11048,8 +11165,9 @@
   }
 
   function syncPaymentLedger(q) {
-    if (qEls.qDownPaymentDue && document.activeElement !== qEls.qDownPaymentDue) {
+    if (qEls.qDownPaymentDue) {
       qEls.qDownPaymentDue.value = String(quoteDownPaymentDue(q));
+      qEls.qDownPaymentDue.readOnly = true;
       qEls.qDownPaymentDue.disabled = completedOrderBlocksEdit(q);
     }
     if (qEls.qAddPayment) qEls.qAddPayment.disabled = completedOrderBlocksEdit(q);
@@ -11114,7 +11232,7 @@
         l.qty, l.unitPrice, unitPriceHint(l, q), colorSig(l.colors), isQuoteLineColorsOpen(l.id) ? "1" : "0",
         over, colorwaySig(sets),
         prints || (typeof l.printText === "string" ? "legacy:" + l.printText : ""),
-        isLinePrintOpen(l.id) ? "1" : "0",
+        isQuoteLinePrintOpen(l.id) ? "1" : "0",
         /* The cost mark compares the recorded figure with today's, so it moves
            when a rate changes even though nothing on the line was touched. */
         lineCostMarkText(l, q),
@@ -11588,8 +11706,8 @@
   /* Print text is driven by product parts with isPrintText. There is no free
      "+ Add text" — only flagged parts get a field. */
   var LINE_PRINT_OPEN = {};
-  function isLinePrintOpen(id) { return !!LINE_PRINT_OPEN[id]; }
-  function setLinePrintOpen(id, open) {
+  function isQuoteLinePrintOpen(id) { return !!LINE_PRINT_OPEN[id]; }
+  function setQuoteLinePrintOpen(id, open) {
     if (open) LINE_PRINT_OPEN[id] = true;
     else delete LINE_PRINT_OPEN[id];
   }
@@ -11627,7 +11745,7 @@
     if (!flagged.length) return "";
     ensureLinePrintTexts(l);
     var summary = linePrintShown(l);
-    var open = isLinePrintOpen(l.id);
+    var open = isQuoteLinePrintOpen(l.id);
     var html = "<div class=\"line-colors line-print" + (open ? " is-open" : "") + "\" data-line-print=\"" + esc(l.id) + "\">";
     html += "<div class=\"line-colors-head\">"
       + "<button class=\"line-colors-toggle\" type=\"button\" data-line-print-toggle=\"" + esc(l.id) + "\""
@@ -13043,24 +13161,6 @@
         if (qEls.qGrand) qEls.qGrand.textContent = money(quoteTotal(q));
       });
     }
-    if (qEls.qDownPaymentDue) {
-      qEls.qDownPaymentDue.addEventListener("change", function () {
-        var q = ensureCurrentQuote();
-        if (completedOrderBlocksEdit(q)) {
-          syncPaymentLedger(q);
-          return;
-        }
-        ensureQuotePaymentLedger(q);
-        var raw = String(qEls.qDownPaymentDue.value || "").trim();
-        if (raw === "") delete q.downPaymentDue;
-        else q.downPaymentDue = nonNeg(raw);
-        refreshPayStatusFromLedger(q);
-        syncPaymentLedger(q);
-        commit();
-        renderQuotePreview();
-        renderCustomers();
-      });
-    }
     if (qEls.qAddPayment) {
       qEls.qAddPayment.addEventListener("click", function () {
         var q = ensureCurrentQuote();
@@ -13545,7 +13645,7 @@
       var printToggle = t.closest("[data-line-print-toggle]");
       if (printToggle) {
         var printId = printToggle.getAttribute("data-line-print-toggle");
-        setLinePrintOpen(printId, !isLinePrintOpen(printId));
+        setQuoteLinePrintOpen(printId, !isQuoteLinePrintOpen(printId));
         renderQuoteLines();
         return;
       }
@@ -13899,14 +13999,8 @@
     q.orderStatus = qEls.qOrderStatus.value || ORDER_STATUSES[0];
     q.deliveryStatus = qEls.qDeliveryStatus.value || DELIVERY_STATUSES[0];
     q.productionStatus = normalizeProductionStatus(qEls.qProductionStatus && qEls.qProductionStatus.value);
-    if (qEls.qDownPaymentDue) {
-      var dpRaw = String(qEls.qDownPaymentDue.value || "").trim();
-      if (dpRaw === "") delete q.downPaymentDue;
-      else {
-        ensureQuotePaymentLedger(q);
-        q.downPaymentDue = nonNeg(dpRaw);
-      }
-    }
+    /* DP due floats at half of goods; do not pin a custom amount from the field. */
+    delete q.downPaymentDue;
     if (quoteUsesPaymentLedger(q) || (qEls.qPaymentList && qEls.qPaymentList.querySelector(".payment-row"))) {
       ensureQuotePaymentLedger(q);
       writePaymentRows(q, readPaymentRows());

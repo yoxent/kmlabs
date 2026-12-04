@@ -130,6 +130,9 @@ export type KmlabsShopBridge = {
     pickProduct: (lineId: string, productId?: string) => void;
     setProductPickFocus: (on: boolean) => void;
     setLineColorsOpen: (lineId: string, open: boolean) => void;
+    setLinePrintOpen: (lineId: string, open: boolean) => void;
+    setPrintText: (lineId: string, partName: string, raw: string) => void;
+    setPrintPreset: (lineId: string, partName: string, presetId: string) => void;
     openLineColor: (
       lineId: string,
       partKey: string,

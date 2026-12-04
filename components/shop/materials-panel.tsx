@@ -360,7 +360,7 @@ export function MaterialsPanel() {
                                 <Button
                                   type="button"
                                   size="icon"
-                                  variant="ghost"
+                                  variant="destructive"
                                   className="size-6"
                                   aria-label={`Remove ${color.name}`}
                                   onClick={() => materials?.removeColor(row.id, color.id)}

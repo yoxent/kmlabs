@@ -371,7 +371,7 @@ function ProductEditor({ card }: { card: ProductCard }) {
                 <Button
                   type="button"
                   size="icon"
-                  variant="ghost"
+                  variant="destructive"
                   className="size-8"
                   aria-label="Remove other cost"
                   onClick={() => products?.removeOther(pid, line.id)}
@@ -621,8 +621,8 @@ function ProductEditor({ card }: { card: ProductCard }) {
                       <Button
                         type="button"
                         size="icon"
-                        variant="ghost"
-                        className="size-7 text-destructive"
+                        variant="destructive"
+                        className="size-7"
                         aria-label="Delete line"
                         onClick={(e) =>
                           products?.removeLine(
@@ -866,8 +866,8 @@ export function ProductsPanel() {
                     <Button
                       type="button"
                       size="icon"
-                      variant="ghost"
-                      className="size-8 text-destructive"
+                      variant="destructive"
+                      className="size-8"
                       aria-label={"Remove " + item.text}
                       onClick={() => products?.removeText(item.id)}
                     >

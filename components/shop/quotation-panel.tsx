@@ -31,14 +31,59 @@ type ColorWay = {
   picks: ColorPick[];
 };
 
+type ColorSummaryChip = {
+  dots: string[];
+  text: string;
+  qty: number;
+};
+
 type LineColors = {
   open: boolean;
   grouped: boolean;
   summary: string;
+  summaryChips?: ColorSummaryChip[];
   empty: string;
   parts: { key: string; label: string; materialId: string }[];
   ways: ColorWay[];
   addLabel: string;
+};
+
+/** Prefer snap chips; else rebuild from ways so a stale blob never shows "N of N set". */
+function colorHeadChips(colors: LineColors | undefined): ColorSummaryChip[] {
+  if (!colors) return [];
+  if (colors.summaryChips && colors.summaryChips.length) return colors.summaryChips;
+  const ways = Array.isArray(colors.ways) ? colors.ways : [];
+  if (!ways.length) return [];
+  const multi = colors.grouped && ways.length > 1;
+  const list = multi ? ways.filter((w) => w.qty > 0) : ways.slice(0, 1);
+  return list
+    .map((way) => {
+      const dots = way.picks.map((p) => p.swatch || "");
+      const names = way.picks
+        .filter((p) => p.swatch)
+        .map((p) => (way.picks.length > 1 ? p.partLabel + " " + p.name : p.name));
+      if (!names.length) return null;
+      return {
+        dots,
+        text: names.join(" · "),
+        qty: multi ? way.qty : way.qty,
+      } as ColorSummaryChip;
+    })
+    .filter((c): c is ColorSummaryChip => !!c);
+}
+
+type LinePrintRow = {
+  partId: string;
+  partName: string;
+  text: string;
+  presetId: string;
+};
+
+type LinePrint = {
+  open: boolean;
+  summary: string;
+  presets: { id: string; text: string }[];
+  rows: LinePrintRow[];
 };
 
 type LineSnap = {
@@ -57,6 +102,7 @@ type LineSnap = {
   productionLabel: string;
   notes: string;
   colors?: LineColors;
+  print?: LinePrint | null;
 };
 
 type SavedPickRow = {
@@ -143,8 +189,29 @@ export type QuotationSnapshot = {
 
 const fieldClass =
   "h-8 w-full min-w-0 rounded-md border border-input bg-transparent px-2 text-sm";
+/** Money inputs sit in `.ctl.money` — left padding leaves room for the ₱. */
+const moneyFieldClass =
+  "h-8 w-full min-w-0 rounded-md border border-input bg-transparent text-sm !pl-[22px] !pr-2.5";
+/** Compact controls inside `.ctl.disc` / icon slots — do not stretch full row. */
+const compactFieldClass =
+  "h-8 min-w-0 rounded-md border border-input bg-transparent px-2 text-sm";
 const shopThTd =
   "[&_th]:px-2 [&_td]:px-2 [&_th]:py-1.5 [&_td]:py-1.5 [&_th]:text-sm [&_td]:text-sm";
+
+function MoneyField({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("ctl money", className)}>
+      <span className="pre">₱</span>
+      {children}
+    </div>
+  );
+}
 
 function useQuotationSnapshot(): QuotationSnapshot | null {
   const [snap, setSnap] = React.useState<QuotationSnapshot | null>(null);
@@ -216,7 +283,7 @@ function StatusField({
       <label className="mb-1 block text-xs text-muted-foreground" htmlFor={statusId}>
         {label}
       </label>
-      <div className="status-row flex gap-2">
+      <div className="status-row">
         <select
           id={statusId}
           className={fieldClass}
@@ -246,29 +313,47 @@ function StatusField({
 /** Presentational Quotation editor; preview paper + canvas stay blob-owned. */
 export function QuotationPanel() {
   const editorHost = useHost("quotationReactHost");
+  const toolbarHost = useHost("quotationToolbarHost");
   const settingsHost = useHost("quotationPreviewSettingsHost");
   const snap = useQuotationSnapshot();
+
+  /* Vanilla .litem-head uses align-items:start + index padding for peeks; the
+     React peel has no peek, so center the index / name / × as one row. */
+  React.useEffect(() => {
+    const id = "q-litem-head-align";
+    let el = document.getElementById(id) as HTMLStyleElement | null;
+    if (!el) {
+      el = document.createElement("style");
+      el.id = id;
+      document.head.appendChild(el);
+    }
+    el.textContent =
+      "#quotationReactHost .litem-head{align-items:center !important}" +
+      "#quotationReactHost .litem-index{padding-top:0 !important}";
+    return () => {
+      el?.remove();
+    };
+  }, []);
 
   if (!snap || !editorHost) return null;
   const q = getKmlabsShop()?.quotation;
 
-  const editor = (
-    <div className={cn("mb-4 flex min-w-0 flex-col gap-3", shopThTd)} data-quotation-panel>
-      <div className="quote-toolbar flex flex-wrap items-center justify-between gap-2">
-        <div className="quote-actions flex flex-wrap items-center gap-2">
+  const toolbar =
+    toolbarHost ? (
+      <>
+        <div className="quote-actions" data-quotation-toolbar>
           <Button type="button" variant="outline" onClick={() => q?.newQuote()}>
             New quote
           </Button>
           <Button type="button" onClick={() => q?.saveQuote()}>
             {snap.saveLabel}
           </Button>
-          <div className="rate-set-pick flex items-center gap-2">
-            <label htmlFor="qRateSetReact" className="text-xs text-muted-foreground">
+          <div className="rate-set-pick">
+            <label htmlFor="qRateSetReact" className="rate-set-lab">
               Rate slot
             </label>
             <select
               id="qRateSetReact"
-              className={fieldClass}
               aria-label="Which rate slot this order costs at"
               value={snap.rateSets.find((r) => r.selected)?.id || ""}
               onChange={(e) => q?.setRateSet(e.target.value)}
@@ -281,7 +366,7 @@ export function QuotationPanel() {
             </select>
           </div>
         </div>
-        <div className="preview-actions flex flex-wrap gap-2">
+        <div className="preview-actions" data-quotation-toolbar>
           <Button type="button" variant="outline" onClick={() => q?.previewImage()}>
             Preview image
           </Button>
@@ -295,8 +380,11 @@ export function QuotationPanel() {
             Save as PDF
           </Button>
         </div>
-      </div>
+      </>
+    ) : null;
 
+  const editor = (
+    <div className={cn("mb-4 flex min-w-0 flex-col gap-3", shopThTd)} data-quotation-panel>
       <div className="qeditor stack flex flex-col gap-3">
         <section className={cn("card rounded-lg border border-border p-3", !snap.folds.quote && "opacity-90")}>
           <div className="mb-2 flex items-center justify-between gap-2">
@@ -469,56 +557,76 @@ export function QuotationPanel() {
                   onDate={(v) => q?.setStatusDate("production", v)}
                 />
               </div>
-              <div className="payment-ledger flex flex-col gap-2">
-                <div>
+              <div className="payment-ledger">
+                <div className="field w-full max-w-[14rem]">
                   <label className="mb-1 block text-xs text-muted-foreground" htmlFor="qDownPaymentDueReact">
                     Down payment due
                   </label>
-                  <input
-                    id="qDownPaymentDueReact"
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    className={fieldClass}
-                    value={snap.downPaymentDue}
-                    disabled={snap.completedLocked}
-                    onChange={(e) => q?.setDownPaymentDue(e.target.value)}
-                  />
-                </div>
-                {snap.payments.map((p) => (
-                  <div key={p.id} className="flex flex-wrap gap-2">
+                  <MoneyField>
                     <input
+                      id="qDownPaymentDueReact"
                       type="number"
-                      className={fieldClass}
-                      value={p.amountText}
+                      min={0}
+                      step="0.01"
+                      className={cn(moneyFieldClass, "!text-muted-foreground")}
+                      value={snap.downPaymentDue}
+                      readOnly
                       disabled={snap.completedLocked}
-                      aria-label="Payment amount"
-                      onFocus={() => q?.setPaymentFocus(true)}
-                      onBlur={() => q?.setPaymentFocus(false)}
-                      onChange={(e) => q?.setPayment(p.id, "amount", e.target.value)}
+                      aria-readonly="true"
+                      title="Half of the items (pesos)"
                     />
-                    <input
-                      type="date"
-                      className={fieldClass}
-                      value={p.date}
-                      disabled={snap.completedLocked}
-                      aria-label="Payment date"
-                      onFocus={() => q?.setPaymentFocus(true)}
-                      onBlur={() => q?.setPaymentFocus(false)}
-                      onChange={(e) => q?.setPayment(p.id, "date", e.target.value)}
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled={snap.completedLocked}
-                      onClick={() => q?.removePayment(p.id)}
-                    >
-                      ×
-                    </Button>
-                  </div>
-                ))}
-                <Button type="button" variant="outline" size="sm" disabled={snap.completedLocked} onClick={() => q?.addPayment()}>
+                  </MoneyField>
+                </div>
+                <div className="payment-rows">
+                  {snap.payments.map((p) => (
+                    <div key={p.id} className="flex items-end gap-2">
+                      {/* Same tracks as `.status-row`, capped to one status-field column. */}
+                      <div className="status-row w-full min-w-0 md:max-w-[calc((100%-0.75rem)/2)]">
+                        <MoneyField>
+                          <input
+                            type="number"
+                            className={moneyFieldClass}
+                            value={p.amountText}
+                            disabled={snap.completedLocked}
+                            aria-label="Payment amount"
+                            onFocus={() => q?.setPaymentFocus(true)}
+                            onBlur={() => q?.setPaymentFocus(false)}
+                            onChange={(e) => q?.setPayment(p.id, "amount", e.target.value)}
+                          />
+                        </MoneyField>
+                        <input
+                          type="date"
+                          className={fieldClass}
+                          value={p.date}
+                          disabled={snap.completedLocked}
+                          aria-label="Payment date"
+                          onFocus={() => q?.setPaymentFocus(true)}
+                          onBlur={() => q?.setPaymentFocus(false)}
+                          onChange={(e) => q?.setPayment(p.id, "date", e.target.value)}
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        className="!h-8 !w-8 shrink-0 !px-0"
+                        disabled={snap.completedLocked}
+                        aria-label="Remove payment"
+                        onClick={() => q?.removePayment(p.id)}
+                      >
+                        ×
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="self-start w-auto"
+                  disabled={snap.completedLocked}
+                  onClick={() => q?.addPayment()}
+                >
                   Add payment
                 </Button>
               </div>
@@ -535,8 +643,8 @@ export function QuotationPanel() {
           </div>
           {snap.folds.buyer ? (
             <div className="flex flex-col gap-3">
-              <div className="grid gap-3 md:grid-cols-2">
-                <div>
+              <div className="buyer-row">
+                <div className="buyer-name field">
                   <label className="mb-1 block text-xs text-muted-foreground" htmlFor="qBuyerReact">
                     Buyer name *
                   </label>
@@ -550,7 +658,7 @@ export function QuotationPanel() {
                   />
                   {snap.buyerHint ? <p className="attn mt-1 text-xs text-amber-700">Add a buyer name first.</p> : null}
                 </div>
-                <div>
+                <div className="field">
                   <label className="mb-1 block text-xs text-muted-foreground" htmlFor="qDeliveryModeReact">
                     Delivery
                   </label>
@@ -570,7 +678,7 @@ export function QuotationPanel() {
                   </select>
                 </div>
               </div>
-              <Button type="button" variant="ghost" size="sm" className="self-start" onClick={() => q?.setFold("client", !snap.folds.client)}>
+              <Button type="button" variant="ghost" size="sm" className="self-start w-auto" onClick={() => q?.setFold("client", !snap.folds.client)}>
                 Client information
               </Button>
               {snap.folds.client ? (
@@ -590,32 +698,47 @@ export function QuotationPanel() {
                     disabled={snap.completedLocked}
                     onChange={(e) => q?.setField("address", e.target.value)}
                   />
-                  {snap.socials.map((s, i) => (
-                    <div key={i} className="flex gap-2">
-                      <input
-                        type="text"
-                        className={fieldClass}
-                        value={s.handle}
-                        disabled={snap.completedLocked}
-                        aria-label="Social handle"
-                        onChange={(e) => q?.setSocial(i, "handle", e.target.value)}
-                      />
-                      <select
-                        className={fieldClass}
-                        value={s.platform}
-                        disabled={snap.completedLocked}
-                        aria-label="Social platform"
-                        onChange={(e) => q?.setSocial(i, "platform", e.target.value)}
-                      >
-                        {snap.socialPlatforms.map((p) => (
-                          <option key={p} value={p}>
-                            {p}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  ))}
-                  <Button type="button" variant="outline" size="sm" disabled={snap.completedLocked} onClick={() => q?.addSocial()}>
+                  <div className="social-rows">
+                    {snap.socials.length ? (
+                      <div className="social-cols">
+                        <span>Handle/Name</span>
+                        <span>Platform</span>
+                      </div>
+                    ) : null}
+                    {snap.socials.map((s, i) => (
+                      <div key={i} className="social-pair">
+                        <input
+                          type="text"
+                          className={fieldClass}
+                          value={s.handle}
+                          disabled={snap.completedLocked}
+                          aria-label="Social handle"
+                          onChange={(e) => q?.setSocial(i, "handle", e.target.value)}
+                        />
+                        <select
+                          className={fieldClass}
+                          value={s.platform}
+                          disabled={snap.completedLocked}
+                          aria-label="Social platform"
+                          onChange={(e) => q?.setSocial(i, "platform", e.target.value)}
+                        >
+                          {snap.socialPlatforms.map((p) => (
+                            <option key={p} value={p}>
+                              {p}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    ))}
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="self-start w-auto"
+                    disabled={snap.completedLocked}
+                    onClick={() => q?.addSocial()}
+                  >
                     Add social
                   </Button>
                 </div>
@@ -631,179 +754,226 @@ export function QuotationPanel() {
           </div>
           <div className="lineitems flex flex-col gap-2">
             {snap.lines.map((line) => (
-              <div key={line.id} className={cn("litem rounded-md border border-border p-2", !line.open && "is-collapsed")}>
-                <div className="litem-head mb-2 flex items-center gap-2">
-                  <button
-                    type="button"
-                    className="litem-toggle flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-medium"
-                    aria-expanded={line.open}
-                    onClick={() => q?.setLineOpen(line.id, !line.open)}
-                  >
-                    <span className="text-muted-foreground">{line.index}</span>
-                    <span className="truncate">{line.name || "Item"}</span>
-                    <span className="text-muted-foreground">×{line.qty}</span>
-                  </button>
+              <div key={line.id} className={cn("litem", !line.open && "is-collapsed")}>
+                <div className="litem-head">
+                  <span className="litem-index" aria-hidden="true">
+                    {line.index}
+                  </span>
+                  <div className="litem-main">
+                    <button
+                      type="button"
+                      className="litem-toggle"
+                      aria-expanded={line.open}
+                      onClick={() => q?.setLineOpen(line.id, !line.open)}
+                    >
+                      <span className="chev" aria-hidden="true" />
+                      <span className="litem-name">{line.name || "Item"}</span>
+                      <span className="litem-qty">×{line.qty}</span>
+                    </button>
+                  </div>
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="destructive"
                     size="sm"
+                    className="!h-7 !w-7 shrink-0 !px-0"
                     disabled={snap.completedLocked}
                     aria-label="Remove line"
+                    data-qdel={line.id}
                     onClick={() => q?.removeLine(line.id)}
                   >
                     ×
                   </Button>
                 </div>
                 {line.open ? (
-                  <div className="litem-body grid gap-2 md:grid-cols-4">
-                    <div className="relative md:col-span-2">
-                      <label className="mb-1 block text-xs text-muted-foreground">Item</label>
-                      <input
-                        type="text"
-                        role="combobox"
-                        aria-expanded={snap.productPick?.lineId === line.id && !!snap.productPick.open}
-                        aria-controls={"product-list-react-" + line.id}
-                        aria-autocomplete="list"
-                        className={fieldClass}
-                        value={
-                          snap.productPick?.lineId === line.id && snap.productPick.open
-                            ? snap.productPick.query
-                            : line.productLabel
-                        }
-                        disabled={snap.completedLocked}
-                        placeholder="Search a product"
-                        onFocus={() => q?.openProductPick(line.id)}
-                        onChange={(e) => q?.setProductSearch(line.id, e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "ArrowDown") {
-                            e.preventDefault();
-                            q?.moveProductPick(1);
-                          } else if (e.key === "ArrowUp") {
-                            e.preventDefault();
-                            q?.moveProductPick(-1);
-                          } else if (e.key === "Enter") {
-                            e.preventDefault();
-                            q?.pickProduct(line.id);
-                          } else if (e.key === "Escape") {
-                            e.preventDefault();
-                            q?.setProductPickFocus(false);
-                          }
-                        }}
-                        onBlur={() => {
-                          window.setTimeout(() => q?.setProductPickFocus(false), 150);
-                        }}
-                      />
-                      {snap.productPick?.lineId === line.id && snap.productPick.open ? (
-                        <ul
-                          id={"product-list-react-" + line.id}
-                          role="listbox"
-                          className="absolute left-0 right-0 top-[calc(100%+4px)] z-40 max-h-[min(46vh,320px)] overflow-auto rounded-md border border-border bg-background p-1 shadow-md"
-                        >
-                          {snap.productPick.rows.length ? (
-                            snap.productPick.rows.map((row) => (
-                              <li key={row.id} role="option">
-                                <button
-                                  type="button"
-                                  className={cn(
-                                    "flex w-full rounded px-2 py-1.5 text-left text-sm",
-                                    row.active && "bg-muted",
-                                  )}
-                                  onMouseDown={(e) => e.preventDefault()}
-                                  onClick={() => q?.pickProduct(line.id, row.id)}
-                                >
-                                  {row.name}
-                                </button>
-                              </li>
-                            ))
-                          ) : (
-                            <li className="px-2 py-1.5 text-sm text-muted-foreground" role="presentation">
-                              {snap.productPick.emptyLabel}
-                            </li>
-                          )}
-                        </ul>
-                      ) : null}
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs text-muted-foreground">Qty</label>
-                      <input
-                        type="number"
-                        min={1}
-                        className={fieldClass}
-                        value={line.qty}
-                        disabled={snap.completedLocked}
-                        onChange={(e) => q?.setLineField(line.id, "qty", e.target.value)}
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs text-muted-foreground">Unit price</label>
-                      <input
-                        type="number"
-                        min={0}
-                        step={line.unitPriceReadOnly ? "0.01" : "1"}
-                        className={fieldClass}
-                        value={line.unitPrice}
-                        readOnly={line.unitPriceReadOnly}
-                        disabled={snap.completedLocked}
-                        onChange={(e) => q?.setLineField(line.id, "unitPrice", e.target.value)}
-                      />
-                    </div>
-                    <div className="md:col-span-2">
-                      <label className="mb-1 block text-xs text-muted-foreground">Discount</label>
-                      <div className="flex gap-1">
-                        <select
-                          className={fieldClass}
-                          value={line.discountMode}
-                          disabled={snap.completedLocked}
-                          onChange={(e) => q?.setLineField(line.id, "discountMode", e.target.value)}
-                        >
-                          <option value="pct">%</option>
-                          <option value="amount">₱</option>
-                        </select>
+                  <div className="litem-body" id={"litem-body-react-" + line.id}>
+                    <div className="litem-top">
+                      <div className="field relative">
+                        <label className="mb-1 block text-xs text-muted-foreground">Item</label>
                         <input
-                          type="number"
-                          min={0}
+                          type="text"
+                          role="combobox"
+                          aria-expanded={snap.productPick?.lineId === line.id && !!snap.productPick.open}
+                          aria-controls={"product-list-react-" + line.id}
+                          aria-autocomplete="list"
                           className={fieldClass}
-                          value={line.discount}
+                          value={
+                            snap.productPick?.lineId === line.id && snap.productPick.open
+                              ? snap.productPick.query
+                              : line.productLabel
+                          }
                           disabled={snap.completedLocked}
-                          onChange={(e) => q?.setLineField(line.id, "discount", e.target.value)}
+                          placeholder="Search a product"
+                          onFocus={() => q?.openProductPick(line.id)}
+                          onChange={(e) => q?.setProductSearch(line.id, e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "ArrowDown") {
+                              e.preventDefault();
+                              q?.moveProductPick(1);
+                            } else if (e.key === "ArrowUp") {
+                              e.preventDefault();
+                              q?.moveProductPick(-1);
+                            } else if (e.key === "Enter") {
+                              e.preventDefault();
+                              q?.pickProduct(line.id);
+                            } else if (e.key === "Escape") {
+                              e.preventDefault();
+                              q?.setProductPickFocus(false);
+                            }
+                          }}
+                          onBlur={() => {
+                            window.setTimeout(() => q?.setProductPickFocus(false), 150);
+                          }}
                         />
-                        {line.discountMode === "amount" ? (
-                          <select
-                            className={fieldClass}
-                            value={line.discountScope}
-                            disabled={snap.completedLocked}
-                            onChange={(e) => q?.setLineField(line.id, "discountScope", e.target.value)}
+                        {snap.productPick?.lineId === line.id && snap.productPick.open ? (
+                          <ul
+                            id={"product-list-react-" + line.id}
+                            role="listbox"
+                            className="absolute left-0 right-0 top-[calc(100%+4px)] z-40 max-h-[min(46vh,320px)] overflow-auto rounded-md border border-border bg-background p-1 shadow-md"
                           >
-                            <option value="piece">Per piece</option>
-                            <option value="total">Total qty</option>
-                          </select>
+                            {snap.productPick.rows.length ? (
+                              snap.productPick.rows.map((row) => (
+                                <li key={row.id} role="option">
+                                  <button
+                                    type="button"
+                                    className={cn(
+                                      "flex w-full rounded px-2 py-1.5 text-left text-sm",
+                                      row.active && "bg-muted",
+                                    )}
+                                    onMouseDown={(e) => e.preventDefault()}
+                                    onClick={() => q?.pickProduct(line.id, row.id)}
+                                  >
+                                    {row.name}
+                                  </button>
+                                </li>
+                              ))
+                            ) : (
+                              <li className="px-2 py-1.5 text-sm text-muted-foreground" role="presentation">
+                                {snap.productPick.emptyLabel}
+                              </li>
+                            )}
+                          </ul>
                         ) : null}
                       </div>
                     </div>
-                    <div>
-                      <label className="mb-1 block text-xs text-muted-foreground">Line total</label>
-                      <div className="lt py-1.5 text-sm font-medium">{line.lineTotalLabel}</div>
+                    <div className="litem-nums">
+                      <div className="field">
+                        <label className="mb-1 block text-xs text-muted-foreground">Qty</label>
+                        <input
+                          type="number"
+                          min={1}
+                          className={fieldClass}
+                          value={line.qty}
+                          disabled={snap.completedLocked}
+                          onChange={(e) => q?.setLineField(line.id, "qty", e.target.value)}
+                        />
+                      </div>
+                      <div className="field">
+                        <label className="mb-1 block text-xs text-muted-foreground">Unit price</label>
+                        <MoneyField>
+                          <input
+                            type="number"
+                            min={0}
+                            step={line.unitPriceReadOnly ? "0.01" : "1"}
+                            className={moneyFieldClass}
+                            value={line.unitPrice}
+                            readOnly={line.unitPriceReadOnly}
+                            disabled={snap.completedLocked}
+                            aria-label="Unit price"
+                            onChange={(e) => q?.setLineField(line.id, "unitPrice", e.target.value)}
+                          />
+                        </MoneyField>
+                      </div>
+                      <div className="field">
+                        <label className="mb-1 block text-xs text-muted-foreground">Discount</label>
+                        <div className="ctl disc">
+                          <select
+                            className={compactFieldClass}
+                            value={line.discountMode}
+                            disabled={snap.completedLocked}
+                            onChange={(e) => q?.setLineField(line.id, "discountMode", e.target.value)}
+                          >
+                            <option value="pct">%</option>
+                            <option value="amount">₱</option>
+                          </select>
+                          <input
+                            type="number"
+                            min={0}
+                            className={fieldClass}
+                            value={line.discount}
+                            disabled={snap.completedLocked}
+                            onChange={(e) => q?.setLineField(line.id, "discount", e.target.value)}
+                          />
+                          {line.discountMode === "amount" ? (
+                            <select
+                              className={compactFieldClass}
+                              value={line.discountScope}
+                              disabled={snap.completedLocked}
+                              onChange={(e) => q?.setLineField(line.id, "discountScope", e.target.value)}
+                            >
+                              <option value="piece">Per piece</option>
+                              <option value="total">Total qty</option>
+                            </select>
+                          ) : null}
+                        </div>
+                      </div>
+                      <div className="field">
+                        <label className="mb-1 block text-xs text-muted-foreground">Line total</label>
+                        <div className="lt">{line.lineTotalLabel}</div>
+                      </div>
                     </div>
-                    {line.productionLabel ? (
-                      <div className="md:col-span-4 text-xs text-muted-foreground">{line.productionLabel}</div>
-                    ) : null}
-                    <div className="md:col-span-4 rounded-md border border-border p-2">
-                      <div className="mb-2 flex flex-wrap items-center gap-2">
-                        <Button
+                    {line.productionLabel ? <div className="lprod">{line.productionLabel}</div> : null}
+                    <div
+                      className={cn("line-colors", line.colors?.open && "is-open")}
+                      data-line-colors={line.id}
+                    >
+                      <div className="line-colors-head">
+                        <button
                           type="button"
-                          variant="ghost"
-                          size="sm"
+                          className="line-colors-toggle"
                           aria-expanded={!!line.colors?.open}
+                          aria-controls={"line-colors-body-react-" + line.id}
                           onClick={() => q?.setLineColorsOpen(line.id, !line.colors?.open)}
                         >
-                          Colors
-                        </Button>
-                        <span className="text-xs text-muted-foreground">{line.colors?.summary || "No colors"}</span>
+                          <span className="caret" aria-hidden="true" />
+                          <span className="line-colors-lab">Colors</span>
+                          {(() => {
+                            const chips = colorHeadChips(line.colors);
+                            if (chips.length) {
+                              return (
+                                <span className="color-summary">
+                                  {chips.map((chip, i) => (
+                                    <span key={chip.text + ":" + chip.qty + ":" + i} className="colorway-chip">
+                                      <span className="colorway-dots" aria-hidden="true">
+                                        {chip.dots.map((hex, di) => (
+                                          <i
+                                            key={di}
+                                            className={hex ? undefined : "is-empty"}
+                                            style={hex ? { background: hex } : undefined}
+                                          />
+                                        ))}
+                                      </span>
+                                      <span className="colorway-text">{chip.text}</span>
+                                      <span className="colorway-x">×{chip.qty}</span>
+                                    </span>
+                                  ))}
+                                </span>
+                              );
+                            }
+                            const fallback = line.colors?.summary || "No colors";
+                            const staleCount = /^\d+\s+of\s+\d+\s+set$/.test(fallback);
+                            return (
+                              <span className="color-none">
+                                {staleCount ? "No colors" : fallback}
+                              </span>
+                            );
+                          })()}
+                        </button>
                         {line.colors?.open && line.colors.grouped ? (
                           <Button
                             type="button"
                             variant="outline"
                             size="sm"
+                            className="colorway-add w-auto"
                             disabled={snap.completedLocked}
                             onClick={() => q?.addColorway(line.id)}
                           >
@@ -812,89 +982,188 @@ export function QuotationPanel() {
                         ) : null}
                       </div>
                       {line.colors?.open ? (
-                        line.colors.empty ? (
-                          <p className="text-xs text-muted-foreground">{line.colors.empty}</p>
-                        ) : (
-                          <div className="flex flex-col gap-2">
-                            {line.colors.ways.map((way) => (
-                              <div
-                                key={way.id || "single"}
-                                className={cn(
-                                  "rounded border border-border p-2",
-                                  way.incomplete && "border-amber-500/60",
-                                )}
-                              >
-                                <div className="flex flex-wrap items-center gap-2">
-                                  {line.colors!.grouped && line.colors!.ways.length > 1 ? (
-                                    <span className="text-xs text-muted-foreground">{way.index}</span>
-                                  ) : null}
-                                  {way.picks.map((pick) => (
-                                    <button
-                                      key={pick.partKey + ":" + (way.id || "")}
-                                      type="button"
-                                      className="inline-flex items-center gap-1.5 rounded-md border border-input px-2 py-1 text-xs"
-                                      disabled={snap.completedLocked}
-                                      onClick={(e) =>
-                                        q?.openLineColor(line.id, pick.partKey, way.id || "", e.currentTarget)
-                                      }
-                                    >
+                        <div className="line-colors-body" id={"line-colors-body-react-" + line.id}>
+                          {line.colors.empty ? (
+                            <p className="color-empty">{line.colors.empty}</p>
+                          ) : (
+                            <div className="colorways">
+                              {line.colors.ways.map((way) => (
+                                <div
+                                  key={way.id || "single"}
+                                  className={cn("colorway", way.incomplete && "is-incomplete")}
+                                >
+                                  <div className="colorway-top !flex-nowrap">
+                                    {line.colors!.grouped && line.colors!.ways.length > 1 ? (
+                                      <span className="colorway-index">{way.index}</span>
+                                    ) : null}
+                                    {way.qtyEditable ? (
+                                      <label className="colorway-qty">
+                                        <span>Qty</span>
+                                        <input
+                                          type="number"
+                                          min={0}
+                                          max={way.qtyMax}
+                                          value={way.qty}
+                                          disabled={snap.completedLocked}
+                                          aria-label={"Quantity for color set " + way.index}
+                                          onChange={(e) => q?.setColorwayQty(line.id, way.id, e.target.value)}
+                                        />
+                                      </label>
+                                    ) : (
+                                      <span className="colorway-qty colorway-qty-fixed">
+                                        <span>Qty</span>
+                                        <b>{way.qty}</b>
+                                      </span>
+                                    )}
+                                    {way.picks.map((pick) => (
                                       <span
-                                        className="inline-block h-3 w-3 rounded-sm border border-border"
-                                        style={pick.swatch ? { background: pick.swatch } : undefined}
-                                        aria-hidden
-                                      />
-                                      <span className="font-medium">{pick.partLabel}</span>
-                                      <span className="text-muted-foreground">{pick.name}</span>
-                                    </button>
-                                  ))}
-                                  {way.qtyEditable ? (
-                                    <input
-                                      type="number"
-                                      min={0}
-                                      max={way.qtyMax}
-                                      className={cn(fieldClass, "w-20")}
-                                      value={way.qty}
-                                      disabled={snap.completedLocked}
-                                      aria-label={"Quantity for color set " + way.index}
-                                      onChange={(e) => q?.setColorwayQty(line.id, way.id, e.target.value)}
-                                    />
-                                  ) : (
-                                    <span className="text-xs text-muted-foreground">Qty {way.qty}</span>
-                                  )}
-                                  {line.colors!.grouped ? (
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="sm"
-                                      disabled={snap.completedLocked}
-                                      aria-label={"Remove color set " + way.index}
-                                      onClick={() => q?.removeColorway(line.id, way.id)}
-                                    >
-                                      ×
-                                    </Button>
+                                        key={pick.partKey + ":" + (way.id || "")}
+                                        className="colorway-part !min-w-0 !flex-1 !basis-0"
+                                      >
+                                        <span className="colorway-part-lab">{pick.partLabel}</span>
+                                        <button
+                                          type="button"
+                                          className={cn("line-color-pick", !pick.swatch && "is-empty")}
+                                          disabled={snap.completedLocked}
+                                          aria-label={pick.name || "Choose color"}
+                                          onClick={(e) =>
+                                            q?.openLineColor(
+                                              line.id,
+                                              pick.partKey,
+                                              way.id || "",
+                                              e.currentTarget,
+                                            )
+                                          }
+                                        >
+                                          <span
+                                            className={cn("swatch-dot", !pick.swatch && "is-empty")}
+                                            style={pick.swatch ? { background: pick.swatch } : undefined}
+                                            aria-hidden
+                                          />
+                                          <span className="line-color-pick-txt">{pick.name || "Choose color"}</span>
+                                          <span className="caret" aria-hidden="true" />
+                                        </button>
+                                      </span>
+                                    ))}
+                                    {line.colors!.grouped ? (
+                                      <Button
+                                        type="button"
+                                        variant="destructive"
+                                        size="sm"
+                                        className="!h-7 !w-7 shrink-0 !px-0"
+                                        disabled={snap.completedLocked}
+                                        aria-label={"Remove color set " + way.index}
+                                        onClick={() => q?.removeColorway(line.id, way.id)}
+                                      >
+                                        ×
+                                      </Button>
+                                    ) : null}
+                                  </div>
+                                  {way.missingLabel ? (
+                                    <p className="colorway-warn">{way.missingLabel}</p>
                                   ) : null}
                                 </div>
-                                {way.missingLabel ? (
-                                  <p className="mt-1 text-xs text-amber-700">{way.missingLabel}</p>
-                                ) : null}
-                              </div>
-                            ))}
-                            {line.colors.grouped && !line.colors.ways.length ? (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                disabled={snap.completedLocked}
-                                onClick={() => q?.addColorway(line.id)}
-                              >
-                                {line.colors.addLabel || "+ Add colors"}
-                              </Button>
-                            ) : null}
-                          </div>
-                        )
+                              ))}
+                              {line.colors.grouped && !line.colors.ways.length ? (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  className="self-start w-auto"
+                                  disabled={snap.completedLocked}
+                                  onClick={() => q?.addColorway(line.id)}
+                                >
+                                  {line.colors.addLabel || "+ Add colors"}
+                                </Button>
+                              ) : null}
+                            </div>
+                          )}
+                        </div>
                       ) : null}
                     </div>
-                    <div className="md:col-span-4">
+                    {line.print ? (
+                      <div
+                        className={cn("line-colors line-print", line.print.open && "is-open")}
+                        data-line-print={line.id}
+                      >
+                        <div className="line-colors-head">
+                          <button
+                            type="button"
+                            className="line-colors-toggle"
+                            aria-expanded={line.print.open}
+                            aria-controls={"line-print-body-react-" + line.id}
+                            onClick={() => q?.setLinePrintOpen(line.id, !line.print?.open)}
+                          >
+                            <span className="caret" aria-hidden="true" />
+                            <span className="line-colors-lab">Print text</span>
+                            {line.print.summary ? (
+                              <span className="color-summary print-summary" title={line.print.summary}>
+                                <span className="colorway-text">{line.print.summary}</span>
+                              </span>
+                            ) : null}
+                          </button>
+                        </div>
+                        {line.print.open ? (
+                          <div className="line-colors-body" id={"line-print-body-react-" + line.id}>
+                            {line.print.rows.map((row) => (
+                              <div key={row.partId} className="line-print-row">
+                                <label
+                                  className="line-print-part"
+                                  htmlFor={"pt-react-" + line.id + "-" + row.partId}
+                                >
+                                  {row.partName}
+                                </label>
+                                <div className="line-print-fields">
+                                  <select
+                                    className="line-print-preset"
+                                    aria-label={"Preset text for " + row.partName}
+                                    value={row.presetId}
+                                    disabled={snap.completedLocked}
+                                    onChange={(e) => {
+                                      const id = e.target.value;
+                                      q?.setPrintPreset(line.id, row.partName, id);
+                                      if (!id) {
+                                        window.setTimeout(() => {
+                                          const area = document.getElementById(
+                                            "pt-react-" + line.id + "-" + row.partId,
+                                          ) as HTMLTextAreaElement | null;
+                                          if (area) {
+                                            try {
+                                              area.focus();
+                                              area.select();
+                                            } catch {
+                                              /* not focusable */
+                                            }
+                                          }
+                                        }, 0);
+                                      }
+                                    }}
+                                  >
+                                    <option value="">Custom text</option>
+                                    {line.print!.presets.map((p) => (
+                                      <option key={p.id} value={p.id}>
+                                        {p.text}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <textarea
+                                    id={"pt-react-" + line.id + "-" + row.partId}
+                                    className="line-print-input"
+                                    rows={2}
+                                    value={row.text}
+                                    disabled={snap.completedLocked}
+                                    aria-label={"Print text for " + row.partName}
+                                    placeholder={"Text printed on " + row.partName}
+                                    onChange={(e) => q?.setPrintText(line.id, row.partName, e.target.value)}
+                                  />
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    <div className="field">
                       <label className="mb-1 block text-xs text-muted-foreground">Line notes</label>
                       <textarea
                         className={cn(fieldClass, "min-h-14 py-2")}
@@ -909,35 +1178,50 @@ export function QuotationPanel() {
             ))}
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button type="button" variant="outline" disabled={snap.completedLocked} onClick={() => q?.addLine()}>
+            <Button type="button" variant="outline" className="w-auto" disabled={snap.completedLocked} onClick={() => q?.addLine()}>
               Add line
             </Button>
           </div>
           <div className="mt-3">
-            <Button type="button" variant="ghost" size="sm" onClick={() => q?.setFold("special", !snap.folds.special)}>
+            <Button type="button" variant="ghost" size="sm" className="w-auto" onClick={() => q?.setFold("special", !snap.folds.special)}>
               Special requests · {snap.specialSummary}
             </Button>
             {snap.folds.special ? (
-              <div className="mt-2 flex flex-col gap-2">
+              <div className="special-rows mt-2">
                 {snap.specials.map((s) => (
-                  <div key={s.id} className="flex gap-2">
-                    <input
-                      type="number"
-                      className={fieldClass}
-                      value={s.amount}
-                      disabled={snap.completedLocked}
-                      onChange={(e) => q?.setSpecial(s.id, "amount", e.target.value)}
-                    />
-                    <input
-                      type="text"
-                      className={fieldClass}
-                      value={s.note}
-                      disabled={snap.completedLocked}
-                      onChange={(e) => q?.setSpecial(s.id, "note", e.target.value)}
-                    />
+                  <div key={s.id} className="special-row">
+                    <div className="field">
+                      <MoneyField>
+                        <input
+                          type="number"
+                          className={moneyFieldClass}
+                          value={s.amount}
+                          disabled={snap.completedLocked}
+                          aria-label="Special request amount"
+                          onChange={(e) => q?.setSpecial(s.id, "amount", e.target.value)}
+                        />
+                      </MoneyField>
+                    </div>
+                    <div className="field">
+                      <input
+                        type="text"
+                        className={fieldClass}
+                        value={s.note}
+                        disabled={snap.completedLocked}
+                        aria-label="Special request note"
+                        onChange={(e) => q?.setSpecial(s.id, "note", e.target.value)}
+                      />
+                    </div>
                   </div>
                 ))}
-                <Button type="button" variant="outline" size="sm" disabled={snap.completedLocked} onClick={() => q?.addSpecial()}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="self-start w-auto"
+                  disabled={snap.completedLocked}
+                  onClick={() => q?.addSpecial()}
+                >
                   Add special request
                 </Button>
               </div>
@@ -952,14 +1236,16 @@ export function QuotationPanel() {
                 {(["packing", "rushFee", "shipping"] as const).map((key) => (
                   <div key={key}>
                     <label className="mb-1 block text-xs capitalize text-muted-foreground">{key === "rushFee" ? "Rush fee" : key}</label>
-                    <input
-                      type="number"
-                      min={0}
-                      className={fieldClass}
-                      value={snap[key]}
-                      disabled={snap.completedLocked}
-                      onChange={(e) => q?.setField(key, e.target.value)}
-                    />
+                    <MoneyField>
+                      <input
+                        type="number"
+                        min={0}
+                        className={moneyFieldClass}
+                        value={snap[key]}
+                        disabled={snap.completedLocked}
+                        onChange={(e) => q?.setField(key, e.target.value)}
+                      />
+                    </MoneyField>
                   </div>
                 ))}
               </div>
@@ -1007,6 +1293,7 @@ export function QuotationPanel() {
 
   return (
     <>
+      {toolbarHost && toolbar ? createPortal(toolbar, toolbarHost) : null}
       {createPortal(editor, editorHost)}
       {settings}
     </>

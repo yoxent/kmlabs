@@ -45,6 +45,7 @@ test("QuotationPanel portals into section hosts", async () => {
   const src = await readFile(new URL("../components/shop/quotation-panel.tsx", import.meta.url), "utf8");
   assert.match(src, /createPortal/);
   assert.match(src, /quotationReactHost/);
+  assert.match(src, /quotationToolbarHost/);
   assert.match(src, /quotationPreviewSettingsHost/);
   assert.doesNotMatch(src, /drawQuoteCanvas/);
   assert.doesNotMatch(src, /innerHTML/);
@@ -61,12 +62,15 @@ test("quotation vanilla surface wrapper and react peel CSS", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   assert.match(html, /id="quotationVanillaSurface"/);
   assert.match(html, /id="quotationReactHost"/);
+  assert.match(html, /id="quotationToolbarHost"/);
   assert.match(html, /id="quotationPreviewSettingsHost"/);
   assert.match(html, /html\[data-quotation-react="1"\]\s*#quotationVanillaSurface/);
+  const toolbar = html.indexOf('id="quotationToolbarHost"');
   const host = html.indexOf('id="quotationReactHost"');
   const surface = html.indexOf('id="quotationVanillaSurface"');
   const preview = html.indexOf('id="qPreview"');
   const settings = html.indexOf('id="quotationPreviewSettingsHost"');
+  assert.ok(toolbar >= 0 && host > toolbar, "toolbar host spans layout above the react editor host");
   assert.ok(host >= 0 && surface > host, "react host sits above the vanilla surface");
   assert.ok(preview > surface, "preview paper sits after vanilla editor surface");
   assert.ok(settings > preview, "settings host wraps preview toggles beside the paper");
@@ -108,6 +112,9 @@ test("quotation peel exposes saved and product combobox intents", async () => {
 test("quotation peel colors fold opens every part via openLineColor", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   assert.match(html, /quotationLineColorsSnap/);
+  assert.match(html, /quotationColorsSummarySnap/);
+  assert.match(html, /summaryChips/);
+  assert.doesNotMatch(html, /of " \+ parts\.length \+ " set/);
   assert.match(html, /openLineColor:/);
   assert.match(html, /setLineColorsOpen:/);
   assert.match(html, /addColorway:/);
@@ -119,6 +126,15 @@ test("quotation peel colors fold opens every part via openLineColor", async () =
   assert.match(body, /setQuoteLineColorsOpen/);
 });
 
+test("quotation peel print-text fold mirrors vanilla flagged parts", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.match(html, /quotationLinePrintSnap/);
+  assert.match(html, /setLinePrintOpen:/);
+  assert.match(html, /setPrintText:/);
+  assert.match(html, /setPrintPreset:/);
+  assert.match(html, /row\.print\s*=\s*quotationLinePrintSnap/);
+});
+
 test("QuotationPanel paints combobox lists and color picks", async () => {
   const src = await readFile(new URL("../components/shop/quotation-panel.tsx", import.meta.url), "utf8");
   assert.match(src, /qSavedListReact/);
@@ -128,6 +144,18 @@ test("QuotationPanel paints combobox lists and color picks", async () => {
   assert.match(src, /openLineColor/);
   assert.match(src, /setLineColorsOpen/);
   assert.match(src, /addColorway/);
+  assert.match(src, /colorHeadChips/);
+  assert.match(src, /colorway-chip/);
+  assert.match(src, /colorway-text/);
+  assert.match(src, /setLinePrintOpen/);
+  assert.match(src, /setPrintText/);
+  assert.match(src, /Print text/);
+  assert.match(src, /line-print-input/);
+  /* Summary chips live inside the toggle so empty head space still folds. */
+  const colorsToggle = src.indexOf('className="line-colors-toggle"');
+  assert.ok(colorsToggle >= 0);
+  const colorsToggleEnd = src.indexOf("</button>", colorsToggle);
+  assert.ok(src.slice(colorsToggle, colorsToggleEnd).includes("colorHeadChips"));
 });
 
 test("quotationView footNote matches vanilla preview copy", async () => {
