@@ -434,7 +434,7 @@ export function CustomersPanel() {
 
       {showTable ? (
         <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full min-w-[48rem] border-collapse text-sm [&_th]:!px-2.5 [&_td]:!px-2.5 [&_th.col-social]:!pl-8 [&_th.col-social]:!pr-3 [&_td.col-social]:!pl-8 [&_td.col-social]:!pr-3">
+          <table className="w-full min-w-[48rem] border-collapse text-sm [&_th]:px-2.5 [&_td]:px-2.5 [&_th.col-social]:pl-8 [&_th.col-social]:pr-3 [&_td.col-social]:pl-8 [&_td.col-social]:pr-3">
             <thead>
               <tr className="border-b border-border bg-muted/40 text-left text-xs font-semibold text-muted-foreground">
                 <th className="w-10 px-2 py-2" aria-label="Order progress" />

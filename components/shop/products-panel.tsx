@@ -406,7 +406,7 @@ function ProductEditor({ card }: { card: ProductCard }) {
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-border">
-        <table className="w-full min-w-[56rem] border-collapse text-left text-sm [&_td]:!px-2 [&_th]:!px-2">
+        <table className="w-full min-w-[56rem] border-collapse text-left text-sm [&_td]:px-2 [&_th]:px-2">
           <thead>
             <tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground">
               <th>Label</th>
@@ -678,7 +678,7 @@ function ProductEditor({ card }: { card: ProductCard }) {
         </div>
         <div className="overflow-x-auto rounded-xl border border-border p-3 text-sm">
           <p className="mb-2 font-semibold">Cost breakdown</p>
-          <table className="w-full border-collapse [&_td]:!px-2 [&_td]:!py-1">
+          <table className="w-full border-collapse [&_td]:px-2 [&_td]:py-1">
             <tbody>
               {card.totals.breakdown.map((row, i) => (
                 <tr
