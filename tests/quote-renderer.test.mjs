@@ -109,6 +109,46 @@ test("createQuoteRenderer is the sole export", async () => {
   assert.doesNotMatch(src, /^export (?!function createQuoteRenderer)/m);
 });
 
+test("qImgFont uses headless fallback when there is no document", () => {
+  const r = createQuoteRenderer(stubDeps());
+  r.resetFontCache();
+  const font = r.qImgFont("600", 16);
+  assert.match(font, /^600 16px .+/);
+  assert.notEqual(font, "600 16px ");
+});
+
+test("qImgFont follows --font-sans when document exists", () => {
+  const r = createQuoteRenderer(stubDeps());
+  const prevDoc = globalThis.document;
+  const prevGcs = globalThis.getComputedStyle;
+  try {
+    globalThis.document = { documentElement: {} };
+    globalThis.getComputedStyle = () => ({
+      getPropertyValue: (prop) => (prop === "--font-sans" ? '"Test Face", serif' : ""),
+    });
+    r.resetFontCache();
+    const font = r.qImgFont("600", 16);
+    assert.match(font, /Test Face/);
+  } finally {
+    if (prevDoc === undefined) {
+      delete globalThis.document;
+    } else {
+      globalThis.document = prevDoc;
+    }
+    if (prevGcs === undefined) {
+      delete globalThis.getComputedStyle;
+    } else {
+      globalThis.getComputedStyle = prevGcs;
+    }
+    r.resetFontCache();
+  }
+});
+
+test("qImgFont keeps weight and pixel size in the CSS font string", () => {
+  const r = createQuoteRenderer(stubDeps());
+  assert.match(r.qImgFont("700", 40), /^700 40px /);
+});
+
 test("quoteColumns hides discount and widens for money discounts", () => {
   const r = createQuoteRenderer(stubDeps());
   const withDisc = r.quoteColumns(true, false);
@@ -240,16 +280,4 @@ test("formatQuoteDate and drawCanvas run without throwing", () => {
   assert.ok(canvas);
   assert.ok(canvas.width > 0);
   assert.ok(canvas.height > 0);
-});
-
-test("the canvas font follows the theme instead of hardcoding a stack", async () => {
-  const src = await readFile(new URL("../lib/quote-renderer.mjs", import.meta.url), "utf8");
-  /* The buyer PNG measured while it drew. A hardcoded family meant a theme
-     change moved every measureText but not the HTML preview. */
-  assert.match(src, /--font-sans/, "qImgFont must read --font-sans");
-  assert.doesNotMatch(
-    src,
-    /-apple-system,\s*BlinkMacSystemFont/,
-    "the hardcoded platform stack must be gone",
-  );
 });
