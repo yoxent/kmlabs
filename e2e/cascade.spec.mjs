@@ -168,16 +168,27 @@ test("print flattens the screen chrome and paper", async ({ page }) => {
 test("the 14px body size has a working text-md utility", async ({ page }) => {
   await page.evaluate(() => window.KM.setTab("quotation"));
   await expect(page.locator("#panel-quotation")).toBeVisible();
-  const px = await page.evaluate(() => {
-    /* A throwaway probe element, so the check does not depend on some panel
-       happening to use the class already. */
+
+  const probe = await page.evaluate(() => {
+    /* Body is already `font-size: var(--text-md)` = 14px (`webapp/index.html:100`),
+       so a bare div inheriting 14px proves NOTHING — it would pass with no
+       text-md class at all. Give the probe a parent whose size is deliberately
+       not 14px, so only a real utility can produce 14px. */
+    const parent = document.createElement("div");
+    parent.style.fontSize = "20px";
     const el = document.createElement("div");
     el.className = "text-md";
     el.textContent = "probe";
-    document.body.appendChild(el);
+    parent.appendChild(el);
+    document.body.appendChild(parent);
     const size = getComputedStyle(el).fontSize;
-    el.remove();
-    return size;
+    const inheritedIfNoUtility = getComputedStyle(parent).fontSize;
+    parent.remove();
+    return { size, inheritedIfNoUtility };
   });
-  expect(px).toBe("14px");
+
+  /* Guard the guard: if the parent did not actually become 20px, the assertion
+     below could pass by inheritance again. */
+  expect(probe.inheritedIfNoUtility).toBe("20px");
+  expect(probe.size).toBe("14px");
 });
