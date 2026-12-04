@@ -99,3 +99,14 @@ test("declared tracking is exactly the token set", async () => {
   ];
   assert.deepEqual(used, [], "raw letter-spacing found in a screen rule — use a --tracking-* token: " + used.join(", "));
 });
+
+test("text-md is mapped in the theme so Tailwind emits the utility", async () => {
+  const theme = await readFile(new URL("../styles/shadcn.css", import.meta.url), "utf8");
+  const block = theme.slice(theme.indexOf("@theme inline {"));
+  const end = block.indexOf("\n}");
+  const body = block.slice(0, end);
+  /* `--text-md` exists in the shop :root but had no @theme mapping, so Tailwind
+     emitted no text-md class and peels used text-base/text-lg (both 16px),
+     rendering body text two pixels large. */
+  assert.match(body, /--text-md\s*:\s*14px/, "--text-md must be mapped to 14px in @theme inline");
+});

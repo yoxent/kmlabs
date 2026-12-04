@@ -164,3 +164,20 @@ test("print flattens the screen chrome and paper", async ({ page }) => {
   expect(print.qpaper["box-shadow"]).toBe("none");
   expect(print.qpaper["border-radius"]).toBe("0px");
 });
+
+test("the 14px body size has a working text-md utility", async ({ page }) => {
+  await page.evaluate(() => window.KM.setTab("quotation"));
+  await expect(page.locator("#panel-quotation")).toBeVisible();
+  const px = await page.evaluate(() => {
+    /* A throwaway probe element, so the check does not depend on some panel
+       happening to use the class already. */
+    const el = document.createElement("div");
+    el.className = "text-md";
+    el.textContent = "probe";
+    document.body.appendChild(el);
+    const size = getComputedStyle(el).fontSize;
+    el.remove();
+    return size;
+  });
+  expect(px).toBe("14px");
+});
