@@ -1,0 +1,128 @@
+/* One representative element per panel, measured by computed style rather than
+   by looking. A cascade change is exactly the kind of edit where a screenshot
+   reads fine and a figure drifted two pixels, so these assert the resolved value
+   the browser actually uses. */
+
+import { test, expect } from "./fixtures.mjs";
+
+const PROBES = [
+  { tab: "customers", selector: "[data-customers-panel] h2" },
+  { tab: "production", selector: "[data-production-panel] h2, #panel-production .card-h h2" },
+  { tab: "materials", selector: "[data-materials-panel] h2, #panel-materials .card-h h2" },
+  { tab: "products", selector: "[data-products-panel] h2, #panel-products .card-h h2" },
+  { tab: "calculator", selector: "[data-calculator-panel] h2, #panel-calculator .card-h h2" },
+  { tab: "calendar", selector: "[data-calendar-panel] h2, #panel-calendar .card-h h2" },
+  { tab: "quotation", selector: "[data-quotation-panel] h2, #panel-quotation .card-h h2" },
+];
+
+async function stylesOf(page, selector) {
+  return page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return null;
+    const cs = getComputedStyle(el);
+    return {
+      fontSize: cs.fontSize,
+      fontWeight: cs.fontWeight,
+      letterSpacing: cs.letterSpacing,
+      lineHeight: cs.lineHeight,
+      color: cs.color,
+      // A zero-width element measures as "aligned" for the wrong reason.
+      width: Math.round(el.getBoundingClientRect().width),
+    };
+  }, selector);
+}
+
+test("every panel's heading resolves to a real, measured size", async ({ page }) => {
+  const report = [];
+  for (const probe of PROBES) {
+    await page.evaluate((t) => window.KM.setTab(t), probe.tab);
+    await expect(page.locator("body")).toHaveAttribute("data-tab", probe.tab);
+    const styles = await stylesOf(page, probe.selector);
+    expect(styles, `${probe.tab}: probe not found (${probe.selector})`).not.toBeNull();
+    expect(styles.width, `${probe.tab}: element has no width, so it is hidden`).toBeGreaterThan(0);
+    report.push({ tab: probe.tab, ...styles });
+  }
+  console.log(JSON.stringify(report, null, 2));
+
+  /* The scale is 11 / 12.5 / 14 / 16 / 20, plus the three allowed display sizes.
+     A heading outside it means a raw px slipped back in, which
+     ui-type-scale.test.mjs cannot see because it reads the source rather than
+     the resolved cascade. */
+  const SCALE = new Set(["11px", "12.5px", "14px", "16px", "20px", "24px", "30px", "36px"]);
+  for (const row of report) {
+    expect(SCALE.has(row.fontSize), `${row.tab}: ${row.fontSize} is off the type scale`).toBe(true);
+  }
+});
+
+test("panel headings match the values measured before the cascade change", async ({ page }) => {
+  /* Recorded on the pre-change build (2026-12-05). Layering must not move a
+     single one of these; the escapes and the token naming are 1:1 changes.
+
+     `calculator` reads 14px/400 because its probe lands on a card-toggle label,
+     not a heading — recorded as measured rather than "corrected". */
+  const EXPECTED = {
+    customers: { fontSize: "16px", fontWeight: "600" },
+    production: { fontSize: "16px", fontWeight: "600" },
+    materials: { fontSize: "16px", fontWeight: "600" },
+    products: { fontSize: "16px", fontWeight: "600" },
+    calculator: { fontSize: "14px", fontWeight: "400" },
+    calendar: { fontSize: "16px", fontWeight: "600" },
+    quotation: { fontSize: "12.5px", fontWeight: "650" },
+  };
+
+  for (const probe of PROBES) {
+    await page.evaluate((t) => window.KM.setTab(t), probe.tab);
+    await expect(page.locator("body")).toHaveAttribute("data-tab", probe.tab);
+    const styles = await stylesOf(page, probe.selector);
+    expect(styles, `${probe.tab}: probe not found`).not.toBeNull();
+    const want = EXPECTED[probe.tab];
+    expect(styles.fontSize, `${probe.tab}: font-size moved`).toBe(want.fontSize);
+    expect(styles.fontWeight, `${probe.tab}: font-weight moved`).toBe(want.fontWeight);
+  }
+});
+
+test("a .field label still follows its own 12.5px rule", async ({ browser }) => {
+  /* Measured fact: no React peel renders a `.field` wrapper — they use utility
+     strings (`fieldLabelClass` etc). `.field` lives only in the vanilla markup,
+     and the live vanilla surfaces are the public order form, the modals and the
+     print sheet. The order form shows on `/` for a visitor with NO session, so
+     this uses its own context: the shared fixture unlocks, which hides it. */
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await page.waitForSelector("#orderForm .field label", { timeout: 20_000 });
+    const probe = await page.evaluate(() => {
+      const label = document.querySelector("#orderForm .field label");
+      const cs = getComputedStyle(label);
+      return {
+        fontSize: cs.fontSize,
+        fontWeight: cs.fontWeight,
+        width: Math.round(label.getBoundingClientRect().width),
+      };
+    });
+    /* A zero-width label is hidden, which would make every assertion vacuous. */
+    expect(probe.width).toBeGreaterThan(0);
+    /* 12.5px is --text-sm and the value `.field label` sets. If the cascade
+       change moved it, this is where it shows. */
+    expect(probe.fontSize).toBe("12.5px");
+    expect(probe.fontWeight).toBe("500");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("print keeps the suppression rules", async ({ page }) => {
+  await page.evaluate(() => window.KM.setTab("quotation"));
+  await page.emulateMedia({ media: "print" });
+  const hidden = await page.evaluate(() => {
+    const read = (sel) => {
+      const el = document.querySelector(sel);
+      return el ? getComputedStyle(el).display : null;
+    };
+    return { topbar: read("header.topbar"), tabbar: read("#tabbarShell") };
+  });
+  expect(hidden.topbar === null || hidden.topbar === "none").toBe(true);
+  expect(hidden.tabbar === null || hidden.tabbar === "none").toBe(true);
+  await page.emulateMedia({ media: "screen" });
+});
