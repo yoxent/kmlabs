@@ -77,6 +77,23 @@ export type KmlabsShopBridge = {
     setText: (id: string, text: string) => void;
     removeText: (id: string) => void;
   };
+  calculator: {
+    setPanelOpen: (id: string, open: boolean) => void;
+    setField: (key: string, raw: string) => void;
+    blurField: (key: string) => void;
+    setPrinterOpen: (id: string, open: boolean) => void;
+    setPrinterField: (id: string, field: string, raw: string) => void;
+    blurPrinterField: (id: string, field: string) => void;
+    addPrinter: () => void;
+    removePrinter: (id: string, trigger?: Element | null) => void;
+    clearSelectPrinterName: () => void;
+  };
+  calendar: {
+    prevMonth: () => void;
+    nextMonth: () => void;
+    goToday: () => void;
+    peek: (quoteId: string, kind: string, trigger?: Element | null) => void;
+  };
 };
 
 declare global {

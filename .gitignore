@@ -34,6 +34,8 @@ out/
 /public/view-materials.mjs
 /public/view-products.mjs
 /public/view-production.mjs
+/public/view-calculator.mjs
+/public/view-calendar.mjs
 
 # production
 build/

@@ -88,6 +88,8 @@ export const PREBUILD_MODULES = [
   "lib/view-production.mjs",
   "lib/view-materials.mjs",
   "lib/view-products.mjs",
+  "lib/view-calculator.mjs",
+  "lib/view-calendar.mjs",
 ];
 
 /* Everything whose change makes the generated output stale: the markup, the
@@ -145,6 +147,8 @@ const viewCustomersSource = await readFile("lib/view-customers.mjs", "utf8");
 const viewProductionSource = await readFile("lib/view-production.mjs", "utf8");
 const viewMaterialsSource = await readFile("lib/view-materials.mjs", "utf8");
 const viewProductsSource = await readFile("lib/view-products.mjs", "utf8");
+const viewCalculatorSource = await readFile("lib/view-calculator.mjs", "utf8");
+const viewCalendarSource = await readFile("lib/view-calendar.mjs", "utf8");
 const modelHash = createHash("sha256").update(modelSource).digest("hex").slice(0, 12);
 const domHash = createHash("sha256").update(domSource).digest("hex").slice(0, 12);
 const sectionPathHash = createHash("sha256").update(sectionPathSource).digest("hex").slice(0, 12);
@@ -181,6 +185,8 @@ const viewCustomersHash = createHash("sha256").update(viewCustomersSource).diges
 const viewProductionHash = createHash("sha256").update(viewProductionSource).digest("hex").slice(0, 12);
 const viewMaterialsHash = createHash("sha256").update(viewMaterialsSource).digest("hex").slice(0, 12);
 const viewProductsHash = createHash("sha256").update(viewProductsSource).digest("hex").slice(0, 12);
+const viewCalculatorHash = createHash("sha256").update(viewCalculatorSource).digest("hex").slice(0, 12);
+const viewCalendarHash = createHash("sha256").update(viewCalendarSource).digest("hex").slice(0, 12);
 
 if (!js.includes("/* %%MODULE_IMPORTS%% */")) {
   console.error("prebuild: shop script is missing /* %%MODULE_IMPORTS%% */");
@@ -229,7 +235,9 @@ const imports =
   moduleImportBlock("/view-customers.mjs", viewCustomersHash, exportNames(viewCustomersSource)) +
   moduleImportBlock("/view-production.mjs", viewProductionHash, exportNames(viewProductionSource)) +
   moduleImportBlock("/view-materials.mjs", viewMaterialsHash, exportNames(viewMaterialsSource)) +
-  moduleImportBlock("/view-products.mjs", viewProductsHash, exportNames(viewProductsSource));
+  moduleImportBlock("/view-products.mjs", viewProductsHash, exportNames(viewProductsSource)) +
+  moduleImportBlock("/view-calculator.mjs", viewCalculatorHash, exportNames(viewCalculatorSource)) +
+  moduleImportBlock("/view-calendar.mjs", viewCalendarHash, exportNames(viewCalendarSource));
 
 const clientJs = js.replace("/* %%MODULE_IMPORTS%% */", imports);
 const version = createHash("sha256").update(clientJs).digest("hex").slice(0, 12);
@@ -424,6 +432,32 @@ if (!viewProductsPublic.includes("domain-products.mjs?v=")) {
   process.exit(1);
 }
 await writeFile("public/view-products.mjs", viewProductsPublic);
+const viewCalculatorPublic = rewriteShopModelImport(viewCalculatorSource, "view-calculator.mjs").replace(
+  /from\s+["']\.\/dom\.mjs["']/,
+  `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
+);
+if (!viewCalculatorPublic.includes("shop-model.mjs?v=")) {
+  console.error("prebuild: view-calculator.mjs must import ./shop-model.mjs");
+  process.exit(1);
+}
+if (!viewCalculatorPublic.includes("dom.mjs?v=")) {
+  console.error("prebuild: view-calculator.mjs must import ./dom.mjs");
+  process.exit(1);
+}
+await writeFile("public/view-calculator.mjs", viewCalculatorPublic);
+const viewCalendarPublic = rewriteShopModelImport(viewCalendarSource, "view-calendar.mjs").replace(
+  /from\s+["']\.\/dom\.mjs["']/,
+  `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
+);
+if (!viewCalendarPublic.includes("shop-model.mjs?v=")) {
+  console.error("prebuild: view-calendar.mjs must import ./shop-model.mjs");
+  process.exit(1);
+}
+if (!viewCalendarPublic.includes("dom.mjs?v=")) {
+  console.error("prebuild: view-calendar.mjs must import ./dom.mjs");
+  process.exit(1);
+}
+await writeFile("public/view-calendar.mjs", viewCalendarPublic);
 await writeFile("app/globals.css", css);
 await writeFile("public/kmlabs.js", clientJs);
 await writeFile(

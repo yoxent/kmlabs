@@ -8,6 +8,8 @@ import { CustomersPanel } from "@/components/shop/customers-panel";
 import { MaterialsPanel } from "@/components/shop/materials-panel";
 import { ProductionPanel } from "@/components/shop/production-panel";
 import { ProductsPanel } from "@/components/shop/products-panel";
+import { CalculatorPanel } from "@/components/shop/calculator-panel";
+import { CalendarPanel } from "@/components/shop/calendar-panel";
 import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
 import { bindAppearance } from "@/lib/appearance.mjs";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -81,6 +83,8 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
   const materialsReact = unlocked && section === "materials";
   const productionReact = unlocked && section === "production";
   const productsReact = unlocked && section === "products";
+  const calculatorReact = unlocked && section === "calculator";
+  const calendarReact = unlocked && section === "calendar";
 
   React.useEffect(() => {
     if (customersReact) {
@@ -126,6 +130,28 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
     };
   }, [productsReact]);
 
+  React.useEffect(() => {
+    if (calculatorReact) {
+      document.documentElement.dataset.calculatorReact = "1";
+    } else {
+      delete document.documentElement.dataset.calculatorReact;
+    }
+    return () => {
+      delete document.documentElement.dataset.calculatorReact;
+    };
+  }, [calculatorReact]);
+
+  React.useEffect(() => {
+    if (calendarReact) {
+      document.documentElement.dataset.calendarReact = "1";
+    } else {
+      delete document.documentElement.dataset.calendarReact;
+    }
+    return () => {
+      delete document.documentElement.dataset.calendarReact;
+    };
+  }, [calendarReact]);
+
   return (
     <TooltipProvider delay={0}>
       <SidebarProvider>
@@ -137,6 +163,8 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
             {materialsReact ? <MaterialsPanel /> : null}
             {productionReact ? <ProductionPanel /> : null}
             {productsReact ? <ProductsPanel /> : null}
+            {calculatorReact ? <CalculatorPanel /> : null}
+            {calendarReact ? <CalendarPanel /> : null}
             {children}
           </div>
         </SidebarInset>

@@ -661,6 +661,8 @@
   html[data-materials-react="1"] #materialsVanillaSurface{display:none !important}
   html[data-production-react="1"] #productionVanillaSurface{display:none !important}
   html[data-products-react="1"] #productsVanillaSurface{display:none !important}
+  html[data-calculator-react="1"] #calculatorVanillaSurface{display:none !important}
+  html[data-calendar-react="1"] #calendarVanillaSurface{display:none !important}
   /* The rail keeps the sideways scroll for the narrowest screens, where even
      four labels plus More can overflow. It is no longer the only way to reach a
      section, so it no longer has to fit them all. */
@@ -2904,6 +2906,7 @@
     </div>
 
     <section class="tabpanel" id="panel-calculator" role="tabpanel" aria-labelledby="tab-calculator" tabindex="0" hidden>
+    <div id="calculatorVanillaSurface">
     <p class="note" style="margin:0 0 14px">Machine, production loss, and pricing. The Machine card keeps one electricity rate for the shop and one block of rates for each printer. Labor is a cost on each product, per piece or for the batch. Spool prices live on Materials. A product records each material and its grams, the print time, and which printer those minutes use. The quotation shows that production and the price calculated from these rates.</p>
     <div class="layout">
       <div class="rate-strip" id="rateStrip"></div>
@@ -2964,6 +2967,7 @@
           </div>
         </section>
       </div>
+    </div>
     </div>
     </section>
 
@@ -3586,6 +3590,8 @@
 
     <!-- ============ CALENDAR ============ -->
     <section class="tabpanel" id="panel-calendar" role="tabpanel" aria-labelledby="tab-calendar" tabindex="0" hidden>
+      <div id="calendarReactHost"></div>
+      <div id="calendarVanillaSurface">
       <div class="products-head">
         <div>
           <h2>Calendar</h2>
@@ -3609,6 +3615,7 @@
       </div>
       <div class="cal-scroll">
         <div class="cal-grid" id="calGrid"></div>
+      </div>
       </div>
     </section>
   </div>
@@ -6321,8 +6328,8 @@
   /* Soft-C React sidebar calls into the blob instead of remounting via Link. */
   var shopSectionListeners = [];
   var shopUnlockedListeners = [];
-  var shopViews = { customers: null, materials: null, production: null, products: null };
-  var shopViewListeners = { customers: [], materials: [], production: [], products: [] };
+  var shopViews = { customers: null, materials: null, production: null, products: null, calculator: null, calendar: null };
+  var shopViewListeners = { customers: [], materials: [], production: [], products: [], calculator: [], calendar: [] };
   /* Calendar → Production focus; device-local, not persisted. */
   var prodFocusQuoteId = null;
   /* Name field mid-edit, and the row Add material should focus. Device-local. */
@@ -6333,6 +6340,8 @@
   var productsTextsOpen = true;
   var productsTextDraft = "";
   var productsTextDraftBad = false;
+  /* Printer name focus after Add printer. Device-local. */
+  var printerSelectNameId = "";
   /* Bumps on every production snap so React date inputs remount after refuse. */
   var prodPaintToken = 0;
   function notifyShopView(sectionId) {
@@ -6353,6 +6362,12 @@
   }
   function productsReactPeelActive() {
     return document.documentElement.dataset.productsReact === "1";
+  }
+  function calculatorReactPeelActive() {
+    return document.documentElement.dataset.calculatorReact === "1";
+  }
+  function calendarReactPeelActive() {
+    return document.documentElement.dataset.calendarReact === "1";
   }
   function buildCustomersShopView() {
     var snap = customersView(state, ui, {
@@ -6415,6 +6430,120 @@
     });
     shopViews.products = snap;
     notifyShopView("products");
+  }
+  function buildCalculatorShopView() {
+    var snap = calculatorView(state, ui, {
+      rates: tabRates(),
+      panelFolds: readCalcPanels(),
+      printerFolds: readPrinterFolds(),
+      selectPrinterNameId: printerSelectNameId,
+    });
+    shopViews.calculator = snap;
+    notifyShopView("calculator");
+  }
+  function buildCalendarShopView() {
+    var snap = calendarView(state, {
+      year: calView.year,
+      month: calView.month,
+      todayIso: todayISO(),
+      dragActive: !!(calDrag && calDrag.active),
+      /* Same piece builder the vanilla chip hover uses — setKey must match piecePrintKey. */
+      lineColorPieces: lineColorPieces,
+    });
+    shopViews.calendar = snap;
+    notifyShopView("calendar");
+  }
+  function syncCalendarGridEl() {
+    var reactGrid = document.querySelector("[data-calendar-panel] .cal-grid");
+    calEls.grid = reactGrid || document.getElementById("calGrid");
+    var reactTitle = document.querySelector("[data-calendar-panel] [data-cal-title]");
+    calEls.title = reactTitle || document.getElementById("calTitle");
+  }
+  function applyReactCalculatorField(key, raw) {
+    var def = null;
+    for (var i = 0; i < FIELDS.length; i++) {
+      if (FIELDS[i].key === key) { def = FIELDS[i]; break; }
+    }
+    if (!def) return;
+    var v = parseFloat(raw);
+    if (!isFinite(v)) v = 0;
+    if (key === "lifeHours") v = Math.max(1, v);
+    if (def.min !== undefined) v = Math.max(def.min, v);
+    if (def.max !== undefined) v = Math.min(def.max, v);
+    state.inputs[key] = v;
+    rateMarkEdited();
+    commit();
+    render();
+  }
+  function blurReactCalculatorField(key) {
+    /* Snapshot rebuild snaps the displayed value; no extra clamp beyond apply. */
+    if (!key) return;
+    buildCalculatorShopView();
+  }
+  function applyReactPrinterField(id, field, raw) {
+    var printer = findPrinter(id);
+    if (!printer || !field) return;
+    readPrinterField(printer, field, raw);
+    rateMarkEdited();
+    commit();
+    render();
+  }
+  function blurReactPrinterField(id, field) {
+    var printer = findPrinter(id);
+    if (!printer || !field) return;
+    if (field === "name" && !String(printer.name || "").trim()) printer.name = "Printer";
+    commit();
+    render();
+  }
+  function addPrinterFromUi() {
+    var printer = {
+      id: uid("prn"),
+      name: "New printer",
+      watts: 150,
+      purchasePrice: 50000,
+      lifeHours: 5000,
+      maintPerHour: 2
+    };
+    ensurePrinters().push(printer);
+    printerSelectNameId = printer.id;
+    /* Same as field edits: library growth must dirty the open slot so Update
+       captures the new printer. Discard restores scalars/prices from the slot
+       but leaves library printers in place (inputsWithRateSet). */
+    rateMarkEdited();
+    commit();
+    render();
+    if (!calculatorReactPeelActive()) {
+      var input = document.getElementById("prn-name-" + printer.id);
+      if (input) { input.focus(); input.select(); }
+    }
+  }
+  function removePrinterWithConfirm(id, trigger) {
+    var list = ensurePrinters();
+    if (list.length < 2) return;
+    var printer = findPrinter(id);
+    if (!printer) return;
+    var fallback = null;
+    for (var i = 0; i < list.length; i++) if (list[i].id !== id) { fallback = list[i]; break; }
+    var used = printersUsing(id);
+    openConfirm({
+      trigger: trigger || null,
+      title: "Remove printer?",
+      body: used
+        ? "Remove <strong>" + esc(printer.name) + "</strong>? " + used + " product" + (used === 1 ? " uses" : "s use")
+          + " it and will switch to <strong>" + esc(fallback.name) + "</strong>."
+        : "Remove <strong>" + esc(printer.name) + "</strong> from the Machine card?",
+      confirmLabel: "Remove printer",
+      onConfirm: function () {
+        state.products.forEach(function (p) {
+          if (resolvePrinterId(p.printerId, ensurePrinters()) === id) p.printerId = fallback.id;
+        });
+        state.inputs.printers = ensurePrinters().filter(function (item) { return item.id !== id; });
+        rateMarkEdited();
+        commit();
+        render();
+        toast(printer.name + " removed");
+      }
+    });
   }
   function notifyShopSection() {
     for (var i = 0; i < shopSectionListeners.length; i++) {
@@ -6767,6 +6896,55 @@
       },
       removeText: function (id) { removeTextPreset(id); buildProductsShopView(); },
     },
+    calculator: {
+      setPanelOpen: function (id, open) {
+        if (!id) return;
+        var folds = readCalcPanels();
+        folds[id] = !!open;
+        try { localStorage.setItem(CALC_PANELS_KEY, JSON.stringify(folds)); } catch (e) {}
+        if (!calculatorReactPeelActive()) {
+          var card = document.querySelector('#panel-calculator [data-calc-panel="' + id + '"]');
+          if (card) setCalcPanel(card, !!open);
+        }
+        buildCalculatorShopView();
+      },
+      setField: function (key, raw) { applyReactCalculatorField(key, raw); },
+      blurField: function (key) { blurReactCalculatorField(key); },
+      setPrinterOpen: function (id, open) {
+        if (!id) return;
+        var folds = readPrinterFolds();
+        folds[id] = !!open;
+        try { localStorage.setItem(PRINTER_FOLDS_KEY, JSON.stringify(folds)); } catch (e) {}
+        if (!calculatorReactPeelActive()) {
+          var block = document.querySelector('#printerLibrary [data-printer="' + id + '"]');
+          if (block) setPrinterOpen(block, !!open);
+        }
+        buildCalculatorShopView();
+      },
+      setPrinterField: function (id, field, raw) { applyReactPrinterField(id, field, raw); },
+      blurPrinterField: function (id, field) { blurReactPrinterField(id, field); },
+      addPrinter: function () { addPrinterFromUi(); },
+      removePrinter: function (id, trigger) { removePrinterWithConfirm(id, trigger || null); },
+      clearSelectPrinterName: function () {
+        if (!printerSelectNameId) return;
+        printerSelectNameId = "";
+        buildCalculatorShopView();
+      },
+    },
+    calendar: {
+      prevMonth: function () { shiftCalendarMonth(-1); },
+      nextMonth: function () { shiftCalendarMonth(1); },
+      goToday: function () {
+        var now = new Date();
+        calView.year = now.getFullYear();
+        calView.month = now.getMonth();
+        calGridKey = "";
+        renderCalendar();
+      },
+      peek: function (quoteId, kind, trigger) {
+        openCalendarModal(quoteId, trigger || null, kind === "production" ? "production" : "delivery");
+      },
+    },
   };
 
   /* ---------------- input rendering ---------------- */
@@ -6914,10 +7092,12 @@
   }
 
   function syncInputs() {
-    FIELDS.forEach(function (f) {
-      var el = inputEls[f.key];
-      if (el) setIfIdle(el, state.inputs[f.key]);
-    });
+    if (!calculatorReactPeelActive()) {
+      FIELDS.forEach(function (f) {
+        var el = inputEls[f.key];
+        if (el) setIfIdle(el, state.inputs[f.key]);
+      });
+    }
     var soon = document.getElementById("prodSoonDays");
     if (soon) setIfIdle(soon, state.inputs.productionSoonDays);
   }
@@ -7641,6 +7821,7 @@
   }
 
   var PRINTER_FOLDS_KEY = "kmlabs-printer-folds";
+  var CALC_PANELS_KEY = "kmlabs-calc-panels";
 
   function readPrinterFolds() {
     try {
@@ -7681,6 +7862,7 @@
   }
 
   function syncPrinterLibrary() {
+    if (calculatorReactPeelActive()) return;
     var list = ensurePrinters();
     var host = $("#printerLibrary");
     if (!host) return;
@@ -7775,50 +7957,11 @@
       }
       var btn = t.closest("[data-del-printer]");
       if (!btn) return;
-      var id = btn.getAttribute("data-del-printer");
-      var list = ensurePrinters();
-      if (list.length < 2) return;
-      var printer = findPrinter(id);
-      if (!printer) return;
-      var fallback = null;
-      for (var i = 0; i < list.length; i++) if (list[i].id !== id) { fallback = list[i]; break; }
-      var used = printersUsing(id);
-      openConfirm({
-        trigger: btn,
-        title: "Remove printer?",
-        body: used
-          ? "Remove <strong>" + esc(printer.name) + "</strong>? " + used + " product" + (used === 1 ? " uses" : "s use")
-            + " it and will switch to <strong>" + esc(fallback.name) + "</strong>."
-          : "Remove <strong>" + esc(printer.name) + "</strong> from the Machine card?",
-        confirmLabel: "Remove printer",
-        onConfirm: function () {
-          state.products.forEach(function (p) {
-            if (resolvePrinterId(p.printerId, ensurePrinters()) === id) p.printerId = fallback.id;
-          });
-          state.inputs.printers = ensurePrinters().filter(function (item) { return item.id !== id; });
-          commit();
-          render();
-          toast(printer.name + " removed");
-        }
-      });
+      removePrinterWithConfirm(btn.getAttribute("data-del-printer"), btn);
     });
     var add = $("#btnAddPrinter");
     if (add) {
-      add.addEventListener("click", function () {
-        var printer = {
-          id: uid("prn"),
-          name: "New printer",
-          watts: 150,
-          purchasePrice: 50000,
-          lifeHours: 5000,
-          maintPerHour: 2
-        };
-        ensurePrinters().push(printer);
-        commit();
-        render();
-        var input = document.getElementById("prn-name-" + printer.id);
-        if (input) { input.focus(); input.select(); }
-      });
+      add.addEventListener("click", function () { addPrinterFromUi(); });
     }
     syncPrinterLibrary();
   }
@@ -7836,28 +7979,31 @@
     var printerList = c.printers || [];
     var machineLabel = printerList.length > 1 ? printerList.length + " printers" : money(c.perHour) + "/h";
 
-    $("#rateStrip").innerHTML = "<span class=\"chip\">Materials <b>" + materials.length + "</b></span>"
-      + "<span class=\"chip\">Machine <b>" + machineLabel + "</b></span>";
     $("#srFilament").textContent = String(materials.length);
     $("#srMachine").textContent = machineLabel;
+    buildCalculatorShopView();
 
-    var warn = $("#priceWarning");
-    if (c.priceImpossible || c.thinTake) warn.classList.add("show");
-    else { warn.classList.remove("show"); warn.textContent = ""; }
+    if (!calculatorReactPeelActive()) {
+      $("#rateStrip").innerHTML = "<span class=\"chip\">Materials <b>" + materials.length + "</b></span>"
+        + "<span class=\"chip\">Machine <b>" + machineLabel + "</b></span>";
+      var warn = $("#priceWarning");
+      if (c.priceImpossible || c.thinTake) warn.classList.add("show");
+      else { warn.classList.remove("show"); warn.textContent = ""; }
 
-    if (c.priceImpossible) {
-      warn.classList.remove("caution");
-      warn.innerHTML = "<b>No price can hit this target.</b> Platform fee "
-        + nf(c.feePct, c.feePct % 1 ? 1 : 0) + "% + tax "
-        + nf(c.taxPct, c.taxPct % 1 ? 1 : 0) + "% = "
-        + nf(c.takeTotal, c.takeTotal % 1 ? 1 : 0) + "%. Once those reach 100% nothing is left to cover cost, so the price is not shown. Lower a rate to fix this.";
-    } else if (c.thinTake) {
-      warn.classList.add("caution");
-      warn.innerHTML = "<b>Fees leave little room for cost.</b> Platform fee "
-        + nf(c.feePct, c.feePct % 1 ? 1 : 0) + "% + tax "
-        + nf(c.taxPct, c.taxPct % 1 ? 1 : 0) + "% = "
-        + nf(c.takeTotal, c.takeTotal % 1 ? 1 : 0) + "%, leaving "
-        + nf(100 - c.takeTotal, (100 - c.takeTotal) % 1 ? 1 : 0) + "% of the selling price before markup. At 100% no price can hit target.";
+      if (c.priceImpossible) {
+        warn.classList.remove("caution");
+        warn.innerHTML = "<b>No price can hit this target.</b> Platform fee "
+          + nf(c.feePct, c.feePct % 1 ? 1 : 0) + "% + tax "
+          + nf(c.taxPct, c.taxPct % 1 ? 1 : 0) + "% = "
+          + nf(c.takeTotal, c.takeTotal % 1 ? 1 : 0) + "%. Once those reach 100% nothing is left to cover cost, so the price is not shown. Lower a rate to fix this.";
+      } else if (c.thinTake) {
+        warn.classList.add("caution");
+        warn.innerHTML = "<b>Fees leave little room for cost.</b> Platform fee "
+          + nf(c.feePct, c.feePct % 1 ? 1 : 0) + "% + tax "
+          + nf(c.taxPct, c.taxPct % 1 ? 1 : 0) + "% = "
+          + nf(c.takeTotal, c.takeTotal % 1 ? 1 : 0) + "%, leaving "
+          + nf(100 - c.takeTotal, (100 - c.takeTotal) % 1 ? 1 : 0) + "% of the selling price before markup. At 100% no price can hit target.";
+      }
     }
 
     renderProducts(c);
@@ -16061,6 +16207,23 @@
     if (panel) panel.focus();
   }
   function renderCalendar() {
+    syncCalendarGridEl();
+    /* A redraw during a drag would replace the chip under the pointer and the
+       drop would land on a detached element, so the grid waits until the drag
+       ends and rebuilds from the new key then. */
+    if (calDrag.active) {
+      /* Do not notify React: replacing chips under the pointer detaches the drag. */
+      calGridKey = "";
+      return;
+    }
+    if (calendarReactPeelActive()) {
+      calGridKey = "";
+      buildCalendarShopView();
+      syncCalendarGridEl();
+      if (calModal.open) refreshCalendarModal();
+      return;
+    }
+    buildCalendarShopView();
     if (!calEls.grid || !calEls.title) return;
     var label = CAL_MONTHS[calView.month] + " " + calView.year;
     calEls.title.textContent = label;
@@ -16073,10 +16236,6 @@
       (q.production || []).forEach(function (e) { keyParts.push(e.date || "", String(nonNeg(e.minutes))); });
     });
     var key = keyParts.join("\u0001");
-    /* A redraw during a drag would replace the chip under the pointer and the
-       drop would land on a detached element, so the grid waits until the drag
-       ends and rebuilds from the new key then. */
-    if (calDrag.active) { calGridKey = ""; return; }
     if (key !== calGridKey) {
       calGridKey = key;
       var firstDow = new Date(calView.year, calView.month, 1).getDay();
@@ -16335,8 +16494,7 @@
     else setDeliveryDate(quoteId, target);
   }
   function wireCalendar() {
-    calEls.grid = document.getElementById("calGrid");
-    calEls.title = document.getElementById("calTitle");
+    syncCalendarGridEl();
     calEls.overlay = document.getElementById("calOverlay");
     calEls.card = document.getElementById("calCard");
     calEls.modalTitle = document.getElementById("calModalTitle");
@@ -16347,17 +16505,22 @@
     var prev = document.getElementById("calPrev");
     var next = document.getElementById("calNext");
     var todayBtn = document.getElementById("calToday");
-    if (!calEls.grid || !prev || !next || !todayBtn || !calEls.overlay) return;
-    prev.addEventListener("click", function () { shiftCalendarMonth(-1); });
-    next.addEventListener("click", function () { shiftCalendarMonth(1); });
-    todayBtn.addEventListener("click", function () {
+    var panel = document.getElementById("panel-calendar");
+    if (!panel || !calEls.overlay) return;
+    if (prev) prev.addEventListener("click", function () { shiftCalendarMonth(-1); });
+    if (next) next.addEventListener("click", function () { shiftCalendarMonth(1); });
+    if (todayBtn) todayBtn.addEventListener("click", function () {
       var now = new Date();
       calView.year = now.getFullYear();
       calView.month = now.getMonth();
       calGridKey = "";
       renderCalendar();
     });
-    calEls.grid.addEventListener("click", function (ev) {
+    /* Peek + DnD delegate from the panel so React's .cal-grid (also under
+       panel-calendar via soft-C) stays wired after the peel mounts. */
+    panel.addEventListener("click", function (ev) {
+      syncCalendarGridEl();
+      if (!calEls.grid) return;
       /* The drop that ends a drag also fires a click. Only the eye opens the
          details, so a click on the name or the payment mark does nothing. */
       if (calJustDragged) { calJustDragged = false; return; }
@@ -16374,7 +16537,9 @@
        touch and pen behave like a mouse, and so the chip can be moved by hand
        rather than through a drag image the grid cannot style. */
     var calPress = null;
-    calEls.grid.addEventListener("pointerdown", function (ev) {
+    panel.addEventListener("pointerdown", function (ev) {
+      syncCalendarGridEl();
+      if (!calEls.grid) return;
       if (ev.button !== 0 && ev.pointerType === "mouse") return;
       /* A fresh press is a fresh gesture: whatever click the previous drag left
          behind has already been dispatched by now. */
@@ -16387,7 +16552,7 @@
       if (!btn || !calEls.grid.contains(btn)) return;
       calPress = { btn: btn, x: ev.clientX, y: ev.clientY, id: ev.pointerId, dragging: false };
     });
-    calEls.grid.addEventListener("pointermove", function (ev) {
+    panel.addEventListener("pointermove", function (ev) {
       if (!calPress || ev.pointerId !== calPress.id) return;
       if (!calPress.dragging) {
         var dx = Math.abs(ev.clientX - calPress.x);
@@ -16414,11 +16579,13 @@
       calJustDragged = true;
       calDragEnd(ev, cancelled);
     }
-    calEls.grid.addEventListener("pointerup", function (ev) {
+    /* End on the panel (not a one-shot grid node): React remounts .cal-grid,
+       and pointer capture still bubbles from the capture target up to panel. */
+    panel.addEventListener("pointerup", function (ev) {
       if (!calPress || ev.pointerId !== calPress.id) return;
       endCalPress(ev, false);
     });
-    calEls.grid.addEventListener("pointercancel", function (ev) {
+    panel.addEventListener("pointercancel", function (ev) {
       if (!calPress || ev.pointerId !== calPress.id) return;
       endCalPress(ev, true);
     });
@@ -18162,8 +18329,6 @@
     },
     wait: function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   };
-
-  var CALC_PANELS_KEY = "kmlabs-calc-panels";
 
   function readCalcPanels() {
     try {

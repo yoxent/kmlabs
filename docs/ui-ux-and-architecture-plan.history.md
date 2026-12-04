@@ -27,6 +27,8 @@
 | 2026-12-03 hard-C Materials | Third peel: `materialsView` + React `MaterialsPanel`; color modal, kg bounds, and remove-confirm stay blob |
 | 2026-12-03 Look chrome | Floating sidebar brand (logo + KMLabs + tagline); `AppHeader` `h-16` with Order form + theme; hide vanilla `header.topbar` under `data-shop-shell` |
 | 2026-12-04 hard-C Products | Fourth peel: `productsView` + React `ProductsPanel`; peel-as-today accordion + Texts; Add product page CTA; no Storefront/nested routes |
+| 2026-12-04 hard-C Calculator | Fifth peel: `calculatorView` + React `CalculatorPanel`; Machine/Loss/Pricing + printers; rate header/sticky/leave-guard stay blob |
+| 2026-12-04 hard-C Calendar | Sixth peel: `calendarView` + React `CalendarPanel` (portal `#calendarReactHost`); DnD + peek stay blob via `data-cal-*` |
 
 ---
 

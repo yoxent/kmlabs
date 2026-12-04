@@ -7,12 +7,12 @@
 | Created | 2026-11-29 |
 | Remeasure | 2026-12-02 `f3e9b4c` → `f5b4ec3` |
 | Roadmap rev | **2026-12-03** |
-| Status | P0–1 + P2 steps **1–7a done** + **soft-C done** + **hard-C Customers + Production + Materials + Products peels done**; d3=unbundled; d5=**A→soft-C→hard-C**; **NEXT=further hard-C peels** |
-| Specs | `docs/superpowers/specs/2026-12-04-hard-c-products-design.md` (pattern: `2026-12-03-hard-c-view-model-react-design.md`) |
-| Last plan | `docs/superpowers/plans/2026-12-04-hard-c-products.md` |
+| Status | P0–1 + P2 steps **1–7a done** + **soft-C done** + **hard-C Customers + Production + Materials + Products + Calculator + Calendar peels done**; d3=unbundled; d5=**A→soft-C→hard-C**; **NEXT=further hard-C peels** |
+| Specs | `docs/superpowers/specs/2026-12-04-hard-c-calendar-design.md` (pattern: `2026-12-03-hard-c-view-model-react-design.md`) |
+| Last plan | `docs/superpowers/plans/2026-12-04-hard-c-calendar.md` |
 | History | `docs/ui-ux-and-architecture-plan.history.md` |
 
-**NEXT:** Further **hard-C** peels as needed (same **view-model + React dumb UI** pattern; Customers, Production, Materials, and Products proved it). Soft-C shell hosts the blob.
+**NEXT:** Further **hard-C** peels as needed (same **view-model + React dumb UI** pattern; Customers → Calendar proved it). Soft-C shell hosts the blob.
 
 ---
 
@@ -26,7 +26,9 @@
 | ~~hard-C Production~~ | ~~Second peel~~ | **Done 2026-12-03.** `lib/view-production.mjs` `productionView` + `ProductionPanel`; Calendar `focusQuoteId`; vanilla board hidden when React active. |
 | ~~hard-C Materials~~ | ~~Third peel~~ | **Done 2026-12-03.** `lib/view-materials.mjs` `materialsView` + `MaterialsPanel`; color modal and kg bounds stay blob; vanilla table hidden when React active. |
 | ~~hard-C Products~~ | ~~Fourth peel~~ | **Done 2026-12-04.** `lib/view-products.mjs` `productsView` + `ProductsPanel`; peel-as-today (accordion + Texts); Add product page CTA; no Storefront/nested routes; delete/confirm stay blob. |
-| hard-C | Further section peels | **Next** when justified. Pattern: pure view-model → serialisable snapshot; React paints + intents; blob owns effects. Inventory can join. Calendar drag stays out until a peel is justified. |
+| ~~hard-C Calculator~~ | ~~Fifth peel~~ | **Done 2026-12-04.** `lib/view-calculator.mjs` `calculatorView` + `CalculatorPanel`; Machine/Loss/Pricing + printers; rate header / sticky / leave-guard stay blob. |
+| ~~hard-C Calendar~~ | ~~Sixth peel~~ | **Done 2026-12-04.** `lib/view-calendar.mjs` `calendarView` + `CalendarPanel` (portal into `#calendarReactHost`); DnD + peek modal stay blob via `data-cal-*`. |
+| hard-C | Further section peels | **Next** when justified. Pattern: pure view-model → serialisable snapshot; React paints + intents; blob owns effects. Inventory can join. Quotation + canvas last. |
 | e2e | Sparse flows | Path+`setTab` smoke exists; quotation/customers smokes thin; broader flows sparse. |
 | 8 | Quote renderer | `wireQuote`~726 + `drawQuoteCanvas`~457; parity tests; **last**. |
 | 9 | Bundle | Optional; only if module count hurts. |
@@ -52,7 +54,7 @@
 | A | History sync; same markup per `/{section}` | **done** |
 | 7a | `view-rate-slots` / `createRateSlotUi` | **done** |
 | soft-C | Orbyn React layout mounts blob | **done 2026-12-03** |
-| hard-C | Peel one section at a time | **in progress** — Customers + Production + Materials **done 2026-12-03**; Products **done 2026-12-04**; next peel TBD |
+| hard-C | Peel one section at a time | **in progress** — Customers + Production + Materials **done 2026-12-03**; Products + Calculator + Calendar **done 2026-12-04**; next peel TBD |
 | Look | Chrome matches Orbyn shape (floating sidebar brand row, `h-16` header w/ Order form + theme); panel restyle later as needed | chrome **done 2026-12-03**; panels later |
 
 **Why soft-C:** vanilla `view-*`×7 then React under Orbyn = double tax. Soft-C = chrome early; peels when justified. Soft-C ≠ reimplement costing.
@@ -139,13 +141,13 @@ Do not reorder 1–3.
 
 ## Verify / resume
 
-1. This file only (not history); next=**further hard-C peels** (Products landed 2026-12-04)
+1. This file only (not history); next=**further hard-C peels** (Calendar landed 2026-12-04)
 2. `npm test` — re-derive pass count (don’t trust stale numbers)
 3. After routing/shell: `npm run e2e -- e2e/smoke.spec.mjs -g "section URLs"`
 4. Hook changes: `npm run guard:test` (was 10/10 @ 2026-12-02)
 5. `inspect-script`×3 need `npm run db:copy` if no `test-data/shop-copy.json`
 
-**Baseline hold:** **833** (post hard-C Products peel; was 819 theme/Materials → 812 Materials → 798 Production → 763 Customers → 749 soft-C → … → 660 step3).
+**Baseline hold:** **869** (post hard-C Calendar peel + gap fixes; was 848 Calculator → 833 Products → 819 theme/Materials → 812 Materials → 798 Production → 763 Customers → 749 soft-C → … → 660 step3).
 
 ---
 
