@@ -103,6 +103,15 @@ export const PREBUILD_INPUTS = [
   ...PREBUILD_MODULES,
 ];
 
+/* The shop sheet is component CSS: it must beat `base` (preflight and element
+   defaults) and lose to `utilities` (the per-element `text-xs`, `px-0`, `h-7`
+   the React peels reach for). Unlayered, it beat both regardless of
+   specificity, which is why every peel carried `!` escapes.
+
+   Applied here rather than in webapp/index.html so the HTML keeps one plain
+   <style> block and stays the documented source of truth. */
+export const APP_CSS_LAYER = "components";
+
 /* Rebuilds the generated files from webapp/index.html in whatever directory this
    is run from. Exported so scripts/pglite-dev.mjs can regenerate the COPY after
    it copies sources: copying is not enough, because the source tree's own
@@ -128,7 +137,11 @@ if (!shell.includes(marker)) {
   console.error("prebuild: styles/shadcn.css is missing the app CSS marker");
   process.exit(1);
 }
-const css = shell.replace(marker, appCss.trim());
+/* A single wrapper around the whole payload, not a per-rule rewrite: nesting
+   depth, comments and the two depth-0 :root blocks are all preserved verbatim,
+   so no rule inside can be silently dropped by a parse-and-reserialise step. */
+const layered = "@layer " + APP_CSS_LAYER + " {\n" + appCss.trim() + "\n}";
+const css = shell.replace(marker, layered);
 const body = html.slice(bodyStart + "<body>".length, scriptStart).trim();
 const js = html.slice(scriptStart + "<script>".length, scriptEnd).trim() + "\n";
 const modelSource = await readFile("lib/shop-model.mjs", "utf8");
