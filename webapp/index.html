@@ -663,6 +663,17 @@
   html[data-products-react="1"] #productsVanillaSurface{display:none !important}
   html[data-calculator-react="1"] #calculatorVanillaSurface{display:none !important}
   html[data-calendar-react="1"] #calendarVanillaSurface{display:none !important}
+  html[data-quotation-react="1"] #quotationVanillaSurface{display:none !important}
+  /* The React panel portals its own .preview-settings into this host, so only the
+     vanilla one (no data-quotation-preview-settings) is hidden. */
+  html[data-quotation-react="1"] #quotationPreviewSettingsHost > .preview-settings:not([data-quotation-preview-settings]){display:none !important}
+  html[data-quotation-react="1"] #quotationPreviewSettingsHost > .note{display:none !important}
+  .quote-editor-col{min-width:0}
+  /* The toolbar used to span both grid columns via subgrid. It now lives inside
+     the editor column, where there is no grid to inherit, so it wraps instead. */
+  #quotationVanillaSurface{display:flex;flex-direction:column;gap:12px;min-width:0}
+  .quote-editor-col .quote-toolbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:8px 12px}
+  .quote-editor-col .quote-actions,.quote-editor-col .preview-actions{flex-wrap:wrap}
   /* The rail keeps the sideways scroll for the narrowest screens, where even
      four labels plus More can overflow. It is no longer the only way to reach a
      section, so it no longer has to fit them all. */
@@ -3054,6 +3065,9 @@
     <!-- ============ QUOTATION ============ -->
     <section class="tabpanel" id="panel-quotation" role="tabpanel" aria-labelledby="tab-quotation" tabindex="0" hidden>
       <div class="quote-layout">
+        <div class="quote-editor-col">
+        <div id="quotationReactHost"></div>
+        <div id="quotationVanillaSurface">
         <div class="quote-toolbar">
           <div class="quote-actions">
             <button class="btn ghost" id="btnNewQuote" type="button">New quote</button>
@@ -3338,9 +3352,12 @@
             </div>
           </section>
         </div>
+        </div><!-- /#quotationVanillaSurface -->
+        </div><!-- /.quote-editor-col -->
 
         <div class="previewwrap">
           <div class="qpaper" id="qPreview" aria-live="polite"></div>
+          <div id="quotationPreviewSettingsHost">
           <div class="preview-settings">
             <span class="lab">Preview</span>
             <label class="check-inline" for="qShowNumber">
@@ -3377,6 +3394,7 @@
             </label>
           </div>
           <p class="note" id="qFootNote">The preview is exactly what the image contains. Copy image pastes the PNG straight into Messenger or a chat.</p>
+          </div><!-- /#quotationPreviewSettingsHost -->
         </div>
       </div>
     </section>
@@ -4544,47 +4562,15 @@
   }
   /* Preview may hide special requests; the grand total still counts them. */
   function quotePreviewCharges(q) {
-    return quoteChargeLines(q).filter(function (line) {
-      if (line.kind !== "specialRequestGroup" && line.kind !== "specialRequest") return true;
-      return q && q.showSpecialRequest !== false;
-    });
+    return getQuoteRenderer().quotePreviewCharges(q);
   }
 
-  function quoteChargeBlockHtml(line, settled) {
-    if (line.kind === "specialRequestGroup" || line.kind === "feeGroup") {
-      var items = Array.isArray(line.items) ? line.items : [];
-      var mark = settled ? " settled" : "";
-      return "<div class=\"qcharge-group\"><span class=\"lab\">" + esc(line.label) + "</span>"
-        + items.map(function (item) {
-            var amountText = item.credit === true
-              ? ("−" + money(item.amount))
-              : money(item.amount);
-            return "<div class=\"qcharge-item" + mark + "\"><span class=\"lab\">"
-              + esc(item.note || item.label || "—")
-              + "</span><span class=\"val\">" + amountText + "</span></div>";
-          }).join("")
-        + "</div>";
-    }
-    return "<div class=\"qcharge\"><span class=\"lab\">" + esc(line.label) + "</span>"
-      + "<span class=\"val\">" + money(line.amount) + "</span></div>";
-  }
+
 
   /* Paid history for the buyer image: same shape as Miscellaneous fees, with a
      minus so each amount reads as money already taken off the total. */
   function quotePaidGroup(q) {
-    var rows = compactQuotePayments(q && q.payments);
-    if (!rows.length) return null;
-    return {
-      label: "Amount paid",
-      kind: "feeGroup",
-      items: rows.map(function (row, index) {
-        return {
-          label: rows.length > 1 ? ("Payment " + (index + 1)) : "Payment",
-          amount: row.amount,
-          credit: true,
-        };
-      }),
-    };
+    return getQuoteRenderer().quotePaidGroup(q);
   }
   function suggestedUnitPrice(productId) {
     var p = findProduct(productId);
@@ -6173,6 +6159,22 @@
     else history.replaceState({ section: id }, "", url);
   }
 
+  /* After Order form leaves an unlocked shop, the public surface owns "/".
+     Cold deep links (e.g. /quotation before unlock) must keep their slug, so
+     storeShow only clears when the shop was open. popstate must not rewrite
+     "/" back to state.tab while the shop is hidden. */
+  var shopPublicPath = false;
+  function clearSectionPath() {
+    var cur = location.pathname;
+    if (cur.length > 1 && cur.endsWith("/")) cur = cur.slice(0, -1);
+    if (cur === "/" || cur === "") {
+      shopPublicPath = true;
+      return;
+    }
+    shopPublicPath = true;
+    history.replaceState({ section: null }, "", "/" + location.search + location.hash);
+  }
+
   function applyTab() {
     var active = tabExists(state.tab) ? state.tab : DEFAULT_TAB;
     state.tab = active;
@@ -6298,6 +6300,13 @@
       }
     });
     window.addEventListener("popstate", function () {
+      /* Public / gate: do not stamp a shop slug onto the order form. If Back
+         resurfaces a section path after Order form cleared to "/", push it
+         back to "/". Leave cold deep links alone until unlock. */
+      if (!shopUnlockedNow()) {
+        if (shopPublicPath && readSectionFromLocation()) clearSectionPath();
+        return;
+      }
       var id = readSectionFromLocation();
       if (!id || !tabExists(id)) {
         writeSectionPath(state.tab, "replace");
@@ -6328,8 +6337,25 @@
   /* Soft-C React sidebar calls into the blob instead of remounting via Link. */
   var shopSectionListeners = [];
   var shopUnlockedListeners = [];
-  var shopViews = { customers: null, materials: null, production: null, products: null, calculator: null, calendar: null };
-  var shopViewListeners = { customers: [], materials: [], production: [], products: [], calculator: [], calendar: [] };
+  var shopViews = { customers: null, materials: null, production: null, products: null, calculator: null, calendar: null, quotation: null };
+  var shopViewListeners = { customers: [], materials: [], production: [], products: [], calculator: [], calendar: [], quotation: [] };
+  /* Quotation folds are device-local (React peel). Vanilla keeps its own on the
+     card elements. Client / special / fee auto-open once per loaded quote, the
+     way syncClientPanel / syncSpecialPanel / syncFeePanel do. */
+  var quotationFolds = { quote: true, buyer: true, client: false, special: false, fee: false };
+  var quotationFoldFor = { client: "", special: "", fee: "" };
+  /* A payment amount/date, or the product box, is mid-edit in React: an external
+     repaint (sync pull) must not rebuild under the caret. */
+  var quotationPaymentFocus = false;
+  var quotationPaymentDirty = false;
+  var quotationProductPickFocus = false;
+  /* React peel comboboxes (vanilla SAVED_PICK / PRODUCT_PICK stay on the hidden
+     surface). One product list at a time, same as vanilla. */
+  var quotationSavedPick = { open: false, query: "", active: -1 };
+  var quotationProductPick = { lineId: "", query: "", active: -1 };
+  /* Raw text of number fields mid-type ("0.", ""), keyed by field. A draft is
+     shown only while it still parses to the number the model holds. */
+  var quotationDrafts = {};
   /* Calendar → Production focus; device-local, not persisted. */
   var prodFocusQuoteId = null;
   /* Name field mid-edit, and the row Add material should focus. Device-local. */
@@ -6368,6 +6394,349 @@
   }
   function calendarReactPeelActive() {
     return document.documentElement.dataset.calendarReact === "1";
+  }
+  function quotationReactPeelActive() {
+    return document.documentElement.dataset.quotationReact === "1";
+  }
+  function quotationSaveLabel() {
+    var q = ensureCurrentQuote();
+    if (loadedRecordIsCompleted()) return "Duplicate quote";
+    if (findRecord(q.id)) return "Update quote";
+    return "Save quote";
+  }
+  /* Typed text for a number field, while it still means the model's number. */
+  function quotationDraftText(key, numeric, shown) {
+    if (!Object.prototype.hasOwnProperty.call(quotationDrafts, key)) return shown;
+    var d = quotationDrafts[key];
+    if (nonNeg(d) === numeric) return d;
+    delete quotationDrafts[key];
+    return shown;
+  }
+  function buildQuotationShopView() {
+    var q = ensureCurrentQuote();
+    /* Prices follow the slot on screen. Nothing here is written to the saved
+       order — same call renderQuoteLines makes for vanilla. */
+    syncDerivedLinePrices(q);
+    if (quotationFoldFor.client !== q.id) {
+      quotationFoldFor.client = q.id;
+      quotationFolds.client = quoteHasClientInfo(q);
+    }
+    if (quotationFoldFor.special !== q.id) {
+      quotationFoldFor.special = q.id;
+      quotationFolds.special = ensureSpecialRequests(q).length > 0;
+    }
+    if (quotationFoldFor.fee !== q.id) {
+      quotationFoldFor.fee = q.id;
+      quotationFolds.fee = quoteFeesTotal(q) > 0;
+    }
+    var saved = findRecord(q.id);
+    var snap = quotationView(state, {
+      saveLabel: quotationSaveLabel(),
+      folds: quotationFolds,
+      lineOpen: LINE_ITEM_OPEN,
+      completedLocked: loadedRecordIsCompleted(),
+      deleteSavedVisible: !!saved,
+      savedLabel: saved ? savedQuoteLabel(saved) : "",
+      lineUnitPriceReadOnly: lineUnitPriceReadOnly,
+    });
+    /* Mid-type text survives the round trip so "0." and a cleared box are not
+       snapped back under the caret. */
+    snap.payments.forEach(function (p) {
+      var shown = p.amount > 0 ? String(p.amount) : "";
+      p.amountText = quotationDraftText("pay:" + p.id, p.amount, shown);
+    });
+    snap.specials.forEach(function (s) {
+      s.amount = quotationDraftText("sr:" + s.id, Number(s.amount) || 0, s.amount);
+    });
+    ["packing", "rushFee", "shipping"].forEach(function (key) {
+      snap[key] = quotationDraftText("fee:" + key, Number(snap[key]) || 0, snap[key]);
+    });
+    if (snap.downPaymentDue !== "" || Object.prototype.hasOwnProperty.call(quotationDrafts, "dp")) {
+      snap.downPaymentDue = quotationDraftText("dp", Number(snap.downPaymentDue) || 0, snap.downPaymentDue);
+    }
+    /* Slots live on state.rateSets and read by rateSetLabel, same as the vanilla
+       picker. A quote on no slot shows "Not chosen" rather than the first one. */
+    var slots = rateSetsList().filter(function (s) { return s && s.inputs; });
+    var chosenSlot = q.rateSetId && findRateSetById(slots, q.rateSetId) ? q.rateSetId : "";
+    snap.rateSets = (chosenSlot ? [] : [{ id: "", label: "Not chosen", selected: true }]).concat(
+      slots.map(function (s) {
+        return { id: String(s.id), label: rateSetLabel(s), selected: s.id === chosenSlot };
+      })
+    );
+    /* Combobox rows + per-line color folds — React paints; blob owns writers. */
+    snap.savedPick = quotationSavedPickSnap(q);
+    snap.productPick = quotationProductPickSnap();
+    snap.lines.forEach(function (row) {
+      var line = findLine(q, row.id);
+      row.productLabel = lineProductLabel(line);
+      row.colors = quotationLineColorsSnap(line);
+    });
+    if (quotationSavedPick.open) {
+      snap.savedSearchText = quotationSavedPick.query;
+    } else {
+      snap.savedSearchText = snap.savedLabel || "";
+    }
+    shopViews.quotation = snap;
+    notifyShopView("quotation");
+  }
+  function quotationSavedPickSnap(q) {
+    var rows = savedPickRows(quotationSavedPick.open ? quotationSavedPick.query : "");
+    if (quotationSavedPick.active >= rows.length) quotationSavedPick.active = rows.length ? 0 : -1;
+    if (quotationSavedPick.open && quotationSavedPick.active < 0 && rows.length) quotationSavedPick.active = 0;
+    return {
+      open: !!quotationSavedPick.open,
+      query: quotationSavedPick.query,
+      active: quotationSavedPick.active,
+      emptyLabel: "No saved quote matches.",
+      rows: rows.map(function (s, i) {
+        return {
+          id: String(s.id),
+          numberLabel: migrateQuoteNumber(s.number),
+          buyerLabel: s.buyer || "no buyer",
+          totalLabel: money(quoteTotal(s)),
+          isTest: s.isTest === true,
+          selected: s.id === q.id,
+          active: i === quotationSavedPick.active,
+        };
+      }),
+    };
+  }
+  function quotationProductPickSnap() {
+    var lineId = quotationProductPick.lineId || "";
+    if (!lineId) {
+      return { lineId: "", open: false, query: "", active: -1, emptyLabel: "No product matches.", rows: [] };
+    }
+    var rows = productPickRows(quotationProductPick.query);
+    if (quotationProductPick.active >= rows.length) quotationProductPick.active = rows.length ? 0 : -1;
+    if (quotationProductPick.active < 0 && rows.length) quotationProductPick.active = 0;
+    return {
+      lineId: lineId,
+      open: true,
+      query: quotationProductPick.query,
+      active: quotationProductPick.active,
+      emptyLabel: "No product matches.",
+      rows: rows.map(function (r, i) {
+        return {
+          id: String(r.id),
+          name: String(r.name || "Untitled"),
+          active: i === quotationProductPick.active,
+        };
+      }),
+    };
+  }
+  function quotationLineColorsSnap(line) {
+    if (!line) {
+      return { open: false, grouped: false, summary: "No colors", empty: "Pick a product for this line to choose its colors.", parts: [], ways: [] };
+    }
+    var parts = lineColorParts(line);
+    var open = isQuoteLineColorsOpen(line.id);
+    var summary = "No colors";
+    if (parts.length) {
+      var chosen = 0;
+      parts.forEach(function (p) { if (lineColorFor(line, p.key)) chosen += 1; });
+      summary = chosen ? (chosen + " of " + parts.length + " set") : "No colors";
+    }
+    var grouped = parts.length > 1;
+    var waysSnap = [];
+    if (grouped) {
+      var shown = colorwaySetsFor(line, parts);
+      waysSnap = shown.sets.map(function (way, i) {
+        var missing = missingColorwayParts(way, parts);
+        var picks = parts.map(function (part) {
+          var c = findColorwayColor(way, part.key);
+          var swatch = c && c.hex ? String(c.hex) : "";
+          var name = c && c.name ? String(c.name) : (c && c.colorId ? "Chosen" : "Pick");
+          return {
+            partKey: part.key,
+            partLabel: part.label,
+            materialId: part.materialId,
+            colorId: c && c.colorId ? String(c.colorId) : "",
+            swatch: swatch,
+            name: name,
+          };
+        });
+        return {
+          id: String(way.id || ""),
+          index: i + 1,
+          qty: Math.max(0, Math.round(num(way.qty, 0))),
+          qtyEditable: shown.sets.length > 1,
+          qtyMax: colorwayQtyCeiling(line.qty, shown.sets, way.id),
+          incomplete: missing.length > 0,
+          missingLabel: missing.length ? ("Choose a color for " + missing.join(", ") + ".") : "",
+          picks: picks,
+        };
+      });
+    } else if (parts.length === 1) {
+      var only = parts[0];
+      var chosenOne = lineColorFor(line, only.key);
+      var fil = findFilament(only.materialId);
+      waysSnap = [{
+        id: "",
+        index: 1,
+        qty: Math.max(0, Math.round(num(line.qty, 0))),
+        qtyEditable: false,
+        qtyMax: Math.max(0, Math.round(num(line.qty, 0))),
+        incomplete: false,
+        missingLabel: "",
+        picks: [{
+          partKey: only.key,
+          partLabel: only.label,
+          materialId: only.materialId,
+          colorId: chosenOne && chosenOne.colorId ? String(chosenOne.colorId) : "",
+          swatch: chosenOne && chosenOne.hex ? String(chosenOne.hex) : "",
+          name: chosenOne && chosenOne.hex
+            ? String(chosenOne.name || "Chosen")
+            : (fil ? String(fil.name || "No material") : "Choose color"),
+        }],
+      }];
+    }
+    return {
+      open: open,
+      grouped: grouped,
+      summary: summary,
+      empty: parts.length ? "" : "Pick a product for this line to choose its colors.",
+      parts: parts.map(function (p) {
+        return { key: p.key, label: p.label, materialId: p.materialId };
+      }),
+      ways: waysSnap,
+      addLabel: waysSnap.length > 1 ? "Add another set of colors" : "Add colors",
+    };
+  }
+  var QUOTATION_PREVIEW_FLAGS = [
+    "showNumber", "showProduction", "showDiscount", "showColors",
+    "showPrint", "showSpecialRequest", "showNotes", "showPayments"
+  ];
+  /* One write path for a React edit: persist the draft, rebuild the snapshot
+     (which also re-derives line prices), repaint the blob-owned preview paper. */
+  function quotationEdited() {
+    commit();
+    buildQuotationShopView();
+    renderQuotePreview();
+  }
+  function quotationSetField(key, raw) {
+    var q = ensureCurrentQuote();
+    var v = raw == null ? "" : String(raw);
+    var iso = /^\d{4}-\d{2}-\d{2}$/.test(v);
+    if (key === "date") {
+      /* A cleared date keeps the old one, like the vanilla box. */
+      if (!iso) { buildQuotationShopView(); return; }
+      q.date = v;
+    } else if (key === "deliveryDate") {
+      q.deliveryDate = iso ? v : "";
+    } else if (key === "buyer") {
+      q.buyer = v;
+      if (currentQuoteBuyer(q)) clearBuyerNeeded();
+    } else if (key === "deliveryMode") {
+      q.deliveryMode = DELIVERY_MODES.indexOf(v) >= 0 ? v : "";
+    } else if (key === "contact") {
+      q.contact = v;
+    } else if (key === "address") {
+      q.address = v;
+    } else if (key === "notes") {
+      q.notes = v;
+    } else if (key === "packing" || key === "rushFee" || key === "shipping") {
+      quotationDrafts["fee:" + key] = v;
+      q[key] = nonNeg(v);
+    } else if (key === "isTest") {
+      q.isTest = v === "1" || v === "true";
+      /* Same as the vanilla checkbox: flip the saved record too so the customer
+         book moves, and the number follows the flag (KT / KM). */
+      var rec = findRecord(q.id);
+      if (rec) {
+        rec.isTest = q.isTest;
+        rec.number = nextSeriesNumber(q.isTest, rec.id);
+        q.number = rec.number;
+      }
+      commit();
+      renderQuote();
+      renderCustomers();
+      renderQuoteSavedList();
+      renderProduction();
+      renderCalendar();
+      return;
+    } else {
+      return;
+    }
+    quotationEdited();
+  }
+  var QUOTATION_TRACKS = {
+    order: { track: "order", field: "orderStatus" },
+    pay: { track: "payment", field: "payStatus" },
+    delivery: { track: "delivery", field: "deliveryStatus" },
+    production: { track: "production", field: "productionStatus" }
+  };
+  function quotationSetStatus(kind, value) {
+    var spec = QUOTATION_TRACKS[kind];
+    if (!spec) return;
+    var q = ensureCurrentQuote();
+    /* A completed order is closed; the field snaps back to the stored value. */
+    if (completedOrderBlocksEdit(q)) { buildQuotationShopView(); return; }
+    var next = spec.field === "productionStatus" ? normalizeProductionStatus(value) : String(value || "");
+    setQuoteTrackStatus(q, spec.track, next, todayISO());
+    /* The editor's Production dropdown and the board's checkboxes are the same
+       state: Done ticks every print here too. */
+    if (spec.field === "productionStatus" && q.productionStatus === "Done") {
+      completeAllPrints(q, quotePrintKeys(q));
+    }
+    commit();
+    buildQuotationShopView();
+    renderQuotePreview();
+    renderCustomers();
+  }
+  function quotationSetStatusDate(kind, value) {
+    var spec = QUOTATION_TRACKS[kind];
+    if (!spec) return;
+    var q = ensureCurrentQuote();
+    if (completedOrderBlocksEdit(q)) { buildQuotationShopView(); return; }
+    var status = spec.field === "productionStatus" ? productionStatusOf(q) : (q[spec.field] || "");
+    overrideQuoteStatusDate(q, spec.track, status, String(value || ""));
+    commit();
+    buildQuotationShopView();
+  }
+  function quotationSetLineField(id, field, raw) {
+    var q = ensureCurrentQuote();
+    var line = findLine(q, id);
+    if (!line) return;
+    var v = raw == null ? "" : String(raw);
+    if (field === "name") {
+      /* The vanilla item box is a filtering list; the React panel has no list
+         yet, so a product is picked by typing its exact catalog name. Anything
+         else snaps back (catalog only — no Custom item). */
+      var wanted = v.trim().toLowerCase();
+      var match = null;
+      if (wanted) {
+        state.products.forEach(function (p) {
+          if (!match && String(p.name || "").trim().toLowerCase() === wanted) match = p;
+        });
+      }
+      if (match && match.id !== line.productId) { setLineProduct(line, match.id); return; }
+      buildQuotationShopView();
+      return;
+    }
+    if (field === "qty") {
+      if (!setLineQty(line, v).ok) { buildQuotationShopView(); return; }
+    } else if (field === "unitPrice") {
+      /* A derived or agreed price is read-only; a stale box must not write it. */
+      if (lineUnitPriceReadOnly(line, q)) { buildQuotationShopView(); return; }
+      line.unitPrice = Math.max(0, num(v, 0));
+    } else if (field === "discountMode") {
+      setLineDiscountMode(line, v);
+    } else if (field === "discountScope") {
+      setLineDiscountScope(line, v);
+    } else if (field === "discount") {
+      setLineDiscount(line, v);
+    } else if (field === "notes") {
+      setLineNotes(line, v);
+    } else {
+      return;
+    }
+    quotationEdited();
+  }
+  /* The hidden vanilla editor is what saveQuote reads. Under the React peel the
+     model is the source, so mirror it into those fields right before a save. */
+  function quotationMirrorToVanilla() {
+    if (!quotationReactPeelActive()) return;
+    paintQuoteEditorFields(ensureCurrentQuote());
   }
   function buildCustomersShopView() {
     var snap = customersView(state, ui, {
@@ -6943,6 +7312,358 @@
       },
       peek: function (quoteId, kind, trigger) {
         openCalendarModal(quoteId, trigger || null, kind === "production" ? "production" : "delivery");
+      },
+    },
+    quotation: {
+      /* Shell mounts QuotationPanel after setTab; peel flag is not set yet when
+         applyTab runs, so the panel asks for a rebuild once it is on screen. */
+      refresh: function () { renderQuote(); },
+      /* The vanilla New / Save handlers live inside wireQuote (confirm flows,
+         buyer-swap prompt). Their buttons stay in the hidden surface, so a click
+         runs the very same handler. */
+      newQuote: function () {
+        var btn = document.getElementById("btnNewQuote");
+        if (btn) btn.click();
+      },
+      saveQuote: function () {
+        var btn = document.getElementById("btnSaveQuote");
+        if (btn) btn.click();
+      },
+      setRateSet: function (id) {
+        var wanted = String(id || "");
+        if (!wanted) return;
+        if (ensureCurrentQuote().rateSetId === wanted) return;
+        applyRateSetToQuote(wanted);
+        buildQuotationShopView();
+      },
+      previewImage: function () { void openImagePreview(); },
+      copyImage: function () { void copyQuoteImage(); },
+      downloadPng: function () { void downloadQuotePng(); },
+      printPdf: function () {
+        if (!requireBuyer()) return;
+        renderQuotePreview();
+        window.print();
+      },
+      setField: function (key, raw) { quotationSetField(String(key || ""), raw); },
+      setFold: function (name, open) {
+        if (!Object.prototype.hasOwnProperty.call(quotationFolds, name)) return;
+        quotationFolds[name] = !!open;
+        buildQuotationShopView();
+      },
+      setStatus: function (kind, value) { quotationSetStatus(String(kind || ""), value); },
+      setStatusDate: function (kind, value) { quotationSetStatusDate(String(kind || ""), value); },
+      setDownPaymentDue: function (raw) {
+        var q = ensureCurrentQuote();
+        if (completedOrderBlocksEdit(q)) {
+          delete quotationDrafts.dp;
+          buildQuotationShopView();
+          return;
+        }
+        var text = String(raw == null ? "" : raw);
+        quotationDrafts.dp = text;
+        ensureQuotePaymentLedger(q);
+        if (text.trim() === "") delete q.downPaymentDue;
+        else q.downPaymentDue = nonNeg(text.trim());
+        refreshPayStatusFromLedger(q);
+        commit();
+        buildQuotationShopView();
+        renderQuotePreview();
+        renderCustomers();
+      },
+      addPayment: function () {
+        var q = ensureCurrentQuote();
+        if (completedOrderBlocksEdit(q)) { buildQuotationShopView(); return; }
+        ensureQuotePaymentLedger(q);
+        var list = paymentRowsForEditor(q);
+        list.push({ id: uid("pay"), amount: 0, date: todayISO() });
+        q.payments = list;
+        commit();
+        buildQuotationShopView();
+      },
+      removePayment: function (id) {
+        var q = ensureCurrentQuote();
+        if (completedOrderBlocksEdit(q)) { buildQuotationShopView(); return; }
+        var list = paymentRowsForEditor(q);
+        var next = list.filter(function (row) { return row.id !== id; });
+        if (next.length === list.length) return;
+        delete quotationDrafts["pay:" + id];
+        q.payments = next;
+        refreshPayStatusFromLedger(q);
+        commit();
+        buildQuotationShopView();
+        renderQuotePreview();
+        renderCustomers();
+      },
+      setPayment: function (id, field, raw) {
+        var q = ensureCurrentQuote();
+        if (completedOrderBlocksEdit(q)) { buildQuotationShopView(); return; }
+        ensureQuotePaymentLedger(q);
+        var list = paymentRowsForEditor(q);
+        var row = null;
+        list.forEach(function (r) { if (r.id === id) row = r; });
+        if (!row) return;
+        if (field === "amount") {
+          quotationDrafts["pay:" + id] = String(raw == null ? "" : raw);
+          row.amount = nonNeg(raw);
+        } else if (field === "date") {
+          var day = String(raw == null ? "" : raw).trim();
+          row.date = isIsoDate(day) ? day : "";
+        } else {
+          return;
+        }
+        q.payments = list;
+        refreshPayStatusFromLedger(q);
+        quotationPaymentDirty = true;
+        /* Same as vanilla: while a payment box has focus only the preview moves,
+           and the write waits for blur (setPaymentFocus(false)). */
+        setDirty(true);
+        if (!quotationPaymentFocus) { commit(); quotationPaymentDirty = false; }
+        buildQuotationShopView();
+        renderQuotePreview();
+      },
+      setPaymentFocus: function (on) {
+        quotationPaymentFocus = !!on;
+        if (on) return;
+        Object.keys(quotationDrafts).forEach(function (k) {
+          if (k.indexOf("pay:") === 0) delete quotationDrafts[k];
+        });
+        if (quotationPaymentDirty) {
+          quotationPaymentDirty = false;
+          commit();
+          renderCustomers();
+        }
+        buildQuotationShopView();
+        renderQuotePreview();
+      },
+      setSocial: function (index, field, raw) {
+        var q = ensureCurrentQuote();
+        var list = quoteSocialList(q).map(function (s) {
+          return { platform: s.platform, handle: s.handle };
+        });
+        var at = Number(index);
+        if (!list[at]) return;
+        if (field === "handle") list[at].handle = String(raw == null ? "" : raw);
+        else if (field === "platform") {
+          list[at].platform = SOCIAL_PLATFORMS.indexOf(raw) >= 0 ? raw : SOCIAL_PLATFORMS[0];
+        } else return;
+        writeSocials(q, list);
+        commit();
+        buildQuotationShopView();
+      },
+      addSocial: function () {
+        var q = ensureCurrentQuote();
+        var list = quoteSocialList(q).map(function (s) {
+          return { platform: s.platform, handle: s.handle };
+        });
+        list.push({ platform: SOCIAL_PLATFORMS[0], handle: "" });
+        writeSocials(q, list);
+        commit();
+        buildQuotationShopView();
+      },
+      openSavedPicker: function () {
+        quotationSavedPick.open = true;
+        quotationSavedPick.query = "";
+        quotationSavedPick.active = 0;
+        buildQuotationShopView();
+      },
+      closeSavedPicker: function (restore) {
+        quotationSavedPick.open = false;
+        quotationSavedPick.query = "";
+        quotationSavedPick.active = -1;
+        buildQuotationShopView();
+        if (restore === false) return;
+      },
+      setSavedSearch: function (text) {
+        quotationSavedPick.open = true;
+        quotationSavedPick.query = String(text == null ? "" : text);
+        quotationSavedPick.active = 0;
+        buildQuotationShopView();
+      },
+      moveSavedPick: function (delta) {
+        if (!quotationSavedPick.open) return;
+        var rows = savedPickRows(quotationSavedPick.query);
+        if (!rows.length) return;
+        var next = quotationSavedPick.active + Number(delta || 0);
+        if (next < 0) next = rows.length - 1;
+        if (next >= rows.length) next = 0;
+        quotationSavedPick.active = next;
+        buildQuotationShopView();
+      },
+      pickSaved: function (id) {
+        var wanted = String(id || "");
+        if (!wanted) {
+          var rows = savedPickRows(quotationSavedPick.query);
+          var active = rows[quotationSavedPick.active];
+          wanted = active ? active.id : "";
+        }
+        if (!wanted) return;
+        quotationSavedPick.open = false;
+        quotationSavedPick.query = "";
+        quotationSavedPick.active = -1;
+        openSavedQuoteById(wanted);
+      },
+      deleteSaved: function () {
+        var rec = findRecord(ensureCurrentQuote().id);
+        if (!rec) return;
+        deleteRecordWithConfirm(rec, null, "Quote deleted");
+      },
+      addLine: function () {
+        var q = ensureCurrentQuote();
+        var first = state.products[0];
+        var added = normalizeQuoteLine({
+          id: uid("l"),
+          productId: first ? first.id : "",
+          materialIds: first ? materialIdsFor(first) : [],
+          name: first ? first.name : "Custom item",
+          qty: 1,
+          unitPrice: first ? suggestedUnitPrice(first.id) : 0,
+          production: first ? productionSummary(first) : ""
+        });
+        if (!addQuoteLine(q, added).ok) return;
+        setLineItemOpen(added.id, true);
+        quoteTouch();
+      },
+      removeLine: function (id) {
+        var q = ensureCurrentQuote();
+        if (!removeQuoteLine(q, id).ok) return;
+        quoteTouch();
+      },
+      setLineOpen: function (id, open) {
+        setLineItemOpen(id, !!open);
+        buildQuotationShopView();
+      },
+      setLineField: function (id, field, raw) { quotationSetLineField(id, String(field || ""), raw); },
+      openProductPick: function (lineId) {
+        var id = String(lineId || "");
+        if (!id) return;
+        if (quotationProductPick.lineId && quotationProductPick.lineId !== id) {
+          quotationProductPick.lineId = "";
+        }
+        quotationProductPick.lineId = id;
+        quotationProductPick.query = "";
+        quotationProductPick.active = 0;
+        quotationProductPickFocus = true;
+        setLineItemOpen(id, true);
+        buildQuotationShopView();
+      },
+      setProductSearch: function (lineId, text) {
+        var id = String(lineId || "");
+        if (!id) return;
+        quotationProductPick.lineId = id;
+        quotationProductPick.query = String(text == null ? "" : text);
+        quotationProductPick.active = 0;
+        quotationProductPickFocus = true;
+        buildQuotationShopView();
+      },
+      moveProductPick: function (delta) {
+        if (!quotationProductPick.lineId) return;
+        var rows = productPickRows(quotationProductPick.query);
+        if (!rows.length) return;
+        var next = quotationProductPick.active + Number(delta || 0);
+        if (next < 0) next = rows.length - 1;
+        if (next >= rows.length) next = 0;
+        quotationProductPick.active = next;
+        buildQuotationShopView();
+      },
+      pickProduct: function (lineId, productId) {
+        var id = String(lineId || quotationProductPick.lineId || "");
+        var pid = String(productId || "");
+        if (!id) return;
+        if (!pid) {
+          var rows = productPickRows(quotationProductPick.query);
+          var active = rows[quotationProductPick.active];
+          pid = active ? active.id : "";
+        }
+        quotationProductPick.lineId = "";
+        quotationProductPick.query = "";
+        quotationProductPick.active = -1;
+        quotationProductPickFocus = false;
+        if (!pid) { buildQuotationShopView(); return; }
+        var line = findLine(ensureCurrentQuote(), id);
+        if (!line) return;
+        setLineProduct(line, pid);
+      },
+      setProductPickFocus: function (on) {
+        quotationProductPickFocus = !!on;
+        if (!on) {
+          quotationProductPick.lineId = "";
+          quotationProductPick.query = "";
+          quotationProductPick.active = -1;
+          buildQuotationShopView();
+        }
+      },
+      setLineColorsOpen: function (lineId, open) {
+        setQuoteLineColorsOpen(String(lineId || ""), !!open);
+        buildQuotationShopView();
+      },
+      openLineColor: function (lineId, partKey, wayId, trigger) {
+        var line = findLine(ensureCurrentQuote(), lineId);
+        if (!line) return;
+        var parts = lineColorParts(line);
+        if (!parts.length) { toast("This item has no colors to choose"); return; }
+        var key = String(partKey || "");
+        if (!key) key = parts[0].key;
+        openLineColorModal(line.id, key, wayId || "");
+      },
+      openLineColors: function (lineId, trigger) {
+        /* Fold open; React paints every part / set. Keep alias for older calls. */
+        setQuoteLineColorsOpen(String(lineId || ""), true);
+        buildQuotationShopView();
+      },
+      addColorway: function (lineId) {
+        applyAddColorway(String(lineId || ""));
+        if (quotationReactPeelActive()) {
+          buildQuotationShopView();
+          renderQuotePreview();
+        }
+      },
+      removeColorway: function (lineId, wayId) {
+        applyRemoveColorway(String(lineId || ""), String(wayId || ""));
+        if (quotationReactPeelActive()) {
+          buildQuotationShopView();
+          renderQuotePreview();
+        }
+      },
+      setColorwayQty: function (lineId, wayId, raw) {
+        applySetColorwayQty(String(lineId || ""), String(wayId || ""), raw);
+        if (quotationReactPeelActive()) {
+          buildQuotationShopView();
+          renderQuotePreview();
+        }
+      },
+      addSpecial: function () {
+        var q = ensureCurrentQuote();
+        var list = ensureSpecialRequests(q).slice();
+        list.push({ id: uid("sr"), amount: 0, note: "" });
+        writeSpecialRequests(q, list);
+        quotationFolds.special = true;
+        commit();
+        buildQuotationShopView();
+        renderQuotePreview();
+      },
+      setSpecial: function (id, field, raw) {
+        var q = ensureCurrentQuote();
+        var list = ensureSpecialRequests(q).map(function (r) {
+          return { id: r.id, amount: r.amount, note: r.note };
+        });
+        var row = null;
+        list.forEach(function (r) { if (r.id === id) row = r; });
+        if (!row) return;
+        if (field === "amount") {
+          quotationDrafts["sr:" + id] = String(raw == null ? "" : raw);
+          row.amount = nonNeg(raw);
+        } else if (field === "note") {
+          row.note = String(raw == null ? "" : raw);
+        } else {
+          return;
+        }
+        writeSpecialRequests(q, list);
+        quotationEdited();
+      },
+      setPreviewFlag: function (key, on) {
+        if (QUOTATION_PREVIEW_FLAGS.indexOf(key) < 0) return;
+        ensureCurrentQuote()[key] = !!on;
+        quotationEdited();
       },
     },
   };
@@ -9833,21 +10554,7 @@
   }
 
   function quoteRows(q) {
-    /* The buyer sees one price when the discount column is off, so that price
-       is what one piece costs after the discount. With the column on, the
-       listed price stays and the discount is stated beside it. */
-    var foldDiscount = !(q && q.showDiscount === true);
-    return (q.lines || []).map(function (l) {
-      return {
-        name: l.name, qty: l.qty, unit: foldDiscount ? discountedUnitPrice(l) : l.unitPrice,
-        /* The discount travels as the line itself, because a percent and a
-           flat amount need different words and a flag could not say how wide
-           the column has to be. */
-        discount: l,
-        total: lineTotal(l), production: tightUnits(lineProduction(l)),
-        colors: quoteColorText(l), colorLines: quoteColorLines(l), printText: linePrintShown(l)
-      };
-    });
+    return getQuoteRenderer().quoteRows(q);
   }
 
   /* Every colour set on one line, one per entry, in the order the editor lists
@@ -9858,142 +10565,52 @@
      wraps wherever the column happens to end, and the buyer has to parse the
      separators to find the three orders hiding inside it. */
   function quoteColorLines(l) {
-    var parts = lineColorParts(l);
-    var sets = colorwaySetsFor(l, parts).sets;
-    if (sets.length) {
-      var lineQty = Math.max(0, Math.round(num(l && l.qty, 0)));
-      return sets.map(function (w) {
-        /* One set is the whole line, so its count is the line's own; with
-           several, each set carries its share. */
-        var qty = sets.length === 1 ? lineQty : Math.max(0, Math.round(num(w.qty, 0)));
-        /* A set with nothing in it is not part of the order, so it is left off
-           the buyer's copy rather than printed as "×0". */
-        if (!qty) return "";
-        var text = colorwayColorText(w, parts);
-        if (!text) return "";
-        return text + " ×" + qty;
-      }).filter(Boolean);
-    }
-    var list = Array.isArray(l && l.colors) ? l.colors : [];
-    if (!list.length) return [];
-    /* A part the product no longer has is not something the buyer is ordering. */
-    var valid = {};
-    parts.forEach(function (p) { valid[p.key] = true; });
-    var names = list
-      .filter(function (c) { return !c.part || valid[c.part]; })
-      .map(function (c) { return String(c.name || c.hex || "").trim(); })
-      .filter(Boolean);
-    /* Colours on a line with no parts are one set of parts, not a list of
-       sets, so they stay on one line the way they always did. */
-    return names.length ? [names.join(", ")] : [];
+    return getQuoteRenderer().quoteColorLines(l);
   }
 
   /* The same thing as one string, for the places that need a single run of
      text: the fingerprint that notices an edit, and a chat message. Newlines
      are what the preview and the PNG break on, so the flat form keeps them. */
   function quoteColorText(l) {
-    return quoteColorLines(l).join("\n");
+    return getQuoteRenderer().quoteColorText(l);
   }
 
   function formatQuoteDate(iso) {
-    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
-    if (!m) return String(iso || "");
-    var d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-    var months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-    return d.getDate() + " " + months[d.getMonth()] + " " + d.getFullYear();
+    return getQuoteRenderer().formatQuoteDate(iso);
   }
 
   /* ---------------- quotation preview ---------------- */
 
   function renderQuotePreview() {
-    var q = ensureCurrentQuote();
-    var rows = quoteRows(q);
-    var total = quoteTotal(q);
-    var html = "";
-    html += "<div class=\"qbrand\">"
-      + "<div class=\"biz\">"
-      + "<img class=\"qlogo\" src=\"/logo.png\" alt=\"\" width=\"40\" height=\"40\" />"
-      + "<div class=\"biz-text\">KM Labs PH<small>3D printing • Laser • Paper Crafts</small></div>"
-      + "</div>"
-      /* The number is always in the DOM so the header can never reflow; hiding it
-         uses visibility, which keeps its exact line box and the date's position. */
-      + "<div class=\"qdoc\">"
-      + "<span class=\"qnum-line" + (q.showNumber === false ? " is-hidden" : "") + "\">"
-      + "<b>" + esc(quoteDisplayNumber(q)) + "</b>"
-      + "</span>"
-      + "<span class=\"qdate\">" + esc(formatQuoteDate(q.date)) + "</span></div>"
-      + "</div>";
-    html += "<div class=\"qto\"><div class=\"lab\">Prepared for</div><div class=\"who\">"
-      + (currentQuoteBuyer(q) ? esc(q.buyer) : "<span class=\"ph\">Buyer name</span>")
-      + "</div></div>";
-    if (!rows.length) {
-      html += "<div class=\"qempty\">No line items yet.</div>";
-    } else {
-      /* The same columns the canvas draws, so the preview and the image agree. */
-      var cols = quoteColumns(q.showDiscount === true, quoteDiscountIsMoney(q));
-      html += "<table class=\"qtable\"><colgroup>"
-        + cols.map(function (c) { return "<col style=\"width:" + Math.round(c.frac * 100) + "%\" />"; }).join("")
-        + "</colgroup><thead><tr>"
-        + cols.map(function (c) {
-            return "<th" + (c.align === "right" ? " class=\"r\"" : "") + ">" + esc(c.label) + "</th>";
-          }).join("")
-        + "</tr></thead><tbody>";
-      rows.forEach(function (r, ri) {
-        html += "<tr>";
-        cols.forEach(function (c) { html += quotePreviewCell(c, r, q, ri); });
-        html += "</tr>";
-      });
-      html += "</tbody></table>";
-    }
-    quotePreviewCharges(q).forEach(function (line) {
-      html += quoteChargeBlockHtml(line);
-    });
-    var split = quotePaymentSummary(q);
-    var pay = split.payStatus || "";
-    var billSettled = (pay === "Fully Paid" || pay === "Paid") ? " settled" : "";
-    var downSettled = (pay === "DP paid" || billSettled) ? " settled" : "";
-    /* The summary reads downward as arithmetic: what the items cost, the half
-       due now, what is added on top, and what is left. The goods subtotal is
-       printed only when fees are charged, because the down payment underneath
-       it is half of that number rather than half of the grand total, and
-       without it the two figures look inconsistent. With no fees the subtotal
-       and the total are the same number, so it is shown once. */
-    var goodsTotal = quoteDownPaymentBase(q);
-    var feeTotal = quoteFeesTotal(q);
-    var defaultDp = Math.round(goodsTotal * 100 * 0.5) / 100;
-    var dpLabel = Math.abs(split.down - defaultDp) < 0.005
-      ? "Down payment (50%)"
-      : "Down payment";
-    if (feeTotal > 0) {
-      html += "<div class=\"qpay subtotal" + billSettled + "\"><span class=\"lab\">Items subtotal</span><span class=\"val\">" + money(goodsTotal) + "</span></div>";
-    } else {
-      html += "<div class=\"qsum" + billSettled + "\"><span class=\"lab\">Total</span><span class=\"val\">" + money(total) + "</span></div>";
-    }
-    html += "<div class=\"qpay" + downSettled + "\"><span class=\"lab\">" + esc(dpLabel) + "</span><span class=\"val\">(" + money(split.down) + ")</span></div>";
-    /* Packing, rush fee, and shipping sit below the down payment rather than
-       under the items: they are not goods, and next to the item table they read
-       as another line of the order. The subtotal above already shows what the
-       half is half of, so no note explains it in words. */
-    var feeBlocks = quoteFeeLines(q);
-    feeBlocks.forEach(function (line) {
-      html += quoteChargeBlockHtml(line, !!billSettled);
-    });
-    if (feeBlocks.length) {
-      html += "<div class=\"qsum" + billSettled + "\"><span class=\"lab\">Total</span><span class=\"val\">" + money(total) + "</span></div>";
-    }
-    if (q.showPayments !== false) {
-      var paidGroup = quotePaidGroup(q);
-      if (paidGroup) html += quoteChargeBlockHtml(paidGroup);
-    }
-    html += "<div class=\"qpay balance" + billSettled + "\"><span class=\"lab\">Remaining balance</span><span class=\"val\">" + money(split.balance) + "</span></div>";
-    if (q.showNotes === true && q.notes && q.notes.trim()) {
-      html += "<div class=\"qnotes\">" + esc(q.notes.trim()) + "</div>";
-    }
-    qEls.qPreview.innerHTML = html;
+    if (!qEls.qPreview) return;
+    qEls.qPreview.innerHTML = getQuoteRenderer().renderPreviewHtml(ensureCurrentQuote());
   }
 
   function renderQuoteEditor() {
     var q = ensureCurrentQuote();
+    if (quotationReactPeelActive()) {
+      /* React owns the editor. Leave the hidden vanilla fields alone (saveQuote
+         mirrors them from the model when it needs them) and keep the preview
+         paper, which is blob-owned, current. A payment / product box that is
+         mid-edit keeps its caret: no rebuild until it blurs. */
+      if (!quotationPaymentFocus && !quotationProductPickFocus) buildQuotationShopView();
+      renderQuotePreview();
+      return;
+    }
+    paintQuoteEditorFields(q);
+    syncSaveQuoteButton();
+    renderQuoteLines();
+    renderQuoteSavedList();
+    renderQuotePreview();
+    /* Keep a warm snapshot so QuotationPanel can mount even if the peel flag
+       flips after this paint (shell sets data-quotation-react one tick later). */
+    buildQuotationShopView();
+  }
+
+  /* Paints the vanilla quotation fields from the draft. Split out of
+     renderQuoteEditor so a React-peel save can mirror the model into the hidden
+     fields saveQuote reads. */
+  function paintQuoteEditorFields(q) {
     setIfIdle(qEls.qBuyer, q.buyer || "");
     setIfIdle(qEls.qDeliveryMode, q.deliveryMode || "");
     setIfIdle(qEls.qContact, q.contact || "");
@@ -10041,10 +10658,6 @@
     setIfIdle(qEls.qProductionStatus, productionStatusOf(q));
     syncStatusDateFields(q);
     syncPaymentLedger(q);
-    syncSaveQuoteButton();
-    renderQuoteLines();
-    renderQuoteSavedList();
-    renderQuotePreview();
   }
 
   /* The number is display-only. There is no input and no setter, so nothing the
@@ -11107,6 +11720,11 @@
     if (colorId && !picked) return;
     if (!setLineColor(line, partKey, picked).ok) return;
     commit();
+    if (quotationReactPeelActive()) {
+      buildQuotationShopView();
+      renderQuotePreview();
+      return;
+    }
     renderQuoteLines();
     renderQuotePreview();
   }
@@ -11116,6 +11734,11 @@
     if (!line) return;
     if (!addColorway(line, lineColorParts(line), { newWayId: uid("cw") }).ok) return;
     commit();
+    if (quotationReactPeelActive()) {
+      buildQuotationShopView();
+      renderQuotePreview();
+      return;
+    }
     renderQuoteLines();
     renderQuotePreview();
   }
@@ -11125,6 +11748,11 @@
     if (!line) return;
     if (!removeColorway(line, wayId, lineColorParts(line), { newWayId: uid("cw") }).ok) return;
     commit();
+    if (quotationReactPeelActive()) {
+      buildQuotationShopView();
+      renderQuotePreview();
+      return;
+    }
     renderQuoteLines();
     renderQuotePreview();
   }
@@ -11134,6 +11762,11 @@
     if (!line) return;
     if (!setColorwayQty(line, wayId, value, lineColorParts(line), { newWayId: uid("cw") }).ok) return;
     commit();
+    if (quotationReactPeelActive()) {
+      buildQuotationShopView();
+      renderQuotePreview();
+      return;
+    }
     renderQuoteLines();
     renderQuotePreview();
   }
@@ -11145,6 +11778,11 @@
     if (colorId && !picked) return;
     if (!setColorwayColor(line, wayId, partKey, picked, lineColorParts(line), { newWayId: uid("cw") }).ok) return;
     commit();
+    if (quotationReactPeelActive()) {
+      buildQuotationShopView();
+      renderQuotePreview();
+      return;
+    }
     renderQuoteLines();
     renderQuotePreview();
   }
@@ -11316,6 +11954,7 @@
       applySetLineColor(found.line.id, found.part.key, found.part.materialId, colorId || "");
     }
     closeLineColorModal();
+    if (quotationReactPeelActive()) buildQuotationShopView();
   }
 
   function lineColorTrapTab(ev) {
@@ -11538,6 +12177,11 @@
     var result = applyLineProduct(q, line, fields);
     if (!result.ok) return;
     commit();
+    if (quotationReactPeelActive()) {
+      buildQuotationShopView();
+      renderQuotePreview();
+      return;
+    }
     renderQuoteLines();
     renderQuotePreview();
     renderQuoteSavedList();
@@ -11685,6 +12329,11 @@
        Nothing here is written to the saved order: Customers keeps its totals
        until Update quote. */
     syncDerivedLinePrices(q);
+    /* The snapshot owns the lines under the React peel; the vanilla list is
+       hidden and stays as it was. Also built when vanilla paints, so the panel
+       never mounts on a stale snapshot. */
+    buildQuotationShopView();
+    if (quotationReactPeelActive()) return;
     var sig = quoteLineViewSignature(q);
     if (qEls.qLines.getAttribute("data-line-sig") === sig) {
       patchQuoteLines(q);
@@ -12065,6 +12714,14 @@
   }
 
   function renderQuote() {
+    /* A draft with no rate slot is stamped with the newest one inside
+       syncRateSetPicker. React reads the draft in renderQuoteEditor, so the
+       stamp has to land first; vanilla keeps its original order. */
+    if (quotationReactPeelActive()) {
+      syncRateSetPicker();
+      renderQuoteEditor();
+      return;
+    }
     renderQuoteEditor();
     syncRateSetPicker();
   }
@@ -12073,116 +12730,50 @@
 
   /* Drawn straight onto a canvas at 2x so the PNG has no fonts to load and no
      layout to reflow: the same numbers the preview shows are the pixels shipped. */
-  var Q_IMG = { w: 1000, scale: 2, pad: 56 };
 
-  /* Shared column model: the canvas and the on-screen preview use the same
-     fractions and the same right-aligned rules, so the exported PNG and the
-     preview agree. # and Qty stay narrow. Money columns fit ₱999,999.00 with
-     a little pad; Discount fits its header and 100% until a line is discounted
-     by a peso amount, which needs the room a money column has. The rest goes to
-     Item so colours and print text wrap less. */
-  var Q_COLS = [
-    { key: "index",    label: "#",          frac: 0.03, align: "right" },
-    { key: "name",     label: "Item",       frac: 0.41, align: "left"  },
-    { key: "qty",      label: "Qty",        frac: 0.05, align: "right" },
-    { key: "unit",     label: "Unit price", frac: 0.15, align: "right" },
-    { key: "discount", label: "Discount",   frac: 0.09, align: "right" },
-    { key: "total",    label: "Line total", frac: 0.15, align: "right" }
-  ];
-  /* A flat discount prints as "−₱12,345.00", so it borrows the width a money
-     column already carries. Percent quotes keep the narrow column they had. */
-  var Q_DISCOUNT_MONEY_FRAC = 0.15;
-  var Q_GUTTER = 0.03;
-
-  /* Whether the Discount column has to hold peso amounts. Only a column that
-     is actually shown can need the room; a hidden one changes nothing. */
-  function quoteDiscountIsMoney(q) {
-    if (!q || q.showDiscount !== true) return false;
-    return (q.lines || []).some(function (l) { return lineDiscountMode(l) === "amount"; });
-  }
-
-  /* Discount is a column only when the preview asks for it. Width a hidden
-     column no longer needs, including its gutter, goes to the item name.
-     Rush fee is an order charge with packing and shipping, not a line column. */
-  function quoteColumns(showDiscount, moneyDiscount) {
-    var cols = Q_COLS.map(function (c) {
-      return { key: c.key, label: c.label, align: c.align, frac: c.frac };
-    });
-    if (showDiscount && moneyDiscount) {
-      /* A peso discount takes the width a money column already carries, and
-         Item pays for it the same way it pays for a hidden column. */
-      var before = 0;
-      cols.forEach(function (c) { if (c.key === "discount") before = c.frac; });
-      var widened = Q_DISCOUNT_MONEY_FRAC - before;
-      cols.forEach(function (c) {
-        if (c.key === "discount") c.frac = Q_DISCOUNT_MONEY_FRAC;
-        else if (c.key === "name") c.frac = c.frac - widened;
+  /* Buyer-image paint lives in lib/quote-renderer.mjs (Phase 2 #8). */
+  var quoteRenderer = null;
+  function getQuoteRenderer() {
+    if (!quoteRenderer) {
+      quoteRenderer = createQuoteRenderer({
+        lineColorParts: lineColorParts,
+        lineProduction: lineProduction,
+        linePrintShown: linePrintShown,
+        tightUnits: tightUnits,
+        quoteDisplayNumber: quoteDisplayNumber,
+        createCanvas: function () { return document.createElement("canvas"); },
+        getLogo: function () { return quoteLogoImg; }
       });
     }
-    if (showDiscount) return cols;
-    var extra = Q_GUTTER;
-    cols.forEach(function (c) { if (c.key === "discount") extra += c.frac; });
-    return cols.filter(function (c) { return c.key !== "discount"; }).map(function (c) {
-      if (c.key !== "name") return c;
-      return { key: c.key, label: c.label, align: c.align, frac: c.frac + extra };
-    });
+    return quoteRenderer;
   }
-  function quotePreviewCell(col, row, q, rowIndex) {
-    if (col.key === "index") {
-      return "<td class=\"r\">" + esc(String(rowIndex + 1)) + "</td>";
-    }
-    if (col.key === "name") {
-      /* One element per colour set, so each set is its own line instead of a
-         paragraph the reader has to pick apart at the "·". */
-      var colorSpans = (q.showColors === true && row.colorLines && row.colorLines.length)
-        ? row.colorLines.map(function (line) {
-            return "<span class=\"qprod qcolors\">" + esc(line) + "</span>";
-          }).join("")
-        : "";
-      return "<td class=\"qname\"><span class=\"qname-title\">" + esc(row.name) + "</span>"
-        + (q.showProduction === true && row.production ? "<span class=\"qprod\">" + esc(row.production) + "</span>" : "")
-        + colorSpans
-        + (q.showPrint === true && row.printText ? "<span class=\"qprod qprint\">" + esc(row.printText) + "</span>" : "")
-        + "</td>";
-    }
-    var text = "";
-    if (col.key === "qty") text = nf(row.qty, 0);
-    else if (col.key === "unit") text = money(row.unit);
-    else if (col.key === "discount") text = lineDiscountText(row.discount);
-    else if (col.key === "total") text = money(row.total);
-    return "<td class=\"r\">" + esc(text) + "</td>";
+  var Q_IMG = { w: 1000, scale: 2, pad: 56 };
+  function quoteDiscountIsMoney(q) { return getQuoteRenderer().quoteDiscountIsMoney(q); }
+  function quoteColumns(showDiscount, moneyDiscount) {
+    return getQuoteRenderer().quoteColumns(showDiscount, moneyDiscount);
   }
-  /* Resolves the fractions into concrete pixel boxes for a given content width. */
   function quoteColumnBoxes(contentW, showDiscount, moneyDiscount) {
-    var cols = quoteColumns(!!showDiscount, !!moneyDiscount);
-    var gut = Math.round(contentW * Q_GUTTER);
-    var used = 0;
-    var boxes = [];
-    cols.forEach(function (c, i) {
-      var w = i === cols.length - 1
-        ? contentW - used                        /* last column absorbs rounding */
-        : Math.round(contentW * c.frac);
-      boxes.push({ key: c.key, label: c.label, align: c.align, width: w });
-      used += w + gut;
-    });
-    var x = 0;
-    boxes.forEach(function (b, i) {
-      b.left = x;
-      b.right = x + b.width;
-      x = b.right + gut;
-    });
-    return { boxes: boxes, gutter: gut, total: contentW };
+    return getQuoteRenderer().quoteColumnBoxes(contentW, showDiscount, moneyDiscount);
   }
-
+  function quoteNameColumnWidth(contentW, showDiscount, moneyDiscount) {
+    return getQuoteRenderer().quoteNameColumnWidth(contentW, showDiscount, moneyDiscount);
+  }
+  function quoteLayout(contentW, showDiscount, moneyDiscount) {
+    return getQuoteRenderer().quoteLayout(contentW, showDiscount, moneyDiscount);
+  }
+  function quoteAmountBoxes(boxes, unitText, totalText, measure, discountText) {
+    return getQuoteRenderer().quoteAmountBoxes(boxes, unitText, totalText, measure, discountText);
+  }
+  function wrapQuoteName(ctx, text, maxW, maxLines) {
+    return getQuoteRenderer().wrapQuoteName(ctx, text, maxW, maxLines);
+  }
+  /* KM.quotation.layout / wrapName still call these by name. */
   function qImgFont(weight, size) {
-    return weight + " " + size + "px -apple-system, BlinkMacSystemFont, \"Segoe UI\", Inter, Roboto, Arial, sans-serif";
+    return getQuoteRenderer().qImgFont(weight, size);
   }
   function qCanvasFont(ctx, weight, size) {
-    ctx.font = qImgFont(weight, size);
+    return getQuoteRenderer().qCanvasFont(ctx, weight, size);
   }
-
-  /* The quotation mark is the same logo as the app header. Loaded once so the
-     preview image can draw it without waiting on a fresh request each export. */
   var quoteLogoImg = new Image();
   quoteLogoImg.src = "/logo.png";
   function quoteLogoReady() {
@@ -12192,586 +12783,10 @@
       quoteLogoImg.addEventListener("error", function () { resolve(); }, { once: true });
     });
   }
-
-  /* Wraps text inside maxW. With a finite maxLines, overflow ends in an
-     ellipsis. Without one, every word is kept and the row grows instead. */
-  function wrapQuoteName(ctx, text, maxW, maxLines) {
-    var words = String(text == null ? "" : text).split(/\s+/).filter(Boolean);
-    if (!words.length) return [""];
-
-    var lines = [];
-    var line = "";
-    var overflowed = false;
-    var limited = maxLines != null && isFinite(maxLines) && maxLines > 0;
-
-    words.forEach(function (wd) {
-      var trial = line ? line + " " + wd : wd;
-      if (ctx.measureText(trial).width <= maxW) { line = trial; return; }
-      if (line) { lines.push(line); line = wd; return; }
-      /* A single word wider than the column: hard-break it. */
-      var chunk = wd;
-      while (chunk.length > 1 && ctx.measureText(chunk).width > maxW) chunk = chunk.slice(0, -1);
-      lines.push(chunk);
-      line = wd.slice(chunk.length);
-      if (!line) return;
-      if (limited) overflowed = true;
-    });
-    if (line) lines.push(line);
-    if (!limited) return lines;
-    if (lines.length > maxLines) overflowed = true;
-
-    lines = lines.slice(0, maxLines);
-    if (overflowed) {
-      var last = lines[maxLines - 1];
-      while (last.length > 1 && ctx.measureText(last + "…").width > maxW) last = last.slice(0, -1);
-      lines[maxLines - 1] = last.replace(/[\s.,;:-]+$/, "") + "…";
-    }
-    return lines;
-  }
-
-  /* The item column is the one colours and print text sit under. Using the
-     index column by position made those lines wrap into a few characters. */
-  function quoteNameColumnWidth(contentW, showDiscount, moneyDiscount) {
-    var boxes = quoteColumnBoxes(contentW, showDiscount, moneyDiscount).boxes;
-    for (var i = 0; i < boxes.length; i++) {
-      if (boxes[i].key === "name") return boxes[i].width;
-    }
-    return contentW;
-  }
-
-  /* Geometry + measured text widths, used by the canvas and by verification. */
-  function quoteLayout(contentW, showDiscount, moneyDiscount) {
-    var probe = document.createElement("canvas");
-    var ctx = probe.getContext("2d");
-    var cols = quoteColumnBoxes(contentW, showDiscount, moneyDiscount);
-    var measure = function (text, weight, size) {
-      qCanvasFont(ctx, weight, size);
-      return ctx.measureText(String(text)).width;
-    };
-    var out = { gutter: cols.gutter, columns: [], headers: [], widest: null };
-    cols.boxes.forEach(function (b) {
-      out.columns.push({ key: b.key, label: b.label, align: b.align, left: b.left, right: b.right, width: b.width });
-      out.headers.push({
-        key: b.key,
-        text: b.label,
-        width: measure(b.label, "600", 14),
-        weight: "600", size: 14
-      });
-    });
-    /* The widest realistic formatted amount. */
-    var widest = money(12345.67);
-    var wWidest = measure(widest, "600", 19);
-    out.widest = { text: widest, width: wWidest, weight: "600", size: 19 };
-    return out;
-  }
-
-  /* Renders the amount columns with their text boxes so callers can prove the
-     columns never intersect. */
-  function quoteAmountBoxes(boxes, unitText, totalText, measure, discountText) {
-    var byKey = {};
-    boxes.forEach(function (b) { byKey[b.key] = b; });
-    var unit = byKey.unit, total = byKey.total, disc = byKey.discount;
-    var wu = measure(unitText, "400", 19);
-    var wt = measure(totalText, "600", 19);
-    var out = {
-      unit: { left: unit.right - wu, right: unit.right, width: wu, columnLeft: unit.left, columnRight: unit.right },
-      total: { left: total.right - wt, right: total.right, width: wt, columnLeft: total.left, columnRight: total.right }
-    };
-    if (disc) {
-      var wd = measure(discountText || "—", "400", 19);
-      out.discount = { left: disc.right - wd, right: disc.right, width: wd, columnLeft: disc.left, columnRight: disc.right };
-    }
-    return out;
-  }
-
-  /* A line through the glyphs. Canvas text has no decoration, so this strokes
-     across the visual middle after the words are painted. */
-  function strikeCanvasText(ctx, text, x, y) {
-    var m = ctx.measureText(text);
-    var w = m.width;
-    var ascent = m.actualBoundingBoxAscent || 10;
-    var left = ctx.textAlign === "right" ? x - w : (ctx.textAlign === "center" ? x - w / 2 : x);
-    var mid = y - ascent * 0.35;
-    ctx.save();
-    ctx.strokeStyle = ctx.fillStyle;
-    ctx.lineWidth = Math.max(1.25, ascent * 0.08);
-    ctx.beginPath();
-    ctx.moveTo(left, mid);
-    ctx.lineTo(left + w, mid);
-    ctx.stroke();
-    ctx.restore();
-  }
-
   function drawQuoteCanvas(q, opts) {
-    opts = opts || {};
-    var scale = opts.scale || Q_IMG.scale;
-    var W = Q_IMG.w;
-    var pad = Q_IMG.pad;
-    var contentW = W - pad * 2;
-    var rows = quoteRows(q);
-    var total = quoteTotal(q);
-
-    var buyer = currentQuoteBuyer(q) || "Buyer";
-    var notes = q.showNotes === true ? String(q.notes || "").trim() : "";
-
-    var probe = document.createElement("canvas");
-    var pctx = probe.getContext("2d");
-    qCanvasFont(pctx, "600", 24);
-    var buyerLines = wrapQuoteName(pctx, buyer, contentW);
-    var noteLines = [];
-    if (notes) {
-      qCanvasFont(pctx, "400", 17);
-      notes.split(/\n/).forEach(function (raw) {
-        noteLines = noteLines.concat(wrapQuoteName(pctx, raw, contentW - 8));
-      });
-    }
-
-    var rowH = 46;
-    /* The header keeps identical geometry whether the number is shown or not, so
-       the date never moves. Only the number's ink is skipped when hidden. */
-    var headHShown = 150;
-    var headHHidden = 150;
-    var headH = headHShown;
-    var brandAdvance = 96;
-    var toH = 66 + buyerLines.length * 30;
-    var lineH = 24;
-    /* Height must allow for names wrapping to two lines, so measure first. */
-    var showDiscount = q.showDiscount === true;
-    var moneyDiscount = quoteDiscountIsMoney(q);
-    var nameColW = quoteNameColumnWidth(contentW, showDiscount, moneyDiscount);
-    var detailGap = 2;
-    var detailLine = 18;
-    var rowPad = 18;
-    var rowHeights = rows.map(function (r) {
-      /* Name uses the 19px face; details use 14px. Reset every row so a later
-         line is not measured with the previous row's detail font. */
-      qCanvasFont(pctx, "500", 19);
-      var n = wrapQuoteName(pctx, r.name, nameColW, 2).length;
-      var detail = [];
-      qCanvasFont(pctx, "400", 14);
-      if (q.showProduction === true && r.production) {
-        detail = detail.concat(wrapQuoteName(pctx, r.production, nameColW));
-      }
-      /* Colours wrap for their full length under the item name, one set per
-         line. Wrapping each set separately is what keeps a set intact: joined
-         together, a set could break mid-way and the count could end up on the
-         line belonging to the next set. */
-      if (q.showColors === true && r.colorLines && r.colorLines.length) {
-        r.colorLines.forEach(function (line) {
-          detail = detail.concat(wrapQuoteName(pctx, line, nameColW));
-        });
-      }
-      if (q.showPrint === true && r.printText) {
-        detail = detail.concat(wrapQuoteName(pctx, r.printText, nameColW));
-      }
-      var textH = Math.max(18, n * lineH + 2);
-      var detailH = detail.length ? detailGap + detail.length * detailLine : 0;
-      return { lines: n, detail: detail, textH: textH, detailH: detailH,
-        box: Math.max(rowH, textH + detailH) + rowPad };
-    });
-    var tableH = 52 + (rowHeights.length
-      ? rowHeights.reduce(function (a, h) { return a + h.box; }, 0)
-      : 60);
-    var charges = quotePreviewCharges(q);
-    var feeLines = quoteFeeLines(q);
-    qCanvasFont(pctx, "400", 15);
-    function groupExtra(list) {
-      return list.reduce(function (n, line) {
-        if (line.kind === "specialRequestGroup" || line.kind === "feeGroup") {
-          var items = Array.isArray(line.items) ? line.items : [];
-          var itemH = items.reduce(function (h, item) {
-            var note = String(item.note || item.label || "—");
-            return h + Math.max(1, wrapQuoteName(pctx, note, contentW - 160).length) * 22;
-          }, 0);
-          return n + 24 + itemH;
-        }
-        return n + 32;
-      }, 0);
-    }
-    /* Base covers the opening rule, subtotal-or-total row, down payment,
-       balance and its rule. A fee group adds its own lines plus the closing
-       total row. */
-    var paidRowsForH = q.showPayments !== false ? compactQuotePayments(q.payments) : [];
-    var paidH = paidRowsForH.length ? 28 + paidRowsForH.length * 26 : 0;
-    var sumH = 206 + groupExtra(charges) + (feeLines.length ? groupExtra(feeLines) + 46 : 0) + paidH;
-    var notesH = noteLines.length ? 46 + noteLines.length * 26 : 0;
-    var H = Math.round(Math.ceil((headH + toH + tableH + sumH + notesH + pad * 2) / 2) * 2);
-
-    var canvas = document.createElement("canvas");
-    canvas.width = W * scale;
-    canvas.height = H * scale;
-    var ctx = canvas.getContext("2d");
-    ctx.scale(scale, scale);
-    ctx.textBaseline = "alphabetic";
-
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, W, H);
-
-    var y = pad;
-
-    // brand block: logo, name, and quote number share one height and sit centered in it
-    var logoSize = 68;
-    var lineGap = 8;
-    function fontBox(weight, size, sample) {
-      qCanvasFont(ctx, weight, size);
-      var m = ctx.measureText(sample);
-      return {
-        ascent: m.actualBoundingBoxAscent || size * 0.8,
-        descent: m.actualBoundingBoxDescent || size * 0.2
-      };
-    }
-    function stackHeight(a, b) {
-      return a.ascent + a.descent + lineGap + b.ascent + b.descent;
-    }
-    var nameBox = fontBox("700", 40, "KM Labs PH");
-    var tagBox = fontBox("400", 19, "3D printing • Laser • Paper Crafts");
-    var numBox = fontBox("700", 24, quoteDisplayNumber(q));
-    var dateBox = fontBox("400", 18, formatQuoteDate(q.date));
-    var blockH = Math.max(logoSize, stackHeight(nameBox, tagBox), stackHeight(numBox, dateBox));
-    function stackBases(a, b) {
-      var top = y + (blockH - stackHeight(a, b)) / 2;
-      var base1 = top + a.ascent;
-      return { base1: base1, base2: base1 + a.descent + lineGap + b.ascent };
-    }
-    var leftStack = stackBases(nameBox, tagBox);
-    /* The number sits on the name and the date sits on the tagline, so the
-       shorter right group stays centered in the same band as the logo. */
-    function baseAtCenter(center, box) {
-      return center - (box.descent - box.ascent) / 2;
-    }
-    function inkCenter(base, box) {
-      return base + (box.descent - box.ascent) / 2;
-    }
-    var rightStack = {
-      base1: baseAtCenter(inkCenter(leftStack.base1, nameBox), numBox),
-      base2: baseAtCenter(inkCenter(leftStack.base2, tagBox), dateBox)
-    };
-    var textX = pad;
-    var logoY = y + (blockH - logoSize) / 2;
-    if (quoteLogoImg.complete && quoteLogoImg.naturalWidth) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(pad + logoSize / 2, logoY + logoSize / 2, logoSize / 2, 0, Math.PI * 2);
-      ctx.closePath();
-      ctx.clip();
-      ctx.drawImage(quoteLogoImg, pad, logoY, logoSize, logoSize);
-      ctx.restore();
-      textX = pad + logoSize + 18;
-    }
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#0f172a";
-    qCanvasFont(ctx, "700", 40);
-    ctx.fillText("KM Labs PH", textX, leftStack.base1);
-    ctx.fillStyle = "#64748b";
-    qCanvasFont(ctx, "400", 19);
-    ctx.fillText("3D printing • Laser • Paper Crafts", textX, leftStack.base2);
-    ctx.textAlign = "right";
-    /* The date is drawn at the same y in both states. When the number is off its
-       ink is simply skipped, leaving the reserved line above the date. */
-    if (q.showNumber !== false) {
-      ctx.fillStyle = "#0f172a";
-      qCanvasFont(ctx, "700", 24);
-      ctx.fillText(quoteDisplayNumber(q), W - pad, rightStack.base1);
-    }
-    ctx.fillStyle = "#64748b";
-    qCanvasFont(ctx, "400", 18);
-    var dateDescent = ctx.measureText(formatQuoteDate(q.date)).actualBoundingBoxDescent || 4;
-    ctx.fillText(formatQuoteDate(q.date), W - pad, rightStack.base2);
-    ctx.textAlign = "left";
-    qCanvasFont(ctx, "400", 19);
-    var tagDescent = ctx.measureText("3D printing").actualBoundingBoxDescent || 4;
-    var brandInk = Math.max(logoY + logoSize, leftStack.base2 + tagDescent, rightStack.base2 + dateDescent);
-    brandAdvance = Math.max(brandAdvance, Math.ceil(blockH + 24));
-    var brandGap = Math.max(12, (y + brandAdvance) - brandInk);
-
-    y += brandAdvance;
-    ctx.strokeStyle = "#0f172a";
-    ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
-    qCanvasFont(ctx, "600", 15);
-    y += brandGap + (ctx.measureText("PREPARED").actualBoundingBoxAscent || 11);
-
-    // prepared for
-    ctx.fillStyle = "#64748b";
-    qCanvasFont(ctx, "600", 15);
-    ctx.fillText("PREPARED FOR", pad, y);
-    y += 30;
-    ctx.fillStyle = "#0f172a";
-    qCanvasFont(ctx, "600", 24);
-    buyerLines.forEach(function (ln, i) {
-      ctx.fillText(ln, pad, y + i * 30);
-    });
-    y += buyerLines.length * 30 + 4;
-
-    // table — columns come from the shared model, all right-aligned with gutters
-    var cols = quoteColumnBoxes(contentW, showDiscount, moneyDiscount);
-    var colOf = {};
-    cols.boxes.forEach(function (b) { colOf[b.key] = b; });
-    var x0 = pad;
-    var nameMaxW = colOf.name.width;
-    var rowH = 46;
-
-    ctx.fillStyle = "#64748b";
-    qCanvasFont(ctx, "600", 14);
-    cols.boxes.forEach(function (b) {
-      ctx.textAlign = b.align === "right" ? "right" : "left";
-      ctx.fillText(b.label, x0 + (b.align === "right" ? b.right : b.left), y);
-    });
-    ctx.textAlign = "left";
-    y += 14;
-    ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
-    /* The same gap the later rows leave under their rule, so the first line
-       does not sit closer to the header than the rows sit to each other. */
-    y += rowPad;
-
-    var itemsBottom = y;
-    if (!rows.length) {
-      ctx.fillStyle = "#94a3b8";
-      qCanvasFont(ctx, "400", 19);
-      ctx.fillText("No line items yet.", pad, y);
-      itemsBottom = y + (ctx.measureText("No").actualBoundingBoxDescent || 4);
-      y += 34;
-    } else {
-      rows.forEach(function (r, ri) {
-        qCanvasFont(ctx, "500", 19);
-        var nameLines = wrapQuoteName(ctx, r.name, nameMaxW, 2);
-        var pre = rowHeights[ri];
-        var textH = pre.textH != null ? pre.textH : Math.max(18, nameLines.length * lineH + 2);
-        var detailH = pre.detailH != null ? pre.detailH : 0;
-
-        ctx.fillStyle = "#1e293b";
-        var nameDescent = ctx.measureText(nameLines[nameLines.length - 1]).actualBoundingBoxDescent || 4;
-        var rowInk = y + (nameLines.length - 1) * lineH + nameDescent;
-        nameLines.forEach(function (ln, i) {
-          ctx.fillText(ln, x0 + colOf.name.left, y + i * lineH);
-        });
-        if (pre.detail && pre.detail.length) {
-          qCanvasFont(ctx, "400", 14);
-          ctx.fillStyle = "#64748b";
-          var detailTop = y + textH + detailGap;
-          var detailDescent = ctx.measureText(pre.detail[pre.detail.length - 1]).actualBoundingBoxDescent || 3;
-          rowInk = Math.max(rowInk, detailTop + (pre.detail.length - 1) * detailLine + detailDescent);
-          pre.detail.forEach(function (ln, i) {
-            ctx.fillText(ln, x0 + colOf.name.left, detailTop + i * detailLine);
-          });
-        }
-        itemsBottom = rowInk;
-
-        ctx.textAlign = "right";
-        qCanvasFont(ctx, "400", 19);
-        ctx.fillStyle = "#334155";
-        if (colOf.index) ctx.fillText(String(ri + 1), x0 + colOf.index.right, y);
-        ctx.fillText(nf(r.qty, 0), x0 + colOf.qty.right, y);
-        ctx.fillText(money(r.unit), x0 + colOf.unit.right, y);
-        if (colOf.discount) ctx.fillText(lineDiscountText(r.discount), x0 + colOf.discount.right, y);
-        qCanvasFont(ctx, "600", 19);
-        ctx.fillStyle = "#0f172a";
-        ctx.fillText(money(r.total), x0 + colOf.total.right, y);
-        ctx.textAlign = "left";
-
-        y += textH + detailH;
-        /* Every row keeps the same gap under its text. Only a row with another
-           below it draws the hairline; the last one ends on the subtotal's rule. */
-        if (ri < rows.length - 1) {
-          ctx.strokeStyle = "#f1f5f9"; ctx.lineWidth = 1;
-          ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
-        }
-        y += Math.max(rowPad, pre.box - textH - detailH);
-      });
-    }
-
-    // the payment block below the table
-    var totalLead = 42;
-    /* The charge blocks are measured to decide where the block starts; the
-       goods subtotal that follows them carries the heavy rule now. */
-    y = charges.length ? y + 18 : itemsBottom + totalLead;
-    /* One drawer for both charge groups: the special requests above the total,
-       and the order fees below the down payment. */
-    function drawChargeLines(list, strike) {
-      list.forEach(function (line) {
-        if (line.kind === "specialRequestGroup" || line.kind === "feeGroup") {
-          ctx.fillStyle = "#64748b";
-          qCanvasFont(ctx, "600", 15);
-          ctx.textAlign = "left";
-          ctx.fillText(String(line.label || "").toUpperCase(), pad, y);
-          y += 24;
-          (Array.isArray(line.items) ? line.items : []).forEach(function (item) {
-            var note = String(item.note || item.label || "—");
-            var amountY = y;
-            ctx.fillStyle = "#475569";
-            qCanvasFont(ctx, "400", 15);
-            var noteLines = wrapQuoteName(ctx, note, contentW - 160);
-            noteLines.forEach(function (ln, i) {
-              ctx.fillText(ln, pad, y + i * 20);
-              if (strike) strikeCanvasText(ctx, ln, pad, y + i * 20);
-            });
-            ctx.textAlign = "right";
-            ctx.fillStyle = "#0f172a";
-            qCanvasFont(ctx, "600", 19);
-            var itemAmt = item.credit === true ? ("−" + money(item.amount)) : money(item.amount);
-            ctx.fillText(itemAmt, W - pad, amountY);
-            if (strike) strikeCanvasText(ctx, itemAmt, W - pad, amountY);
-            ctx.textAlign = "left";
-            y += Math.max(1, noteLines.length) * 20 + 8;
-          });
-          return;
-        }
-        ctx.fillStyle = "#64748b";
-        qCanvasFont(ctx, "600", 15);
-        ctx.textAlign = "left";
-        ctx.fillText(String(line.label || "").toUpperCase(), pad, y);
-        if (strike) strikeCanvasText(ctx, String(line.label || "").toUpperCase(), pad, y);
-        ctx.textAlign = "right";
-        ctx.fillStyle = "#0f172a";
-        qCanvasFont(ctx, "600", 19);
-        ctx.fillText(money(line.amount), W - pad, y);
-        if (strike) strikeCanvasText(ctx, money(line.amount), W - pad, y);
-        ctx.textAlign = "left";
-        y += 32;
-      });
-    }
-    drawChargeLines(charges);
-    ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
-    y += totalLead;
-    var split = quotePaymentSummary(q);
-    var pay = split.payStatus || "";
-    var strikeBill = pay === "Fully Paid" || pay === "Paid";
-    var strikeDown = pay === "DP paid" || strikeBill;
-    /* The summary reads downward as arithmetic, the way the preview does: the
-       goods, the half due now, what is charged on top, then the total. The
-       subtotal is printed only when fees are charged, because the down payment
-       is half of it rather than half of the grand total. With no fees the two
-       are the same number and it appears once. */
-    var goodsTotal = quoteDownPaymentBase(q);
-    var hasFees = feeLines.length > 0;
-    if (hasFees) {
-      ctx.fillStyle = "#64748b";
-      qCanvasFont(ctx, "600", 15);
-      ctx.fillText("ITEMS SUBTOTAL", pad, y);
-      if (strikeBill) strikeCanvasText(ctx, "ITEMS SUBTOTAL", pad, y);
-      ctx.textAlign = "right";
-      ctx.fillStyle = "#0f172a";
-      qCanvasFont(ctx, "600", 22);
-      ctx.fillText(money(goodsTotal), W - pad, y);
-      if (strikeBill) strikeCanvasText(ctx, money(goodsTotal), W - pad, y);
-      ctx.textAlign = "left";
-      y += 34;
-    } else {
-      ctx.fillStyle = "#64748b";
-      qCanvasFont(ctx, "700", 15);
-      ctx.fillText("TOTAL", pad, y);
-      if (strikeBill) strikeCanvasText(ctx, "TOTAL", pad, y);
-      ctx.textAlign = "right";
-      ctx.fillStyle = "#0f172a";
-      qCanvasFont(ctx, "700", 34);
-      ctx.fillText(money(total), W - pad, y + 8);
-      if (strikeBill) strikeCanvasText(ctx, money(total), W - pad, y + 8);
-      ctx.textAlign = "left";
-      y += 48;
-    }
-    var defaultDpCanvas = Math.round(goodsTotal * 100 * 0.5) / 100;
-    var downLabel = Math.abs(split.down - defaultDpCanvas) < 0.005
-      ? "DOWN PAYMENT (50%)"
-      : "DOWN PAYMENT";
-    var downText = "(" + money(split.down) + ")";
-    ctx.fillStyle = "#64748b";
-    qCanvasFont(ctx, "600", 15);
-    ctx.fillText(downLabel, pad, y);
-    if (strikeDown) strikeCanvasText(ctx, downLabel, pad, y);
-    ctx.textAlign = "right";
-    ctx.fillStyle = "#0f172a";
-    qCanvasFont(ctx, "600", 22);
-    ctx.fillText(downText, W - pad, y);
-    if (strikeDown) strikeCanvasText(ctx, downText, W - pad, y);
-    ctx.textAlign = "left";
-    var payGap = 16;
-    /* The descent has to be read while the amount's own font is still set, so
-       the space below the amount is measured against the face that drew it. */
-    y += ctx.measureText(downText).actualBoundingBoxDescent || 5;
-    /* The order fees sit between the down payment and the total, below the
-       goods, the same place the on-screen preview puts them. */
-    if (hasFees) {
-      y += 20;
-      drawChargeLines(feeLines, strikeBill);
-      y += 4;
-      /* The grand total closes the arithmetic: goods plus everything charged on
-         top. */
-      ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
-      y += 34;
-      ctx.fillStyle = "#64748b";
-      qCanvasFont(ctx, "700", 15);
-      ctx.fillText("TOTAL", pad, y);
-      if (strikeBill) strikeCanvasText(ctx, "TOTAL", pad, y);
-      ctx.textAlign = "right";
-      ctx.fillStyle = "#0f172a";
-      qCanvasFont(ctx, "700", 28);
-      ctx.fillText(money(total), W - pad, y);
-      if (strikeBill) strikeCanvasText(ctx, money(total), W - pad, y);
-      ctx.textAlign = "left";
-      y += payGap + (ctx.measureText(money(total)).actualBoundingBoxDescent || 6);
-    } else {
-      /* No fees: the total is already printed above, so paid history / balance
-         follow it under the same rule the preview draws. */
-      y += payGap;
-    }
-    if (q.showPayments !== false) {
-      var paidGroupCanvas = quotePaidGroup(q);
-      if (paidGroupCanvas) {
-        drawChargeLines([paidGroupCanvas], false);
-        y += 4;
-      }
-    }
-    ctx.strokeStyle = "#cbd5e1";
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
-    qCanvasFont(ctx, "700", 22);
-    y += payGap + (ctx.measureText(money(split.balance)).actualBoundingBoxAscent || 16);
-    ctx.fillStyle = "#64748b";
-    qCanvasFont(ctx, "700", 15);
-    ctx.fillText("REMAINING BALANCE", pad, y);
-    if (strikeBill) strikeCanvasText(ctx, "REMAINING BALANCE", pad, y);
-    ctx.textAlign = "right";
-    ctx.fillStyle = "#0f172a";
-    qCanvasFont(ctx, "700", 22);
-    ctx.fillText(money(split.balance), W - pad, y);
-    if (strikeBill) strikeCanvasText(ctx, money(split.balance), W - pad, y);
-    ctx.textAlign = "left";
-    var bottom = y + ((ctx.measureText(money(split.balance)).actualBoundingBoxDescent) || 6);
-
-    if (noteLines.length) {
-      y = bottom + 16;
-      ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
-      y += 30;
-      ctx.fillStyle = "#475569";
-      qCanvasFont(ctx, "400", 17);
-      noteLines.forEach(function (ln) {
-        ctx.fillText(ln, pad, y);
-        bottom = y + ((ctx.measureText(ln).actualBoundingBoxDescent) || 5);
-        y += 26;
-      });
-    }
-
-    /* The sheet was sized from an estimate, which left a band of empty paper
-       under the last line. The brand block starts at the top inset, so the
-       bottom keeps that same margin. */
-    var fitted = Math.ceil(bottom + pad);
-    if (fitted < H) {
-      var trimmed = document.createElement("canvas");
-      trimmed.width = canvas.width;
-      trimmed.height = Math.round(fitted * scale);
-      trimmed.getContext("2d").drawImage(
-        canvas,
-        0, 0, canvas.width, trimmed.height,
-        0, 0, canvas.width, trimmed.height
-      );
-      return trimmed;
-    }
-    return canvas;
+    return getQuoteRenderer().drawCanvas(q, opts);
   }
+
 
   function canvasToBlob(canvas) {
     return new Promise(function (resolve, reject) {
@@ -13719,7 +13734,8 @@
     var q = ensureCurrentQuote();
     var existing = findRecord(q.id);
     if (!existing || isCompleted(existing)) return null;
-    var nextBuyer = titleCaseName(qEls.qBuyer.value);
+    /* The hidden vanilla box is stale under the React peel; the draft is current. */
+    var nextBuyer = titleCaseName(quotationReactPeelActive() ? q.buyer : qEls.qBuyer.value);
     var prevBuyer = titleCaseName(existing.buyer);
     if (!nextBuyer || nextBuyer === prevBuyer) return null;
     return { existing: existing, nextBuyer: nextBuyer, prevBuyer: prevBuyer };
@@ -13857,6 +13873,9 @@
       return { record: existing, created: false, blocked: true, message: blockedMsg };
     }
 
+    /* React peel: the hidden vanilla fields below are what this save reads, so
+       they get the draft's values first. */
+    quotationMirrorToVanilla();
     q.buyer = titleCaseName(qEls.qBuyer.value);
     if (qEls.qBuyer && qEls.qBuyer.value !== q.buyer) qEls.qBuyer.value = q.buyer;
     q.deliveryMode = DELIVERY_MODES.indexOf(qEls.qDeliveryMode.value) >= 0 ? qEls.qDeliveryMode.value : "";
@@ -17467,6 +17486,7 @@
   var GATE_ELS = {};
 
   function storeShow() {
+    var wasUnlocked = shopUnlockedNow();
     var store = document.getElementById("store");
     var gate = document.getElementById("gate");
     var root = document.getElementById("appRoot");
@@ -17474,6 +17494,9 @@
     if (gate) gate.hidden = true;
     if (root) root.hidden = true;
     notifyShopUnlocked();
+    /* Leaving the unlocked shop: public URL is "/". Cold visits keep any
+       deep-link slug so unlock can still open that section. */
+    if (wasUnlocked) clearSectionPath();
     /* The shop can be scrolled far past the form, so start the order screen at
        the top instead of leaving the visitor at the shop's old offset. */
     if (window.scrollY > 0) window.scrollTo(0, 0);
@@ -17523,6 +17546,10 @@
        a later unlock needs it. */
     refreshSync();
     if (firstBoot) return;
+    /* Re-entry after Order form cleared "/": put the in-memory tab back on the
+       URL. First boot already writeSectionPath's at the end of bootApp. */
+    shopPublicPath = false;
+    writeSectionPath(state.tab, "replace");
     SYNC.dirty = readDirty();
     if (SYNC.dirty) {
       SYNC.pending = true;

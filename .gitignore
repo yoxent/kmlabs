@@ -36,6 +36,8 @@ out/
 /public/view-production.mjs
 /public/view-calculator.mjs
 /public/view-calendar.mjs
+/public/view-quotation.mjs
+/public/quote-renderer.mjs
 
 # production
 build/

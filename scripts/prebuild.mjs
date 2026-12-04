@@ -90,6 +90,8 @@ export const PREBUILD_MODULES = [
   "lib/view-products.mjs",
   "lib/view-calculator.mjs",
   "lib/view-calendar.mjs",
+  "lib/view-quotation.mjs",
+  "lib/quote-renderer.mjs",
 ];
 
 /* Everything whose change makes the generated output stale: the markup, the
@@ -149,6 +151,8 @@ const viewMaterialsSource = await readFile("lib/view-materials.mjs", "utf8");
 const viewProductsSource = await readFile("lib/view-products.mjs", "utf8");
 const viewCalculatorSource = await readFile("lib/view-calculator.mjs", "utf8");
 const viewCalendarSource = await readFile("lib/view-calendar.mjs", "utf8");
+const viewQuotationSource = await readFile("lib/view-quotation.mjs", "utf8");
+const quoteRendererSource = await readFile("lib/quote-renderer.mjs", "utf8");
 const modelHash = createHash("sha256").update(modelSource).digest("hex").slice(0, 12);
 const domHash = createHash("sha256").update(domSource).digest("hex").slice(0, 12);
 const sectionPathHash = createHash("sha256").update(sectionPathSource).digest("hex").slice(0, 12);
@@ -187,6 +191,8 @@ const viewMaterialsHash = createHash("sha256").update(viewMaterialsSource).diges
 const viewProductsHash = createHash("sha256").update(viewProductsSource).digest("hex").slice(0, 12);
 const viewCalculatorHash = createHash("sha256").update(viewCalculatorSource).digest("hex").slice(0, 12);
 const viewCalendarHash = createHash("sha256").update(viewCalendarSource).digest("hex").slice(0, 12);
+const viewQuotationHash = createHash("sha256").update(viewQuotationSource).digest("hex").slice(0, 12);
+const quoteRendererHash = createHash("sha256").update(quoteRendererSource).digest("hex").slice(0, 12);
 
 if (!js.includes("/* %%MODULE_IMPORTS%% */")) {
   console.error("prebuild: shop script is missing /* %%MODULE_IMPORTS%% */");
@@ -237,7 +243,9 @@ const imports =
   moduleImportBlock("/view-materials.mjs", viewMaterialsHash, exportNames(viewMaterialsSource)) +
   moduleImportBlock("/view-products.mjs", viewProductsHash, exportNames(viewProductsSource)) +
   moduleImportBlock("/view-calculator.mjs", viewCalculatorHash, exportNames(viewCalculatorSource)) +
-  moduleImportBlock("/view-calendar.mjs", viewCalendarHash, exportNames(viewCalendarSource));
+  moduleImportBlock("/view-calendar.mjs", viewCalendarHash, exportNames(viewCalendarSource)) +
+  moduleImportBlock("/view-quotation.mjs", viewQuotationHash, exportNames(viewQuotationSource)) +
+  moduleImportBlock("/quote-renderer.mjs", quoteRendererHash, exportNames(quoteRendererSource));
 
 const clientJs = js.replace("/* %%MODULE_IMPORTS%% */", imports);
 const version = createHash("sha256").update(clientJs).digest("hex").slice(0, 12);
@@ -458,6 +466,41 @@ if (!viewCalendarPublic.includes("dom.mjs?v=")) {
   process.exit(1);
 }
 await writeFile("public/view-calendar.mjs", viewCalendarPublic);
+const viewQuotationPublic = rewriteShopModelImport(viewQuotationSource, "view-quotation.mjs").replace(
+  /from\s+["']\.\/dom\.mjs["']/,
+  `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
+);
+if (!viewQuotationPublic.includes("shop-model.mjs?v=")) {
+  console.error("prebuild: view-quotation.mjs must import ./shop-model.mjs");
+  process.exit(1);
+}
+if (!viewQuotationPublic.includes("dom.mjs?v=")) {
+  console.error("prebuild: view-quotation.mjs must import ./dom.mjs");
+  process.exit(1);
+}
+await writeFile("public/view-quotation.mjs", viewQuotationPublic);
+const quoteRendererPublic = rewriteShopModelImport(quoteRendererSource, "quote-renderer.mjs")
+  .replace(
+    /from\s+["']\.\/dom\.mjs["']/,
+    `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
+  )
+  .replace(
+    /from\s+["']\.\/domain-colorways\.mjs["']/,
+    `from ${JSON.stringify("./domain-colorways.mjs?v=" + domainColorwaysHash)}`,
+  );
+if (!quoteRendererPublic.includes("shop-model.mjs?v=")) {
+  console.error("prebuild: quote-renderer.mjs must import ./shop-model.mjs");
+  process.exit(1);
+}
+if (!quoteRendererPublic.includes("dom.mjs?v=")) {
+  console.error("prebuild: quote-renderer.mjs must import ./dom.mjs");
+  process.exit(1);
+}
+if (!quoteRendererPublic.includes("domain-colorways.mjs?v=")) {
+  console.error("prebuild: quote-renderer.mjs must import ./domain-colorways.mjs");
+  process.exit(1);
+}
+await writeFile("public/quote-renderer.mjs", quoteRendererPublic);
 await writeFile("app/globals.css", css);
 await writeFile("public/kmlabs.js", clientJs);
 await writeFile(

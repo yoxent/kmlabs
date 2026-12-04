@@ -94,6 +94,8 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
   await access(join(root, "public/view-products.mjs"));
   await access(join(root, "public/view-calculator.mjs"));
   await access(join(root, "public/view-calendar.mjs"));
+  await access(join(root, "public/view-quotation.mjs"));
+  await access(join(root, "public/quote-renderer.mjs"));
   await access(join(root, "public/kmlabs.js"));
 
   const modelSrc = await readFile(join(root, "lib/shop-model.mjs"), "utf8");
@@ -178,6 +180,7 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
   assert.match(client, /from\s+["']\/domain-line-fields\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/sync\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/view-rate-slots\.mjs\?v=[a-f0-9]+["']/);
+  assert.match(client, /from\s+["']\/view-quotation\.mjs\?v=[a-f0-9]+["']/);
 
   const sectionPathImportBlock = importBlockForPublicModule(client, "section-path.mjs");
   const sectionPathImportNames = parseImportBindingNames(sectionPathImportBlock);
@@ -318,6 +321,23 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
   );
   assert.ok(viewRateImportNames.includes("createRateSlotUi"), "createRateSlotUi must be imported");
   assert.equal(viewRateImportNames.length, 1, "view-rate-slots must export only createRateSlotUi");
+  const viewQuotationImportNames = parseImportBindingNames(
+    importBlockForPublicModule(client, "view-quotation.mjs"),
+  );
+  assert.ok(viewQuotationImportNames.includes("quotationView"), "quotationView must be imported");
+  assert.equal(viewQuotationImportNames.length, 1, "view-quotation must export only quotationView");
+  const quoteRendererImportNames = parseImportBindingNames(
+    importBlockForPublicModule(client, "quote-renderer.mjs"),
+  );
+  assert.ok(
+    quoteRendererImportNames.includes("createQuoteRenderer"),
+    "createQuoteRenderer must be imported",
+  );
+  assert.equal(
+    quoteRendererImportNames.length,
+    1,
+    "quote-renderer must export only createQuoteRenderer",
+  );
 
   assert.doesNotMatch(client, /^export function /m);
 
@@ -384,5 +404,7 @@ test("generated public modules are gitignored", async () => {
   assert.match(gi, /\/public\/domain-status\.mjs/);
   assert.match(gi, /\/public\/domain-line-fields\.mjs/);
   assert.match(gi, /\/public\/sync\.mjs/);
+  assert.match(gi, /\/public\/view-quotation\.mjs/);
+  assert.match(gi, /\/public\/quote-renderer\.mjs/);
   assert.match(gi, /\/public\/kmlabs\.js/);
 });

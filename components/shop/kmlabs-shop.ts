@@ -94,6 +94,56 @@ export type KmlabsShopBridge = {
     goToday: () => void;
     peek: (quoteId: string, kind: string, trigger?: Element | null) => void;
   };
+  quotation: {
+    refresh: () => void;
+    newQuote: () => void;
+    saveQuote: () => void;
+    setRateSet: (id: string) => void;
+    previewImage: () => void;
+    copyImage: () => void;
+    downloadPng: () => void;
+    printPdf: () => void;
+    setField: (key: string, raw: string) => void;
+    setFold: (name: string, open: boolean) => void;
+    setStatus: (kind: string, value: string) => void;
+    setStatusDate: (kind: string, value: string) => void;
+    setDownPaymentDue: (raw: string) => void;
+    addPayment: () => void;
+    removePayment: (id: string) => void;
+    setPayment: (id: string, field: string, raw: string) => void;
+    setPaymentFocus: (on: boolean) => void;
+    setSocial: (index: number, field: string, raw: string) => void;
+    addSocial: () => void;
+    openSavedPicker: () => void;
+    closeSavedPicker: (restore?: boolean) => void;
+    setSavedSearch: (text: string) => void;
+    moveSavedPick: (delta: number) => void;
+    pickSaved: (id?: string) => void;
+    deleteSaved: () => void;
+    addLine: () => void;
+    removeLine: (id: string) => void;
+    setLineOpen: (id: string, open: boolean) => void;
+    setLineField: (id: string, field: string, raw: string) => void;
+    openProductPick: (lineId: string) => void;
+    setProductSearch: (lineId: string, text: string) => void;
+    moveProductPick: (delta: number) => void;
+    pickProduct: (lineId: string, productId?: string) => void;
+    setProductPickFocus: (on: boolean) => void;
+    setLineColorsOpen: (lineId: string, open: boolean) => void;
+    openLineColor: (
+      lineId: string,
+      partKey: string,
+      wayId?: string,
+      trigger?: Element | null,
+    ) => void;
+    openLineColors: (lineId: string, trigger?: Element | null) => void;
+    addColorway: (lineId: string) => void;
+    removeColorway: (lineId: string, wayId: string) => void;
+    setColorwayQty: (lineId: string, wayId: string, raw: string) => void;
+    addSpecial: () => void;
+    setSpecial: (id: string, field: string, raw: string) => void;
+    setPreviewFlag: (key: string, on: boolean) => void;
+  };
 };
 
 declare global {

@@ -10,6 +10,7 @@ import { ProductionPanel } from "@/components/shop/production-panel";
 import { ProductsPanel } from "@/components/shop/products-panel";
 import { CalculatorPanel } from "@/components/shop/calculator-panel";
 import { CalendarPanel } from "@/components/shop/calendar-panel";
+import { QuotationPanel } from "@/components/shop/quotation-panel";
 import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
 import { bindAppearance } from "@/lib/appearance.mjs";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -85,6 +86,7 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
   const productsReact = unlocked && section === "products";
   const calculatorReact = unlocked && section === "calculator";
   const calendarReact = unlocked && section === "calendar";
+  const quotationReact = unlocked && section === "quotation";
 
   React.useEffect(() => {
     if (customersReact) {
@@ -152,6 +154,17 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
     };
   }, [calendarReact]);
 
+  React.useEffect(() => {
+    if (quotationReact) {
+      document.documentElement.dataset.quotationReact = "1";
+    } else {
+      delete document.documentElement.dataset.quotationReact;
+    }
+    return () => {
+      delete document.documentElement.dataset.quotationReact;
+    };
+  }, [quotationReact]);
+
   return (
     <TooltipProvider delay={0}>
       <SidebarProvider>
@@ -165,6 +178,7 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
             {productsReact ? <ProductsPanel /> : null}
             {calculatorReact ? <CalculatorPanel /> : null}
             {calendarReact ? <CalendarPanel /> : null}
+            {quotationReact ? <QuotationPanel /> : null}
             {children}
           </div>
         </SidebarInset>

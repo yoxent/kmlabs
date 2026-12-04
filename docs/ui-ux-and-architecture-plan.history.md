@@ -29,6 +29,9 @@
 | 2026-12-04 hard-C Products | Fourth peel: `productsView` + React `ProductsPanel`; peel-as-today accordion + Texts; Add product page CTA; no Storefront/nested routes |
 | 2026-12-04 hard-C Calculator | Fifth peel: `calculatorView` + React `CalculatorPanel`; Machine/Loss/Pricing + printers; rate header/sticky/leave-guard stay blob |
 | 2026-12-04 hard-C Calendar | Sixth peel: `calendarView` + React `CalendarPanel` (portal `#calendarReactHost`); DnD + peek stay blob via `data-cal-*` |
+| 2026-12-04 hard-C Quotation | Seventh peel: `quotationView` + React `QuotationPanel` (portal `#quotationReactHost`; settings `#quotationPreviewSettingsHost`); `#qPreview` + canvas + line-color + leave-guard stay blob |
+| 2026-12-04 #8 quote renderer | `lib/quote-renderer.mjs` `createQuoteRenderer`; dual HTML+canvas paint extracted; blob thin wrappers; content-model parity tests |
+| 2026-12-04 Order form URL | Leaving unlocked shop clears `/{section}` to `/` (`clearSectionPath` / `shopPublicPath`); cold deep links kept until unlock; re-entry restores tab path |
 
 ---
 

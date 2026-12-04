@@ -23,13 +23,14 @@ test.describe("quotation", () => {
       const products = window.KM.state().products;
       if (!products.length) return null;
       window.KM.quotation.addLine(products[0].id, 1);
-      const el = document.getElementById("qBuyer");
+      const el = document.getElementById("qBuyerReact") || document.getElementById("qBuyer");
       return { lineCount: window.KM.quotation.current().lines.length, name, hasBuyerField: !!el };
     }, buyer);
 
     test.skip(!saved || saved.lineCount === 0, "the copy has no products to quote");
 
-    await page.fill("#qBuyer", buyer);
+    /* Hard-C Quotation paints the buyer box in React; vanilla #qBuyer stays hidden. */
+    await page.locator("#qBuyerReact, #qBuyer").first().fill(buyer);
     /* The buyer field writes on input; give the store a tick to record it. */
     await page.waitForTimeout(150);
     const record = await page.evaluate(() => window.KM.quotation.save());
