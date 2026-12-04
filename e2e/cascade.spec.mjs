@@ -112,17 +112,55 @@ test("a .field label still follows its own 12.5px rule", async ({ browser }) => 
   }
 });
 
-test("print keeps the suppression rules", async ({ page }) => {
+test("print flattens the screen chrome and paper", async ({ page }) => {
+  /* The first draft of this test asserted `header.topbar` and `#tabbarShell` are
+     `display:none` under print. That proved nothing: `webapp/index.html:685-687`
+     hides both on SCREEN too whenever `data-shop-shell="1"`, so the assertion
+     passed even with the print block deleted. These probes are the properties
+     the @media print block actually governs — each one changes value between
+     screen and print, verified on the current build. */
   await page.evaluate(() => window.KM.setTab("quotation"));
+  await expect(page.locator("#panel-quotation")).toBeVisible();
+
+  const probe = () =>
+    page.evaluate(() => {
+      const q = (s) => document.querySelector(s);
+      const read = (el, props) =>
+        el
+          ? Object.fromEntries(props.map((p) => [p, getComputedStyle(el).getPropertyValue(p).trim()]))
+          : null;
+      return {
+        main: read(q("main"), ["padding"]),
+        wrap: read(q(".wrap") || q(".app-main"), ["padding", "max-width"]),
+        quoteLayout: read(q(".quote-layout"), ["display"]),
+        qpaper: read(q(".qpaper"), ["box-shadow", "border-radius"]),
+      };
+    });
+
+  const screen = await probe();
+
   await page.emulateMedia({ media: "print" });
-  const hidden = await page.evaluate(() => {
-    const read = (sel) => {
-      const el = document.querySelector(sel);
-      return el ? getComputedStyle(el).display : null;
-    };
-    return { topbar: read("header.topbar"), tabbar: read("#tabbarShell") };
-  });
-  expect(hidden.topbar === null || hidden.topbar === "none").toBe(true);
-  expect(hidden.tabbar === null || hidden.tabbar === "none").toBe(true);
+  const print = await probe();
   await page.emulateMedia({ media: "screen" });
+
+  /* A missing element makes every expectation below vacuous, so say so plainly. */
+  for (const [name, value] of Object.entries(print)) {
+    expect(value, `print: ${name} not found — the probe no longer matches the markup`).not.toBeNull();
+  }
+
+  /* Screen is not already flat, which is what makes the print assertions mean
+     something: if screen also read 0px, print changing it would be unobservable. */
+  expect(screen.main.padding).not.toBe("0px");
+  expect(screen.wrap.padding).not.toBe("0px");
+  expect(screen.quoteLayout.display).toBe("grid");
+  expect(screen.qpaper["box-shadow"]).not.toBe("none");
+
+  /* The print block's actual job: no page margin, no paper decoration, and the
+     quote laid out as a plain block instead of the editor grid. */
+  expect(print.main.padding).toBe("0px");
+  expect(print.wrap.padding).toBe("0px");
+  expect(print.wrap["max-width"]).toBe("none");
+  expect(print.quoteLayout.display).toBe("block");
+  expect(print.qpaper["box-shadow"]).toBe("none");
+  expect(print.qpaper["border-radius"]).toBe("0px");
 });
