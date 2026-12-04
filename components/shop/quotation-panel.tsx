@@ -217,8 +217,9 @@ const shopThTd =
 const cardHeadClass =
   "m-0 text-sm font-[650] tracking-[.02em] uppercase text-muted-foreground";
 /** Field label, one size everywhere. `.field label` sets `--text-sm` at weight
- *  500 and outranks a `text-xs` utility, so a label's own size class cannot win
- *  inside a `.field` — pass this instead of mixing label sizes per card. */
+ *  500; pass this instead of mixing label sizes per card. Dense panels that
+ *  deliberately go smaller (quote lines, product extras) are handled by the
+ *  utilities-layer overrides in `styles/shadcn.css`, not here. */
 const fieldLabelClass = "mb-1 block text-sm font-medium text-muted-foreground";
 
 function MoneyField({

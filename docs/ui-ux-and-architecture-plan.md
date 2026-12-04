@@ -7,12 +7,12 @@
 | Created | 2026-11-29 |
 | Remeasure | 2026-12-02 `f3e9b4c` → `f5b4ec3` |
 | Roadmap rev | **2026-12-03** |
-| Status | P0–1 + P2 steps **1–8 done** + **soft-C done** + **hard-C 7 section peels done**; d3=unbundled; d5=**A→soft-C→hard-C**; **NEXT=typography/cascade, else optional Inventory / #9** |
-| Specs | `docs/superpowers/specs/2026-12-04-quote-renderer-design.md` (prior: hard-C quotation) |
-| Last plan | `docs/superpowers/plans/2026-12-04-quote-renderer.md` |
+| Status | P0–1 + P2 steps **1–8 done** + **soft-C done** + **hard-C 7 section peels done** + **typography/cascade done**; d3=unbundled; d5=**A→soft-C→hard-C**; **NEXT=nothing required; optional Inventory / #9** |
+| Specs | `docs/superpowers/specs/2026-12-05-typography-cascade-design.md` (prior: quote-renderer, hard-C quotation) |
+| Last plan | `docs/superpowers/plans/2026-12-05-typography-cascade.md` |
 | History | `docs/ui-ux-and-architecture-plan.history.md` |
 
-**NEXT:** **Typography & cascade** (see below) — one item covering the type tokens *and* the panel restyle, since the 44 `!` overrides are the unrestyled panels. Then optional **Inventory** (greenfield) and/or **#9 bundle** if module count hurts. Soft-C shell hosts the blob; seven section peels + quote renderer (#8) landed.
+**NEXT:** nothing required — the original roadmap is complete. Remaining work is optional: **Inventory** (greenfield Orbyn-style stock module) and/or **#9 bundle** if module count ever hurts. Two pre-existing e2e gaps are recorded in the Open table below.
 
 ---
 
@@ -24,9 +24,9 @@
 | ~~soft-C~~ | ~~Orbyn shell~~ | **Done 2026-12-03.** `(shop)` layout + sidebar/header; `ShopUI` once; `__kmlabsShop` bridge; `#tabbarShell` + vanilla `header.topbar` hidden. |
 | ~~hard-C~~ | ~~7 section peels~~ | **Done 2026-12-03→04.** Customers → Production → Materials → Products → Calculator → Calendar → Quotation. Each: `lib/view-*.mjs` + `*Panel` + vanilla surface hidden when React active. |
 | ~~8~~ | ~~Quote renderer~~ | **Done 2026-12-04.** `lib/quote-renderer.mjs` `createQuoteRenderer`; HTML `#qPreview` + canvas PNG; blob thin wrappers; content-model parity tests. |
-| type | Typography system + panel restyle | **Open 2026-12-04.** One item, not two: the 44 `!` overrides *are* the unrestyled panels. Family + size guarded; weight (8 ad hoc) / tracking (11 ad hoc) not tokenized; no `text-md` utility; canvas PNG opts out of `--font-sans`. Scope ≈ ½ day → *Typography & cascade* below. |
+| ~~type~~ | ~~Typography system + panel restyle~~ | **Done 2026-12-05.** Shop sheet into `@layer components`; 42 redundant `!` escapes removed (32 bare + 10 arbitrary-variant); weight/tracking named 1:1 (8 + 11 tokens, round-trip proved identical); `text-md` emitted; canvas reads `--font-sans`; `e2e/cascade.spec.mjs` pins all of it by computed style. Fixed two regressions the layering itself introduced → *Typography & cascade* below. |
 | ~~pay~~ | ~~Payment ledger guard~~ | **Done 2026-12-04.** Migration 007 backfill; blur confirm (DP / total / over-total), on-focus revert, one-button when nothing to revert, balance line, Add payment disabled while blank or settled → *Payment ledger* below. |
-| e2e | Sparse flows | Path+`setTab` smoke exists; quotation/customers smokes thin; broader flows sparse. |
+| e2e | Sparse flows | Path+`setTab` smoke exists; quotation/customers smokes thin; broader flows sparse. **Known test debt, pre-existing and verified against `dc7f643`:** `e2e/layout.spec.mjs` 2 failures in "customers summary"; `e2e/smoke.spec.mjs -g "section URLs"` 5 failures asserting `#panel-{section}` is visible when the Products/Calculator vanilla surfaces are hidden by their peels. |
 | 9 | Bundle | Optional; only if module count hurts. |
 
 ---
@@ -77,40 +77,34 @@ Do not reorder 1–3.
 
 ---
 
-## Typography & cascade (open, 2026-12-04)
+## Typography & cascade (done 2026-12-05)
 
-Family and size are systems; weight and tracking are not. A font swap is one
-line today but not *safe*. This item also owns the **panel restyle** — the 44 `!`
-occurrences are what an unrestyled panel looks like when it fights the cascade, so
-there is nothing to restyle separately once they are gone.
+Layered the shop sheet under `@layer components` (applied in `scripts/prebuild.mjs`,
+so `webapp/index.html` stays a plain `<style>` block), removed the 42 `!` escapes
+that layering made redundant (32 bare + 10 inside arbitrary variants), named every
+font weight and letter-spacing value 1:1 (8 + 11 tokens; a round-trip expansion of
+the vars proved no value moved), mapped `text-md` so the 14px body has a class, and
+pointed the buyer canvas at `--font-sans`.
 
-**Utilities do apply outside a `.field`.** The Quotation line count rendered 11px
-from `text-xs` (measured), so this is scoped to `.field` descendants — not a
-blanket failure. Do not "fix" a size that is already correct.
+**Two regressions the layering itself introduced, caught in final review:**
 
-| Axis | State |
-|---|---|
-| Family | `--font-sans` on `<html>` (theme customizer, device-local `localStorage`); `webapp/index.html:69` is the sheet's only `font-family`; body / React peels / `#qPreview` all inherit it |
-| Size | `--text-xs/sm/md/lg/xl` = 11 / 12.5 / 14 / 16 / 20px; `tests/ui-type-scale.test.mjs` rejects raw `px` except `0`, `0px`, 24 / 30 / 36 |
-| Weight | **not tokenized** — 400, 500, 550, 600, 650, 680, 700, 750 |
-| Tracking | **not tokenized** — `0` plus ten em values |
+1. **Printing from dark mode printed light text on a dark block.** The shop's
+   `@media print { html.dark { … } }` override lost to the shell's `.dark` block,
+   because unlayered beats layered regardless of specificity. The shell's theme
+   tokens now live in `@layer base`, so the shop override wins again.
+2. **Dense quote-line labels grew 11px → 12.5px.** `.litem .field label` and
+   `.prod-extras .field label` intend `--text-xs`, but the peels put a `text-sm`
+   utility on the same labels, and a utilities-layer class beats every
+   component-layer rule. Those two rules moved into `@layer utilities` in
+   `styles/shadcn.css`, where specificity decides again — no `!` needed.
 
-**The cascade inversion (root cause of the Quotation type bug).** Tailwind v4 emits
-utilities inside `@layer utilities` (`node_modules/tailwindcss/index.css:1` declares
-`@layer theme, base, components, utilities`). The shop block is injected
-**unlayered** (`%%APP_CSS%%` at `app/globals.css:7`, before Tailwind's `@layer base`
-at 2843). Unlayered beats every layered rule **regardless of specificity** — which
-is why `.field label` wins over `text-xs` and why raising specificity never helps.
-It is not a specificity contest; `!` was the peel's only lever.
+Both are guarded by `e2e/cascade.spec.mjs` (7 tests, proven non-vacuous against the
+broken cascade). That spec also pins each panel's computed heading metrics, the
+order-form `.field label`, print flattening, and the `text-md` utility.
 
-- Consequence: the peel carries **44 `!` occurrences** across `components/shop` — count of *occurrences*, not distinct sites. Symptom, not style.
-- Fix shape: wrap the shop block in `@layer components`. Utilities then win naturally; the `!` sites become droppable.
-- Verify before trusting: `!important` beats normal declarations **across** layers, so the **34 `!important`** in the shop block — **13 of them inside `@media print`** — must be re-checked in print.
-- Staging: this is a **global visual change** — every place shop CSS silently won over a shadcn/Tailwind class shifts at once. Snapshot computed styles on all seven panels before/after.
-- `--text-base` (1rem) ≡ `--text-lg` (16px); `--text-md` (14px) exists as a token but has **no utility emitted**, so the shop's 14px body has no class name. Peels reach for `text-base`/`text-lg` where vanilla writes `--text-md`/`--text-lg`.
-- `lib/quote-renderer.mjs` `qImgFont()` hardcodes `-apple-system … Inter, Roboto, Arial` — the buyer PNG does not follow `--font-sans`, and measures while it draws (`fontBox`), so a family change moves every `measureText`.
-
-**Order:** layer the block → drop the freed `!` → weight/tracking tokens → canvas font stack.
+**Do not re-add `!` escapes to beat the shop sheet** — a plain utility already wins.
+To make a shop rule beat a utility, put it in `@layer utilities`, not a specificity
+trick; specificity cannot cross layers.
 
 ---
 
@@ -185,6 +179,7 @@ already covers the total. Balance line beside the rows uses `quotePaymentSummary
 | Trap | Rule |
 |---|---|
 | Live DB | Never; `pg:dev` `:3999` code `test`. Real orders ⇒ found `.env.local` |
+| Shop CSS layer | Sheet is in `@layer components` (prebuild). **Layer order beats specificity** — a plain utility already wins; never add `!` escapes. To beat a utility, move the rule into `@layer utilities` in `styles/shadcn.css`. Shell theme tokens sit in `@layer base` so the shop's print-dark override can win. Guard: `e2e/cascade.spec.mjs` |
 | PREBUILD | One list: `PREBUILD_MODULES` in `scripts/prebuild.mjs`; `PREBUILD_INPUTS` derived; watchers import it. Local copy → silent module 404. Guard: `tests/prebuild-sources.test.mjs` |
 | pg:dev edit | Watcher mirrors; check `↻`. Delete ⇒ `npm run pg:sync`. Cold: `pg:sync` + `buildApp()` |
 | Cost snapshot flake | Pin `storedAt(...)`; wall-clock `at` flakes |
@@ -202,13 +197,13 @@ already covers the total. Balance line beside the rows uses `quotePaymentSummary
 
 ## Verify / resume
 
-1. This file only (not history); next=**Typography & cascade** (payment ledger guard landed 2026-12-04), then optional Inventory / #9 bundle
+1. This file only (not history); **nothing required next** — optional Inventory / #9 bundle
 2. `npm test` — re-derive pass count (don't trust stale numbers)
 3. After routing/shell: `npm run e2e -- e2e/smoke.spec.mjs -g "section URLs"`
 4. Hook changes: `npm run guard:test` (was 10/10 @ 2026-12-02)
 5. `inspect-script`×3 need `npm run db:copy` if no `test-data/shop-copy.json`
 
-**Baseline hold:** **914** (verified 2026-12-04; was 913 payment rules → 902 → 897 quote renderer → 883 Quotation peel → 869 Calendar → … → 660 step3).
+**Baseline hold:** **926** (verified 2026-12-05; was 925 canvas font → 923 → 922 type tokens → 919 escapes → 917 layering → 914 payment rules → … → 660 step3).
 
 ---
 
