@@ -182,3 +182,38 @@ Two specific known consequences to verify, not assume:
 
 **Do not** use `npm run build` as a verification step: it runs `migrate`, which
 reads `.env.local` and writes the live database.
+
+### Audit result (2026-12-05)
+
+Measured on commit after Task 1 (`@layer components` wrap): **34** `!important`
+in the shop `<style>` slice (**21** screen, **13** inside the single `@media print`
+block). `node --test tests/prebuild-layer.test.mjs` — 3/3 pass.
+
+All **21** screen `!important` are **surface-hiding lifecycle flags**, not styling
+escapes. Step 2's selector scan emitted 21 lines (last 70 chars); full selectors in
+`webapp/index.html` match exactly:
+
+- `html[data-shop-shell="1"]` — `#tabbarShell`, `header.topbar`
+- `html[data-*-react="1"]` — `#customersVanillaSurface` … `#quotationVanillaSurface`
+  (seven peeled tabs)
+- `html[data-quotation-react="1"]` — vanilla preview settings, `.note`, vanilla toolbar
+- `body[data-tab="…"] .sticky-result` — six tab hiders (products, materials,
+  quotation, customers, production, calendar)
+- `#confirmTypeWrap[hidden]` and `#confirmAlt[hidden],#confirmCancel[hidden],#confirmOk[hidden]`
+- `@media (max-width:1020px)` — `.sticky-result{display:flex !important}`
+
+No line fell outside those shapes. The phone flex rule and the six tab `display:none`
+rules are both `!important` and both live in `@layer components`; same layer ⇒
+specificity decides: `body[data-tab="…"] .sticky-result` (0,2,1) still beats
+`.sticky-result` (0,1,0), as before layering.
+
+The **13** print `!important` are layout suppression inside `@media print` and stay.
+
+Only the **34** escaped utility tokens in TSX (Task 3) are removed: the peel asking
+to win, which layering now grants honestly.
+
+`npm run e2e -- e2e/layout.spec.mjs` (PGlite :3998, seed `test-data/shop-copy.json`):
+**2 passed, 2 failed** — failures are Customers summary card alignment (`the four
+cards share one text origin`, `the digit is centred on its circle`), not
+sticky-result or cascade checks. Products sticky visibility at 1280px is deferred to
+Task 5 snapshot run per plan.
