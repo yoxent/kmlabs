@@ -151,8 +151,8 @@ function SortHeader({
   return (
     <th
       className={cn(
-        "px-2.5 py-2 !normal-case",
-        col.align === "right" ? "!text-right" : "!text-left",
+        "px-2.5 py-2 normal-case",
+        col.align === "right" ? "text-right" : "text-left",
       )}
       aria-sort={on ? (sortDir === "desc" ? "descending" : "ascending") : "none"}
     >
@@ -226,10 +226,10 @@ export function MaterialsPanel() {
 
       {showTable ? (
         <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full min-w-[40rem] border-collapse text-left text-sm [&_td]:!px-2.5 [&_th]:!px-2.5 [&_th]:!normal-case">
+          <table className="w-full min-w-[40rem] border-collapse text-left text-sm [&_td]:px-2.5 [&_th]:px-2.5 [&_th]:normal-case">
             <thead>
               <tr className="border-b border-border bg-muted/40 text-xs font-semibold text-muted-foreground">
-                <th className="w-10 !px-2.5 py-2 !text-left" aria-label="Show colors" />
+                <th className="w-10 px-2.5 py-2 text-left" aria-label="Show colors" />
                 {SORT_COLUMNS.map((col) => (
                   <SortHeader
                     key={col.key}
@@ -239,14 +239,14 @@ export function MaterialsPanel() {
                     onSort={(key) => materials?.setSort(key)}
                   />
                 ))}
-                <th className="py-2 !text-right !normal-case">Remove</th>
+                <th className="py-2 text-right normal-case">Remove</th>
               </tr>
             </thead>
             <tbody>
               {snap.rows.map((row) => (
                 <React.Fragment key={row.id}>
                   <tr className="border-b border-border last:border-0">
-                    <td className="py-2 !text-left">
+                    <td className="py-2 text-left">
                       <Button
                         type="button"
                         size="icon"
@@ -261,7 +261,7 @@ export function MaterialsPanel() {
                         />
                       </Button>
                     </td>
-                    <td className="py-2 !text-left">
+                    <td className="py-2 text-left">
                       <LiveField
                         id={"mat-name-" + row.id}
                         label="Name"
@@ -272,7 +272,7 @@ export function MaterialsPanel() {
                         onSettle={() => materials?.blurField(row.id, "name")}
                       />
                     </td>
-                    <td className="py-2 !text-right">
+                    <td className="py-2 text-right">
                       <div className="ml-auto flex max-w-[8rem] items-center gap-1">
                         <span className="text-muted-foreground" aria-hidden>
                           ₱
@@ -287,7 +287,7 @@ export function MaterialsPanel() {
                         />
                       </div>
                     </td>
-                    <td className="py-2 !text-right">
+                    <td className="py-2 text-right">
                       <div className="ml-auto flex max-w-[8rem] items-center gap-1">
                         <LiveField
                           label="Net weight in kilograms"
@@ -300,8 +300,8 @@ export function MaterialsPanel() {
                         <span className="text-muted-foreground">kg</span>
                       </div>
                     </td>
-                    <td className="py-2 !text-right tabular-nums">{row.rateLabel}</td>
-                    <td className="py-2 !text-right">
+                    <td className="py-2 text-right tabular-nums">{row.rateLabel}</td>
+                    <td className="py-2 text-right">
                       {snap.canRemove ? (
                         <Button
                           type="button"
@@ -316,7 +316,7 @@ export function MaterialsPanel() {
                   </tr>
                   {row.open ? (
                     <tr className="border-b border-border bg-muted/20">
-                      <td colSpan={6} className="py-3 !text-left">
+                      <td colSpan={6} className="py-3 text-left">
                         <div className="flex flex-wrap items-center gap-2 px-2">
                           <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                             Colors

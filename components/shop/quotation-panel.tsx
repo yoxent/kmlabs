@@ -205,7 +205,7 @@ const fieldClass =
   "h-8 w-full min-w-0 rounded-md border border-input bg-transparent px-2 text-sm";
 /** Money inputs sit in `.ctl.money` — left padding leaves room for the ₱. */
 const moneyFieldClass =
-  "h-8 w-full min-w-0 rounded-md border border-input bg-transparent text-sm !pl-[22px] !pr-2.5";
+  "h-8 w-full min-w-0 rounded-md border border-input bg-transparent text-sm pl-[22px] pr-2.5";
 /** Compact controls inside `.ctl.disc` / icon slots — do not stretch full row. */
 const compactFieldClass =
   "h-8 min-w-0 rounded-md border border-input bg-transparent px-2 text-sm";
@@ -350,9 +350,10 @@ export function QuotationPanel() {
       el.id = id;
       document.head.appendChild(el);
     }
+    /* Injected unlayered — still wins over the sheet in @layer components. */
     el.textContent =
-      "#quotationReactHost .litem-head{align-items:center !important}" +
-      "#quotationReactHost .litem-index{padding-top:0 !important}";
+      "#quotationReactHost .litem-head{align-items:center}" +
+      "#quotationReactHost .litem-index{padding-top:0}";
     return () => {
       el?.remove();
     };
@@ -595,7 +596,7 @@ export function QuotationPanel() {
                       type="number"
                       min={0}
                       step="0.01"
-                      className={cn(moneyFieldClass, "!text-muted-foreground")}
+                      className={cn(moneyFieldClass, "text-muted-foreground")}
                       value={snap.downPaymentDue}
                       readOnly
                       disabled={snap.completedLocked}
@@ -677,7 +678,7 @@ export function QuotationPanel() {
                         type="button"
                         variant="destructive"
                         size="sm"
-                        className="!h-8 !w-8 shrink-0 !px-0"
+                        className="h-8 w-8 shrink-0 px-0"
                         disabled={snap.completedLocked}
                         aria-label="Remove payment"
                         onClick={() => q?.removePayment(p.id)}
@@ -846,7 +847,7 @@ export function QuotationPanel() {
                     type="button"
                     variant="destructive"
                     size="sm"
-                    className="!h-7 !w-7 shrink-0 !px-0"
+                    className="h-7 w-7 shrink-0 px-0"
                     disabled={snap.completedLocked}
                     aria-label="Remove line"
                     data-qdel={line.id}
@@ -1063,7 +1064,7 @@ export function QuotationPanel() {
                                   key={way.id || "single"}
                                   className={cn("colorway", way.incomplete && "is-incomplete")}
                                 >
-                                  <div className="colorway-top !flex-nowrap">
+                                  <div className="colorway-top flex-nowrap">
                                     {line.colors!.grouped && line.colors!.ways.length > 1 ? (
                                       <span className="colorway-index">{way.index}</span>
                                     ) : null}
@@ -1089,7 +1090,7 @@ export function QuotationPanel() {
                                     {way.picks.map((pick) => (
                                       <span
                                         key={pick.partKey + ":" + (way.id || "")}
-                                        className="colorway-part !min-w-0 !flex-1 !basis-0"
+                                        className="colorway-part min-w-0 flex-1 basis-0"
                                       >
                                         <span className="colorway-part-lab">{pick.partLabel}</span>
                                         <button
@@ -1121,7 +1122,7 @@ export function QuotationPanel() {
                                         type="button"
                                         variant="destructive"
                                         size="sm"
-                                        className="!h-7 !w-7 shrink-0 !px-0"
+                                        className="h-7 w-7 shrink-0 px-0"
                                         disabled={snap.completedLocked}
                                         aria-label={"Remove color set " + way.index}
                                         onClick={() => q?.removeColorway(line.id, way.id)}

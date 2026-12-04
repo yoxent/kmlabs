@@ -359,7 +359,7 @@ export function CustomersPanel() {
                 Monthly preview · by DP paid
               </div>
               <select
-                className="h-8 max-w-full rounded-lg border border-input bg-input/30 px-2 !text-xs"
+                className="h-8 max-w-full rounded-lg border border-input bg-input/30 px-2 text-xs"
                 aria-label="Month by DP paid"
                 value={snap.month.selectedKey}
                 onChange={(e) => customers?.setMonth(e.target.value)}
@@ -472,7 +472,7 @@ export function CustomersPanel() {
                     </th>
                   </React.Fragment>
                 ))}
-                <th className="px-2 py-2 text-right !normal-case">
+                <th className="px-2 py-2 text-right normal-case">
                   <span className="inline-flex items-center">Actions</span>
                 </th>
               </tr>
