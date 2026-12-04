@@ -209,11 +209,17 @@ specificity decides: `body[data-tab="…"] .sticky-result` (0,2,1) still beats
 
 The **13** print `!important` are layout suppression inside `@media print` and stay.
 
-Only the **34** escaped utility tokens in TSX (Task 3) are removed: the peel asking
-to win, which layering now grants honestly.
+Only the **32** escaped utility tokens in TSX (Task 3) are removed, plus the 2
+inline `!important` strings in `quotation-panel.tsx` — the peel asking to win,
+which layering now grants honestly.
 
 `npm run e2e -- e2e/layout.spec.mjs` (PGlite :3998, seed `test-data/shop-copy.json`):
-**2 passed, 2 failed** — failures are Customers summary card alignment (`the four
-cards share one text origin`, `the digit is centred on its circle`), not
-sticky-result or cascade checks. Products sticky visibility at 1280px is deferred to
-Task 5 snapshot run per plan.
+**2 passed, 2 failed**. The failures are Customers summary card alignment (`the four
+cards share one text origin`, `the digit is centred on its circle`).
+
+**Those two failures predate the layering change.** Proven by control run: the
+layering wrapper was removed from `app/globals.css` in place (leaving every other
+byte identical), the same two tests failed with the same two assertions, and the
+wrapper was restored. So they are an existing Customers-panel issue, not a cascade
+regression, and this item does not own them. Products sticky visibility at 1280px is
+covered by Task 5's snapshot run.
