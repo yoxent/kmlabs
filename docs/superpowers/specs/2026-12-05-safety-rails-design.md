@@ -104,18 +104,33 @@ does not answer on stdout can wedge the shell tool.
 Every line below must be true, and each was checked by a command whose output you
 saw — not by reading the code back:
 
-- [ ] `npm test` green
-- [ ] `npm run guard:test` green, and it names **four** test files
-- [ ] Both new hooks are in `.cursor/hooks.json` under `beforeShellExecution` with
+- [x] `npm test` green
+- [x] `npm run guard:test` green, and it names **four** test files
+- [x] Both new hooks are in `.cursor/hooks.json` under `beforeShellExecution` with
       `"timeout": 10`, and `guard-live-db` + `guard-file-rewrite` are still there
-- [ ] Each new hook was **manually driven to `deny`** with the real historical command
+- [x] Each new hook was **manually driven to `deny`** with the real historical command
       and to `allow` with the safe alternative
-- [ ] `git status --porcelain` after `npm run pg:dev -- --fresh` shows no `node_modules` damage,
+- [x] `git status --porcelain` after a `--fresh` shows no `node_modules` damage,
       and `node -e "require.resolve('@next/env')"` succeeds
-- [ ] `e2e/cascade.spec.mjs` has the four-cell test and it was seen to fail when
+- [x] `e2e/cascade.spec.mjs` has the four-cell test and it was seen to fail when
       print-dark was broken
-- [ ] No `alwaysApply` value changed
-- [ ] `AGENTS.md`/rule edits committed **with** the hooks they describe, not after
+- [x] No `alwaysApply` value changed
+- [x] `AGENTS.md`/rule edits committed **with** the hooks they describe, not after
+
+Two of these were checked in a form that differs from the wording above, and the
+difference is the honest part:
+
+- **The `--fresh` check** ran as `node scripts/pglite-dev.mjs --fresh --dir
+  .pglite-freshprobe --port 3997`, not `npm run pg:dev -- --fresh`. A `pg:dev`
+  server was live on `.pglite-dev` at the time (still answering `401` on :3999), and
+  `--fresh` would have deleted that directory under the running server. Same script,
+  same `--fresh` branch, same junction. A marker file proved the delete branch ran.
+- **The four-cell test was seen to fail** by unwrapping the theme tokens from
+  `@layer base` in `styles/shadcn.css` — the change that shipped the original
+  regression — which produced `print-dark --foreground must match print-light`, then
+  passed again once restored.
+
+Result at commit `6912005`: 944 tests pass, 38 guard tests pass across four files.
 
 ---
 
