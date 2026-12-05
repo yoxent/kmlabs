@@ -74,7 +74,9 @@ test("ShopShell mounts ProductionPanel when production section", async () => {
 });
 
 test("production vanilla surface wrapper and react peel CSS", async () => {
-  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  const raw = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  /* Windows checkouts may store CRLF; compare on normalized newlines. */
+  const html = raw.replace(/\r\n/g, "\n");
   assert.match(html, /id="productionVanillaSurface"/);
   assert.match(html, /html\[data-production-react="1"\]\s*#productionVanillaSurface/);
   assert.match(html, /productionReactPeelActive/);

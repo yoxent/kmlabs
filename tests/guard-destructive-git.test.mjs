@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync, execSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,11 +23,38 @@ const HOOK = join(process.cwd(), ".cursor", "hooks", "guard-destructive-git.mjs"
    pass or fail depending on what someone happened to be editing. */
 function dirtyRepo() {
   const dir = mkdtempSync(join(tmpdir(), "kmlabs-guard-"));
-  execSync("git init -q && git config user.email t@t && git config user.name t", { cwd: dir });
+  const gitDir = join(dir, ".git");
+  /* Hooks dir lives outside the temp work tree so it does not show up as
+     untracked and keep the "clean tree" fixture dirty. */
+  const hooks = mkdtempSync(join(tmpdir(), "kmlabs-guard-hooks-"));
+  /* Pin GIT_DIR/GIT_WORK_TREE. Under a linked worktree, ambient GIT_* / -C
+     alone has rewritten this feature branch to a junk "init" commit twice. */
+  const env = { ...process.env, GIT_DIR: gitDir, GIT_WORK_TREE: dir };
+  delete env.GIT_COMMON_DIR;
+  delete env.GIT_INDEX_FILE;
+  delete env.GIT_OBJECT_DIRECTORY;
+  delete env.GIT_ALTERNATE_OBJECT_DIRECTORIES;
+  const git = (args) => {
+    const out = spawnSync("git", args, { encoding: "utf8", env, cwd: dir });
+    if (out.status !== 0) {
+      throw new Error((out.stderr || out.stdout || "git failed").trim());
+    }
+    return out;
+  };
+  git(["init", "-q"]);
+  const top = git(["rev-parse", "--show-toplevel"]).stdout.trim().replace(/\\/g, "/");
+  const want = dir.replace(/\\/g, "/");
+  if (top.toLowerCase() !== want.toLowerCase()) {
+    throw new Error("dirtyRepo toplevel mismatch: " + top + " !== " + want);
+  }
+  git(["config", "user.email", "t@t"]);
+  git(["config", "user.name", "t"]);
+  git(["config", "core.hooksPath", hooks]);
   writeFileSync(join(dir, "a.txt"), "one");
   mkdirSync(join(dir, "src"));
   writeFileSync(join(dir, "src", "b.ts"), "one");
-  execSync("git add -A && git commit -qm init", { cwd: dir });
+  git(["add", "-A"]);
+  git(["commit", "-qm", "init"]);
   writeFileSync(join(dir, "a.txt"), "changed");
   return dir;
 }
@@ -90,7 +117,15 @@ test("a clean tree allows everything", () => {
   /* Nothing is at risk when there is nothing uncommitted, so the guard stays out
      of the way — that is what keeps it switched on for the day it matters. */
   const cwd = dirtyRepo();
-  execSync("git checkout -- a.txt", { cwd });
+  const env = {
+    ...process.env,
+    GIT_DIR: join(cwd, ".git"),
+    GIT_WORK_TREE: cwd,
+  };
+  delete env.GIT_COMMON_DIR;
+  delete env.GIT_INDEX_FILE;
+  const out = spawnSync("git", ["checkout", "--", "a.txt"], { encoding: "utf8", env, cwd });
+  assert.equal(out.status, 0, out.stderr || out.stdout);
   assert.equal(readFileSync(join(cwd, "a.txt"), "utf8"), "one", "fixture must be clean");
   allowed("git checkout HEAD -- .", cwd, "nothing is at risk on a clean tree");
   allowed("git reset --hard", cwd, "nothing is at risk on a clean tree");
