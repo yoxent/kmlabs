@@ -3,19 +3,7 @@
   "hooks": {
     "beforeShellExecution": [
       {
-        "command": "node .cursor/hooks/guard-live-db.mjs",
-        "timeout": 10
-      },
-      {
-        "command": "node .cursor/hooks/guard-file-rewrite.mjs",
-        "timeout": 10
-      },
-      {
-        "command": "node .cursor/hooks/guard-destructive-git.mjs",
-        "timeout": 10
-      },
-      {
-        "command": "node .cursor/hooks/guard-junction-delete.mjs",
+        "command": "node .cursor/hooks/cursor-guards.mjs",
         "timeout": 10
       }
     ],

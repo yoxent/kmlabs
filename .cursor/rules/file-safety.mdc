@@ -69,14 +69,15 @@ you, that is the hook working.
 Deleting a directory that *contains* a junction was tested and does not follow the
 link (Node `fs.rm`, `Remove-Item -Recurse`, `cmd rmdir /s` all left the target
 intact). Deleting **the junction itself** with a trailing separator is the shape that
-has not been ruled out. Treat a recursive delete near a link as destructive until it
-has been:
+has not been ruled out:
 
     Remove-Item -Recurse -Force .pglite-probe     # suspected, not reproduced
 
-So: unlink first (`Remove-Item "<link>"` without `-Recurse`, or `fs.unlink`), then
-delete the directory. `guard-junction-delete.mjs` catches hand-run deletes and
-`pglite-dev.mjs --fresh` does it correctly at source.
+`guard-junction-delete.mjs` denies exactly that shape — any recursive delete whose
+target is the link, separator or not — and allows deleting the directory around it,
+which the experiments call safe. For the link itself, unlink first (`Remove-Item
+"<link>"` without `-Recurse`, or `fs.unlink`); `pglite-dev.mjs --fresh` does it
+correctly at source.
 
 If dependencies do go missing: `npm install`, then
 `node -e "require.resolve('@next/env')"` to confirm.

@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { assertRegistered } from "./guard-registration.mjs";
 
 /* The commit reminder runs on the `stop` event, so nobody ever sees it fire in a
    test run — and its whole value is that it is either timely or silent. Two
@@ -157,7 +158,7 @@ test("the reminder is registered on the stop event", () => {
   const commands = (config.hooks.stop || []).map((h) => h.command).join(" ");
   assert.match(commands, /commit-reminder\.mjs/, "the reminder must be wired to stop");
 
-  /* And the existing guard must survive the edit. */
-  const guard = (config.hooks.beforeShellExecution || []).map((h) => h.command).join(" ");
-  assert.match(guard, /guard-live-db\.mjs/, "the live-db guard must still be registered");
+  /* And the shell guards must survive the edit — the entry half of that is stated once,
+     in `guard-registration.mjs`, so this file does not name a guard or restate it. */
+  assertRegistered([]);
 });

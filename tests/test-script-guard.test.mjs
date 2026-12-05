@@ -19,6 +19,7 @@ import { readFile, readdir } from "node:fs/promises";
 
 const pkg = JSON.parse(await readFile("package.json", "utf8"));
 const script = pkg.scripts && pkg.scripts.test;
+const guardScript = pkg.scripts && pkg.scripts["guard:test"];
 
 test("the test script exists and is the thing that runs the suites", () => {
   assert.ok(script, "package.json has no scripts.test");
@@ -61,6 +62,42 @@ test("the test script names no file that is gone", async () => {
     ghosts,
     [],
     "the `test` script names files that do not exist, which fails the whole run:\n"
+      + ghosts.map((f) => `  ${f}`).join("\n"),
+  );
+});
+
+/* `guard:test` is the fast loop people run while editing a guard. It is hand-kept in
+   the same way `test` is, and nothing above looks at it: a guard test added to `test`
+   and forgotten in `guard:test` runs only in the slow suite, so the loop that exists
+   to catch a broken guard silently skips the new one. */
+
+test("every guard test on disk is named in the guard:test script", async () => {
+  const onDisk = (await readdir("tests"))
+    .filter((name) => /^guard-.*\.test\.mjs$/.test(name))
+    .map((name) => `tests/${name}`)
+    .sort();
+  const listed = [...new Set(listedIn(guardScript))].sort();
+  const missing = onDisk.filter((file) => !listed.includes(file));
+
+  assert.deepEqual(
+    missing,
+    [],
+    "these guard tests exist but are not in the `guard:test` script, so the fast guard loop never runs them:\n"
+      + missing.map((f) => `  ${f}`).join("\n")
+      + "\nAdd them to scripts[\"guard:test\"] in package.json.",
+  );
+});
+
+test("the guard:test script names no file that is gone", async () => {
+  const onDisk = new Set(
+    (await readdir("tests")).filter((name) => name.endsWith(".test.mjs")).map((name) => `tests/${name}`),
+  );
+  const ghosts = [...new Set(listedIn(guardScript))].filter((file) => !onDisk.has(file));
+
+  assert.deepEqual(
+    ghosts,
+    [],
+    "the `guard:test` script names files that do not exist, which fails that run:\n"
       + ghosts.map((f) => `  ${f}`).join("\n"),
   );
 });
