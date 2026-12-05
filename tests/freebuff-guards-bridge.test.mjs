@@ -95,7 +95,7 @@ test("an unreadable payload allows", () => {
   assert.equal(empty.status, 0);
 });
 
-test("every guard in the shared list exists and the runner can call it", () => {
+test("every guard file is listed, and every listed name is callable", () => {
   /* Compare the bridge's list against the DIRECTORY, not against a written-out
      list. An earlier version of this test hardcoded the four names it expected,
      so adding a fifth guard would leave it green while that guard — and only that
@@ -133,6 +133,39 @@ test("every guard in the shared list exists and the runner can call it", () => {
       `${name} is in the shared list but exports no judgeCommand, so the runner never calls it`,
     );
   }
+
+  /* Every `guard-*.mjs` beside the bridge is a candidate, whatever it exports. The export
+     is what a guard needs to be *called*, so inferring guard-ness from it was backwards:
+     a guard file written back to the old CLI shape dropped out of the comparison before
+     the comparison ran, and a new one left out of the shared list stayed invisible —
+     measured, that arrangement ran green with `.cursor/hooks/guard-probe.mjs`
+     (`process.exit(0)`, no export) sitting unlisted beside the four real guards.
+
+     Files in the directory that share the prefix but are not rules must be named here.
+     Two members, and the second one is not a choice: `guard-host.mjs` holds the shared
+     list itself, so requiring it to be listed would be asking the list to name the list.
+     `guard-runner.mjs` is the worker the host spawns. Both carry the prefix because they
+     are part of the guard machinery rather than rules in it. Adding a third entry is a
+     deliberate edit, visible in a diff, and it can only ever hide a file someone chose
+     to exempt under its real name. */
+  const NOT_GUARDS = new Set(["guard-host.mjs", "guard-runner.mjs"]);
+  const candidates = readdirSync(join(REPO, ".cursor", "hooks"))
+    .filter((name) => /^guard-.*\.mjs$/.test(name))
+    .sort();
+  for (const exempt of NOT_GUARDS) {
+    assert.ok(
+      candidates.includes(exempt),
+      `${exempt} is exempted here but no longer exists; drop it from NOT_GUARDS`,
+    );
+  }
+  const unlisted = candidates.filter((name) => !listed.includes(name) && !NOT_GUARDS.has(name));
+  assert.deepEqual(
+    unlisted,
+    [],
+    "these guard-*.mjs files are beside the bridge, are not in the shared list, and are not\n"
+      + "the worker: they run under neither host, and the suite would otherwise be green:\n  "
+      + unlisted.join("\n  "),
+  );
 });
 
 /* Whether a hook file may exist is now a property of the directory, not of one filter.
@@ -140,14 +173,19 @@ test("every guard in the shared list exists and the runner can call it", () => {
    in the old CLI shape exports no `judgeCommand`, so it was dropped from the comparison
    before the comparison ran, and a new guard left out of the shared list stayed invisible.
 
-   So: a file is accounted for when something can reach it — a command in
-   `.cursor/hooks.json`, the README block that arms the other harnesses, or a sibling
-   that imports or spawns it by name. Anything else is dead or unregistered.
+   So the rule is two-directional and it walks rather than looks:
+     - every `.mjs` a command in `.cursor/hooks.json` names must exist, or that hook is
+       a command line pointing at nothing;
+     - every `.mjs` in the directory must be REACHABLE from those entry points by
+       following sibling references — quoted `"./x.mjs"` and `"x.mjs"` literals, which
+       is how the guards are named in the shared list and how the host spawns the runner
+       by path (`new URL("./guard-runner.mjs", import.meta.url)`). A file that only two
+       other unreachable files mention is not reachable.
 
-   Limit worth naming: one hop, not a closure. Two mutually-referencing files that
-   nothing runs would pass. The failure this exists to catch — a file nobody mentions at
-   all — is caught, and the closure would cost a walk for a case no edit has produced. */
-test("every hook file is registered or imported by a sibling", () => {
+   The README's arming block is the root for the Freebuff adapter: that file is
+   registered in `~/.agents/hooks.json`, outside the repo, and `npm run hooks:check`
+   already treats the block as the record of it. */
+test("every hook entry point exists and every hook file is reachable from one", () => {
   const DIR = join(REPO, ".cursor", "hooks");
   /* A leading dot marks data kept beside the hooks rather than a hook: `.bench-floor.mjs`
      is a recorded baseline the bench writes. Nothing runs it, and it is not a rule —
@@ -157,6 +195,7 @@ test("every hook file is registered or imported by a sibling", () => {
 
   const config = JSON.parse(readFileSync(join(REPO, ".cursor", "hooks.json"), "utf8"));
   const registered = new Set();
+  const namedInConfig = new Set();
   for (const groups of Object.values(config.hooks || {})) {
     for (const group of groups) {
       /* Two shapes in the wild: Cursor's `{command}` entries and Claude Code's
@@ -165,7 +204,10 @@ test("every hook file is registered or imported by a sibling", () => {
         ? group.hooks.map((hook) => String((hook && hook.command) || ""))
         : [String((group && group.command) || "")];
       for (const command of commands) {
-        for (const match of command.matchAll(/[A-Za-z0-9._-]+\.mjs/g)) registered.add(match[0]);
+        for (const match of command.matchAll(/[A-Za-z0-9._-]+\.mjs/g)) {
+          namedInConfig.add(match[0]);
+          registered.add(match[0]);
+        }
       }
     }
   }
@@ -176,22 +218,59 @@ test("every hook file is registered or imported by a sibling", () => {
     registered.add(match[0]);
   }
 
-  const orphans = files.filter((name) => {
-    if (registered.has(name)) return false;
-    const literal = new RegExp("[\"'`](?:\\./)?" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[\"'`]");
-    return !files.some((sibling) => {
-      if (sibling === name) return false;
-      /* A quoted literal or a `./` path — something that would load the file. A name in
-         prose is not a reference, so a bare substring is deliberately not enough. */
-      return literal.test(readFileSync(join(DIR, sibling), "utf8"));
-    });
-  });
-
+  /* A command naming a file that is not there is a hook that silently never runs. */
+  const missing = [...namedInConfig].sort().filter((name) => !files.includes(name));
   assert.deepEqual(
-    orphans,
+    missing,
     [],
-    "these files sit in .cursor/hooks but nothing runs or imports them, so they are dead or unregistered:\n"
-      + orphans.map((name) => `  ${name}`).join("\n"),
+    "`.cursor/hooks.json` runs these files, which are not in .cursor/hooks/:\n"
+      + missing.map((name) => `  ${name}`).join("\n"),
+  );
+
+  /* Edges are two things, both of which actually load or run a file:
+       - a `./` path in a literal — `import … from "./guard-host.mjs"`, or the runner the
+         host spawns by path in `new URL("./guard-runner.mjs", import.meta.url)`;
+       - membership of the shared `GUARDS` array, which is how the host hands a guard's
+         file name to the worker.
+     A bare quoted name is deliberately NOT an edge on its own: `guard-host.mjs` also
+     writes `"guard-runner.mjs"` into a log label, and counting that as a reference let a
+     file stay "reachable" after every real path to it was renamed. Measured: with the
+     worker's `./` paths renamed away, the bare label alone kept it in the reached set. */
+  const host = readFileSync(join(DIR, "guard-host.mjs"), "utf8");
+  const roster = host.match(/export const GUARDS = \[([\s\S]*?)\];/);
+  const rosterNames = roster ? [...roster[1].matchAll(/"([^"]+\.mjs)"/g)].map((m) => m[1]) : [];
+  const pathFor = (name) =>
+    new RegExp("[\"'`]\\./" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[\"'`]");
+  const edges = new Map(
+    files.map((name) => {
+      const source = readFileSync(join(DIR, name), "utf8");
+      const next = files.filter(
+        (sibling) => sibling !== name && pathFor(sibling).test(source),
+      );
+      for (const listed of rosterNames) {
+        if (name === "guard-host.mjs" && files.includes(listed) && !next.includes(listed)) next.push(listed);
+      }
+      return [name, next];
+    }),
+  );
+
+  /* Breadth-first from the roots, so reachability means what it says: a file two
+     unreachable files mention is still unreachable, and a cycle cannot bootstrap itself. */
+  const reached = new Set();
+  const queue = [...registered].filter((name) => files.includes(name));
+  while (queue.length) {
+    const name = queue.shift();
+    if (reached.has(name)) continue;
+    reached.add(name);
+    for (const next of edges.get(name) || []) if (!reached.has(next)) queue.push(next);
+  }
+
+  const unreachable = files.filter((name) => !reached.has(name));
+  assert.deepEqual(
+    unreachable,
+    [],
+    "these files sit in .cursor/hooks but no entry point reaches them, so nothing runs them:\n"
+      + unreachable.map((name) => `  ${name}`).join("\n"),
   );
 });
 
