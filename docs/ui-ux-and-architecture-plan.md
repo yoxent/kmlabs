@@ -5,14 +5,16 @@
 | | |
 |---|---|
 | Created | 2026-11-29 |
-| Remeasure | 2026-12-02 `f3e9b4c` → `f5b4ec3` |
-| Roadmap rev | **2026-12-03** |
-| Status | P0–1 + P2 steps **1–7a done** + **soft-C done** + **hard-C Customers peel done**; d3=unbundled; d5=**A→soft-C→hard-C**; **NEXT=further hard-C peels** |
-| Specs | `docs/superpowers/specs/2026-12-03-hard-c-view-model-react-design.md` |
-| Last plan | `docs/superpowers/plans/2026-12-03-hard-c-customers.md` |
+| Last rev | **2026-12-05** (safety rails landed) |
+| Status | **Roadmap complete.** All stages, all Phase 2 steps, all seven peels, #8 renderer, typography/cascade, payment ledger, safety rails — done. Open: only optional Inventory / #9 bundle, plus recorded e2e debt |
+| Specs | `docs/superpowers/specs/2026-12-05-safety-rails-design.md` (built) · prior: typography-cascade, quote-renderer |
+| Last plan | `docs/superpowers/plans/2026-12-05-safety-rails.md` |
 | History | `docs/ui-ux-and-architecture-plan.history.md` |
 
-**NEXT:** Further **hard-C** peels as needed (same **view-model + React dumb UI** pattern; Customers proved it). Soft-C shell hosts the blob.
+**NEXT:** nothing required on this roadmap. The safety rails plan
+(`docs/superpowers/plans/2026-12-05-safety-rails.md`) is built — four shell guards
+replace the prose rules they duplicate. Otherwise optional: **Inventory**
+(greenfield Orbyn-style stock module) and/or **#9 bundle**.
 
 ---
 
@@ -20,13 +22,11 @@
 
 | # | Item | Notes |
 |---|---|---|
-| ~~7a~~ | ~~Rate-slot UI~~ | **Done 2026-12-03.** `lib/view-rate-slots.mjs` / `createRateSlotUi`. Spec/plan under `docs/superpowers/`. |
-| ~~soft-C~~ | ~~Orbyn shell~~ | **Done 2026-12-03.** `(shop)` layout + sidebar/header; `ShopUI` once; `__kmlabsShop` bridge; `#tabbarShell` + vanilla `header.topbar` hidden. |
-| ~~hard-C Customers~~ | ~~First peel~~ | **Done 2026-12-03.** `lib/view-customers.mjs` + `CustomersPanel`; bridge `getView`/`subscribeView`; vanilla `#panel-customers` surface hidden when React active. Demand/cost modals stay blob. |
-| hard-C | Further section peels | **Next** when justified. Pattern: pure view-model → serialisable snapshot; React paints + intents; blob owns effects. Inventory can join. |
-| e2e | Sparse flows | Path+`setTab` smoke exists; quotation/customers smokes thin; broader flows sparse. |
-| 8 | Quote renderer | `wireQuote`~726 + `drawQuoteCanvas`~457; parity tests; **last**. |
+| e2e | Sparse flows | Path+`setTab` smoke exists; quotation/customers smokes thin; broader flows sparse. Current as of 2026-12-05: `smoke.spec.mjs -g "section URLs"` **9/9** (peel-aware section helpers) and `layout.spec.mjs` **4/4** (card origin, digit centring). Measurement narrative, traps and the remaining limits: `docs/ui-ux-and-architecture-plan.history.md` → *Customers summary layout spec*. |
 | 9 | Bundle | Optional; only if module count hurts. |
+
+Done items (7a, soft-C, hard-C peels, #8 quote renderer, typography/cascade, payment
+ledger) moved to `docs/ui-ux-and-architecture-plan.history.md`.
 
 ---
 
@@ -44,34 +44,27 @@
 
 ## Roadmap
 
-| Stage | What | Status |
-|---|---|---|
-| A | History sync; same markup per `/{section}` | **done** |
-| 7a | `view-rate-slots` / `createRateSlotUi` | **done** |
-| soft-C | Orbyn React layout mounts blob | **done 2026-12-03** |
-| hard-C | Peel one section at a time | **in progress** — Customers **done 2026-12-03**; next peel TBD |
-| Look | Chrome matches Orbyn shape (floating sidebar brand row, `h-16` header w/ Order form + theme); panel restyle later as needed | chrome **done 2026-12-03**; panels later |
+Complete. Stage A → 7a → soft-C → hard-C (7 peels) → #8 renderer → Look chrome →
+typography/cascade. Per-stage detail: `docs/ui-ux-and-architecture-plan.history.md`.
 
-**Why soft-C:** vanilla `view-*`×7 then React under Orbyn = double tax. Soft-C = chrome early; peels when justified. Soft-C ≠ reimplement costing.
+**Why soft-C won:** vanilla `view-*`×7 then React under Orbyn = double tax. Soft-C =
+chrome early; peels when justified. Soft-C ≠ reimplement costing. That decision is
+still the rule for any future section: view-model snapshot + dumb React UI under the
+soft-C shell, blob keeps intents/effects.
 
 ---
 
 ## Phase 2 extract table
 
-| # | Step | Risk | Status |
-|---|---|---|---|
-| 1 | `lib/dom.mjs` | VL | done |
-| 2 | Serve `shop-model` unbundled | L | done |
-| 3 | `presentation-state.mjs` | L | done |
-| 4 | `domain-*` (8 modules) | M | done |
-| 5 | `commit(mutate?)` | M | done |
-| 6 | `lib/sync.mjs` `createSync` | L | done |
-| 7a | `view-rate-slots` Approach1 | M | **done 2026-12-03** |
-| 7b | All-tabs vanilla `view/` before C | — | **dropped 2026-12-03** |
-| 8 | One quote renderer | H | later |
-| 9 | Bundle | L | optional |
+Steps 1–8 **all done** (7b dropped, 9 optional). The module seams they created are
+described under *Architecture facts* below; the dated per-step log is in the history
+file.
 
-Do not reorder 1–3.
+Do not reorder 1–3. *Why:* `dom.mjs` had to exist before modules could import
+formatters, `shop-model` had to be served unbundled before anything could import it
+in the browser, and `presentation-state` sits between them.
+
+---
 
 ---
 
@@ -119,6 +112,7 @@ Do not reorder 1–3.
 | Trap | Rule |
 |---|---|
 | Live DB | Never; `pg:dev` `:3999` code `test`. Real orders ⇒ found `.env.local` |
+| Shop CSS layer | Sheet is in `@layer components` (prebuild). **Layer order beats specificity** — a plain utility already wins; never add `!` escapes. To beat a utility, move the rule into `@layer utilities` in `styles/shadcn.css`. Shell theme tokens sit in `@layer base` so the shop's print-dark override can win. Guard: `e2e/cascade.spec.mjs` |
 | PREBUILD | One list: `PREBUILD_MODULES` in `scripts/prebuild.mjs`; `PREBUILD_INPUTS` derived; watchers import it. Local copy → silent module 404. Guard: `tests/prebuild-sources.test.mjs` |
 | pg:dev edit | Watcher mirrors; check `↻`. Delete ⇒ `npm run pg:sync`. Cold: `pg:sync` + `buildApp()` |
 | Cost snapshot flake | Pin `storedAt(...)`; wall-clock `at` flakes |
@@ -130,18 +124,20 @@ Do not reorder 1–3.
 | `rateIsDirty` | Compare working vs **stored** slot, not last keystroke |
 | `syncFlushOnUnload` | Keep `baseRevision` **and** dirty flag |
 | a11y measure | Accessible name, not `textContent` / `aria-hidden` tips |
+| `[hidden]` on a `.btn` | Does nothing: `.btn{display:inline-flex}` beats the UA `display:none`. Needs an id/class-scoped `[hidden]` rule beside it |
+| Rate-tab peel | Portal into the section under `#rateHeader` (`#materialsReactHost`). Mounting in `app-main` puts Update below the table |
 
 ---
 
 ## Verify / resume
 
-1. This file only (not history); next=**further hard-C peels**
-2. `npm test` — re-derive pass count (don’t trust stale numbers)
-3. After routing/shell: `npm run e2e -- e2e/smoke.spec.mjs -g "section URLs"`
-4. Hook changes: `npm run guard:test` (was 10/10 @ 2026-12-02)
-5. `inspect-script`×3 need `npm run db:copy` if no `test-data/shop-copy.json`
+1. This file only (not history); roadmap complete — no queued work on this roadmap
+2. `npm test` — re-derive pass count (don't trust stale numbers)
+3. After routing/shell: `npm run e2e -- e2e/smoke.spec.mjs -g "section URLs"` — expect **9/9** (the peel-aware section helpers closed the five failures this step used to warn about; re-derive the number rather than trusting it)
+4. Hook changes: `npm run guard:test`. `guard-destructive-git` also refuses `git config` writes and `git init` whose cwd is inside this checkout, linked worktrees included — a worktree shares `.git/config`, and on 2026-12-05 a fixture command typed at the repo prompt set `core.bare = true`, after which every git command in the tree failed. Fixtures go under the system temp directory; `--get`/`--list` reads and `--global` writes still pass.
+5. `inspect-script`×3 skip without `test-data/shop-copy.json` (run `npm run db:copy` to run them) — `verify` stays green on a fresh clone
 
-**Baseline hold:** **763** (post hard-C Customers peel; was 749 soft-C → 742 step7a → … → 660 step3).
+**Baseline hold:** floor **957** at HEAD `95a054e`, counted from the files `scripts["test:unit"]` names — the 926, 944 and 951 recorded in the history file match the same count at their commits, so the method is consistent. Raise the floor when a commit adds tests. `npm test` prints the live count: never write that number here, it moves with every uncommitted test. **Below** the floor means a test file stopped running — `tests/test-script-guard.test.mjs` names any file on disk missing from `scripts["test:unit"]`. Per-run history lives in the history file, not here.
 
 ---
 

@@ -15,6 +15,18 @@ export type ShopNavItem = {
   icon: RemixiconComponentType;
 };
 
+export type ShopNavChild = {
+  id: string;
+  title: string;
+};
+
+/** Calculator craft rows under the nested sidebar parent (ids = calculator kinds). */
+export const CALCULATOR_NAV_CHILDREN: ShopNavChild[] = [
+  { id: "3d", title: "3D Printing" },
+  { id: "cricut", title: "Cricut" },
+  { id: "laser", title: "Laser" },
+];
+
 /** Labels match `TABS` in webapp/index.html; ids match Stage A section-path. */
 export const SHOP_NAV: ShopNavItem[] = [
   { id: "products", title: "Products", icon: RiBox3Line },

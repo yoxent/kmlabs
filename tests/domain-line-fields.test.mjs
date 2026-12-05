@@ -56,6 +56,20 @@ test("settleLineQty turns a blank box into one and trims colour ways", () => {
   assert.equal(l.qtyOverflow, undefined, "the allocation notice is cleared by a settled quantity");
 });
 
+test("settleLineQty increase does not auto-fill the last color set", () => {
+  const l = line({
+    qty: 3,
+    colorways: [
+      { id: "w1", qty: 1, colors: [] },
+      { id: "w2", qty: 2, colors: [] },
+    ],
+  });
+  settleLineQty(l, "4");
+  assert.equal(l.qty, 4);
+  assert.equal(l.colorways[0].qty, 1);
+  assert.equal(l.colorways[1].qty, 2, "raising line qty leaves the short for the shop to assign");
+});
+
 test("settleLineQty gives a blank or zero box one piece", () => {
   const blank = line({ qty: 9 });
   assert.equal(settleLineQty(blank, "").qty, 1);

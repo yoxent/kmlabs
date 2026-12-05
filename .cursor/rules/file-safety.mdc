@@ -54,8 +54,33 @@ Ask whether there is a way back. Uncommitted work means `git checkout` of that
 file is a bigger deletion. Check `git status` first; prefer `git diff` to see
 loss.
 
-Never run `git checkout -- .`, `git reset --hard`, or `git clean` on a tree with
-uncommitted changes you did not create.
+**Whole-tree destructive git is now blocked by a hook,** not by this note:
+`.cursor/hooks/guard-destructive-git.mjs` denies `git checkout -- .`,
+`git checkout HEAD -- .`, `git reset --hard`, `git clean` and `git stash drop`
+when the tree is dirty. Its deny message names the safe alternative (`git stash
+push -u`, or restore one file). If you are reading this because the hook stopped
+you, that is the hook working.
+
+## A junction is not a directory
+
+`scripts/pglite-dev.mjs` links `node_modules` into every `.pglite-*` copy with
+`symlink(..., "junction")`, and the same pattern breaks worktrees.
+
+Deleting a directory that *contains* a junction was tested and does not follow the
+link (Node `fs.rm`, `Remove-Item -Recurse`, `cmd rmdir /s` all left the target
+intact). Deleting **the junction itself** with a trailing separator is the shape that
+has not been ruled out:
+
+    Remove-Item -Recurse -Force .pglite-probe     # suspected, not reproduced
+
+`guard-junction-delete.mjs` denies exactly that shape — any recursive delete whose
+target is the link, separator or not — and allows deleting the directory around it,
+which the experiments call safe. For the link itself, unlink first (`Remove-Item
+"<link>"` without `-Recurse`, or `fs.unlink`); `pglite-dev.mjs --fresh` does it
+correctly at source.
+
+If dependencies do go missing: `npm install`, then
+`node -e "require.resolve('@next/env')"` to confirm.
 
 ## Recovering from a bad write
 

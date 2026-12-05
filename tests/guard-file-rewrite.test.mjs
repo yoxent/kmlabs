@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { assertRegistered } from "./guard-registration.mjs";
 
 /* This guard exists because a pipeline emptied `package.json`:
    `(Get-Content package.json -Raw) -replace ... | Set-Content package.json`.
@@ -45,6 +46,27 @@ test("a redirect onto the same file is blocked", () => {
   /* The case a pipe-shaped detector misses entirely: there is no pipe here. */
   denied(`Get-Content a.txt > a.txt`, "a single > empties the file first");
   denied(`Get-Content package.json > package.json`, "same shape, the file that was lost");
+  /* The target ends where the shell's separator begins. A regex taking `\S+` ate the
+     `;`, so `a.txt;` never matched the `a.txt` that was read and the truncation was
+     allowed - seen live through the installed Freebuff hook, not deduced. */
+  denied(`cat a.txt > a.txt; echo done`, "a trailing ; must not hide the target");
+  denied(`Get-Content a.txt > a.txt && echo done`, "so must &&");
+  denied(`Get-Content a.txt > a.txt | Out-Null`, "and a pipe");
+  /* Every redirect, not only the first. A safe `> b.txt` in front moved the real
+     collision out of the single match the guard looked at, and a command with no
+     pipe never reached the second branch, so it was allowed. */
+  denied(`echo x > b.txt && cat a.txt > a.txt`, "the second redirect truncates");
+  denied(`node build.mjs > out.log; Get-Content package.json > package.json`,
+    "a separator hides it the same way");
+});
+
+test("an extensionless file is still a path", () => {
+  /* The path token required a dot-plus-extension, so `Makefile` and `.gitignore` were
+     invisible to every rule here — the same truncation, one filename shape further out. */
+  denied(`cat Makefile > Makefile`, "no extension, same truncation");
+  denied(`type .gitignore > .gitignore`, "a dotfile without an extension");
+  allowed(`cat Makefile > Makefile.bak`, "writing elsewhere is the safe form");
+  allowed(`Get-Content .gitignore | Set-Content .gitignore.tmp`, "the staging pattern");
 });
 
 test("a different quoting or path style does not slip past", () => {
@@ -58,7 +80,14 @@ test("a different quoting or path style does not slip past", () => {
 test("writing to a different file is allowed", () => {
   allowed(`Get-Content a.json | Set-Content b.json`, "the correct pattern");
   allowed(`node scripts/verify.mjs > out.txt`, "a redirect elsewhere is ordinary work");
+  allowed(`node scripts/verify.mjs > out.txt; cat out.txt`, "a separator after a safe target changes nothing");
   allowed(`npm test 2>&1 > log.txt`, "logging is not a collision");
+  allowed(`echo x > b.txt && cat a.txt > c.txt`, "neither redirect rewrites what it reads");
+  /* Two redirects writing the SAME file is ordinary (`> log; echo done > log`). The
+     second redirect's target must not be counted as a path read before it — found by
+     probing a command that redirected to /dev/null twice and being refused. */
+  allowed(`echo a > log.txt; echo b > log.txt`, "writing twice is not reading");
+  allowed(`cmd > out.txt && echo done > out.txt`, "same, with &&");
 });
 
 test("the staging pattern is allowed, because it is the fix for the bug", () => {
@@ -93,10 +122,10 @@ test("an ordinary piped command from real work is allowed", () => {
 
 /* ---------------- registration ---------------- */
 
-test("the guard is registered alongside the live-database guard", () => {
-  const config = JSON.parse(readFileSync(join(process.cwd(), ".cursor", "hooks.json"), "utf8"));
-  const commands = (config.hooks.beforeShellExecution || []).map((h) => h.command).join(" ");
-  assert.match(commands, /guard-file-rewrite\.mjs/, "the rewrite guard must be registered");
-  /* Adding one must not remove the other. */
-  assert.match(commands, /guard-live-db\.mjs/, "the live-db guard must survive the edit");
+test("the guard is registered in the shared list", () => {
+  /* Stated once in `tests/guard-registration.mjs`: one entry runs the one runner, the
+     runner reads the shared list, and this guard's name is in it. Only its own name —
+     the sibling it used to name here is a second copy of the roster, and the copies
+     drifted apart; the complete comparison lives in `freebuff-guards-bridge.test.mjs`. */
+  assertRegistered(["guard-file-rewrite.mjs"]);
 });

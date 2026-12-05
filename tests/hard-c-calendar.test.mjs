@@ -1,0 +1,104 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+test("blob bridge exposes calendar view channel", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.match(html, /calendarView\s*\(/);
+  assert.match(html, /buildCalendarShopView/);
+  assert.match(html, /calendarReactPeelActive/);
+  assert.match(html, /shopViews\s*=\s*\{[^}]*calendar/);
+});
+
+test("blob bridge exposes calendar actions", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.match(html, /calendar:\s*\{/);
+  assert.match(html, /prevMonth:/);
+  assert.match(html, /nextMonth:/);
+  assert.match(html, /goToday:/);
+  assert.match(html, /peek:/);
+  assert.match(html, /openCalendarModal/);
+});
+
+test("DnD stays on the panel host for React remounts", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  const wire = html.indexOf("function wireCalendar");
+  assert.ok(wire >= 0);
+  const end = html.indexOf("\n  function ", wire + "function wireCalendar".length);
+  const body = html.slice(wire, end > wire ? end : wire + 12000);
+  assert.match(body, /panel\.addEventListener\("pointerdown"/);
+  assert.match(body, /panel\.addEventListener\("pointermove"/);
+  assert.match(body, /panel\.addEventListener\("pointerup"/);
+  assert.match(body, /panel\.addEventListener\("pointercancel"/);
+  assert.match(body, /panel\.addEventListener\("click"/);
+  assert.match(body, /syncCalendarGridEl/);
+  assert.doesNotMatch(body, /calEls\.grid\.addEventListener\("pointer(?:up|cancel)"/);
+});
+
+test("renderCalendar skips React notify while a drag is active", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  const fn = html.indexOf("function renderCalendar");
+  assert.ok(fn >= 0);
+  const end = html.indexOf("function calendarFocusable", fn);
+  const body = html.slice(fn, end > fn ? end : fn + 2500);
+  assert.match(body, /Do not notify React/);
+  const dragBlock = body.match(/if \(calDrag\.active\) \{[\s\S]*?\n    \}/);
+  assert.ok(dragBlock, "expected calDrag.active early-return block");
+  assert.doesNotMatch(dragBlock[0], /buildCalendarShopView/);
+  assert.doesNotMatch(dragBlock[0], /notifyShopView/);
+});
+
+test("KmlabsShopBridge types include calendar actions", async () => {
+  const src = await readFile(new URL("../components/shop/kmlabs-shop.ts", import.meta.url), "utf8");
+  assert.match(src, /calendar:\s*\{/);
+  assert.match(src, /prevMonth/);
+  assert.match(src, /goToday/);
+  assert.match(src, /peek/);
+});
+
+test("CalendarPanel portals into the section host with data-cal attrs", async () => {
+  const src = await readFile(new URL("../components/shop/calendar-panel.tsx", import.meta.url), "utf8");
+  assert.match(src, /createPortal/);
+  assert.match(src, /calendarReactHost/);
+  assert.match(src, /data-cal-quote/);
+  assert.match(src, /data-cal-kind/);
+  assert.match(src, /data-cal-date/);
+  assert.match(src, /data-cal-peek/);
+  assert.match(src, /data-cal-day/);
+});
+
+test("CalendarPanel does not paint blob DnD classes from the snapshot", async () => {
+  const src = await readFile(new URL("../components/shop/calendar-panel.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /snap\.dragActive/);
+  assert.doesNotMatch(src, /is-drop-ok|is-drop-hot|is-drop-no|is-drop-soon/);
+  assert.match(src, /className="cal-grid"/);
+});
+
+test("calendar bridge injects lineColorPieces for setKey tooltips", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  const build = html.indexOf("function buildCalendarShopView");
+  assert.ok(build >= 0);
+  const end = html.indexOf("function syncCalendarGridEl", build);
+  const body = html.slice(build, end > build ? end : build + 800);
+  assert.match(body, /lineColorPieces:\s*lineColorPieces/);
+});
+
+test("ShopShell mounts CalendarPanel when calendar section", async () => {
+  const src = await readFile(new URL("../components/shop/shop-shell.tsx", import.meta.url), "utf8");
+  assert.match(src, /CalendarPanel/);
+  assert.match(src, /calendarReact/);
+  assert.match(src, /dataset\.calendarReact/);
+});
+
+test("calendar vanilla surface wrapper and react peel CSS", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.match(html, /id="calendarVanillaSurface"/);
+  assert.match(html, /html\[data-calendar-react="1"\]\s*#calendarVanillaSurface/);
+  const host = html.indexOf('id="calendarReactHost"');
+  const surface = html.indexOf('id="calendarVanillaSurface"');
+  const grid = html.indexOf('id="calGrid"');
+  const overlay = html.indexOf('id="calOverlay"');
+  assert.ok(host >= 0 && surface > host, "react host sits above the vanilla surface");
+  assert.ok(grid > surface, "vanilla grid sits inside the surface");
+  assert.ok(overlay > surface, "peek modal stays outside the calendar surface");
+});

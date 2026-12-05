@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { GIT_ENV, scrubGitEnv } from "../scripts/verify.mjs";
 
 /* `npm run verify` is the gate a commit passes through, so the things worth pinning
    are the properties that make it trustworthy rather than the steps themselves:
@@ -66,6 +68,31 @@ test("the hook source lives in the repo, not only in .git/hooks", () => {
   assert.ok(existsSync("scripts/pre-commit.sh"), "scripts/pre-commit.sh must exist");
   assert.match(hook, /node scripts\/verify\.mjs/, "the hook runs verify");
   assert.match(hook, /--no-verify/, "the escape hatch is documented where it is used");
+});
+
+test("every step runs without this repository's git environment", () => {
+  /* git exports GIT_INDEX_FILE to a pre-commit hook, and GIT_DIR when the commit runs
+     in a linked worktree. Inherited by the suite, a fixture's `git add -A` wrote into
+     THIS repository's index: a commit built from it deleted all 277 files on
+     2026-12-05 (reset before it left the machine). Pinned at the child boundary,
+     because a source grep would keep passing if the variables were dropped then
+     re-added around the check. */
+  const dirty = { ...process.env, GIT_DIR: "C:/leak/.git", GIT_INDEX_FILE: "C:/leak/.git/index", KMLABS_KEEP: "yes" };
+  const env = scrubGitEnv(dirty);
+  for (const key of GIT_ENV) assert.equal(env[key], undefined, `${key} survived the scrub`);
+  assert.equal(env.KMLABS_KEEP, "yes", "the scrub removes git variables, not the environment");
+
+  const child = spawnSync(
+    process.execPath,
+    ["-e", "process.stdout.write(JSON.stringify([process.env.GIT_DIR ?? null, process.env.GIT_INDEX_FILE ?? null]))"],
+    { env, encoding: "utf8" },
+  );
+  assert.equal(child.status, 0);
+  assert.deepEqual(JSON.parse(child.stdout), [null, null], "a real child must not see them");
+
+  /* Every step hands that environment to its spawn; one left out would inherit the
+     hook's variables again. */
+  assert.equal((verify.match(/env: ENV/g) || []).length, 4, "a step spawns without the scrubbed env");
 });
 
 test("hooks:install is wired up", () => {

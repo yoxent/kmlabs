@@ -1,8 +1,16 @@
+export type AccessRole = "kmlabs" | "eddyb";
+export type CalculatorKind = "3d" | "cricut" | "laser";
+
 /** Bridge the React shell uses to talk to the vanilla shop blob. */
 export type KmlabsShopBridge = {
   requestSection: (id: string, trigger?: Element | null) => void;
   getSection: () => string | undefined;
   subscribe: (listener: (section: string) => void) => () => void;
+  getRole: () => AccessRole;
+  subscribeRole: (listener: (role: AccessRole) => void) => () => void;
+  getCalculatorKind: () => CalculatorKind;
+  subscribeCalculatorKind: (listener: (kind: CalculatorKind) => void) => () => void;
+  requestCalculatorKind: (kind: string, trigger?: Element | null) => void;
   /** True once the access gate has revealed #appRoot. */
   isUnlocked: () => boolean;
   subscribeUnlocked: (listener: (unlocked: boolean) => void) => () => void;
@@ -18,6 +26,134 @@ export type KmlabsShopBridge = {
     delete: (id: string) => void;
     openDemand: (trigger?: Element | null) => void;
     openCost: (trigger?: Element | null) => void;
+  };
+  production: {
+    setSearch: (text: string) => void;
+    setView: (view: string) => void;
+    setGroup: (group: string) => void;
+    setShowCompleted: (on: boolean) => void;
+    setSoonDays: (n: number) => void;
+    setSort: (key: string) => void;
+    setFold: (kind: string, key: string, open: boolean) => void;
+    setPrints: (printKeys: string[], ownerIds: string[], checked: boolean) => void;
+    setSetDate: (quoteId: string, printKeys: string[], value: string) => void;
+    setEntryDate: (quoteId: string, entryId: string, value: string) => void;
+    addLegacyDate: (quoteId: string) => void;
+    removeLegacyDate: (quoteId: string, entryId: string) => void;
+    setMinutes: (quoteId: string, entryId: string, value: string | number) => void;
+    setProdStatus: (quoteId: string, status: string) => void;
+    clearFocus: () => void;
+  };
+  materials: {
+    setSearch: (text: string) => void;
+    setSort: (key: string) => void;
+    add: () => void;
+    setField: (id: string, field: string, raw: string) => void;
+    blurField: (id: string, field: string) => void;
+    setEditing: (id: string) => void;
+    setOpen: (id: string, open: boolean) => void;
+    remove: (id: string, trigger?: Element | null) => void;
+    openColor: (materialId: string, colorId: string, trigger?: Element | null) => void;
+    removeColor: (materialId: string, colorId: string) => void;
+    clearSelectName: () => void;
+  };
+  products: {
+    setSearch: (text: string) => void;
+    toggleSort: () => void;
+    toggleFoldAll: () => void;
+    setOpen: (id: string, open: boolean) => void;
+    add: () => void;
+    duplicate: (id: string) => void;
+    remove: (id: string, trigger?: Element | null) => void;
+    copyQuote: (id: string) => void;
+    setField: (path: string, raw: string) => void;
+    addOther: (productId: string) => void;
+    removeOther: (productId: string, lineId: string) => void;
+    addLine: (productId: string) => void;
+    removeLine: (
+      productId: string,
+      reqId: string | null,
+      partId: string | null,
+      index: number,
+      trigger?: Element | null,
+    ) => void;
+    moveLine: (productId: string, index: number, dir: number) => void;
+    clearSelectName: () => void;
+    setTextsOpen: (open: boolean) => void;
+    setTextDraft: (text: string) => void;
+    addText: () => void;
+    setText: (id: string, text: string) => void;
+    removeText: (id: string) => void;
+  };
+  calculator: {
+    setPanelOpen: (id: string, open: boolean) => void;
+    setField: (key: string, raw: string) => void;
+    blurField: (key: string) => void;
+    setPrinterOpen: (id: string, open: boolean) => void;
+    setPrinterField: (id: string, field: string, raw: string) => void;
+    blurPrinterField: (id: string, field: string) => void;
+    addPrinter: () => void;
+    removePrinter: (id: string, trigger?: Element | null) => void;
+    clearSelectPrinterName: () => void;
+  };
+  calendar: {
+    prevMonth: () => void;
+    nextMonth: () => void;
+    goToday: () => void;
+    peek: (quoteId: string, kind: string, trigger?: Element | null) => void;
+  };
+  quotation: {
+    refresh: () => void;
+    newQuote: () => void;
+    saveQuote: () => void;
+    setRateSet: (id: string) => void;
+    previewImage: () => void;
+    copyImage: () => void;
+    downloadPng: () => void;
+    printPdf: () => void;
+    setField: (key: string, raw: string) => void;
+    setFold: (name: string, open: boolean) => void;
+    setStatus: (kind: string, value: string) => void;
+    setStatusDate: (kind: string, value: string) => void;
+    setDownPaymentDue: (raw: string) => void;
+    addPayment: () => void;
+    removePayment: (id: string) => void;
+    setPayment: (id: string, field: string, raw: string) => void;
+    setPaymentFocus: (on: boolean) => void;
+    setSocial: (index: number, field: string, raw: string) => void;
+    addSocial: () => void;
+    openSavedPicker: () => void;
+    closeSavedPicker: (restore?: boolean) => void;
+    setSavedSearch: (text: string) => void;
+    moveSavedPick: (delta: number) => void;
+    pickSaved: (id?: string) => void;
+    deleteSaved: () => void;
+    addLine: () => void;
+    removeLine: (id: string) => void;
+    setLineOpen: (id: string, open: boolean) => void;
+    setLineField: (id: string, field: string, raw: string) => void;
+    openProductPick: (lineId: string) => void;
+    setProductSearch: (lineId: string, text: string) => void;
+    moveProductPick: (delta: number) => void;
+    pickProduct: (lineId: string, productId?: string) => void;
+    setProductPickFocus: (on: boolean) => void;
+    setLineColorsOpen: (lineId: string, open: boolean) => void;
+    setLinePrintOpen: (lineId: string, open: boolean) => void;
+    setPrintText: (lineId: string, partName: string, raw: string) => void;
+    setPrintPreset: (lineId: string, partName: string, presetId: string) => void;
+    openLineColor: (
+      lineId: string,
+      partKey: string,
+      wayId?: string,
+      trigger?: Element | null,
+    ) => void;
+    openLineColors: (lineId: string, trigger?: Element | null) => void;
+    addColorway: (lineId: string) => void;
+    removeColorway: (lineId: string, wayId: string) => void;
+    setColorwayQty: (lineId: string, wayId: string, raw: string) => void;
+    addSpecial: () => void;
+    setSpecial: (id: string, field: string, raw: string) => void;
+    setPreviewFlag: (key: string, on: boolean) => void;
   };
 };
 

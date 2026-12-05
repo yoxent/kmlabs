@@ -73,6 +73,7 @@ export const PREBUILD_MODULES = [
   "lib/shop-model.mjs",
   "lib/dom.mjs",
   "lib/section-path.mjs",
+  "lib/calculator-access.mjs",
   "lib/presentation-state.mjs",
   "lib/domain-schedule.mjs",
   "lib/domain-rate-slots.mjs",
@@ -85,6 +86,13 @@ export const PREBUILD_MODULES = [
   "lib/sync.mjs",
   "lib/view-rate-slots.mjs",
   "lib/view-customers.mjs",
+  "lib/view-production.mjs",
+  "lib/view-materials.mjs",
+  "lib/view-products.mjs",
+  "lib/view-calculator.mjs",
+  "lib/view-calendar.mjs",
+  "lib/view-quotation.mjs",
+  "lib/quote-renderer.mjs",
 ];
 
 /* Everything whose change makes the generated output stale: the markup, the
@@ -95,6 +103,15 @@ export const PREBUILD_INPUTS = [
   "styles/shadcn.css",
   ...PREBUILD_MODULES,
 ];
+
+/* The shop sheet is component CSS: it must beat `base` (preflight and element
+   defaults) and lose to `utilities` (the per-element `text-xs`, `px-0`, `h-7`
+   the React peels reach for). Unlayered, it beat both regardless of
+   specificity, which is why every peel carried `!` escapes.
+
+   Applied here rather than in webapp/index.html so the HTML keeps one plain
+   <style> block and stays the documented source of truth. */
+export const APP_CSS_LAYER = "components";
 
 /* Rebuilds the generated files from webapp/index.html in whatever directory this
    is run from. Exported so scripts/pglite-dev.mjs can regenerate the COPY after
@@ -121,12 +138,17 @@ if (!shell.includes(marker)) {
   console.error("prebuild: styles/shadcn.css is missing the app CSS marker");
   process.exit(1);
 }
-const css = shell.replace(marker, appCss.trim());
+/* A single wrapper around the whole payload, not a per-rule rewrite: nesting
+   depth, comments and the two depth-0 :root blocks are all preserved verbatim,
+   so no rule inside can be silently dropped by a parse-and-reserialise step. */
+const layered = "@layer " + APP_CSS_LAYER + " {\n" + appCss.trim() + "\n}";
+const css = shell.replace(marker, layered);
 const body = html.slice(bodyStart + "<body>".length, scriptStart).trim();
 const js = html.slice(scriptStart + "<script>".length, scriptEnd).trim() + "\n";
 const modelSource = await readFile("lib/shop-model.mjs", "utf8");
 const domSource = await readFile("lib/dom.mjs", "utf8");
 const sectionPathSource = await readFile("lib/section-path.mjs", "utf8");
+const calculatorAccessSource = await readFile("lib/calculator-access.mjs", "utf8");
 const presentationSource = await readFile("lib/presentation-state.mjs", "utf8");
 const domainScheduleSource = await readFile("lib/domain-schedule.mjs", "utf8");
 const domainRateSlotsSource = await readFile("lib/domain-rate-slots.mjs", "utf8");
@@ -139,9 +161,20 @@ const domainLineFieldsSource = await readFile("lib/domain-line-fields.mjs", "utf
 const syncSource = await readFile("lib/sync.mjs", "utf8");
 const viewRateSlotsSource = await readFile("lib/view-rate-slots.mjs", "utf8");
 const viewCustomersSource = await readFile("lib/view-customers.mjs", "utf8");
+const viewProductionSource = await readFile("lib/view-production.mjs", "utf8");
+const viewMaterialsSource = await readFile("lib/view-materials.mjs", "utf8");
+const viewProductsSource = await readFile("lib/view-products.mjs", "utf8");
+const viewCalculatorSource = await readFile("lib/view-calculator.mjs", "utf8");
+const viewCalendarSource = await readFile("lib/view-calendar.mjs", "utf8");
+const viewQuotationSource = await readFile("lib/view-quotation.mjs", "utf8");
+const quoteRendererSource = await readFile("lib/quote-renderer.mjs", "utf8");
 const modelHash = createHash("sha256").update(modelSource).digest("hex").slice(0, 12);
 const domHash = createHash("sha256").update(domSource).digest("hex").slice(0, 12);
 const sectionPathHash = createHash("sha256").update(sectionPathSource).digest("hex").slice(0, 12);
+const calculatorAccessHash = createHash("sha256")
+  .update(calculatorAccessSource)
+  .digest("hex")
+  .slice(0, 12);
 const presentationHash = createHash("sha256").update(presentationSource).digest("hex").slice(0, 12);
 const domainScheduleHash = createHash("sha256").update(domainScheduleSource).digest("hex").slice(0, 12);
 const domainRateSlotsHash = createHash("sha256").update(domainRateSlotsSource).digest("hex").slice(0, 12);
@@ -172,6 +205,13 @@ const domainLineFieldsHash = createHash("sha256")
 const syncHash = createHash("sha256").update(syncSource).digest("hex").slice(0, 12);
 const viewRateSlotsHash = createHash("sha256").update(viewRateSlotsSource).digest("hex").slice(0, 12);
 const viewCustomersHash = createHash("sha256").update(viewCustomersSource).digest("hex").slice(0, 12);
+const viewProductionHash = createHash("sha256").update(viewProductionSource).digest("hex").slice(0, 12);
+const viewMaterialsHash = createHash("sha256").update(viewMaterialsSource).digest("hex").slice(0, 12);
+const viewProductsHash = createHash("sha256").update(viewProductsSource).digest("hex").slice(0, 12);
+const viewCalculatorHash = createHash("sha256").update(viewCalculatorSource).digest("hex").slice(0, 12);
+const viewCalendarHash = createHash("sha256").update(viewCalendarSource).digest("hex").slice(0, 12);
+const viewQuotationHash = createHash("sha256").update(viewQuotationSource).digest("hex").slice(0, 12);
+const quoteRendererHash = createHash("sha256").update(quoteRendererSource).digest("hex").slice(0, 12);
 
 if (!js.includes("/* %%MODULE_IMPORTS%% */")) {
   console.error("prebuild: shop script is missing /* %%MODULE_IMPORTS%% */");
@@ -182,6 +222,11 @@ const imports =
   moduleImportBlock("/shop-model.mjs", modelHash, exportNames(modelSource)) +
   moduleImportBlock("/dom.mjs", domHash, exportNames(domSource)) +
   moduleImportBlock("/section-path.mjs", sectionPathHash, exportNames(sectionPathSource)) +
+  moduleImportBlock(
+    "/calculator-access.mjs",
+    calculatorAccessHash,
+    exportNames(calculatorAccessSource),
+  ) +
   moduleImportBlock("/presentation-state.mjs", presentationHash, exportNames(presentationSource)) +
   moduleImportBlock("/domain-schedule.mjs", domainScheduleHash, exportNames(domainScheduleSource)) +
   moduleImportBlock("/domain-rate-slots.mjs", domainRateSlotsHash, exportNames(domainRateSlotsSource)) +
@@ -217,7 +262,14 @@ const imports =
   ) +
   moduleImportBlock("/sync.mjs", syncHash, exportNames(syncSource)) +
   moduleImportBlock("/view-rate-slots.mjs", viewRateSlotsHash, exportNames(viewRateSlotsSource)) +
-  moduleImportBlock("/view-customers.mjs", viewCustomersHash, exportNames(viewCustomersSource));
+  moduleImportBlock("/view-customers.mjs", viewCustomersHash, exportNames(viewCustomersSource)) +
+  moduleImportBlock("/view-production.mjs", viewProductionHash, exportNames(viewProductionSource)) +
+  moduleImportBlock("/view-materials.mjs", viewMaterialsHash, exportNames(viewMaterialsSource)) +
+  moduleImportBlock("/view-products.mjs", viewProductsHash, exportNames(viewProductsSource)) +
+  moduleImportBlock("/view-calculator.mjs", viewCalculatorHash, exportNames(viewCalculatorSource)) +
+  moduleImportBlock("/view-calendar.mjs", viewCalendarHash, exportNames(viewCalendarSource)) +
+  moduleImportBlock("/view-quotation.mjs", viewQuotationHash, exportNames(viewQuotationSource)) +
+  moduleImportBlock("/quote-renderer.mjs", quoteRendererHash, exportNames(quoteRendererSource));
 
 const clientJs = js.replace("/* %%MODULE_IMPORTS%% */", imports);
 const version = createHash("sha256").update(clientJs).digest("hex").slice(0, 12);
@@ -228,6 +280,7 @@ await copyFile("assets/images/logo.png", "public/logo.png");
 await writeFile("public/shop-model.mjs", modelSource);
 await writeFile("public/dom.mjs", domSource);
 await writeFile("public/section-path.mjs", sectionPathSource);
+await writeFile("public/calculator-access.mjs", calculatorAccessSource);
 function rewriteShopModelImport(source, label) {
   const next = source.replace(
     /from\s+["']\.\/shop-model\.mjs["']/,
@@ -338,6 +391,141 @@ if (!viewCustomersPublic.includes("presentation-state.mjs?v=")) {
   process.exit(1);
 }
 await writeFile("public/view-customers.mjs", viewCustomersPublic);
+const viewProductionPublic = rewriteShopModelImport(viewProductionSource, "view-production.mjs")
+  .replace(
+    /from\s+["']\.\/dom\.mjs["']/,
+    `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
+  )
+  .replace(
+    /from\s+["']\.\/presentation-state\.mjs["']/,
+    `from ${JSON.stringify("./presentation-state.mjs?v=" + presentationHash)}`,
+  );
+if (!viewProductionPublic.includes("shop-model.mjs?v=")) {
+  console.error("prebuild: view-production.mjs must import ./shop-model.mjs");
+  process.exit(1);
+}
+if (!viewProductionPublic.includes("dom.mjs?v=")) {
+  console.error("prebuild: view-production.mjs must import ./dom.mjs");
+  process.exit(1);
+}
+if (!viewProductionPublic.includes("presentation-state.mjs?v=")) {
+  console.error("prebuild: view-production.mjs must import ./presentation-state.mjs");
+  process.exit(1);
+}
+await writeFile("public/view-production.mjs", viewProductionPublic);
+const viewMaterialsPublic = rewriteShopModelImport(viewMaterialsSource, "view-materials.mjs")
+  .replace(
+    /from\s+["']\.\/dom\.mjs["']/,
+    `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
+  )
+  .replace(
+    /from\s+["']\.\/presentation-state\.mjs["']/,
+    `from ${JSON.stringify("./presentation-state.mjs?v=" + presentationHash)}`,
+  );
+if (!viewMaterialsPublic.includes("shop-model.mjs?v=")) {
+  console.error("prebuild: view-materials.mjs must import ./shop-model.mjs");
+  process.exit(1);
+}
+if (!viewMaterialsPublic.includes("dom.mjs?v=")) {
+  console.error("prebuild: view-materials.mjs must import ./dom.mjs");
+  process.exit(1);
+}
+if (!viewMaterialsPublic.includes("presentation-state.mjs?v=")) {
+  console.error("prebuild: view-materials.mjs must import ./presentation-state.mjs");
+  process.exit(1);
+}
+await writeFile("public/view-materials.mjs", viewMaterialsPublic);
+const viewProductsPublic = rewriteShopModelImport(viewProductsSource, "view-products.mjs")
+  .replace(
+    /from\s+["']\.\/dom\.mjs["']/,
+    `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
+  )
+  .replace(
+    /from\s+["']\.\/presentation-state\.mjs["']/,
+    `from ${JSON.stringify("./presentation-state.mjs?v=" + presentationHash)}`,
+  )
+  .replace(
+    /from\s+["']\.\/domain-products\.mjs["']/,
+    `from ${JSON.stringify("./domain-products.mjs?v=" + domainProductsHash)}`,
+  );
+if (!viewProductsPublic.includes("shop-model.mjs?v=")) {
+  console.error("prebuild: view-products.mjs must import ./shop-model.mjs");
+  process.exit(1);
+}
+if (!viewProductsPublic.includes("dom.mjs?v=")) {
+  console.error("prebuild: view-products.mjs must import ./dom.mjs");
+  process.exit(1);
+}
+if (!viewProductsPublic.includes("presentation-state.mjs?v=")) {
+  console.error("prebuild: view-products.mjs must import ./presentation-state.mjs");
+  process.exit(1);
+}
+if (!viewProductsPublic.includes("domain-products.mjs?v=")) {
+  console.error("prebuild: view-products.mjs must import ./domain-products.mjs");
+  process.exit(1);
+}
+await writeFile("public/view-products.mjs", viewProductsPublic);
+const viewCalculatorPublic = rewriteShopModelImport(viewCalculatorSource, "view-calculator.mjs").replace(
+  /from\s+["']\.\/dom\.mjs["']/,
+  `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
+);
+if (!viewCalculatorPublic.includes("shop-model.mjs?v=")) {
+  console.error("prebuild: view-calculator.mjs must import ./shop-model.mjs");
+  process.exit(1);
+}
+if (!viewCalculatorPublic.includes("dom.mjs?v=")) {
+  console.error("prebuild: view-calculator.mjs must import ./dom.mjs");
+  process.exit(1);
+}
+await writeFile("public/view-calculator.mjs", viewCalculatorPublic);
+const viewCalendarPublic = rewriteShopModelImport(viewCalendarSource, "view-calendar.mjs").replace(
+  /from\s+["']\.\/dom\.mjs["']/,
+  `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
+);
+if (!viewCalendarPublic.includes("shop-model.mjs?v=")) {
+  console.error("prebuild: view-calendar.mjs must import ./shop-model.mjs");
+  process.exit(1);
+}
+if (!viewCalendarPublic.includes("dom.mjs?v=")) {
+  console.error("prebuild: view-calendar.mjs must import ./dom.mjs");
+  process.exit(1);
+}
+await writeFile("public/view-calendar.mjs", viewCalendarPublic);
+const viewQuotationPublic = rewriteShopModelImport(viewQuotationSource, "view-quotation.mjs").replace(
+  /from\s+["']\.\/dom\.mjs["']/,
+  `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
+);
+if (!viewQuotationPublic.includes("shop-model.mjs?v=")) {
+  console.error("prebuild: view-quotation.mjs must import ./shop-model.mjs");
+  process.exit(1);
+}
+if (!viewQuotationPublic.includes("dom.mjs?v=")) {
+  console.error("prebuild: view-quotation.mjs must import ./dom.mjs");
+  process.exit(1);
+}
+await writeFile("public/view-quotation.mjs", viewQuotationPublic);
+const quoteRendererPublic = rewriteShopModelImport(quoteRendererSource, "quote-renderer.mjs")
+  .replace(
+    /from\s+["']\.\/dom\.mjs["']/,
+    `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
+  )
+  .replace(
+    /from\s+["']\.\/domain-colorways\.mjs["']/,
+    `from ${JSON.stringify("./domain-colorways.mjs?v=" + domainColorwaysHash)}`,
+  );
+if (!quoteRendererPublic.includes("shop-model.mjs?v=")) {
+  console.error("prebuild: quote-renderer.mjs must import ./shop-model.mjs");
+  process.exit(1);
+}
+if (!quoteRendererPublic.includes("dom.mjs?v=")) {
+  console.error("prebuild: quote-renderer.mjs must import ./dom.mjs");
+  process.exit(1);
+}
+if (!quoteRendererPublic.includes("domain-colorways.mjs?v=")) {
+  console.error("prebuild: quote-renderer.mjs must import ./domain-colorways.mjs");
+  process.exit(1);
+}
+await writeFile("public/quote-renderer.mjs", quoteRendererPublic);
 await writeFile("app/globals.css", css);
 await writeFile("public/kmlabs.js", clientJs);
 await writeFile(

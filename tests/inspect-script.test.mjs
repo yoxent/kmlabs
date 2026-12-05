@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
 
@@ -13,6 +14,15 @@ import { promisify } from "node:util";
    missing file, a file that is not a shop record, and an unknown command all have
    to fail loudly instead of printing an empty table that reads like a real
    answer. */
+
+/* Three cases read `test-data/shop-copy.json`, the gitignored copy `npm run db:copy`
+   writes from production. A fresh clone and the GitHub Actions runner have no copy, and
+   `scripts/verify.mjs` already treats that as "not a fault in the tree" when it skips
+   the reconcile step. Failing here instead made `verify` red on every push, so these
+   cases skip with the same note wherever the copy is absent and still run on every
+   machine that has done real work on the shop. */
+const COPY = "test-data/shop-copy.json";
+const NO_COPY = existsSync(COPY) ? false : `no ${COPY} — run \`npm run db:copy\` to run this`;
 
 const run = promisify(execFile);
 
@@ -36,7 +46,7 @@ test("the inspector is read-only by construction", async () => {
     "nothing is written");
 });
 
-test("reconcile passes on the copy, and exits zero", async () => {
+test("reconcile passes on the copy, and exits zero", { skip: NO_COPY }, async () => {
   const result = await inspect(["reconcile"]);
   assert.equal(result.code, 0, result.stderr);
   assert.match(result.stdout, /all checks pass/);
@@ -48,7 +58,7 @@ test("reconcile passes on the copy, and exits zero", async () => {
   assert.match(result.stdout, /sum of line costs = cost card/);
 });
 
-test("costs agrees with the summary it prints", async () => {
+test("costs agrees with the summary it prints", { skip: NO_COPY }, async () => {
   /* The category split and the card are computed two different ways in the
      script. They have to land on the same peso, or one of them is wrong. */
   const result = await inspect(["costs"]);
@@ -59,7 +69,7 @@ test("costs agrees with the summary it prints", async () => {
   assert.equal(sum[3], "match");
 });
 
-test("every line is accounted for by a known costing state", async () => {
+test("every line is accounted for by a known costing state", { skip: NO_COPY }, async () => {
   const result = await inspect(["lines"]);
   assert.equal(result.code, 0, result.stderr);
   const at = result.stdout.indexOf("COUNT BY COSTING STATE");

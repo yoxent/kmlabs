@@ -130,37 +130,215 @@ orders and a high revision. If the copy shows your real orders and revision, it
 found `.env.local`, and you are about to edit production. Check this before
 writing anything.
 
-### The guard
+### The guards
 
-`.cursor/hooks/guard-live-db.mjs` blocks shell commands that would write to the
-live shop: API writes on :3000, SQL mutations using `.env.local` credentials, and
-data-changing scripts run against it. Reads, `:3999`, `npm test`, and migrations
-pass through.
+Four rules run on every shell command, each from a failure that actually happened:
 
-**It needs no setup.** `beforeShellExecution` in `.cursor/hooks.json` runs it on
-every command Cursor issues, so `npm run pg:dev` neither starts it nor checks it.
+| Hook | What it blocks |
+|---|---|
+| `guard-live-db.mjs` | API writes on :3000, SQL mutations using `.env.local` credentials, data-changing scripts run against the live shop, `migrate` via npm, yarn or pnpm without `KMLABS_LIVE=1` |
+| `guard-file-rewrite.mjs` | a command that reads a file and writes it back through the same path |
+| `guard-destructive-git.mjs` | whole-tree `checkout`/`restore`/`reset --hard`/`clean`/`stash drop` while the tree is dirty |
+| `guard-junction-delete.mjs` | a recursive delete whose target is itself a junction or symlink |
 
-Its tests are part of `npm test`, and are the only thing to run when changing the
+All four allow reads, `:3999`, `npm test`, and migrations.
+
+`guard-destructive-git` also refuses `git config` writes and `git init` whose working
+directory is inside this checkout — the main tree or any linked worktree, because they
+share `.git/config`. On 2026-12-05 a fixture command typed at the repo prompt set
+`core.bare = true`, after which every git command in the tree failed with "this
+operation must be run in a work tree"; the same window left `user.email t@t` and a
+`[submodule]` section behind. Config **reads** (`--get`, `--list`, `--show-origin`) and
+`--global`/`--system` writes still pass, so a broken config can be diagnosed; fixture
+repos belong under the system temp directory. Driven before it was written: the hook
+returned `allow` for both `git config core.bare true` and `git init --bare` in this
+checkout.
+
+**Two hosts, one set of rules.** Under Cursor one entry runs all four:
+`beforeShellExecution` in `.cursor/hooks.json` starts `.cursor/hooks/cursor-guards.mjs`,
+which asks the judges in one process — 54 ms measured here on a quiet machine, against
+228 ms for four entries starting one file each. `npm run pg:dev` neither starts them nor
+checks them. An agent whose hooks are read somewhere else needs the adapter,
+`.cursor/hooks/freebuff-guards.mjs`: it reads Claude Code's `PreToolUse` payload, asks
+all four judges, and blocks with exit 2, whose
+stderr carries the guards' own "do this instead" text. Measured before the adapter
+existed, not assumed: in a temp directory `cat a.txt > a.txt` emptied the file and
+exited 0, which `guard-file-rewrite` exists to deny.
+
+Register that one with matcher **`Bash`**, Claude Code's name for the terminal tool.
+Freebuff also matches `Bash` to `process_start` (`CLAUDE_CODE_ALSO_MATCHES` in
+`common/src/desktop-cloud/hooks.ts`), so one entry covers a PTY command too — verified
+by driving a self-truncating `process_start` and watching it get blocked. The Freebuff
+name `run_terminal_command` covers only the terminal tool and leaves every PTY command
+unchecked with nothing to say so; `process_write` and `terminal_write` carry no command
+string, so there is nothing to judge in them. Hook input names the tool after the
+matcher, so a PTY command arrives as `tool_name: "Bash"` — which is why the adapter
+matches names, not Freebuff tool ids. It allows any command whose working directory is
+outside this repo, so another project is untouched.
+
+#### What a command costs
+
+Measured, not remembered. `scripts/bench-guards.mjs` prints one line per command and a
+mean of medians for four arms, interleaved run by run so machine load hits all of them:
+
+```powershell
+npm run bench:guards        # 9 runs per arm; -- 21 when the machine is busy
+```
+
+- **adapter** — the Freebuff hook, end to end
+- **floor** — the same file with the judges removed: Node plus reading the
+  payload, the part no guard change can shrink
+- **four spawns** — four guards started in turn, the shape both hosts used before they
+  ran the judges in one process
+- **cursor** — Cursor's single `beforeShellExecution` entry, end to end
+
+Recorded on 2026-12-05:
+
+```
+npm test                      adapter   85  floor   48  four spawns  208  cursor   49 ms
+git status --porcelain        adapter   89  floor   49  four spawns  206  cursor   51 ms
+cat README.md > README.md     adapter  107  floor   60  four spawns  270  cursor   63 ms
+mean of medians               adapter   93  floor   53  four spawns  228  cursor   54 ms
+the guards cost 41 ms over the floor
+```
+
+Read the ratio, not the absolute, and check the machine first: on a loaded one this
+script printed 106 ms for the adapter and 289 ms for four spawns. A bare `node -e 0`
+median of 42 ms is what marked the window above as quiet — the recorded run is the one
+taken there, at 21 runs per arm. The 307 ms this work started from was the same four
+spawns; roughly 40 ms of the adapter's 93 ms is the guards themselves, about 30 of that
+the worker that makes a hung judge interruptible and the rest the four judges.
+
+### Arming a new machine
+
+Registration is per machine: the entry lives in `~/.agents/hooks.json` (Settings →
+Hooks edits the same file), so a clone is armed for Cursor only and an unarmed machine
+looks identical to an armed one from inside `npm test`. On a machine with no hooks yet
+this is the whole file; paste it and change the one path:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node E:/Projects/Web/kmlabs/.cursor/hooks/freebuff-guards.mjs",
+            "timeout": 20,
+            "freebuffName": "kmlabs run_terminal_command"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+If the file already has entries, add this `PreToolUse` object to that array rather than
+replacing the file — once only, because a second copy asks all four guards twice per
+command. `command` must be absolute and point at your clone, since a relative path
+resolves against whatever directory the agent is in. Each guard exports
+`judgeCommand(command, cwd)` and runs as a CLI only when it is the program itself, which
+is what lets the adapter call the four rules instead of starting them; Cursor still
+starts the four files on its own. It calls them inside a worker
+(`.cursor/hooks/guard-runner.mjs`), because a judge that never returns cannot be timed
+out from the thread it blocks — a `setTimeout` there never fires. `timeout` is 20
+rather than Cursor's 10 because one command runs four guards plus a `git status`, about
+93 ms measured here on a quiet machine (307 ms while they were spawned one after
+another, 160 ms when spawned at once, 74 ms with the worker start taken out);
+`freebuffName` is only the label Settings lists the entry under.
+
+Then prove it is armed. Create `probe.txt` in the repo with any content
+(`Set-Content probe.txt probe`, or `echo probe > probe.txt`), then run
+`cat probe.txt > probe.txt`. It must be blocked. If it runs, the entry is not being
+read — and that probe is safe only because the guard it is testing does its job, which
+is why it was the shape measured to empty the file when the hook was missing. After a
+block, `probe.txt` still reads `probe`; delete it. `npm run hooks:check` answers the
+same question without the probe: it reads that file, and exits non-zero with this
+block when no entry runs this checkout's adapter.
+
+Cursor reads its own registry, `.cursor/hooks.json`, which ships with the repo — so
+nothing in `hooks:check` can tell you whether this machine loads it. Only a live
+command can, and it takes two. With `probe.txt` still holding `probe`, ask a Cursor
+agent to run `cat probe.txt > probe.txt`: it must be refused, and the file must still
+read `probe`. Then ask for `echo hooks-armed`: it must print. The pair is the point.
+A refusal on its own can also come from a hook that is broken and blocking everything,
+and an echo on its own proves only that the shell runs. If the truncation goes through,
+Cursor is not reading that file here — a syntax error in it, a path that does not
+resolve, or hooks switched off for the workspace — and every guard is decoration until
+that is fixed. Delete `probe.txt` when both halves behave.
+
+Their tests are part of `npm test`, and are the only thing to run when changing a
 hook:
 
 ```powershell
-npm run guard:test   # just the guard, for a faster loop
+npm run guard:test   # just the guards, for a faster loop
 ```
 
-They live in `tests/guard-live-db.test.mjs` and drive the real script through its
-real protocol, so a rule that stops matching fails the suite rather than leaving
-the shop quietly unprotected. A guard nobody would notice failing is worse than
-none, because it is trusted.
+They live in `tests/guard-*.test.mjs` and drive the real scripts through their real
+protocol, so a rule that stops matching fails the suite rather than leaving the shop
+quietly unprotected. A guard nobody would notice failing is worse than none, because
+it is trusted.
+
+### What they do not cover
+
+- **Typed PTY input.** The adapter judges the command that starts a terminal, not what
+  is typed into a running one: `process_write` and `terminal_write` carry text, not a
+  command. `process_start cmd` followed by typing is unchecked.
+- **The live-migration marker is text.** `KMLABS_LIVE=1` is matched in the command
+  string, so an agent that types the marker gets through. The rule reads command
+  position rather than any mention — `echo "npm run migrate"` and a `rg` for the
+  phrase pass — but it buys a deliberate act, not a permission check.
+- **`eval` is not read.** `eval "npm run migrate"` passes: `eval` takes no flag, and the
+  string it runs can be assembled at run time, so matching it would be guesswork.
+- **A script file is not opened.** `sh scripts/x.sh` passes whatever it contains: judging
+  it means reading arbitrary files at hook time, which this guard has never done.
+- **`node -e` is not parsed.** `node -e "…execSync('npm run migrate')"` passes: finding
+  the call means parsing JavaScript, and matching the phrase alone would refuse code that
+  only mentions it.
+- **Runner aliases are not followed.** `npx migrate` fetches a package rather than running
+  this repo's script, and `make migrate` needs a Makefile this repo does not have.
+- **Git status failures fail closed.** `guard-destructive-git` used to allow when it
+  could not read a tree; on 2026-12-05 `core.bare = true` on this checkout made
+  `git reset --hard` pass unguarded for exactly that reason. It now refuses when a
+  repository is present but `git status` fails, naming the config fix. With no
+  repository there, it still allows: nothing to protect, and git refuses by itself.
+  A guard that wedges the shell gets switched off, and then it guards nothing.
+- **A hung judge is cut off after 3 s.** Each judge's start resets the adapter's
+  deadline; an overrun terminates the worker and fails that judge and every one after it
+  open, the way a spawned guard was killed at 5 s. `KMLABS_GUARD_DEADLINE_MS` sets the
+  bound. A killed worker writes nothing itself, so the deadline writes the line: with
+  `KMLABS_GUARD_LOG` set it records the judge that was running, the deadline it was
+  given, and the judges after it that never got a turn. Without that variable the kill
+  is silent, like every other fail-open here.
+- **A crash fails open in Cursor as well.** Cursor blocks on exit 2, or on invalid JSON
+  from a hook that exits 0; a crash, a timeout, or any other exit code lets the command
+  run, and a hook that cannot be spawned counts as one of those. Its docs call this
+  fail-open default and offer `"failClosed": true` per entry to block on failure
+  instead. The reverse bites during debugging: a stray `console.log` in a guard prints
+  non-JSON and Cursor treats a permission hook's invalid output as a block.
+A fail-open is silent by design, which is why there is an opt-in log: set
+`KMLABS_GUARD_LOG` to a file path and every guard appends one JSON line per decision
+— verdict, guard, command, and the error when it was a crash rather than a rule. The
+adapter's deadline writes to the same file when it kills a judge, naming the rule and
+what never ran. Off unless set, and unwritable logging never changes a verdict.
 
 ## Database migrations
 
 ```powershell
-npm run migrate
+KMLABS_LIVE=1 npm run migrate
 ```
 
 Run this **only when you add a migration or pull one down** — not on every
 restart. Applied files are recorded in `schema_migrations` and skipped by name, so
 re-running is a no-op.
+
+The `KMLABS_LIVE=1` prefix is not decoration: this is the only command in the dev
+set that writes the live database, and `guard-live-db.mjs` refuses it without the
+marker, so an accidental run has to be typed twice before it can hurt anything. In
+PowerShell the marker is `$env:KMLABS_LIVE='1'; npm run migrate`.
 
 Use `npm run migrate` rather than `node scripts/migrate.mjs`: plain Node does not
 read `.env.local`, so the bare command finds no database and reports
@@ -173,7 +351,8 @@ the build instead of deploying code that expects a schema it does not have.
 
 ```powershell
 npm run typecheck            # 1s, 24 TypeScript files, zero dependencies
-npm test                     # every suite; prints how many it ran
+npm test                     # the gate: prebuild, typecheck, every suite, reconcile
+npm run test:unit            # just the suites; prints how many it ran
 node --test tests/shop-model.test.mjs   # one file, for a faster loop
 ```
 
@@ -189,8 +368,9 @@ string tests in `tests/ui-sorting-and-texts.test.mjs` read `webapp/index.html` a
 string and assert on selectors and on where a call sits, which catches a handler
 wired to the wrong moment but cannot catch how a page looks.
 
-**The `npm test` file list is hand-maintained.** A new `tests/*.test.mjs` that is
-not added to the `test` script in `package.json` never runs, and nothing says so.
+**The `test:unit` file list is hand-maintained.** A new `tests/*.test.mjs` that is
+not added to the `test:unit` script in `package.json` never runs, and nothing says so
+(`npm test` runs the gate, which reads that list).
 `node --test "tests/*.test.mjs"` picks them all up if that list ever gets ahead of
 the folder.
 
@@ -279,24 +459,35 @@ re-fetching and retrying). Everything else fails the test that caused it.
 
 ## Guarded against repeating a mistake
 
-Two rules in `.cursor/rules/` and one hook, each built from a failure that actually
-happened here rather than a hypothetical one:
+Three rules in `.cursor/rules/` and four hooks, each built from a failure that
+actually happened here rather than a hypothetical one:
 
 | Guard | What it prevents |
 |---|---|
 | `file-safety.mdc` | `(Get-Content x) \| Set-Content x` — truncates the file, and the `git checkout` that follows deletes a session's work |
 | `verify-by-artifact.mdc` | reporting a measurement that described the wrong thing: a hidden panel read as aligned, a fix measured by recomputing the fix |
-| `guard-file-rewrite.mjs` | the specific command, blocked deterministically before it runs |
+| `agent-rails.mdc` | running a destructive branch in the main tree, and junctioning `node_modules` into a worktree |
+| `guard-file-rewrite.mjs` | the truncating pipeline, blocked deterministically before it runs |
+| `guard-destructive-git.mjs` | `git checkout HEAD -- .` and its relatives on a dirty tree — the command that discarded uncommitted files here |
+| `guard-junction-delete.mjs` | a recursive delete of the link itself, the pattern that left `node_modules/@next/env` missing |
 
-Both rules are `alwaysApply: false`, so they load only when the work is relevant.
+The rules are `alwaysApply: false`, so they load only when the work is relevant.
 That matters: a rule appended to `AGENTS.md` is read on every session forever,
 whether or not it applies — which is the compounding cost that makes "learning
 systems" expensive.
 
+A rule that is never loaded guards nothing, which is why the mechanical bans are
+hooks: `file-safety.mdc` already forbade `git checkout -- .` and the agent ran it
+anyway. Decidable from a command string → hook. Needs taste → `AGENTS.md`. Needs a
+worked example → a rule file.
+
 **Every check here was deliberately broken once and watched to fail.** The rewrite
 guard was tested against the command that emptied `package.json` and against the
-`.tmp` pattern that is the correct fix; the measurement rule cites four reports that
-looked like results and were not.
+`.tmp` pattern that is the correct fix; every new hook here was driven to `deny` with
+the command it exists for and to `allow` with its own recommended alternative; the
+four-cell theme test was run against a build with the theme unlayered, and failed
+with `print-dark --foreground must match print-light` before passing on the restore.
+The measurement rule cites four reports that looked like results and were not.
 
 ## Keeping the docs true
 
@@ -361,9 +552,14 @@ index live in `.cursor/hooks/state/` (gitignored).
 ## Verifying before a commit
 
 ```powershell
-npm run verify          # prebuild + typecheck + tests + reconcile, about 2.5s
+npm test                # prebuild + typecheck + tests + reconcile
+npm run verify          # the same gate, under the name the hook and CI use
 npm run hooks:install   # make it run automatically before every commit
 ```
+
+The same gate runs on every push and pull request as the GitHub Actions check
+**`verify`** (workflow + job name). Put that exact name in a branch ruleset required
+status check.
 
 `verify` runs the four things that can be checked mechanically, cheapest first, and
 stops at the first failure so the output stays short:
@@ -376,7 +572,9 @@ stops at the first failure so the output stays short:
 | reconcile | the Customers cards still add up on real data | 0.1s |
 
 `reconcile` is skipped with a note when `test-data/shop-copy.json` is absent, because
-a fresh clone has not run `db:copy` and that is not a fault in the tree.
+a fresh clone has not run `db:copy` and that is not a fault in the tree. The three
+`inspect-script` cases that read the same file skip for the same reason, so a clone
+without the copy still gets a green gate.
 
 **The hook is one file, no dependency.** `npm run hooks:install` copies
 `scripts/pre-commit.sh` into `.git/hooks/pre-commit`. Husky solves a problem this

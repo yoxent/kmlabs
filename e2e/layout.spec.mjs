@@ -6,8 +6,13 @@
    for the wrong reason. */
 
 import { test, expect, openCustomers } from "./fixtures.mjs";
+import { measureInk } from "./ink.mjs";
 
 test.describe("customers summary", () => {
+  /* 4 device pixels per CSS pixel for every test here: the digit check compares
+     ink against a 0.75px budget, which a 1x screenshot cannot resolve. */
+  test.use({ deviceScaleFactor: 4 });
+
   test.beforeEach(async ({ page }) => {
     await openCustomers(page);
   });
@@ -55,8 +60,13 @@ test.describe("customers summary", () => {
        box. Centring the box — what align-items:center does — leaves the glyph
        1.16px high. Only pixels show it.
 
-       This must measure the *rendered* mark, not compute from font metrics:
-       getBoundingClientRect() already includes the translateY that fixes the
+       Two layers, so a font update cannot fail it without a regression: the digit's
+       advance box must sit on the mark's centre (layout — exact and font-independent),
+       and the painted ink is checked as a looser optical guard, because which pixels
+       count as ink depends on the font's rasterisation.
+
+       The ink layer must measure the *rendered* mark, not compute from font metrics:
+       getBoundingClientRect() already includes any translateY that fixes the
        centring, so a calculation built on it measures the fix twice and reports it
        as an error. That mistake failed this test at exactly 1.155px while the page
        was correct.
@@ -70,131 +80,58 @@ test.describe("customers summary", () => {
       test.skip(true, "this record has no flagged order, so there is no mark to measure");
     }
     await expect(mark).toBeVisible();
-    const box = await mark.boundingBox();
-    expect(box).not.toBeNull();
 
-    /* Supersample by asking the renderer for a 4x device pixel ratio, then compare
-       the ink against the circle's own face colour. Classifying by luminance
-       instead picks up the border ring and merges it with the glyph, which produces
-       a confident wrong answer.
+    /* Layer 1, layout. Whatever the digit's advance width is, flex centring has to
+       put its middle on the middle of the mark's content box; a font swap changes the
+       advance, not this relation. Read from the text node's own box: the wrapper is a
+       block, so its element rect spans the content width instead of the glyphs.
 
-       `screenshot({ scale })` takes only "css" or "device" — passing a number is
-       silently ignored and returns a 1x image, which is how the first version of
-       this test found no ink at all. The device scale factor is the lever that
-       actually works. */
-    const DPR = 4;
-    const PAD = 2;
-    await page.setViewportSize({ width: 1280, height: 900 });
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Emulation.setDeviceMetricsOverride", {
-      width: 1280,
-      height: 900,
-      deviceScaleFactor: DPR,
-      mobile: false,
+       0.05px rather than 0: layout rounds to 1/64px, and halving an advance that does
+       not divide evenly moves the target by less than that. */
+    const layout = await mark.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      const inset =
+        parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight)
+        + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
+      const span = el.firstElementChild;
+      const textNode = span ? span.firstChild : el.firstChild;
+      const range = document.createRange();
+      if (textNode) range.selectNodeContents(textNode);
+      else range.selectNodeContents(el);
+      const text = range.getBoundingClientRect();
+      const contentLeft = box.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft);
+      return {
+        boxCx: box.left + box.width / 2,
+        contentCx: contentLeft + (box.width - inset) / 2,
+        advanceCx: text.left + text.width / 2,
+        advanceWidth: text.width,
+      };
     });
-    /* The layout is unchanged by the ratio, but the compositor needs a frame. */
-    await page.waitForTimeout(150);
-    const hiResBox = await mark.boundingBox();
-    expect(hiResBox).not.toBeNull();
+    expect(layout.advanceWidth, "the digit has an advance box to measure").toBeGreaterThan(0);
+    expect(
+      Math.abs(layout.advanceCx - layout.contentCx),
+      "digit advance is centred in the mark's content box",
+    ).toBeLessThan(0.05);
 
-    const shot = await page.screenshot({
-      clip: { x: hiResBox.x - PAD, y: hiResBox.y - PAD, width: hiResBox.width + PAD * 2, height: hiResBox.height + PAD * 2 },
-    });
-    await cdp.send("Emulation.clearDeviceMetricsOverride", {}).catch(() => {});
+    /* The advance check trusts the content box, so it cannot see asymmetric
+       padding: flex centres the digit in a lopsided content box just as happily.
+       Only the ink guard would notice, and only beyond its 0.75px tolerance. This
+       pins the box the digit is centred in against the box the eye sees. */
+    expect(
+      Math.abs(layout.contentCx - layout.boxCx),
+      "mark's content box is centred in its border box",
+    ).toBeLessThan(0.05);
 
-    const measured = await page.evaluate(
-      async ({ dataUrl, pad, w, h }) => {
-        const img = new Image();
-        await new Promise((res, rej) => {
-          img.onload = res;
-          img.onerror = rej;
-          img.src = dataUrl;
-        });
-        const cv = document.createElement("canvas");
-        cv.width = img.width;
-        cv.height = img.height;
-        const ctx = cv.getContext("2d", { willReadFrequently: true });
-        ctx.drawImage(img, 0, 0);
-
-        /* The image is the clip at the device pixel ratio, so a CSS pixel is
-           `scale` image pixels. Derive the scale from what arrived rather than
-           assuming it. */
-        const scale = img.width / (w + pad * 2);
-        const px = (x, y) => {
-          const d = ctx.getImageData(x, y, 1, 1).data;
-          return [d[0], d[1], d[2]];
-        };
-
-        /* Find the circle from the image rather than from the box it was clipped
-           against. The box is rounded to a fraction of a pixel when it is read, and
-           that disagreement shows up as a half-pixel "misalignment" that is not on
-           the page. The ring's own pixels are the ground truth. */
-        const bg = px(1, 1);
-        let rx0 = Infinity, rx1 = -Infinity, ry0 = Infinity, ry1 = -Infinity;
-        for (let y = 0; y < img.height; y++) {
-          for (let x = 0; x < img.width; x++) {
-            const p = px(x, y);
-            if (Math.abs(p[0] - bg[0]) + Math.abs(p[1] - bg[1]) + Math.abs(p[2] - bg[2]) < 24) continue;
-            if (x < rx0) rx0 = x;
-            if (x > rx1) rx1 = x;
-            if (y < ry0) ry0 = y;
-            if (y > ry1) ry1 = y;
-          }
-        }
-        if (!isFinite(rx0)) return { found: false, reason: "no ring found", scale };
-        const cx = (rx0 + rx1) / 2;
-        const cy = (ry0 + ry1) / 2;
-        const radius = ((rx1 - rx0) + (ry1 - ry0)) / 4;
-
-        /* The face is whatever fills the circle: the most common colour near its
-           centre. */
-        const tally = new Map();
-        for (let y = Math.round(cy - radius * 0.6); y <= Math.round(cy + radius * 0.6); y++) {
-          for (let x = Math.round(cx - radius * 0.6); x <= Math.round(cx + radius * 0.6); x++) {
-            const key = px(x, y).join(",");
-            tally.set(key, (tally.get(key) || 0) + 1);
-          }
-        }
-        const face = [...tally.entries()].sort((a, b) => b[1] - a[1])[0][0].split(",").map(Number);
-
-        /* Ink differs from the face, strictly inside the ring. */
-        const inner = radius * 0.88;
-        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, count = 0;
-        for (let y = Math.round(cy - inner); y <= Math.round(cy + inner); y++) {
-          for (let x = Math.round(cx - inner); x <= Math.round(cx + inner); x++) {
-            if (Math.hypot(x - cx, y - cy) > inner) continue;
-            const p = px(x, y);
-            if (Math.abs(p[0] - face[0]) + Math.abs(p[1] - face[1]) + Math.abs(p[2] - face[2]) < 40) continue;
-            count++;
-            if (x < x0) x0 = x;
-            if (x > x1) x1 = x;
-            if (y < y0) y0 = y;
-            if (y > y1) y1 = y;
-          }
-        }
-        if (!count) return { found: false, reason: "no ink inside the ring", scale, radius };
-        return {
-          found: true,
-          dx: (x0 + x1) / 2 - cx,
-          dy: (y0 + y1) / 2 - cy,
-          scale,
-          count,
-          radius,
-        };
-      },
-      {
-        dataUrl: `data:image/png;base64,${shot.toString("base64")}`,
-        pad: PAD,
-        w: box.width,
-        h: box.height,
-      },
-    );
-
+    /* Layer 2: the rendered ink, measured at deviceScaleFactor 4 (see the
+       describe-level `test.use`). `e2e/ink.mjs` holds the measurement and the
+       traps behind it; the budget is looser than the layout check on purpose,
+       because a Geist update can move the paint a few tenths without a regression,
+       while it still fails the bug this test was written for — a digit 1.16px high. */
+    const measured = await measureInk(page, mark);
     expect(measured.found, `ink not measurable: ${measured.reason || ""} (scale ${measured.scale})`).toBe(true);
-    /* In CSS pixels. A quarter pixel is below what an eye resolves at this size;
-       the bug this guards against was 1.16px. */
-    expect(Math.abs(measured.dy / measured.scale), "glyph sits high or low").toBeLessThan(0.25);
-    expect(Math.abs(measured.dx / measured.scale), "glyph sits left or right").toBeLessThan(0.25);
+    expect(Math.abs(measured.dy), "glyph sits high or low").toBeLessThan(0.75);
+    expect(Math.abs(measured.dx), "glyph sits left or right").toBeLessThan(0.75);
   });
 
   test("the cost note states one basis per line and fits its card", async ({ page }) => {

@@ -5,7 +5,20 @@ import * as React from "react";
 import { AppHeader } from "@/components/shop/app-header";
 import { AppSidebar } from "@/components/shop/app-sidebar";
 import { CustomersPanel } from "@/components/shop/customers-panel";
-import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
+import { MaterialsPanel } from "@/components/shop/materials-panel";
+import { ProductionPanel } from "@/components/shop/production-panel";
+import { ProductsPanel } from "@/components/shop/products-panel";
+import { CalculatorPanel } from "@/components/shop/calculator-panel";
+import { CalculatorPlaceholderPanel } from "@/components/shop/calculator-placeholder-panel";
+import {
+  getKmlabsShop,
+  type AccessRole,
+  type CalculatorKind,
+} from "@/components/shop/kmlabs-shop";
+import { canAccessCalculatorKind } from "@/lib/calculator-access.mjs";
+import { CalendarPanel } from "@/components/shop/calendar-panel";
+import { QuotationPanel } from "@/components/shop/quotation-panel";
+import { bindAppearance } from "@/lib/appearance.mjs";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -68,10 +81,55 @@ function useShopSection() {
   return section;
 }
 
+function useCalculatorKind(): CalculatorKind {
+  const [kind, setKind] = React.useState<CalculatorKind>("3d");
+
+  React.useEffect(() => {
+    const shop = getKmlabsShop();
+    if (!shop?.getCalculatorKind) return;
+    setKind(shop.getCalculatorKind());
+    return shop.subscribeCalculatorKind?.(setKind);
+  }, []);
+
+  return kind;
+}
+
+function useShopRole(): AccessRole {
+  const [role, setRole] = React.useState<AccessRole>("kmlabs");
+
+  React.useEffect(() => {
+    const shop = getKmlabsShop();
+    if (!shop?.getRole) return;
+    setRole(shop.getRole());
+    return shop.subscribeRole?.(setRole);
+  }, []);
+
+  return role;
+}
+
 export function ShopShell({ children }: { children: React.ReactNode }) {
   const unlocked = useShopUnlocked();
   const section = useShopSection();
+  const calculatorKind = useCalculatorKind();
+  const role = useShopRole();
+
+  React.useEffect(() => bindAppearance(), []);
   const customersReact = unlocked && section === "customers";
+  const materialsReact = unlocked && section === "materials";
+  const productionReact = unlocked && section === "production";
+  const productsReact = unlocked && section === "products";
+  const calculatorReact =
+    unlocked &&
+    section === "calculator" &&
+    calculatorKind === "3d" &&
+    canAccessCalculatorKind(role, "3d");
+  const calculatorPlaceholder =
+    unlocked &&
+    section === "calculator" &&
+    (calculatorKind === "cricut" || calculatorKind === "laser") &&
+    canAccessCalculatorKind(role, calculatorKind);
+  const calendarReact = unlocked && section === "calendar";
+  const quotationReact = unlocked && section === "quotation";
 
   React.useEffect(() => {
     if (customersReact) {
@@ -84,6 +142,74 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
     };
   }, [customersReact]);
 
+  React.useEffect(() => {
+    if (materialsReact) {
+      document.documentElement.dataset.materialsReact = "1";
+    } else {
+      delete document.documentElement.dataset.materialsReact;
+    }
+    return () => {
+      delete document.documentElement.dataset.materialsReact;
+    };
+  }, [materialsReact]);
+
+  React.useEffect(() => {
+    if (productionReact) {
+      document.documentElement.dataset.productionReact = "1";
+    } else {
+      delete document.documentElement.dataset.productionReact;
+    }
+    return () => {
+      delete document.documentElement.dataset.productionReact;
+    };
+  }, [productionReact]);
+
+  React.useEffect(() => {
+    if (productsReact) {
+      document.documentElement.dataset.productsReact = "1";
+    } else {
+      delete document.documentElement.dataset.productsReact;
+    }
+    return () => {
+      delete document.documentElement.dataset.productsReact;
+    };
+  }, [productsReact]);
+
+  const calculatorReactLayer = calculatorReact || calculatorPlaceholder;
+
+  React.useEffect(() => {
+    if (calculatorReactLayer) {
+      document.documentElement.dataset.calculatorReact = "1";
+    } else {
+      delete document.documentElement.dataset.calculatorReact;
+    }
+    return () => {
+      delete document.documentElement.dataset.calculatorReact;
+    };
+  }, [calculatorReactLayer]);
+
+  React.useEffect(() => {
+    if (calendarReact) {
+      document.documentElement.dataset.calendarReact = "1";
+    } else {
+      delete document.documentElement.dataset.calendarReact;
+    }
+    return () => {
+      delete document.documentElement.dataset.calendarReact;
+    };
+  }, [calendarReact]);
+
+  React.useEffect(() => {
+    if (quotationReact) {
+      document.documentElement.dataset.quotationReact = "1";
+    } else {
+      delete document.documentElement.dataset.quotationReact;
+    }
+    return () => {
+      delete document.documentElement.dataset.quotationReact;
+    };
+  }, [quotationReact]);
+
   return (
     <TooltipProvider delay={0}>
       <SidebarProvider>
@@ -92,6 +218,17 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
           {unlocked ? <AppHeader /> : null}
           <div className="app-main min-w-0 flex-1 p-3 md:p-4">
             {customersReact ? <CustomersPanel /> : null}
+            {materialsReact ? <MaterialsPanel /> : null}
+            {productionReact ? <ProductionPanel /> : null}
+            {productsReact ? <ProductsPanel /> : null}
+            {calculatorReact ? <CalculatorPanel /> : null}
+            {calculatorPlaceholder ? (
+              <CalculatorPlaceholderPanel
+                title={calculatorKind === "cricut" ? "Cricut" : "Laser"}
+              />
+            ) : null}
+            {calendarReact ? <CalendarPanel /> : null}
+            {quotationReact ? <QuotationPanel /> : null}
             {children}
           </div>
         </SidebarInset>

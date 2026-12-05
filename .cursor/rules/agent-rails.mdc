@@ -1,0 +1,37 @@
+---
+description: >-
+  KMLabs agent rails — outer deterministic verify loop, complexity routing
+  (chore/bug/feature), sandbox by risk (pg:dev vs worktree). Use when
+  implementing, fixing bugs, peels, or choosing how hard to run an agent task.
+alwaysApply: false
+---
+
+# Agent rails (ADW mapped)
+
+Not a software factory. Three habits on Superpowers + KMLabs guards. Verify-first: no edits until go-ahead.
+
+## 1. Outer deterministic loop
+
+After authorized edits:
+1. Orchestrator runs `npm test` + project guards — exit codes visible; not a silent skill.
+2. Fail → paste log; fix same turn, or next subagent gets **plan + error log** (no immortal thread).
+3. Human/`/gap-check` only after green, or when tests cannot see the seam (then CDP on `pg:dev` per gap-check / browser-evidence).
+Typecheck alone is not enough for load-bearing merge/cost/UI claims.
+
+## 2. Complexity routing
+| Kind | Depth |
+| --- | --- |
+| Chore (typo, copy, tiny CSS) | Thin/fast; single pass |
+| Bug | Workhorse + systematic-debugging; reproduce before patch |
+| Feature / hard-C peel / merge / costing | Plan-first (spec/plan); stronger model/depth; gap-check after mid/big |
+
+Do not treat every ticket identically. Do not invent a ticket→CI→ship factory.
+
+## 3. Sandbox by risk
+| Risk | Isolation |
+| --- | --- |
+| Shop read/write / UI verify | Always `pg:dev` `:3999`, unlock `test`. Never live `.env.local` |
+| Parallel / destructive branch | Git worktree — never junction `node_modules` into it, and unlink before any recursive delete |
+| Everyday chore in-tree | OK — sandbox is `pg:dev`, not a clone per task |
+
+`guard-live-db` + PGlite are the backbone; agents must not bypass them.

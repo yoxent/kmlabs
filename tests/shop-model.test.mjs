@@ -17,6 +17,7 @@ import {
   colorwayQtyCeiling,
   clampColorwayQty,
   colorwayAllocation,
+  colorwayAllocationNotice,
   missingPartLabels,
   missingPrintTextLabels,
   alignLineColorParts,
@@ -89,6 +90,9 @@ import {
   derivePayStatusFromPayments,
   effectivePayStatus,
   quotePaymentSummary,
+  paymentAmountCheck,
+  paymentConfirmCopy,
+  canAddPayment,
   mergeQuotePayments,
   migrateShopState,
   spoolPerGram,
@@ -2047,6 +2051,43 @@ test("a jump only fills empty steps and leaves earlier stamps alone", () => {
   });
 });
 
+test("a backfilled earlier step never lands after the step above it", () => {
+  /* A legacy row can already carry `Fully Paid` with no DP stamp. Reaching the
+     status again backfills DP — but from *today*, which would record a down
+     payment made after the balance. It takes the day of the step above instead. */
+  const legacy = { payment: { "Fully Paid": "2026-11-22" } };
+  const filled = applyStatusProgression(legacy, "payment", "Fully Paid", "2026-12-01");
+  assert.deepEqual(filled.payment, {
+    "DP paid": "2026-11-22",
+    "Fully Paid": "2026-11-22",
+  });
+
+  /* Same rule on the other tracks, so a late backfill cannot invert them either. */
+  const delivered = applyStatusProgression(
+    { delivery: { Delivered: "2026-11-23" } }, "delivery", "Delivered", "2026-12-05",
+  );
+  assert.equal(delivered.delivery.Booking, "2026-11-23");
+  assert.equal(delivered.delivery["In transit"], "2026-11-23");
+  assert.equal(delivered.delivery.Delivered, "2026-11-23");
+
+  const done = applyStatusProgression(
+    { production: { Done: "2026-11-20" } }, "production", "Done", "2026-12-01",
+  );
+  assert.equal(done.production.Started, "2026-11-20");
+});
+
+test("a stamp already earlier than the step above it is left alone", () => {
+  /* Only *empty* steps are backfilled. A DP day before the balance is the
+     ordinary forward path and must survive a second visit unchanged. */
+  const dates = applyStatusProgression(
+    { payment: { "DP paid": "2026-11-01" } }, "payment", "Fully Paid", "2026-11-22",
+  );
+  assert.deepEqual(dates.payment, {
+    "DP paid": "2026-11-01",
+    "Fully Paid": "2026-11-22",
+  });
+});
+
 test("Pending and unknown statuses do not stamp dates", () => {
   const dates = applyStatusProgression({}, "delivery", "Pending", "2026-12-01");
   assert.deepEqual(dates.delivery || {}, {});
@@ -2111,6 +2152,23 @@ test("Fully Paid progression backfills DP into a month", () => {
   assert.equal(book.months.length, 1);
   assert.equal(book.months[0].key, "2026-02");
   assert.equal(book.unassigned, null);
+});
+
+test("a legacy Fully Paid row with no DP stamp buckets by its Fully Paid day", () => {
+  /* Written before `applyStatusProgression` backfilled both payment steps, so
+     only `Fully Paid` exists. It is settled work, not unassigned: bucketing it
+     under "No DP date" made that bucket look like unpaid orders. */
+  const q = {
+    id: "legacy",
+    lines: [{ qty: 1, unitPrice: 40, productId: "", production: "" }],
+    payStatus: "Fully Paid",
+    statusDates: { payment: { "Fully Paid": "2026-03-04" } },
+  };
+  const book = customerBookByDpMonth([q], () => null, RATES2);
+  assert.equal(book.months.length, 1);
+  assert.equal(book.months[0].key, "2026-03");
+  assert.equal(book.months[0].count, 1);
+  assert.equal(book.unassigned, null, "settled work must not read as unassigned");
 });
 
 test("pickCustomerDpMonthKey keeps preferred then falls back", () => {
@@ -2601,6 +2659,116 @@ const SIMPLE_PRODUCT = {
   design: 0, hardware: 0, finishing: 0, packaging: 0, other: 0,
 };
 const RATES2 = deriveRates({ filaments: [PLA] });
+
+/* A quote with two priced lines, so grand total = 1,000 and DP due = 500. */
+const PAY_QUOTE = {
+  id: "pay-quote",
+  lines: [
+    { id: "l1", qty: 1, unitPrice: 500, productId: "", production: "" },
+    { id: "l2", qty: 1, unitPrice: 500, productId: "", production: "" },
+  ],
+};
+
+test("a payment matching the DP or the total is not questioned", () => {
+  /* The two amounts someone types on purpose. */
+  assert.equal(paymentAmountCheck(PAY_QUOTE, 500), null, "the DP asks for no question");
+  assert.equal(paymentAmountCheck(PAY_QUOTE, 1000), null, "settling in full asks for no question");
+});
+
+test("a payment between the DP and the total is questioned, not refused", () => {
+  /* More than the deposit, less than the order — ordinary when a customer paid
+     for what they had and then added more. Worth confirming, never an error. */
+  const check = paymentAmountCheck(PAY_QUOTE, 700);
+  assert.equal(check.kind, "ambiguous");
+  assert.equal(check.cents, 70000);
+  assert.equal(check.dpCents, 50000);
+  assert.equal(check.totalCents, 100000);
+});
+
+test("a payment below the DP is questioned", () => {
+  assert.equal(paymentAmountCheck(PAY_QUOTE, 100).kind, "ambiguous");
+});
+
+test("a payment over the total reports over-total, which outranks ambiguity", () => {
+  const check = paymentAmountCheck(PAY_QUOTE, 1500);
+  assert.equal(check.kind, "over-total");
+});
+
+test("an empty or zero payment is not questioned", () => {
+  assert.equal(paymentAmountCheck(PAY_QUOTE, 0), null);
+  assert.equal(paymentAmountCheck(PAY_QUOTE, ""), null);
+  assert.equal(paymentAmountCheck(PAY_QUOTE, null), null);
+});
+
+test("an unpriceable quote is not questioned", () => {
+  assert.equal(paymentAmountCheck({ id: "empty", lines: [] }, 100), null);
+});
+
+test("a row with nothing to revert to offers one outcome", () => {
+  /* Typing the first amount into a blank row: there is no previous figure, so a
+     Revert button would appear to do nothing. */
+  const check = paymentAmountCheck(PAY_QUOTE, 700);
+  const fresh = paymentConfirmCopy(check, (p) => "P" + p, false);
+  assert.equal(fresh.canRevert, false);
+  assert.equal(fresh.cancelLabel, "");
+  const edit = paymentConfirmCopy(check, (p) => "P" + p, true);
+  assert.equal(edit.canRevert, true);
+  assert.equal(edit.cancelLabel, "Revert");
+  /* Omitting the flag keeps the two-button dialog, so older callers still revert. */
+  assert.equal(paymentConfirmCopy(check, (p) => "P" + p).canRevert, true);
+});
+
+test("the confirmation quotes pesos, not cents", () => {
+  /* `money()` takes pesos. Feeding it cents printed 700 as ₱70,000.00 — a
+     hundred-fold error inside a dialog whose whole job is the figure. */
+  const seen = [];
+  const format = (pesos) => {
+    seen.push(pesos);
+    return "P" + pesos.toFixed(2);
+  };
+  const check = paymentAmountCheck(PAY_QUOTE, 700);
+  const copy = paymentConfirmCopy(check, format);
+  assert.ok(copy);
+  assert.match(copy.body, /P700\.00/);
+  assert.match(copy.confirmLabel, /P700\.00/);
+  assert.doesNotMatch(copy.body, /70000/);
+  /* And the amounts it names are the DP and the total, in pesos. */
+  assert.ok(seen.includes(500), "down payment passed in pesos");
+  assert.ok(seen.includes(1000), "order total passed in pesos");
+});
+
+test("the over-total confirmation names the total, not the DP as the ceiling", () => {
+  const copy = paymentConfirmCopy(paymentAmountCheck(PAY_QUOTE, 1500), (p) => "P" + p);
+  assert.match(copy.title, /more than the order/i);
+  assert.match(copy.body, /P1000/);
+});
+
+test("no check means no copy to show", () => {
+  assert.equal(paymentConfirmCopy(null, (p) => String(p)), null);
+  assert.equal(paymentConfirmCopy(paymentAmountCheck(PAY_QUOTE, 500), (p) => String(p)), null);
+});
+
+test("another payment row is refused while the last row is blank", () => {
+  const q = { ...PAY_QUOTE, payments: [{ id: "a", amount: 0, date: "" }] };
+  assert.equal(canAddPayment(q), false);
+  const filled = { ...PAY_QUOTE, payments: [{ id: "a", amount: 500, date: "2026-12-01" }] };
+  assert.equal(canAddPayment(filled), true);
+});
+
+test("another payment row is refused once the payments cover the total", () => {
+  const settled = {
+    ...PAY_QUOTE,
+    payments: [
+      { id: "a", amount: 500, date: "2026-12-01" },
+      { id: "b", amount: 500, date: "2026-12-02" },
+    ],
+  };
+  assert.equal(canAddPayment(settled), false);
+  /* Exactly at the total is the boundary: nothing remains, so no more rows. */
+  const exact = { ...PAY_QUOTE, payments: [{ id: "a", amount: 1000, date: "2026-12-01" }] };
+  assert.equal(canAddPayment(exact), false);
+});
+
 
 test("a line's cost is its unit cost times the quantity sold", () => {
   const l = { qty: 10, unitPrice: 500 };
@@ -4681,6 +4849,39 @@ test("the split reports an over-committed line rather than hiding it", () => {
   const r = colorwayAllocation(5, [{ id: "a", qty: 4 }, { id: "b", qty: 6 }]);
   assert.equal(r.remaining, -5);
   assert.equal(r.isOver, true);
+});
+
+test("allocation notice copy matches short, exact, over, and overflow", () => {
+  const short = colorwayAllocationNotice(
+    { id: "l1" },
+    colorwayAllocation(4, [{ id: "a", qty: 1 }, { id: "b", qty: 2 }]),
+  );
+  assert.equal(short.kind, "short");
+  assert.equal(short.className, "colorway-alloc is-short");
+  assert.equal(short.role, "status");
+  assert.equal(short.text, "1 of 4 still to assign.");
+
+  const exact = colorwayAllocationNotice(
+    { id: "l1" },
+    colorwayAllocation(4, [{ id: "a", qty: 1 }, { id: "b", qty: 3 }]),
+  );
+  assert.equal(exact.kind, "ok");
+  assert.equal(exact.text, "All 4 accounted for.");
+
+  const over = colorwayAllocationNotice(
+    { id: "l1" },
+    colorwayAllocation(5, [{ id: "a", qty: 4 }, { id: "b", qty: 6 }]),
+  );
+  assert.equal(over.kind, "over");
+  assert.equal(over.role, "alert");
+  assert.match(over.text, /Colorways claim 10 but the order is 5/);
+
+  const overflow = colorwayAllocationNotice(
+    { id: "l1", qtyOverflow: { wayId: "b", wanted: 50, allowed: 6, total: 10 } },
+    colorwayAllocation(10, [{ id: "a", qty: 4 }, { id: "b", qty: 6 }]),
+  );
+  assert.equal(overflow.kind, "overflow");
+  assert.match(overflow.text, /Only 6 of 10 left/);
 });
 
 test("a new way absorbs what the others left", () => {

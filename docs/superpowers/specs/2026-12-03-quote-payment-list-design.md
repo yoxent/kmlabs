@@ -77,7 +77,7 @@ ledger on that quote), amount-true derive always wins and overwrites
 
 Quotation card:
 
-- **DP due** peso field (shows default half when unset; storing a value pins it)
+- **DP due** peso field (always half of goods; read-only / muted; not pinned from the editor)
 - **Payments** list: amount + date; add / edit / remove via in-app UI (no
   `prompt` / `confirm`)
 - Payment status select stays in the 2×2 grid: shows derived (or legacy)

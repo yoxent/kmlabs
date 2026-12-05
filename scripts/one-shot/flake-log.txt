@@ -1,0 +1,94 @@
+✔ a self-truncating rewrite is blocked (274.3535ms)
+✔ a write to the live shop API is blocked (253.1337ms)
+✔ ordinary commands are allowed (541.3628ms)
+✔ a non-shell tool is not judged (53.3192ms)
+✔ a payload with no command is not judged (49.591ms)
+✔ another project's commands are left alone (47.6087ms)
+✔ an unreadable payload allows (102.2408ms)
+✖ the guard list reaches every guard file on disk (1.8198ms)
+✔ every guard the adapter runs is also registered for Cursor (0.5506ms)
+✔ whole-tree restores are denied on a dirty tree (1453.665ms)
+✔ force checkout is denied, branch or not (464.1551ms)
+✔ removing a dirty worktree with --force is denied (579.5434ms)
+✔ the safe forms are allowed on the same dirty tree (596.3312ms)
+✔ a clean tree allows everything (526.5836ms)
+✔ an unparseable or empty command is allowed (329.2275ms)
+✔ global git flags do not slip past the guard (532.6488ms)
+✔ a magic pathspec that means the whole tree is denied (915.3965ms)
+✔ a PowerShell call operator does not hide the command (407.7831ms)
+✔ a chained or repeated command is judged on its own merits (632.3625ms)
+✔ a command that cannot be judged is allowed (136.5125ms)
+✔ the guard is registered alongside the other shell guards (1.3895ms)
+✔ rewriting a file through its own path is blocked (157.5673ms)
+✔ a redirect onto the same file is blocked (339.0415ms)
+✔ an extensionless file is still a path (246.7279ms)
+✔ a different quoting or path style does not slip past (105.6938ms)
+✔ writing to a different file is allowed (281.8419ms)
+✔ the staging pattern is allowed, because it is the fix for the bug (52.1512ms)
+✔ appending is allowed (60.4534ms)
+✔ reading without writing is allowed (154.1789ms)
+✔ commands with no file paths are allowed (87.141ms)
+✔ an ordinary piped command from real work is allowed (94.388ms)
+✔ the guard is registered alongside the live-database guard (0.3638ms)
+✔ a recursive delete over a junction is denied (307.4891ms)
+✔ glued cmd switches do not hide the recursive delete (199.8271ms)
+✔ unlinking the link itself is allowed (49.181ms)
+✔ a plain directory with no links inside is allowed (55.6977ms)
+✔ a target that does not exist cannot be walked (48.3558ms)
+✔ a path outside the repo is allowed (49.3495ms)
+✔ deletes that are not recursive are allowed (173.3333ms)
+✔ npm and git cleanup commands are not judged (234.6847ms)
+✔ an unparseable or empty command is allowed (116.6259ms)
+✔ the guard is registered alongside the other shell guards (0.5121ms)
+✔ writing to the live shop over HTTP is blocked (57.3143ms)
+✔ a SQL mutation with the live credentials is blocked (49.6956ms)
+✔ posting a public order to the live shop is blocked (53.583ms)
+✔ loopback has more than one spelling (196.5597ms)
+✔ reading the live shop is allowed (47.8942ms)
+✔ a SQL read with live credentials is allowed (48.3557ms)
+✔ writing to the PGlite copy is allowed (45.4059ms)
+✔ migrating the live database needs an explicit opt-in (143.4181ms)
+✔ the opt-in marker lets a migration through (101.6691ms)
+✔ the ordinary commands are not blocked (386.2863ms)
+✔ an unreadable payload allows rather than blocking (51.3098ms)
+✔ an empty command allows (52.9697ms)
+✔ the safe port does not launder a live-port write (50.1076ms)
+✔ every write route under app/api is named by the guard's route list (2.5707ms)
+ℹ tests 56
+ℹ suites 0
+ℹ pass 55
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6706.8919
+
+✖ failing tests:
+
+test at tests\freebuff-guards-bridge.test.mjs:95:1
+✖ the guard list reaches every guard file on disk (1.8198ms)
+  AssertionError [ERR_ASSERTION]: the bridge must name every guard beside it, or that guard does not run under Freebuff
+  + actual - expected
+  
+    [
+      'guard-destructive-git.mjs',
+      'guard-file-rewrite.mjs',
+      'guard-junction-delete.mjs',
+      'guard-live-db.mjs',
+  -   'guard-log.mjs'
+    ]
+  
+      at TestContext.<anonymous> (file:///E:/Projects/Web/kmlabs/tests/freebuff-guards-bridge.test.mjs:106:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1306:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:897:18)
+      at Test.postRun (node:internal/test_runner/test:1447:19)
+      at Test.run (node:internal/test_runner/test:1372:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'guard-destructive-git.mjs', 'guard-file-rewrite.mjs', 'guard-junction-delete.mjs', 'guard-live-db.mjs' ],
+    expected: [ 'guard-destructive-git.mjs', 'guard-file-rewrite.mjs', 'guard-junction-delete.mjs', 'guard-live-db.mjs', 'guard-log.mjs' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

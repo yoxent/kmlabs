@@ -1,0 +1,505 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { createUi } from "../lib/presentation-state.mjs";
+import { productionView } from "../lib/view-production.mjs";
+
+function baseOpts(overrides) {
+  return {
+    findProduct: () => null,
+    todayISO: "2025-12-01",
+    focusQuoteId: null,
+    ...overrides,
+  };
+}
+
+function openQuote(id, extras) {
+  return {
+    id,
+    buyer: "Buyer",
+    number: "KM00001",
+    date: "2025-11-20",
+    deliveryDate: "2025-12-20",
+    lines: [{ qty: 1, unitPrice: 100, productId: "", production: "PLA 60min" }],
+    orderStatus: "Pending",
+    payStatus: "Pending",
+    deliveryStatus: "Pending",
+    productionStatus: "Pending",
+    ...extras,
+  };
+}
+
+function scheduledQuote(id, date, minutes) {
+  return openQuote(id, {
+    production: [{ id: "e1", date: date || "2025-12-02", minutes: minutes == null ? 60 : minutes }],
+  });
+}
+
+test("view-production exports only productionView", async () => {
+  const src = await readFile(new URL("../lib/view-production.mjs", import.meta.url), "utf8");
+  const exports = [...src.matchAll(/^export (?:async )?(?:function|const|let|var|class) ([A-Za-z0-9_$]+)/gm)].map(
+    (m) => m[1],
+  );
+  assert.deepEqual(exports, ["productionView"]);
+});
+
+test("module source has no DOM APIs", async () => {
+  const src = await readFile(new URL("../lib/view-production.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /\bdocument\b/);
+  assert.doesNotMatch(src, /\binnerHTML\b/);
+  assert.doesNotMatch(src, /\bgetElementById\b/);
+});
+
+test("no quotes → empty.kind none, zero metrics, board null or empty", () => {
+  const ui = createUi();
+  const snap = productionView(
+    { quotes: [], inputs: { capacityHoursPerDay: 8, productionSoonDays: 1 } },
+    ui,
+    baseOpts(),
+  );
+  assert.equal(snap.empty?.kind, "none");
+  assert.equal(snap.metrics.waiting, 0);
+  assert.equal(snap.metrics.scheduled, 0);
+  const boardEmpty =
+    snap.board == null
+    || (Array.isArray(snap.board.open) && snap.board.open.length === 0
+      && Array.isArray(snap.board.done) && snap.board.done.length === 0);
+  assert.equal(boardEmpty, true);
+});
+
+test("one unscheduled open quote → waiting 1, empty null on waiting/all", () => {
+  const q = openQuote("q1");
+  const state = { quotes: [q], inputs: { capacityHoursPerDay: 8, productionSoonDays: 1 } };
+
+  const waiting = productionView(state, Object.assign(createUi(), { prodView: "waiting" }), baseOpts());
+  assert.equal(waiting.metrics.waiting, 1);
+  assert.equal(waiting.metrics.scheduled, 0);
+  assert.equal(waiting.empty, null);
+
+  const all = productionView(state, Object.assign(createUi(), { prodView: "all" }), baseOpts());
+  assert.equal(all.metrics.waiting, 1);
+  assert.equal(all.empty, null);
+});
+
+test("scheduled view with only waiting work → empty.kind no-match", () => {
+  const ui = createUi();
+  ui.prodView = "scheduled";
+  const snap = productionView(
+    { quotes: [openQuote("q-wait")], inputs: { capacityHoursPerDay: 8, productionSoonDays: 1 } },
+    ui,
+    baseOpts(),
+  );
+  assert.equal(snap.metrics.waiting, 1);
+  assert.equal(snap.metrics.scheduled, 0);
+  assert.equal(snap.empty?.kind, "no-match");
+});
+
+test("waiting view with only scheduled open work → empty.kind all-scheduled", () => {
+  const ui = createUi();
+  ui.prodView = "waiting";
+  const snap = productionView(
+    {
+      quotes: [scheduledQuote("q-sched", "2025-12-02", 120)],
+      inputs: { capacityHoursPerDay: 8, productionSoonDays: 1 },
+    },
+    ui,
+    baseOpts(),
+  );
+  assert.equal(snap.metrics.waiting, 0);
+  assert.equal(snap.metrics.scheduled, 1);
+  assert.equal(snap.empty?.kind, "all-scheduled");
+});
+
+test("toolbar mirrors ui fields and productionSoonDays", () => {
+  const ui = createUi();
+  ui.prodGroup = "material";
+  ui.prodView = "all";
+  ui.prodShowCompleted = false;
+  ui.prodSearch = "case";
+  ui.prodSort = "need-desc";
+  const snap = productionView(
+    { quotes: [], inputs: { capacityHoursPerDay: 8, productionSoonDays: 3 } },
+    ui,
+    baseOpts(),
+  );
+  assert.equal(snap.toolbar.group, "material");
+  assert.equal(snap.toolbar.view, "all");
+  assert.equal(snap.toolbar.showCompleted, false);
+  assert.equal(snap.toolbar.search, "case");
+  assert.equal(snap.toolbar.soonDays, 3);
+  assert.equal(snap.toolbar.sortKey, "need");
+  assert.equal(snap.toolbar.sortDir, "desc");
+});
+
+test("load metric uses hoursShort over next 7 days vs capacity", () => {
+  const ui = createUi();
+  /* 180 minutes booked on day 1 of the window → 3h; capacity 10h/day × 7 = 70h */
+  const snap = productionView(
+    {
+      quotes: [scheduledQuote("q-load", "2025-12-01", 180)],
+      inputs: { capacityHoursPerDay: 10, productionSoonDays: 1 },
+    },
+    ui,
+    baseOpts({ todayISO: "2025-12-01" }),
+  );
+  assert.equal(snap.metrics.loadLabel, "3h of 70h");
+  assert.equal(snap.metrics.loadOk, true);
+
+  const overload = productionView(
+    {
+      quotes: [scheduledQuote("q-over", "2025-12-01", 10 * 60 * 7 + 60)],
+      inputs: { capacityHoursPerDay: 10, productionSoonDays: 1 },
+    },
+    ui,
+    baseOpts({ todayISO: "2025-12-01" }),
+  );
+  assert.equal(overload.metrics.loadOk, false);
+  assert.equal(overload.metrics.loadLabel, "71h of 70h");
+});
+
+test("focusQuoteId comes from opts", () => {
+  const snap = productionView(
+    { quotes: [], inputs: { capacityHoursPerDay: 8, productionSoonDays: 1 } },
+    createUi(),
+    baseOpts({ focusQuoteId: "q-focus" }),
+  );
+  assert.equal(snap.focusQuoteId, "q-focus");
+});
+
+test("search miss → empty no-match; printTexts hit keeps empty null; line.production alone does not hit", () => {
+  const q = openQuote("q-search", {
+    buyer: "Ada Buyer",
+    number: "KM00042",
+    lines: [{
+      id: "l1",
+      name: "Case",
+      qty: 1,
+      unitPrice: 100,
+      productId: "",
+      production: "PLA 100g · 60min",
+      printTexts: [{ part: "Text", text: "Happy Birthday" }],
+    }],
+  });
+  const state = { quotes: [q], inputs: { capacityHoursPerDay: 8, productionSoonDays: 1 } };
+
+  const miss = productionView(
+    state,
+    Object.assign(createUi(), { prodView: "all", prodSearch: "nope-xyz" }),
+    baseOpts(),
+  );
+  assert.equal(miss.empty?.kind, "no-match");
+  assert.equal(miss.metrics.waiting, 1);
+
+  const byPrint = productionView(
+    state,
+    Object.assign(createUi(), { prodView: "all", prodSearch: "birthday" }),
+    baseOpts(),
+  );
+  assert.equal(byPrint.empty, null);
+
+  const byMfgOnly = productionView(
+    state,
+    Object.assign(createUi(), { prodView: "all", prodSearch: "100g" }),
+    baseOpts(),
+  );
+  assert.equal(byMfgOnly.empty?.kind, "no-match");
+
+  const byBuyer = productionView(
+    state,
+    Object.assign(createUi(), { prodView: "waiting", prodSearch: "ada" }),
+    baseOpts(),
+  );
+  assert.equal(byBuyer.empty, null);
+});
+
+test("junk prodView normalizes once for toolbar, filter, and empty", () => {
+  const snap = productionView(
+    {
+      quotes: [scheduledQuote("q-sched", "2025-12-02", 60)],
+      inputs: { capacityHoursPerDay: 8, productionSoonDays: 1 },
+    },
+    Object.assign(createUi(), { prodView: "junk" }),
+    baseOpts(),
+  );
+  assert.equal(snap.toolbar.view, "waiting");
+  assert.equal(snap.empty?.kind, "all-scheduled");
+});
+
+test("material share name and color piece search hit; remaining-minutes helpers wired", async () => {
+  const src = await readFile(new URL("../lib/view-production.mjs", import.meta.url), "utf8");
+  assert.match(src, /function lineRemainingMinutes\b/);
+  assert.match(src, /lineRemainingMinutes\(q, line, part\.minutes/);
+  assert.match(src, /function linePrintShown\b/);
+  assert.doesNotMatch(src, /line && line\.production \|\| ""/);
+
+  const q = openQuote("q-mat", {
+    buyer: "Mat Buyer",
+    lines: [{
+      id: "l1",
+      name: "Case",
+      qty: 1,
+      unitPrice: 100,
+      productId: "p1",
+      production: "PLA 60min",
+      printText: "",
+      colors: [{ part: "case", name: "Forest Green", hex: "#228B22" }],
+    }],
+  });
+  const product = {
+    id: "p1",
+    name: "Case",
+    parts: [{ id: "part1", name: "Shell", materialId: "fil1", minutes: 60 }],
+    materialRequirements: [{ id: "case", label: "Shell", materialId: "fil1" }],
+  };
+  const state = {
+    quotes: [q],
+    inputs: {
+      capacityHoursPerDay: 8,
+      productionSoonDays: 1,
+      filaments: [{ id: "fil1", name: "Matte PLA", netGrams: 1000, spoolPrice: 500, colors: [] }],
+    },
+  };
+  const opts = baseOpts({
+    findProduct: (id) => (id === "p1" ? product : null),
+  });
+
+  const byFilament = productionView(
+    state,
+    Object.assign(createUi(), { prodView: "all", prodSearch: "matte" }),
+    opts,
+  );
+  assert.equal(byFilament.empty, null);
+
+  const byColor = productionView(
+    state,
+    Object.assign(createUi(), { prodView: "all", prodSearch: "forest" }),
+    opts,
+  );
+  assert.equal(byColor.empty, null);
+
+  const byPart = productionView(
+    state,
+    Object.assign(createUi(), { prodView: "all", prodSearch: "shell" }),
+    opts,
+  );
+  assert.equal(byPart.empty, null);
+});
+
+function colorProduct(id) {
+  return {
+    id,
+    name: "Case",
+    parts: [{ id: "part1", name: "Shell", materialId: "fil1", minutes: 60 }],
+    materialRequirements: [{ id: "case", label: "Shell", materialId: "fil1" }],
+  };
+}
+
+function colorLine(lineId, productId) {
+  return {
+    id: lineId,
+    name: "Case",
+    qty: 1,
+    unitPrice: 100,
+    productId,
+    production: "PLA 60min",
+    printText: "",
+    colors: [{ part: "case", name: "Forest Green", hex: "#228B22" }],
+  };
+}
+
+function filamentsState(quotes) {
+  return {
+    quotes,
+    inputs: {
+      capacityHoursPerDay: 8,
+      productionSoonDays: 1,
+      filaments: [{ id: "fil1", name: "Matte PLA", netGrams: 1000, spoolPrice: 500, colors: [] }],
+    },
+  };
+}
+
+function findNodes(nodes, kind) {
+  const out = [];
+  function walk(list) {
+    (list || []).forEach((node) => {
+      if (!node) return;
+      if (node.kind === kind) out.push(node);
+      if (Array.isArray(node.children)) walk(node.children);
+      if (node.status && node.status.kind === kind) out.push(node.status);
+    });
+  }
+  walk(nodes);
+  return out;
+}
+
+test("owner mode: one quote → one open card with quoteId, buyer, numberLabel, status, need", () => {
+  const q = openQuote("q-owner", { buyer: "Ada Buyer", number: "KM00007" });
+  const snap = productionView(
+    { quotes: [q], inputs: { capacityHoursPerDay: 8, productionSoonDays: 1 } },
+    Object.assign(createUi(), { prodView: "all", prodGroup: "owner" }),
+    baseOpts(),
+  );
+  assert.ok(snap.board);
+  assert.equal(snap.board.group, "owner");
+  assert.equal(snap.board.open.length, 1);
+  assert.equal(snap.board.done.length, 0);
+  const card = snap.board.open[0];
+  assert.equal(card.kind, "card");
+  assert.equal(card.quoteId, "q-owner");
+  assert.equal(card.buyer, "Ada Buyer");
+  assert.equal(card.numberLabel, "KM00007");
+  assert.equal(card.open, true);
+  assert.equal(card.status?.quoteId, "q-owner");
+  assert.ok(typeof card.needLabel === "string" && card.needLabel.length > 0);
+  assert.notEqual(card.needLabel, "—");
+});
+
+test("fold map marks owner card closed → open:false", () => {
+  const q = openQuote("q-fold");
+  const snap = productionView(
+    { quotes: [q], inputs: { capacityHoursPerDay: 8, productionSoonDays: 1 } },
+    Object.assign(createUi(), { prodView: "all", prodGroup: "owner" }),
+    baseOpts({ folds: { card: { "q-fold": true } } }),
+  );
+  assert.equal(snap.board.open[0].open, false);
+});
+
+test("completed quote with prodShowCompleted → done partition only", () => {
+  const open = openQuote("q-open");
+  const done = openQuote("q-done", { productionStatus: "Done", buyer: "Done Buyer" });
+  const snap = productionView(
+    { quotes: [open, done], inputs: { capacityHoursPerDay: 8, productionSoonDays: 1 } },
+    Object.assign(createUi(), { prodView: "all", prodGroup: "owner", prodShowCompleted: true }),
+    baseOpts(),
+  );
+  assert.equal(snap.board.open.map((n) => n.quoteId).join(","), "q-open");
+  assert.equal(snap.board.done.length, 1);
+  assert.equal(snap.board.done[0].kind, "card");
+  assert.equal(snap.board.done[0].quoteId, "q-done");
+  assert.equal(snap.board.done[0].finished, true);
+});
+
+test("colour mode: foldable color-panel with nested check", () => {
+  const product = colorProduct("p-color");
+  const q = openQuote("q-color", { lines: [colorLine("l1", "p-color")] });
+  const snap = productionView(
+    filamentsState([q]),
+    Object.assign(createUi(), { prodView: "all", prodGroup: "color" }),
+    baseOpts({ findProduct: (id) => (id === "p-color" ? product : null) }),
+  );
+  assert.equal(snap.board.group, "color");
+  const panels = findNodes(snap.board.open, "color-panel");
+  assert.ok(panels.length >= 1, "expected color-panel");
+  assert.equal(typeof panels[0].open, "boolean");
+  const checks = findNodes(panels, "check");
+  assert.ok(checks.length >= 1, "expected nested check under color-panel");
+  assert.ok(Array.isArray(checks[0].printKeys) && checks[0].printKeys.length > 0);
+  assert.ok(Array.isArray(checks[0].ownerIds) && checks[0].ownerIds.includes("q-color"));
+});
+
+test("material mode: mat-panel / product-panel nesting for multi-material", () => {
+  const product = {
+    id: "p-multi",
+    name: "Duo",
+    parts: [
+      { id: "a", name: "Shell", materialId: "fil1", minutes: 30 },
+      { id: "b", name: "Inset", materialId: "fil2", minutes: 30 },
+    ],
+    materialRequirements: [
+      { id: "shell", label: "Shell", materialId: "fil1" },
+      { id: "inset", label: "Inset", materialId: "fil2" },
+    ],
+  };
+  const q = openQuote("q-mat-board", {
+    lines: [{
+      id: "l1",
+      name: "Duo",
+      qty: 2,
+      unitPrice: 100,
+      productId: "p-multi",
+      production: "PLA 60min",
+    }],
+  });
+  const state = {
+    quotes: [q],
+    inputs: {
+      capacityHoursPerDay: 8,
+      productionSoonDays: 1,
+      filaments: [
+        { id: "fil1", name: "Matte PLA", netGrams: 1000, spoolPrice: 500, colors: [] },
+        { id: "fil2", name: "Silk PLA", netGrams: 1000, spoolPrice: 600, colors: [] },
+      ],
+    },
+  };
+  const snap = productionView(
+    state,
+    Object.assign(createUi(), { prodView: "all", prodGroup: "material" }),
+    baseOpts({ findProduct: (id) => (id === "p-multi" ? product : null) }),
+  );
+  assert.equal(snap.board.group, "material");
+  const mats = findNodes(snap.board.open, "mat-panel");
+  assert.ok(mats.length >= 2, "expected one mat-panel per material");
+  mats.forEach((mat) => {
+    assert.equal(typeof mat.open, "boolean");
+    const products = findNodes(mat.children, "product-panel");
+    assert.ok(products.length >= 1, "mat-panel nests product-panel");
+  });
+});
+
+test("partial check → partial:true when some owners done", () => {
+  const product = colorProduct("p-partial");
+  const q1 = openQuote("q-partial-a", { buyer: "A", lines: [colorLine("l1", "p-partial")] });
+  const q2 = openQuote("q-partial-b", { buyer: "B", number: "KM00002", lines: [colorLine("l2", "p-partial")] });
+  const opts = baseOpts({ findProduct: (id) => (id === "p-partial" ? product : null) });
+  const ui = Object.assign(createUi(), { prodView: "all", prodGroup: "color" });
+  const before = productionView(filamentsState([q1, q2]), ui, opts);
+  const check = findNodes(before.board.open, "check")[0];
+  assert.ok(check, "precondition: shared color check");
+  assert.equal(check.partial, false);
+  assert.equal(check.checked, false);
+  const keysForA = (check.printKeys || []).filter((key) => String(key).startsWith("l1\u001f") || String(key).includes("l1"));
+  /* Prefer owner-scoped keys from the run; fall back to all keys if join shape differs. */
+  q1.completedPrints = keysForA.length ? keysForA : check.printKeys.slice();
+  const after = productionView(filamentsState([q1, q2]), ui, opts);
+  const partial = findNodes(after.board.open, "check").find((node) => node.partial || node.checked);
+  assert.ok(partial, "expected a check reflecting partial completion");
+  assert.equal(partial.partial, true);
+  assert.equal(partial.checked, false);
+});
+
+test("latest tip: no delivery hint; overload and soon carry tip strings", () => {
+  const noDelivery = openQuote("q-tip-none", { deliveryDate: "" });
+  const noneSnap = productionView(
+    { quotes: [noDelivery], inputs: { capacityHoursPerDay: 8, productionSoonDays: 1 } },
+    Object.assign(createUi(), { prodView: "all", prodGroup: "owner" }),
+    baseOpts({ todayISO: "2025-12-01" }),
+  );
+  const noneLatest = noneSnap.board.open[0].latest;
+  assert.match(String(noneLatest?.text || ""), /no delivery/i);
+  assert.equal(noneLatest.tip == null || noneLatest.tip === "", true);
+
+  const overload = openQuote("q-tip-late", {
+    deliveryDate: "2025-12-02",
+    lines: [{ qty: 1, unitPrice: 100, productId: "", production: "PLA 6000min" }],
+  });
+  const lateSnap = productionView(
+    { quotes: [overload], inputs: { capacityHoursPerDay: 8, productionSoonDays: 1 } },
+    Object.assign(createUi(), { prodView: "all", prodGroup: "owner" }),
+    baseOpts({ todayISO: "2025-12-01" }),
+  );
+  const lateLatest = lateSnap.board.open[0].latest;
+  assert.ok(String(lateLatest?.tip || "").length > 0, "overload tip");
+  assert.match(String(lateLatest?.text || ""), /can't finish|in time/i);
+
+  const soon = openQuote("q-tip-soon", {
+    deliveryDate: "2025-12-03",
+    lines: [{ qty: 1, unitPrice: 100, productId: "", production: "PLA 60min" }],
+  });
+  const soonSnap = productionView(
+    { quotes: [soon], inputs: { capacityHoursPerDay: 8, productionSoonDays: 2 } },
+    Object.assign(createUi(), { prodView: "all", prodGroup: "owner" }),
+    baseOpts({ todayISO: "2025-12-01" }),
+  );
+  const soonLatest = soonSnap.board.open[0].latest;
+  assert.ok(String(soonLatest?.tip || "").length > 0, "soon tip");
+});

@@ -16,7 +16,7 @@
      node scripts/pglite-dev.mjs [--port 3999] [--seed test-data/shop-copy.json]
                                  [--fresh] [--keep]
 */
-import { cp, mkdir, readFile, rm, symlink, writeFile, readdir, stat } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, symlink, writeFile, readdir, stat, unlink } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
@@ -61,6 +61,12 @@ const FILES = ["next.config.mjs", "package.json", "package-lock.json", "postcss.
 const syncOnly = flag("sync");
 
 if (flag("fresh") && existsSync(dir)) {
+  /* node_modules here is a junction to the real tree (see below). Remove the link
+     itself before the recursive delete. Deleting a parent that contains a junction
+     was tested and does not follow the link on this platform, but unlinking first
+     costs nothing and removes the whole class of question. */
+  const linked = resolve(dir, "node_modules");
+  try { await unlink(linked); } catch { /* absent, or a real directory */ }
   await rm(dir, { recursive: true, force: true });
   console.log("removed the previous copy");
 }
@@ -123,6 +129,8 @@ if (!syncOnly) {
     "POSTGRES_URL_NON_POOLING=",
     "# A local access code. It never leaves this directory.",
     "KMLABS_ACCESS_CODE=" + (process.env.KMLABS_TEST_CODE || "test"),
+    /* Local stand-in for the EddyB role — same pattern as KMLABS → "test". */
+    "EDDYB_ACCESS_CODE=" + (process.env.EDDYB_TEST_CODE || "admintest"),
     "",
   ].join("\n"), "utf8");
   console.log("wrote .env.local with POSTGRES_URL empty (PGlite)");
@@ -150,7 +158,10 @@ if (syncOnly) {
 console.log("\nstarting the shop on http://localhost:" + port);
 console.log("  database : in-memory PGlite (nothing is written to the live shop)");
 console.log("  directory: " + dir);
-console.log("  access   : " + (process.env.KMLABS_TEST_CODE || "test"));
+console.log(
+    "  access   : " + (process.env.KMLABS_TEST_CODE || "test")
+    + " (kmlabs) / " + (process.env.EDDYB_TEST_CODE || "admintest") + " (eddyb)",
+  );
 console.log("  data is lost when this process stops. --seed to reload a copy.\n");
 
 /* Watch the working tree so an edit reaches the running server without anyone

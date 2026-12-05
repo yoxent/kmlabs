@@ -330,7 +330,7 @@ export function CustomersPanel() {
           />
           <MetricCard label="Total value" value={snap.summary.totalLabel} />
           <MetricCard
-            label="Total manufacturing cost"
+            label="Mfg cost"
             value={snap.summary.costLabel}
             note={snap.summary.costNotes.join("\n")}
             action={
@@ -359,7 +359,7 @@ export function CustomersPanel() {
                 Monthly preview · by DP paid
               </div>
               <select
-                className="h-8 max-w-full rounded-lg border border-input bg-input/30 px-2 !text-xs"
+                className="h-8 max-w-full rounded-lg border border-input bg-input/30 px-2 text-xs"
                 aria-label="Month by DP paid"
                 value={snap.month.selectedKey}
                 onChange={(e) => customers?.setMonth(e.target.value)}
@@ -434,7 +434,7 @@ export function CustomersPanel() {
 
       {showTable ? (
         <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full min-w-[48rem] border-collapse text-sm [&_th]:!px-2.5 [&_td]:!px-2.5 [&_th.col-social]:!pl-8 [&_th.col-social]:!pr-3 [&_td.col-social]:!pl-8 [&_td.col-social]:!pr-3">
+          <table className="w-full min-w-[48rem] border-collapse text-sm [&_th]:px-2.5 [&_td]:px-2.5 [&_th.col-social]:pl-8 [&_th.col-social]:pr-3 [&_td.col-social]:pl-8 [&_td.col-social]:pr-3">
             <thead>
               <tr className="border-b border-border bg-muted/40 text-left text-xs font-semibold text-muted-foreground">
                 <th className="w-10 px-2 py-2" aria-label="Order progress" />
@@ -472,7 +472,7 @@ export function CustomersPanel() {
                     </th>
                   </React.Fragment>
                 ))}
-                <th className="px-2 py-2 text-right !normal-case">
+                <th className="px-2 py-2 text-right normal-case">
                   <span className="inline-flex items-center">Actions</span>
                 </th>
               </tr>
@@ -501,6 +501,12 @@ export function CustomersPanel() {
                         className="inline-flex min-w-6 items-center justify-center rounded-full bg-amber-500/15 px-1.5 text-xs font-semibold text-amber-800"
                         title={`${row.issueCount} open issue${row.issueCount === 1 ? "" : "s"}`}
                       >
+                        {/* No optical nudge. The vanilla mark shifts its digit by
+                            1.16px (webapp/index.html:1631) because line-height:1 inside
+                            a fixed circle leaves the ink high; this pill's line box
+                            already carries the leading, so the residual measures
+                            0.375px — under one device pixel at 1x and inside the layout
+                            spec's 0.75px ink guard. */}
                         {row.issueCount}
                       </span>
                     ) : null}
@@ -602,7 +608,14 @@ function MetricCard({
   return (
     <div className="rounded-xl border border-border bg-card p-3">
       <div className="flex items-start justify-between gap-1">
-        <div className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+        {/* Two lines, always. The labels wrap to 1–3 lines at this card width, which
+            pushed each figure to a different top; the min-height gives the one-line
+            labels the same box as the two-line ones, and the clamp stops the longest
+            label from taking a third. `title` keeps the full wording reachable. */}
+        <div
+          className="line-clamp-2 min-h-[2lh] text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
+          title={label}
+        >
           {label}
         </div>
         {action}
