@@ -66,26 +66,6 @@ in the browser, and `presentation-state` sits between them.
 
 ---
 
-## Typography & cascade (done 2026-12-05)
-
-Shop sheet → `@layer components` (applied in `scripts/prebuild.mjs`); 42 redundant
-`!` escapes removed; weight/tracking named 1:1; `text-md` emitted; canvas reads
-`--font-sans`. Two layering regressions found in review and fixed (print-from-dark;
-dense quote-line labels). Full detail in the history file.
-
-**Do not re-add `!` escapes to beat the shop sheet** — a plain utility already wins.
-To make a shop rule beat a utility, put it in `@layer utilities`, not a specificity
-trick; specificity cannot cross layers. Guard: `e2e/cascade.spec.mjs`.
-
----
-
-## Payment ledger (done 2026-12-04)
-
-Migration 007 backfills legacy `Fully Paid` quotes into a two-row ledger (DP due +
-remainder, dated the `Fully Paid` day); the editor confirms on blur when a row is
-neither DP nor total. Migration detail, the `pg:dev` seed caveat, and the verification
-scripts are in the history file.
-
 ---
 
 ## Not doing
@@ -157,7 +137,7 @@ scripts are in the history file.
 4. Hook changes: `npm run guard:test`. `guard-destructive-git` also refuses `git config` writes and `git init` whose cwd is inside this checkout, linked worktrees included — a worktree shares `.git/config`, and on 2026-12-05 a fixture command typed at the repo prompt set `core.bare = true`, after which every git command in the tree failed. Fixtures go under the system temp directory; `--get`/`--list` reads and `--global` writes still pass.
 5. `inspect-script`×3 need `npm run db:copy` if no `test-data/shop-copy.json`
 
-**Baseline hold:** this tree reported **984** passing when this revision was written (2026-12-05, 67 files in `scripts.test`); the committed floor is **951** at HEAD `0d9f68d`, counted from the files `scripts.test` names — the 926 and 944 in the history file match the same count at their commits. Above the floor is expected while uncommitted test work exists (the 33 are hook/guard tests added today, uncommitted). **Below** the floor means a test file stopped running: `tests/test-script-guard.test.mjs` names any file on disk missing from `scripts.test`. Re-derive with `npm test` rather than trusting either number; per-run history lives in the history file, not here.
+**Baseline hold:** floor **957** at HEAD `95a054e`, counted from the files `scripts.test` names — the 926, 944 and 951 recorded in the history file match the same count at their commits, so the method is consistent. Raise the floor when a commit adds tests. `npm test` prints the live count: never write that number here, it moves with every uncommitted test. **Below** the floor means a test file stopped running — `tests/test-script-guard.test.mjs` names any file on disk missing from `scripts.test`. Per-run history lives in the history file, not here.
 
 ---
 
