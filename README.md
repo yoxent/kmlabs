@@ -569,7 +569,9 @@ stops at the first failure so the output stays short:
 | reconcile | the Customers cards still add up on real data | 0.1s |
 
 `reconcile` is skipped with a note when `test-data/shop-copy.json` is absent, because
-a fresh clone has not run `db:copy` and that is not a fault in the tree.
+a fresh clone has not run `db:copy` and that is not a fault in the tree. The three
+`inspect-script` cases that read the same file skip for the same reason, so a clone
+without the copy still gets a green gate.
 
 **The hook is one file, no dependency.** `npm run hooks:install` copies
 `scripts/pre-commit.sh` into `.git/hooks/pre-commit`. Husky solves a problem this

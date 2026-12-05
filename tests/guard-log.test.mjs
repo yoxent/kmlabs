@@ -17,24 +17,49 @@ const HOOKS = join(REPO, ".cursor", "hooks");
 
 /* One command per guard, with the verdict it is expected to reach. The junction guard
    is given a path that does not exist: it allows that, which is the point — an allow
-   is a decision and has to appear in the log too. */
+   is a decision and has to appear in the log too.
+
+   The git guard allows a destructive form on a CLEAN tree deliberately (nothing is at
+   risk), so its case carries the tree it needs: a temp repository with one modified
+   file. Asking at this checkout's root made the verdict depend on whether the tree
+   happened to be dirty, which is why this went red on a clean clone and on CI. */
 const CASES = [
   ["guard-file-rewrite.mjs", "cat a.txt > a.txt", "deny"],
   ["guard-live-db.mjs", "curl -X POST http://localhost:3000/api/orders -d '{}'", "deny"],
   ["guard-junction-delete.mjs", "rm -rf no-such-directory-anywhere", "allow"],
-  ["guard-destructive-git.mjs", "git reset --hard", "deny"],
+  ["guard-destructive-git.mjs", "git reset --hard", "deny", "dirty"],
 ];
 
-function run(guard, command, logPath) {
+/* A temp repository with one committed file and one uncommitted edit — the state the
+   git guard refuses to discard. It lives under the system temp directory because the
+   guard itself refuses `git init` inside this checkout. */
+function dirtyRepo() {
+  const dir = mkdtempSync(join(tmpdir(), "kmlabs-guard-dirty-"));
+  const git = (...args) =>
+    spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+  git("init", "-q");
+  writeFileSync(join(dir, "a.txt"), "one", "utf8");
+  git("add", "a.txt");
+  git("commit", "-qm", "one");
+  writeFileSync(join(dir, "a.txt"), "two", "utf8");
+  assert.equal(git("status", "--porcelain").stdout.trim(), "M a.txt",
+    "the fixture has to be dirty for the git guard's deny to mean anything");
+  return dir;
+}
+
+function run(guard, command, logPath, cwd = REPO) {
   const env = { ...process.env };
   delete env.KMLABS_GUARD_LOG;
   if (logPath) env.KMLABS_GUARD_LOG = logPath;
 
   const out = spawnSync(process.execPath, [join(HOOKS, guard)], {
-    input: JSON.stringify({ command, tool_name: "Shell", cwd: REPO }),
+    input: JSON.stringify({ command, tool_name: "Shell", cwd }),
     encoding: "utf8",
     env,
-    cwd: REPO,
+    cwd,
   });
   const verdict = JSON.parse(out.stdout || "{}").permission === "deny" ? "deny" : "allow";
   return { status: out.status, verdict };
@@ -46,10 +71,12 @@ function lines(file) {
 
 test("every guard writes one line per decision", () => {
   const dir = mkdtempSync(join(tmpdir(), "kmlabs-guard-log-"));
+  const dirty = dirtyRepo();
   try {
     const file = join(dir, "guard.log");
-    for (const [guard, command, want] of CASES) {
-      assert.equal(run(guard, command, file).verdict, want, guard + " verdict");
+    for (const [guard, command, want, tree] of CASES) {
+      const cwd = tree === "dirty" ? dirty : REPO;
+      assert.equal(run(guard, command, file, cwd).verdict, want, guard + " verdict");
     }
     run("guard-file-rewrite.mjs", "npm test", file);
 
@@ -68,6 +95,7 @@ test("every guard writes one line per decision", () => {
     assert.equal(written[written.length - 1].command, "npm test");
   } finally {
     rmSync(dir, { recursive: true, force: true });
+    rmSync(dirty, { recursive: true, force: true });
   }
 });
 

@@ -135,7 +135,7 @@ in the browser, and `presentation-state` sits between them.
 2. `npm test` — re-derive pass count (don't trust stale numbers)
 3. After routing/shell: `npm run e2e -- e2e/smoke.spec.mjs -g "section URLs"` — expect **9/9** (the peel-aware section helpers closed the five failures this step used to warn about; re-derive the number rather than trusting it)
 4. Hook changes: `npm run guard:test`. `guard-destructive-git` also refuses `git config` writes and `git init` whose cwd is inside this checkout, linked worktrees included — a worktree shares `.git/config`, and on 2026-12-05 a fixture command typed at the repo prompt set `core.bare = true`, after which every git command in the tree failed. Fixtures go under the system temp directory; `--get`/`--list` reads and `--global` writes still pass.
-5. `inspect-script`×3 need `npm run db:copy` if no `test-data/shop-copy.json`
+5. `inspect-script`×3 skip without `test-data/shop-copy.json` (run `npm run db:copy` to run them) — `verify` stays green on a fresh clone
 
 **Baseline hold:** floor **957** at HEAD `95a054e`, counted from the files `scripts.test` names — the 926, 944 and 951 recorded in the history file match the same count at their commits, so the method is consistent. Raise the floor when a commit adds tests. `npm test` prints the live count: never write that number here, it moves with every uncommitted test. **Below** the floor means a test file stopped running — `tests/test-script-guard.test.mjs` names any file on disk missing from `scripts.test`. Per-run history lives in the history file, not here.
 
