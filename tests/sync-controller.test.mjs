@@ -144,3 +144,32 @@ test("holdingUnsavedWork respects pullIsSafe and dirty", () => {
   sync.SYNC.ackedGen = 1;
   assert.equal(sync.holdingUnsavedWork(), true);
 });
+
+/* A missing dep is silent until a save hits the branch that calls it, and then
+   the throw is swallowed as a failed write and retried forever. That is how the
+   Orders rename turned every conflict into a 409 loop with ₱0.00 cards: the
+   controller still asked for `deps.renderCustomers` after the blob renamed the
+   renderer. Names on both sides of this seam must match. */
+test("every deps.* the controller calls is one the host supplies", async () => {
+  const syncSrc = await readFile(new URL("../lib/sync.mjs", import.meta.url), "utf8");
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  const used = new Set([...syncSrc.matchAll(/\bdeps\.([A-Za-z0-9_$]+)/g)].map((m) => m[1]));
+  assert.ok(used.size > 10, "the controller reads its host through deps");
+  const start = html.indexOf("createSync({");
+  assert.ok(start > 0, "the blob builds the controller with createSync");
+  const end = html.indexOf("\n  });", start);
+  assert.ok(end > start, "the createSync call closes");
+  const block = html.slice(start, end);
+  const supplied = new Set(
+    [...block.matchAll(/^\s{4}(?:get\s+)?([A-Za-z0-9_$]+)\s*[:(]/gm)].map((m) => m[1]),
+  );
+  /* A dep the controller treats as optional (`if (deps.x)` or `deps.x || fallback`)
+     is allowed to be absent: the host may leave that seam to the default. */
+  const optional = new Set(
+    [...syncSrc.matchAll(/if \(deps\.([A-Za-z0-9_$]+)\)|deps\.([A-Za-z0-9_$]+)\s*\|\|/g)]
+      .flatMap((m) => [m[1], m[2]])
+      .filter(Boolean),
+  );
+  const missing = [...used].filter((key) => !supplied.has(key) && !optional.has(key)).sort();
+  assert.deepEqual(missing, [], "sync.mjs asks for deps the blob does not pass");
+});
