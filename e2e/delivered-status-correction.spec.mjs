@@ -7,7 +7,7 @@
    The reload test is the one that matters: it proves the refusal reached the
    server and not merely the screen. */
 
-import { test, expect } from "./fixtures.mjs";
+import { test, expect, expectOrdersSection } from "./fixtures.mjs";
 import { readFileSync } from "node:fs";
 
 /* A delivered order from the copy, so the test starts from a real record. The
@@ -21,20 +21,19 @@ function pickDeliveredId() {
 }
 
 async function ready(page) {
-  await page.evaluate(() => window.KM.setTab("customers"));
-  await expect(page.locator("#panel-customers")).toBeVisible();
-  await expect.poll(() => page.evaluate(() => window.KM.customers.records().length), { timeout: 30_000 })
+  await page.evaluate(() => window.KM.setTab("orders"));
+  await expectOrdersSection(page);
+  await expect.poll(() => page.evaluate(() => window.KM.orders.records().length), { timeout: 30_000 })
     .toBeGreaterThan(0);
 }
 
 async function loadDeliveredOrder(page, id) {
   await ready(page);
-  await page.evaluate(() => {
-    const b = document.querySelector('#custCompleted [data-cust-completed="on"]');
-    if (b) b.click();
-  });
-  await expect(page.locator(`#custBody tr[data-record="${id}"]`)).toBeAttached({ timeout: 20_000 });
-  await page.evaluate((recordId) => window.KM.customers.load(recordId), id);
+  /* The Orders table is React now, so the toggle and the row are the panel's
+     own: the vanilla `#custBody` is the peeled surface and never renders. */
+  await page.locator('[data-orders-panel]').getByRole('button', { name: 'Show completed', exact: true }).first().click();
+  await expect(page.locator(`[data-orders-panel] tr[data-record="${id}"]`)).toBeAttached({ timeout: 20_000 });
+  await page.evaluate((recordId) => window.KM.orders.load(recordId), id);
   await expect(page.locator("#panel-quotation")).toBeVisible({ timeout: 10_000 });
 }
 
@@ -47,36 +46,34 @@ test("a status date cannot be changed on a completed order", async ({ page }) =>
   const id = pickDeliveredId();
   await loadDeliveredOrder(page, id);
 
-  /* Find a track whose box is live, and read what it holds. A Pending track is
-     already disabled, so editing one would prove nothing. */
-  const target = await page.evaluate(() => {
-    const map = { order: "qOrderStatusDate", pay: "qPayStatusDate",
-                  delivery: "qDeliveryStatusDate", production: "qProductionStatusDate" };
-    for (const [track, elId] of Object.entries(map)) {
-      const el = document.getElementById(elId);
-      if (el && !el.disabled) return { track, elId, value: el.value };
-    }
-    return null;
-  });
-  expect(target, "a live date box exists on this order").toBeTruthy();
+  /* The Quotation editor is React now, so the refusal is on screen as four locked
+     tracks: each status date box paints disabled and shows the stored day for the
+     status the order is on, rather than accepting a keystroke and snapping back. */
+  const stored = await page.evaluate((rid) => {
+    const q = window.KM.orders.records().find((r) => r.id === rid);
+    return {
+      statuses: {
+        order: q.orderStatus, payment: q.payStatus,
+        delivery: q.deliveryStatus, production: q.productionStatus,
+      },
+      statusDates: q.statusDates,
+    };
+  }, id);
 
-  const attempt = "2026-10-01";
-  await page.evaluate(({ elId, value }) => {
-    const el = document.getElementById(elId);
-    el.value = value;
-    el.dispatchEvent(new Event("change", { bubbles: true }));
-  }, { elId: target.elId, value: attempt });
-  await page.waitForTimeout(600);
-
-  /* The screen goes back: a refused edit must not sit there looking saved. */
-  const shown = await page.locator("#" + target.elId).inputValue();
-  expect(shown, "the box is restored to the stored day").toBe(target.value);
-
-  const stored = await page.evaluate(({ id, track }) => {
-    const q = window.KM.customers.records().find((r) => r.id === id);
-    return (q.statusDates && q.statusDates[track]) || {};
-  }, { id, track: target.track });
-  expect(Object.values(stored)).not.toContain(attempt);
+  for (const [track, label] of [
+    ["order", "Order status date"],
+    ["payment", "Payment status date"],
+    ["delivery", "Delivery status date"],
+    ["production", "Production status date"],
+  ]) {
+    /* Scoped to the React editor: the peeled vanilla form keeps the same label. */
+    const box = page.locator("#quotationReactHost").getByLabel(label);
+    await expect(box, label).toBeVisible();
+    await expect(box, label).toBeDisabled();
+    await expect(box, label).toHaveValue(stored.statusDates[track][stored.statuses[track]]);
+  }
+  /* That a forced change never reaches the record or the server is the reload
+     test's job; here the claim is the lock on screen. */
 });
 
 test("a status dropdown cannot be changed on a completed order", async ({ page }) => {
@@ -84,19 +81,24 @@ test("a status dropdown cannot be changed on a completed order", async ({ page }
   await loadDeliveredOrder(page, id);
 
   const before = await page.evaluate(
-    (rid) => window.KM.customers.records().find((q) => q.id === rid).deliveryStatus,
+    (rid) => window.KM.orders.records().find((q) => q.id === rid).deliveryStatus,
     id,
   );
+  const select = page.locator("#qDeliveryStatusReact");
+  await expect(select).toBeVisible();
+  await expect(select).toHaveValue(before);
+  await expect(select).toBeDisabled();
+
+  /* Forcing the value in the DOM is refused too: the controlled select repaints
+     the stored status instead of taking the change. */
   await page.evaluate(() => {
-    const el = document.getElementById("qDeliveryStatus");
+    const el = document.getElementById("qDeliveryStatusReact");
     el.value = el.value === "Booking" ? "In transit" : "Booking";
     el.dispatchEvent(new Event("change", { bubbles: true }));
   });
-  await page.waitForTimeout(600);
-
-  await expect(page.locator("#qDeliveryStatus")).toHaveValue(before);
+  await expect(select).toHaveValue(before);
   const after = await page.evaluate(
-    (rid) => window.KM.customers.records().find((q) => q.id === rid).deliveryStatus,
+    (rid) => window.KM.orders.records().find((q) => q.id === rid).deliveryStatus,
     id,
   );
   expect(after).toBe(before);
@@ -107,16 +109,16 @@ test("the refusal survives a reload, so nothing reached the server", async ({ pa
   await loadDeliveredOrder(page, id);
 
   const before = await page.evaluate((rid) => {
-    const q = window.KM.customers.records().find((r) => r.id === rid);
+    const q = window.KM.orders.records().find((r) => r.id === rid);
     return { deliveryStatus: q.deliveryStatus, statusDates: q.statusDates, savedAt: q.savedAt };
   }, id);
 
   /* Try both controls, then force the sync and reload. */
   await page.evaluate(() => {
-    const sel = document.getElementById("qDeliveryStatus");
+    const sel = document.getElementById("qDeliveryStatusReact");
     sel.value = "Booking";
     sel.dispatchEvent(new Event("change", { bubbles: true }));
-    const date = document.getElementById("qOrderStatusDate");
+    const date = document.querySelector('#quotationReactHost input[aria-label="Order status date"]');
     if (date) {
       date.value = "2026-10-02";
       date.dispatchEvent(new Event("change", { bubbles: true }));
@@ -128,7 +130,7 @@ test("the refusal survives a reload, so nothing reached the server", async ({ pa
   await ready(page);
 
   const after = await page.evaluate((rid) => {
-    const q = window.KM.customers.records().find((r) => r.id === rid);
+    const q = window.KM.orders.records().find((r) => r.id === rid);
     return { deliveryStatus: q.deliveryStatus, statusDates: q.statusDates, savedAt: q.savedAt };
   }, id);
 
