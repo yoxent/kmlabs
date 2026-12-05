@@ -37,6 +37,8 @@ const seedArgs = existsSync(resolve(SEED)) ? ` --seed ${SEED}` : "";
 
 export default defineConfig({
   testDir: "./e2e",
+  /* Compile every route once, outside any test's budget; see the file. */
+  globalSetup: "./e2e/global-setup.mjs",
   fullyParallel: false,
   /* One worker: every test drives the same shared shop record, and two at once
      would fight over the same orders. */

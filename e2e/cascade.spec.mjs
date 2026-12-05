@@ -6,7 +6,7 @@
 import { test, expect } from "./fixtures.mjs";
 
 const PROBES = [
-  { tab: "customers", selector: "[data-customers-panel] h2" },
+  { tab: "orders", selector: "[data-orders-panel] h2" },
   { tab: "production", selector: "[data-production-panel] h2, #panel-production .card-h h2" },
   { tab: "materials", selector: "[data-materials-panel] h2, #panel-materials .card-h h2" },
   { tab: "products", selector: "[data-products-panel] h2, #panel-products .card-h h2" },
@@ -17,7 +17,10 @@ const PROBES = [
 
 async function stylesOf(page, selector) {
   return page.evaluate((sel) => {
-    const el = document.querySelector(sel);
+    /* A probe may be a candidate list (React panel, then the peeled vanilla one);
+       take the first match that has a box, so a hidden candidate cannot answer. */
+    const matches = [...document.querySelectorAll(sel)];
+    const el = matches.find((m) => m.getBoundingClientRect().width > 0) || matches[0];
     if (!el) return null;
     const cs = getComputedStyle(el);
     return {
@@ -32,11 +35,24 @@ async function stylesOf(page, selector) {
   }, selector);
 }
 
+/* `body[data-tab]` flips synchronously in the blob, but a React peel mounts on
+   the shell's next tick. Measuring between the two reads null on a cold server,
+   so wait for a match with a box, measured the same way `stylesOf` measures. */
+async function waitForProbe(page, selector) {
+  await expect
+    .poll(async () => {
+      const styles = await stylesOf(page, selector);
+      return styles ? styles.width : 0;
+    }, { timeout: 20_000, message: `${selector} never painted` })
+    .toBeGreaterThan(0);
+}
+
 test("every panel's heading resolves to a real, measured size", async ({ page }) => {
   const report = [];
   for (const probe of PROBES) {
     await page.evaluate((t) => window.KM.setTab(t), probe.tab);
     await expect(page.locator("body")).toHaveAttribute("data-tab", probe.tab);
+    await waitForProbe(page, probe.selector);
     const styles = await stylesOf(page, probe.selector);
     expect(styles, `${probe.tab}: probe not found (${probe.selector})`).not.toBeNull();
     expect(styles.width, `${probe.tab}: element has no width, so it is hidden`).toBeGreaterThan(0);
@@ -61,7 +77,7 @@ test("panel headings match the values measured before the cascade change", async
      `calculator` reads 14px/400 because its probe lands on a card-toggle label,
      not a heading — recorded as measured rather than "corrected". */
   const EXPECTED = {
-    customers: { fontSize: "16px", fontWeight: "600" },
+    orders: { fontSize: "16px", fontWeight: "600" },
     production: { fontSize: "16px", fontWeight: "600" },
     materials: { fontSize: "16px", fontWeight: "600" },
     products: { fontSize: "16px", fontWeight: "600" },
@@ -73,6 +89,7 @@ test("panel headings match the values measured before the cascade change", async
   for (const probe of PROBES) {
     await page.evaluate((t) => window.KM.setTab(t), probe.tab);
     await expect(page.locator("body")).toHaveAttribute("data-tab", probe.tab);
+    await waitForProbe(page, probe.selector);
     const styles = await stylesOf(page, probe.selector);
     expect(styles, `${probe.tab}: probe not found`).not.toBeNull();
     const want = EXPECTED[probe.tab];

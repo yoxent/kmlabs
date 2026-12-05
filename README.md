@@ -447,6 +447,13 @@ empty `POSTGRES_URL` and PGlite is selected. Nothing reads `.env.local` from the
 real tree. `tests/e2e-isolation.test.mjs` asserts that, because it is a property of
 the config that a later edit could quietly remove.
 
+**The dev server is warmed before the first test.** `e2e/global-setup.mjs` loads
+each section route once in Chrome, so Next's route and client compiles are paid
+outside any test's 30 s budget. Without it, whichever test
+ran first on a cold server paid for the whole compile and timed out (production's
+section boot, the first cascade probe). The setup only ever talks to the config's
+`baseURL`, the same copy the suite uses.
+
 What is worth writing as a browser test here: flows a person drives (save a quote,
 edit a product) and layout claims that need pixels. What is not: anything the model
 tests already cover — those run in under two seconds, and a browser round trip for
