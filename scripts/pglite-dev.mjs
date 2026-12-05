@@ -129,8 +129,8 @@ if (!syncOnly) {
     "POSTGRES_URL_NON_POOLING=",
     "# A local access code. It never leaves this directory.",
     "KMLABS_ACCESS_CODE=" + (process.env.KMLABS_TEST_CODE || "test"),
-    "EDDYB_ACCESS_CODE=" + (process.env.EDDYB_TEST_CODE || "eddyb"),
-    "ADMIN_ACCESS_CODE=" + (process.env.ADMIN_TEST_CODE || "admintest"),
+    /* Local stand-in for the EddyB role — same pattern as KMLABS → "test". */
+    "EDDYB_ACCESS_CODE=" + (process.env.EDDYB_TEST_CODE || "admintest"),
     "",
   ].join("\n"), "utf8");
   console.log("wrote .env.local with POSTGRES_URL empty (PGlite)");

@@ -10,7 +10,6 @@ import {
 test("matchAccessRole: empty kmlabs code never matches", () => {
   assert.equal(matchAccessRole("x", "", "eddyb"), null);
   assert.equal(matchAccessRole("eddyb", "", "eddyb"), null);
-  assert.equal(matchAccessRole("admintest", "", "eddyb", "admintest"), null);
 });
 
 test("matchAccessRole: kmlabs code", () => {
@@ -21,9 +20,9 @@ test("matchAccessRole: eddyb code", () => {
   assert.equal(matchAccessRole("eddyb", "shop", "eddyb"), "eddyb");
 });
 
-test("matchAccessRole: admin code unlocks eddyb role", () => {
-  assert.equal(matchAccessRole("admintest", "shop", "eddyb", "admintest"), "eddyb");
-  assert.equal(matchAccessRole("admintest", "shop", "", "admintest"), "eddyb");
+test("matchAccessRole: sandbox admintest is just an eddyb-code value", () => {
+  assert.equal(matchAccessRole("admintest", "test", "admintest"), "eddyb");
+  assert.equal(matchAccessRole("test", "test", "admintest"), "kmlabs");
 });
 
 test("matchAccessRole: identical codes unlock as eddyb", () => {
@@ -31,7 +30,7 @@ test("matchAccessRole: identical codes unlock as eddyb", () => {
 });
 
 test("matchAccessRole: wrong code", () => {
-  assert.equal(matchAccessRole("nope", "shop", "eddyb", "admintest"), null);
+  assert.equal(matchAccessRole("nope", "shop", "eddyb"), null);
 });
 
 test("gateAfterValidSession: kmlabs session + eddyb code remints", () => {
@@ -41,19 +40,12 @@ test("gateAfterValidSession: kmlabs session + eddyb code remints", () => {
   });
 });
 
-test("gateAfterValidSession: kmlabs session + admin code remints as eddyb", () => {
-  assert.deepEqual(gateAfterValidSession("kmlabs", "admintest", "shop", "eddyb", "admintest"), {
-    usedCode: true,
-    role: "eddyb",
-  });
-});
-
 test("gateAfterValidSession: session without upgrade code keeps session role", () => {
-  assert.deepEqual(gateAfterValidSession("kmlabs", "", "shop", "eddyb", "admintest"), {
+  assert.deepEqual(gateAfterValidSession("kmlabs", "", "shop", "eddyb"), {
     usedCode: false,
     role: "kmlabs",
   });
-  assert.deepEqual(gateAfterValidSession("eddyb", "eddyb", "shop", "eddyb", "admintest"), {
+  assert.deepEqual(gateAfterValidSession("eddyb", "eddyb", "shop", "eddyb"), {
     usedCode: false,
     role: "eddyb",
   });
