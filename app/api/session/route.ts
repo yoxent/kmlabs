@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   /* Already had a valid session: nothing to mint, and the existing cookie keeps
      working. Answering 200 rather than an error keeps a double submit harmless. */
   if (!gate.usedCode) {
-    return Response.json({ ok: true }, { headers: noStore });
+    return Response.json({ ok: true, role: gate.role }, { headers: noStore });
   }
 
   let trusted = false;
@@ -31,8 +31,8 @@ export async function POST(request: Request) {
   }
 
   try {
-    const cookie = await startSession(trusted);
-    return Response.json({ ok: true }, {
+    const cookie = await startSession(trusted, gate.role);
+    return Response.json({ ok: true, role: gate.role }, {
       headers: { ...noStore, "set-cookie": cookie },
     });
   } catch {
@@ -43,6 +43,13 @@ export async function POST(request: Request) {
       { status: 503, headers: noStore },
     );
   }
+}
+
+/* Report the role held by the current session cookie (or code header for gated reads). */
+export async function GET(request: Request) {
+  const gate = await checkGate(request);
+  if (!gate.ok) return gate.response;
+  return Response.json({ ok: true, role: gate.role }, { headers: noStore });
 }
 
 /* End this device's session. The row is deleted, so the token cannot be replayed
