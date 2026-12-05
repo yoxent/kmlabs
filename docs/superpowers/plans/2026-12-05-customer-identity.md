@@ -1,0 +1,144 @@
+# Customer identity — plan (2026-12-05)
+
+Supersedes `2026-12-05-customer-id-backfill.md`, which proposed an id derived
+from the buyer name and a 19-row payload migration. Neither is in this plan:
+the id is chosen by the shop, never derived, and no migration exists.
+
+The product decision this rests on ("a customer is a record the shop picks, not
+a spelling of a name") belongs in the Notion hub, which has no `Customer` entity
+today. This file is the implementation plan for that shape; the hub still needs
+the decision recorded.
+
+Line numbers below are as of 2026-12-05 and drift; the function names are the
+anchors.
+
+## The shape
+
+- **`customerId` is chosen in the Buyer card** — pick an existing customer, or
+  start a new one — and stored on the quote. It is never computed from the buyer
+  name, the phone, or the address.
+- **Customer rows group by id, falling back to the normalized buyer name** for
+  quotes that have none. One rule, so the six completed orders that can never
+  receive an id still appear under their buyer instead of as orphans.
+- **Buyer name + contact suggestions are the first slice**, before any stored
+  field: they prove the shop wants to reuse a customer at all.
+
+## Why not the name hash (`c-` + sha256 of the buyer)
+
+- It cannot merge what it exists to merge: "Kristelle Sumbilon" and
+  "kristelle sumbilon" unify only if normalization catches every variant, and
+  "Lance" / "Lance Cruz" never unify. Two different buyers named "Lance" collapse.
+- The 19 quotes have 19 distinct buyers, so keying by it groups nothing today.
+- Reaching the 6 completed quotes needs a payload rewrite (`mergeQuoteRecords`
+  re-imposes the stored record), which is the riskiest step in the old plan and
+  buys nothing the name fallback does not already give.
+
+## Slice 1 — buyer name and contact suggestions (no stored field)
+
+Purpose: the shop reuses a buyer by typing one or two letters, and we learn
+whether that is a real need before storing anything.
+
+1. `lib/view-quotation.mjs` — `quotationView` (`:176`, buyer/contact at `:195`):
+   add `buyerSuggestions` and `contactSuggestions`, each a sorted, de-duplicated
+   list of trimmed values drawn from `quotesForCustomerBook(state.quotes)`, so
+   the `isTest` quote never suggests "Xent Testing". A suggestion carries the
+   name and the contact together (`{ buyer, contact }`) so picking one can fill
+   both boxes from the same row.
+2. `components/shop/quotation-panel.tsx` — Buyer card (`:758`): a `<datalist>`
+   on `qBuyerReact`, and give the contact input an id + label (`qContactReact`)
+   with its own `<datalist>`. Picking a suggestion writes through the existing
+   `q?.setField("buyer" | "contact", value)`.
+3. Tests: `tests/view-quotation.test.mjs` for the snapshot lists (dedupe, trim,
+   test quote excluded); no e2e needed for a datalist.
+
+Acceptance on `pg:dev` (`:3999`, code `test`): typing `kri` in Buyer offers
+"Kristelle Sumbilon"; choosing it fills the name, and the contact box offers the
+numbers saved with that buyer. Nothing new is stored.
+
+## Slice 2 — `customerId` field and the picker
+
+1. `webapp/index.html` — `normalizeQuote` (`:4397`) gets
+   `customerId: typeof q.customerId === "string" ? q.customerId.trim() : ""`.
+   This must land **before** anything writes the field: `normalizeQuote` rebuilds
+   every quote from an explicit list and drops what it does not name, so an id
+   written by any other route disappears on the first open-and-save.
+2. `newQuote` (`:4509`) and the clone/copy path start a draft with
+   `customerId: ""`; a duplicated quote keeps its customer's id, because it is
+   the same buyer.
+3. `lib/shop-model.mjs` — `newCustomerId()`: `c-` + 8 lowercase hex, generated
+   once at pick time. No name input, no hashing; tests inject the id rather than
+   asserting a value. Beside it, `customerOptions(quotes)`: the distinct ids in
+   use with the newest buyer name per id, for the picker's list. Deliberately
+   simpler than slice 3's grouping — it never invents an option for a quote that
+   has no id.
+4. `quotationSetField` (`:6713`) gets a `customerId` branch: accept an id minted
+   by `newCustomerId()` or the empty string, reject anything else. Editing the
+   buyer name afterwards must **not** change the id.
+5. `components/shop/quotation-panel.tsx` — the Buyer card gets the picker: a
+   select of existing customers (label = name, value = id) plus "New customer",
+   which mints an id and keeps the typed name. The chosen id shows on the card;
+   `snap.customerId` comes from the view snapshot like `buyer`.
+6. Tests:
+   - round trip: a record with `customerId` survives load→save; a record without
+     it gains `""` rather than being dropped;
+   - `newCustomerId` shape and no collisions across many draws;
+   - `setField("customerId", …)` writes through the bridge and a name edit does
+     not move it;
+   - a save whose completed record carries a different `customerId` still returns
+     the stored record (the merge rule is unchanged).
+
+## Slice 3 — grouping helper and read model
+
+No screen changes in this slice; it makes the grouping rule exist once.
+
+1. `lib/shop-model.mjs`:
+   - `normalizeBuyerName(value)` — NFD-strip accents, lowercase, punctuation to
+     space, collapse spaces, trim. Used only as a fallback key.
+   - `customerKeyOf(q)` — `q.customerId` when non-empty, else
+     `"name:" + normalizeBuyerName(q.buyer)`.
+   - `customerGroups(quotes)` — one entry per key: `{ key, customerId, name,
+     contacts: [], quotes: [] }`, sorted with `compareCustomers`, display name
+     taken from the newest quote in the group.
+2. Tests in `tests/shop-model.test.mjs`: same id groups across different buyer
+   spellings; two names with one id stay one customer; id-less quotes group by
+   normalized name; a mixed group (one quote with an id, one without, same name)
+   stays **two** groups until the shop assigns the id — the fallback is not a
+   merge.
+3. The future directory is the first real consumer. The slice-2 picker keeps its
+   `customerOptions` list until something needs the name fallback on screen. The
+   Orders book keeps one row per quote; its money summary keeps using
+   `quotesForCustomerBook` / `customerBookByDpMonth` unchanged.
+
+## Out of scope
+
+- The customer directory screen: it has no owner yet. `ordersView` is one row
+  per quote, so a directory is a new screen, not a change to this one.
+- Merging two existing customers (two ids, one person): the shop picks one id on
+  future quotes; open quotes can be edited, completed ones cannot.
+- Any `migrations/*.sql`, `scripts/migrate-seed.mjs` or live `npm run migrate`
+  step. This plan writes no data outside the app.
+
+## Risks and limits
+
+- **Completed quotes stay id-less.** `mergeQuoteRecords` re-imposes the stored
+  record, so the 6 closed orders can never take a picker id through the UI. They
+  group by name fallback forever. Accepted; it is why the fallback exists.
+- **The fallback is a grouping heuristic, not identity.** It merges "Lance" and
+  "lance" and splits "Lance" and "Lance Cruz". Only the id is authoritative.
+- **`customerId` is a display key**, not an auth boundary: nothing scopes reads
+  by it, and two quotes with one id are only as correct as the shop's pick.
+- **Phone is never the key.** Numbers change, and one customer may hold several;
+  the contact box only feeds suggestions.
+- **The field must ship with `normalizeQuote`'s whitelist**, or the first
+  open-and-save drops it (see slice 2, step 1).
+
+## Order and verification
+
+Slice 1 → 2 → 3, each green before the next.
+
+- `npm test` after each slice (prebuild, typecheck, unit, reconcile).
+- Slices 1–2 on `pg:dev` (`:3999`, code `test`): suggestions appear and fill;
+  save a quote with a picked customer, reload, and the id is still there;
+  `Update quote` with an edited buyer name keeps the id; the Orders book still
+  reads 19 quotes / ₱50,469.00, because grouping pays nothing into the totals.
+- Slice 3 is model-only: the unit tests above are the evidence.
