@@ -782,7 +782,8 @@ export function QuotationPanel() {
                     onChange={(e) => q?.setField("buyer", e.target.value)}
                   />
                   {/* Saved buyers only — the shop types one or two letters to
-                      reuse a name and its contact instead of retyping them. */}
+                      reuse a name, and the contact list below then narrows to
+                      the numbers saved with it. */}
                   <datalist id="qBuyerSuggestions">
                     {buyerSuggestions.map((name) => (
                       <option key={name} value={name} />
