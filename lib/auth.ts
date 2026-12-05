@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { DEFAULT_ACCESS_ROLE, matchAccessRole } from "./access-role.mjs";
+import { DEFAULT_ACCESS_ROLE, gateAfterValidSession, matchAccessRole } from "./access-role.mjs";
 import { sql } from "./db";
 import { attemptKey, recordAttempt } from "./rate-limit.mjs";
 import {
@@ -133,12 +133,14 @@ export async function checkGate(request: Request): Promise<Gate> {
   }
 
   const token = readSessionToken(cookieOf(request));
+  const supplied = (request.headers.get(CODE_HEADER) ?? "").trim();
   if (token) {
     const role = await sessionRole(token);
-    if (role) return { ok: true, usedCode: false, role };
+    if (role) {
+      const afterSession = gateAfterValidSession(role, supplied, configuredCode(), configuredEddyBCode());
+      return { ok: true, ...afterSession };
+    }
   }
-
-  const supplied = (request.headers.get(CODE_HEADER) ?? "").trim();
   const role = matchAccessRole(supplied, configuredCode(), configuredEddyBCode());
   if (role) {
     return { ok: true, usedCode: true, role };

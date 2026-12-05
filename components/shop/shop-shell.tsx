@@ -12,8 +12,10 @@ import { CalculatorPanel } from "@/components/shop/calculator-panel";
 import { CalculatorPlaceholderPanel } from "@/components/shop/calculator-placeholder-panel";
 import {
   getKmlabsShop,
+  type AccessRole,
   type CalculatorKind,
 } from "@/components/shop/kmlabs-shop";
+import { canAccessCalculatorKind } from "@/lib/calculator-access.mjs";
 import { CalendarPanel } from "@/components/shop/calendar-panel";
 import { QuotationPanel } from "@/components/shop/quotation-panel";
 import { bindAppearance } from "@/lib/appearance.mjs";
@@ -92,10 +94,24 @@ function useCalculatorKind(): CalculatorKind {
   return kind;
 }
 
+function useShopRole(): AccessRole {
+  const [role, setRole] = React.useState<AccessRole>("kmlabs");
+
+  React.useEffect(() => {
+    const shop = getKmlabsShop();
+    if (!shop?.getRole) return;
+    setRole(shop.getRole());
+    return shop.subscribeRole?.(setRole);
+  }, []);
+
+  return role;
+}
+
 export function ShopShell({ children }: { children: React.ReactNode }) {
   const unlocked = useShopUnlocked();
   const section = useShopSection();
   const calculatorKind = useCalculatorKind();
+  const role = useShopRole();
 
   React.useEffect(() => bindAppearance(), []);
   const customersReact = unlocked && section === "customers";
@@ -103,11 +119,15 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
   const productionReact = unlocked && section === "production";
   const productsReact = unlocked && section === "products";
   const calculatorReact =
-    unlocked && section === "calculator" && calculatorKind === "3d";
+    unlocked &&
+    section === "calculator" &&
+    calculatorKind === "3d" &&
+    canAccessCalculatorKind(role, "3d");
   const calculatorPlaceholder =
     unlocked &&
     section === "calculator" &&
-    (calculatorKind === "cricut" || calculatorKind === "laser");
+    (calculatorKind === "cricut" || calculatorKind === "laser") &&
+    canAccessCalculatorKind(role, calculatorKind);
   const calendarReact = unlocked && section === "calendar";
   const quotationReact = unlocked && section === "quotation";
 

@@ -31,6 +31,7 @@ export async function POST(request: Request) {
   }
 
   try {
+    await endSession(request);
     const cookie = await startSession(trusted, gate.role);
     return Response.json({ ok: true, role: gate.role }, {
       headers: { ...noStore, "set-cookie": cookie },

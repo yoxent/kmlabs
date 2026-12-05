@@ -9,6 +9,7 @@ test("POST /api/session returns role", async () => {
   assert.match(text, /export async function POST/);
   assert.match(text, /role/);
   assert.match(text, /startSession\(/);
+  assert.match(text, /endSession\(request\)/);
 });
 
 test("GET /api/session returns role for a valid cookie", async () => {

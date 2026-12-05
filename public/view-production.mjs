@@ -33,7 +33,7 @@ import {
   scaledAssemblyTime,
   scaledPrintTime,
   scheduleMinutesByDate,
-} from "./shop-model.mjs?v=d0ce7c1138e0";
+} from "./shop-model.mjs?v=086698a87c8f";
 import { normalizeCompletedPrints } from "./domain-production-prints.mjs";
 import {
   colorwaySetsFor,
