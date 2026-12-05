@@ -23,6 +23,42 @@ anchors.
 - **Buyer name + contact suggestions are the first slice**, before any stored
   field: they prove the shop wants to reuse a customer at all.
 
+## What happens to the 19 saved quotes
+
+Nothing is assigned by shipping this, and nothing is assigned by saving. An open
+quote keeps `customerId: ""` and stays on the name fallback until someone picks a
+customer in its own Buyer card, and that pick lands on the next **Update quote**.
+A save never mints an id for a quote that has none.
+
+That last part is the decision, not an omission. A save-time backfill would make
+the customer a quote shows depend on which quote was opened and saved last: the
+first quote saved would mint an id from whatever name it holds, its siblings on
+the same buyer would keep the fallback, and the same person would appear as one
+id group plus a name group. Only a person can say that three spellings are one
+buyer, so only a person's pick may create the link.
+
+Consequences to expect on the day slice 2 lands:
+
+- **Open quotes** stay exactly as they are: one row each in the Orders
+  book, grouped under their buyer by name. Opening and saving one without
+  touching the picker leaves it id-less, and `normalizeQuote` writes `""` rather
+  than adding a key.
+- **Assigning one quote does not assign its siblings.** Each id-less row with the
+  same buyer stays on the fallback until it is picked in turn, so one person can
+  read as an id group plus a name group in between. `customerOptions` deliberately
+  never invents an option from a name, so the picker has nothing to preselect on a
+  fallback row.
+- **The 6 completed quotes never get one** (`mergeQuoteRecords` re-imposes the
+  stored record). They group by name forever, which is why the fallback exists.
+- **No totals move.** The Orders book shows the same rows and the same
+  ₱50,469.00; the id changes grouping labels, never money.
+
+If assigning one quote at a time turns into the busywork of re-picking a buyer
+across several open quotes, the follow-up is one action that applies a pick to
+every open quote with that name. It is not in this plan: completed quotes cannot
+join it, and the first version should show what the shop actually does before
+that button is designed.
+
 ## Why not the name hash (`c-` + sha256 of the buyer)
 
 - It cannot merge what it exists to merge: "Kristelle Sumbilon" and
@@ -125,6 +161,9 @@ No screen changes in this slice; it makes the grouping rule exist once.
   group by name fallback forever. Accepted; it is why the fallback exists.
 - **The fallback is a grouping heuristic, not identity.** It merges "Lance" and
   "lance" and splits "Lance" and "Lance Cruz". Only the id is authoritative.
+- **Most existing quotes are id-less on purpose** — see "What happens to the 19
+  saved quotes": the fallback, not the id, carries every quote the shop has not
+  picked a customer for.
 - **`customerId` is a display key**, not an auth boundary: nothing scopes reads
   by it, and two quotes with one id are only as correct as the shop's pick.
 - **Phone is never the key.** Numbers change, and one customer may hold several;
