@@ -228,3 +228,28 @@ test("contact suggestions narrow to the buyer typed, else list every saved numbe
   );
   assert.deepEqual(all.contactSuggestions, ["0917 111", "0999"]);
 });
+
+test("the start of a buyer name is enough to offer its numbers, a middle fragment is not", () => {
+  const opts = { saveLabel: "Save quote", folds: {}, lineOpen: {}, completedLocked: false };
+  const state = {
+    quotes: [
+      sampleQuote({ id: "a", buyer: "Kristelle Sumbilon", contact: "0917 111" }),
+      sampleQuote({ id: "c", buyer: "Lance Cruz", contact: "0999" }),
+    ],
+    rateSets: [],
+    inputs: {},
+  };
+
+  const partial = quotationView(
+    { ...state, current: sampleQuote({ buyer: "Kri" }) },
+    opts,
+  );
+  assert.deepEqual(partial.contactSuggestions, ["0917 111"]);
+
+  // only the start of the name matches; a run from the middle does not
+  const middle = quotationView(
+    { ...state, current: sampleQuote({ buyer: "tell" }) },
+    opts,
+  );
+  assert.deepEqual(middle.contactSuggestions, []);
+});
