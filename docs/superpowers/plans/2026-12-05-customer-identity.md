@@ -5,9 +5,9 @@ from the buyer name and a 19-row payload migration. Neither is in this plan:
 the id is chosen by the shop, never derived, and no migration exists.
 
 The product decision this rests on ("a customer is a record the shop picks, not
-a spelling of a name") belongs in the Notion hub, which has no `Customer` entity
-today. This file is the implementation plan for that shape; the hub still needs
-the decision recorded.
+a spelling of a name") is recorded in the Notion hub: the `Customer` row in
+§2 and the customer-identity bullets in §3.13. This file is the implementation
+plan for that shape.
 
 Line numbers below are as of 2026-12-05 and drift; the function names are the
 anchors.
@@ -23,19 +23,20 @@ anchors.
 - **Buyer name + contact suggestions are the first slice**, before any stored
   field: they prove the shop wants to reuse a customer at all.
 
-## What happens to the 19 saved quotes
+## What happens to the 18 saved quotes
 
 Nothing is assigned by shipping this, and nothing is assigned by saving. An open
 quote keeps `customerId: ""` and stays on the name fallback until someone picks a
 customer in its own Buyer card, and that pick lands on the next **Update quote**.
 A save never mints an id for a quote that has none.
 
-Counted on the `pg:dev` seed (revision 8086, 2026-12-05): 19 saved
-quote records, 1 of them the test quote `KT00001`, which every read model
-excludes, so the Orders book shows 18. Of those 18, 6 are delivered and can
-never take an id, and 12 are open. No quote carries `customerId` yet, not even
-an empty key, so all 19 are id-less and the name fallback is what names every
-row the shop sees.
+Counted on the `pg:dev` seed (revision 10358, 2026-12-05): 18 real quotes with 18
+distinct buyers, plus one test quote (`KT00001`), which every read model
+excludes, so the Orders book shows 18 and no buyer holds two quotes. Of the 18,
+6 are delivered and can never take an id, and 12 are open. No quote carries
+`customerId` yet, not even an empty key, so all 19 records — the 18 real quotes
+and the test quote — are id-less and the name fallback is what names every row
+the shop sees.
 
 That last part is the decision, not an omission. A save-time backfill would make
 the customer a quote shows depend on which quote was opened and saved last: the
@@ -65,6 +66,12 @@ across several open quotes, the follow-up is one action that applies a pick to
 every open quote with that name. It is not in this plan: completed quotes cannot
 join it, and the first version should show what the shop actually does before
 that button is designed.
+
+The trigger to build it, stated up front so it is not a hunch later: **any buyer
+name holding two or more open quotes, or the same customer being picked a second
+time.** Either one turns the picker into repeat work the bulk action would
+remove. Neither holds on the seed today — every one of the 18 buyers holds a
+single quote — so one pick per quote stays the cheaper answer until one does.
 
 ## Why not the name hash (`c-` + sha256 of the buyer)
 
@@ -140,9 +147,12 @@ No screen changes in this slice; it makes the grouping rule exist once.
      space, collapse spaces, trim. Used only as a fallback key.
    - `customerKeyOf(q)` — `q.customerId` when non-empty, else
      `"name:" + normalizeBuyerName(q.buyer)`.
-   - `customerGroups(quotes)` — one entry per key: `{ key, customerId, name,
-     contacts: [], quotes: [] }`, sorted with `compareCustomers`, display name
-     taken from the newest quote in the group.
+   - `customerGroups(quotes)` — one entry per key: `{ key, customerId,
+     displayName, contacts: [], socials: [], address, quotes: [] }`, sorted with
+     `compareCustomers`. `displayName`, `socials` and `address` are read from the
+     newest quote in the group, never stored: a customer row is a view of the
+     quotes, so there is no second copy to drift. `note` and `isActive` are
+     deferred with the directory screen that would edit them.
 2. Tests in `tests/shop-model.test.mjs`: same id groups across different buyer
    spellings; two names with one id stay one customer; id-less quotes group by
    normalized name; a mixed group (one quote with an id, one without, same name)
@@ -169,7 +179,7 @@ No screen changes in this slice; it makes the grouping rule exist once.
   group by name fallback forever. Accepted; it is why the fallback exists.
 - **The fallback is a grouping heuristic, not identity.** It merges "Lance" and
   "lance" and splits "Lance" and "Lance Cruz". Only the id is authoritative.
-- **Most existing quotes are id-less on purpose** — see "What happens to the 19
+- **Most existing quotes are id-less on purpose** — see "What happens to the 18
   saved quotes": the fallback, not the id, carries every quote the shop has not
   picked a customer for.
 - **`customerId` is a display key**, not an auth boundary: nothing scopes reads
@@ -187,5 +197,6 @@ Slice 1 → 2 → 3, each green before the next.
 - Slices 1–2 on `pg:dev` (`:3999`, code `test`): suggestions appear and fill;
   save a quote with a picked customer, reload, and the id is still there;
   `Update quote` with an edited buyer name keeps the id; the Orders book still
-  reads 19 quotes / ₱50,469.00, because grouping pays nothing into the totals.
+  reads 18 quotes / ₱50,469.00 (the test quote never appears), because grouping
+  pays nothing into the totals.
 - Slice 3 is model-only: the unit tests above are the evidence.
