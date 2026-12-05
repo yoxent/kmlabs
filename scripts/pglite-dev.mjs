@@ -158,7 +158,10 @@ if (syncOnly) {
 console.log("\nstarting the shop on http://localhost:" + port);
 console.log("  database : in-memory PGlite (nothing is written to the live shop)");
 console.log("  directory: " + dir);
-console.log("  access   : " + (process.env.KMLABS_TEST_CODE || "test"));
+console.log(
+    "  access   : " + (process.env.KMLABS_TEST_CODE || "test")
+    + " (kmlabs) / " + (process.env.EDDYB_TEST_CODE || "admintest") + " (eddyb)",
+  );
 console.log("  data is lost when this process stops. --seed to reload a copy.\n");
 
 /* Watch the working tree so an edit reaches the running server without anyone
