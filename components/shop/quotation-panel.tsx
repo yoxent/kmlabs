@@ -163,6 +163,10 @@ export type QuotationSnapshot = {
   completedLocked: boolean;
   buyerHint: boolean;
   buyer: string;
+  /** Saved buyer names for the name datalist. */
+  buyerSuggestions: string[];
+  /** Numbers saved for the buyer typed, or every saved number while none is. */
+  contactSuggestions: string[];
   deliveryMode: string;
   deliveryModes: string[];
   contact: string;
@@ -768,9 +772,17 @@ export function QuotationPanel() {
                     type="text"
                     className={fieldClass}
                     value={snap.buyer}
+                    list="qBuyerSuggestions"
                     disabled={snap.completedLocked}
                     onChange={(e) => q?.setField("buyer", e.target.value)}
                   />
+                  {/* Saved buyers only — the shop types one or two letters to
+                      reuse a name and its contact instead of retyping them. */}
+                  <datalist id="qBuyerSuggestions">
+                    {snap.buyerSuggestions.map((name) => (
+                      <option key={name} value={name} />
+                    ))}
+                  </datalist>
                   {snap.buyerHint ? <p className="attn mt-1 text-xs text-amber-700">Add a buyer name first.</p> : null}
                 </div>
                 <div className="field">
@@ -798,14 +810,27 @@ export function QuotationPanel() {
               </Button>
               {snap.folds.client ? (
                 <div className="flex flex-col gap-2">
-                  <input
-                    type="text"
-                    className={fieldClass}
-                    placeholder="Contact number"
-                    value={snap.contact}
-                    disabled={snap.completedLocked}
-                    onChange={(e) => q?.setField("contact", e.target.value)}
-                  />
+                  <div className="field">
+                    <label className={fieldLabelClass} htmlFor="qContactReact">
+                      Contact number
+                    </label>
+                    <input
+                      id="qContactReact"
+                      type="tel"
+                      className={fieldClass}
+                      value={snap.contact}
+                      list="qContactSuggestions"
+                      disabled={snap.completedLocked}
+                      onChange={(e) => q?.setField("contact", e.target.value)}
+                    />
+                    {/* Narrowed to the buyer typed above, so a name pick leaves
+                        the numbers saved for that buyer. */}
+                    <datalist id="qContactSuggestions">
+                      {snap.contactSuggestions.map((number) => (
+                        <option key={number} value={number} />
+                      ))}
+                    </datalist>
+                  </div>
                   <textarea
                     className={cn(fieldClass, "min-h-16 py-2")}
                     placeholder="Address"

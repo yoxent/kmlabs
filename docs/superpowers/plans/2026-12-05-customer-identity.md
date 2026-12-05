@@ -85,9 +85,9 @@ whether that is a real need before storing anything.
 1. `lib/view-quotation.mjs` — `quotationView` (`:176`, buyer/contact at `:195`):
    add `buyerSuggestions` and `contactSuggestions`, each a sorted, de-duplicated
    list of trimmed values drawn from `quotesForCustomerBook(state.quotes)`, so
-   the `isTest` quote never suggests "Xent Testing". A suggestion carries the
-   name and the contact together (`{ buyer, contact }`) so picking one can fill
-   both boxes from the same row.
+   the `isTest` quote never suggests "Xent Testing". Each list is plain strings — saved buyer
+   names, and the contact numbers themselves — because a datalist pick writes
+   one field, not two.
 2. `components/shop/quotation-panel.tsx` — Buyer card (`:758`): a `<datalist>`
    on `qBuyerReact`, and give the contact input an id + label (`qContactReact`)
    with its own `<datalist>`. Picking a suggestion writes through the existing

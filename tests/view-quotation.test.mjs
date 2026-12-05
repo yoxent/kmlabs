@@ -189,3 +189,42 @@ test("buyer hint and fee summary copy match vanilla wording", () => {
   assert.equal(noFees.feeSummary, "None");
   assert.match(emptyBuyer.footNote, /preview is exactly what the image contains/i);
 });
+
+test("buyer suggestions are the saved book, trimmed, de-duped, and never a test quote", () => {
+  const snap = quotationView(
+    {
+      current: sampleQuote({ buyer: "" }),
+      quotes: [
+        sampleQuote({ id: "a", buyer: " Kristelle Sumbilon ", contact: " 0917 111 " }),
+        sampleQuote({ id: "b", buyer: "kristelle sumbilon", contact: "" }),
+        sampleQuote({ id: "c", buyer: "Lance Cruz", contact: "0999" }),
+        sampleQuote({ id: "t", buyer: "Xent Testing", contact: "0888", isTest: true }),
+      ],
+      rateSets: [],
+      inputs: {},
+    },
+    { saveLabel: "Save quote", folds: {}, lineOpen: {}, completedLocked: false },
+  );
+  assert.deepEqual(snap.buyerSuggestions, ["Kristelle Sumbilon", "Lance Cruz"]);
+});
+
+test("contact suggestions narrow to the buyer typed, else list every saved number", () => {
+  const state = {
+    current: sampleQuote({ buyer: "kristelle sumbilon" }),
+    quotes: [
+      sampleQuote({ id: "a", buyer: "Kristelle Sumbilon", contact: "0917 111" }),
+      sampleQuote({ id: "b", buyer: "Kristelle Sumbilon", contact: "0917 111" }),
+      sampleQuote({ id: "c", buyer: "Lance Cruz", contact: "0999" }),
+    ],
+    rateSets: [],
+    inputs: {},
+  };
+  const scoped = quotationView(state, { saveLabel: "Save quote", folds: {}, lineOpen: {}, completedLocked: false });
+  assert.deepEqual(scoped.contactSuggestions, ["0917 111"]);
+
+  const all = quotationView(
+    { ...state, current: sampleQuote({ buyer: "" }) },
+    { saveLabel: "Save quote", folds: {}, lineOpen: {}, completedLocked: false },
+  );
+  assert.deepEqual(all.contactSuggestions, ["0917 111", "0999"]);
+});
