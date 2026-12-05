@@ -1,10 +1,24 @@
 "use client";
 
 import * as React from "react";
+import { RiArrowDownSLine } from "@remixicon/react";
 
-import { SHOP_NAV } from "@/components/shop/shop-nav";
+import {
+  CALCULATOR_NAV_CHILDREN,
+  SHOP_NAV,
+  type ShopNavItem,
+} from "@/components/shop/shop-nav";
 import { useAppearance } from "@/components/shop/use-appearance";
-import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
+import {
+  getKmlabsShop,
+  type AccessRole,
+  type CalculatorKind,
+} from "@/components/shop/kmlabs-shop";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import {
   Sidebar,
   SidebarContent,
@@ -14,9 +28,13 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { canAccessCalculatorKind } from "@/lib/calculator-access.mjs";
 
 function useShopSection() {
   const [section, setSection] = React.useState("products");
@@ -46,10 +64,147 @@ function useShopSection() {
   return section;
 }
 
+function useShopRole(): AccessRole {
+  const [role, setRole] = React.useState<AccessRole>("kmlabs");
+
+  React.useEffect(() => {
+    const shop = getKmlabsShop();
+    if (!shop?.getRole) return;
+    setRole(shop.getRole());
+    return shop.subscribeRole?.(setRole);
+  }, []);
+
+  return role;
+}
+
+function useCalculatorKind(): CalculatorKind {
+  const [kind, setKind] = React.useState<CalculatorKind>("3d");
+
+  React.useEffect(() => {
+    const shop = getKmlabsShop();
+    if (!shop?.getCalculatorKind) return;
+    setKind(shop.getCalculatorKind());
+    return shop.subscribeCalculatorKind?.(setKind);
+  }, []);
+
+  return kind;
+}
+
+function FlatNavItem({
+  item,
+  active,
+  onNavigate,
+}: {
+  item: ShopNavItem;
+  active: boolean;
+  onNavigate: () => void;
+}) {
+  const Icon = item.icon;
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        type="button"
+        isActive={active}
+        tooltip={item.title}
+        onClick={onNavigate}
+      >
+        <Icon className="size-4" />
+        <span>{item.title}</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+}
+
+/** Nested crafts: 3D Printing, Cricut, Laser (see CALCULATOR_NAV_CHILDREN). */
+function CalculatorNavItem({
+  item,
+  section,
+  calculatorKind,
+  role,
+  closeMobile,
+}: {
+  item: ShopNavItem;
+  section: string;
+  calculatorKind: CalculatorKind;
+  role: AccessRole;
+  closeMobile: () => void;
+}) {
+  const Icon = item.icon;
+  const onCalculator = section === "calculator";
+  const children = CALCULATOR_NAV_CHILDREN.filter((child) =>
+    canAccessCalculatorKind(role, child.id),
+  );
+  const [open, setOpen] = React.useState(onCalculator);
+
+  React.useEffect(() => {
+    if (onCalculator) setOpen(true);
+  }, [onCalculator]);
+
+  const openCalculator = React.useCallback(
+    (kind: string) => {
+      const shop = getKmlabsShop();
+      if (shop?.requestCalculatorKind) {
+        shop.requestCalculatorKind(kind);
+      } else {
+        shop?.requestSection("calculator");
+      }
+      closeMobile();
+    },
+    [closeMobile],
+  );
+
+  return (
+    <Collapsible
+      open={open}
+      onOpenChange={setOpen}
+      className="group/collapsible"
+    >
+      <SidebarMenuItem>
+        <CollapsibleTrigger
+          render={
+            <SidebarMenuButton
+              type="button"
+              isActive={onCalculator}
+              tooltip={item.title}
+              className="w-full"
+            />
+          }
+          onClick={() => openCalculator("3d")}
+        >
+          <Icon className="size-4" />
+          <span>{item.title}</span>
+          <RiArrowDownSLine className="ml-auto size-4 transition-transform group-data-[open]/collapsible:rotate-180" />
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <SidebarMenuSub>
+            {children.map((child) => (
+              <SidebarMenuSubItem key={child.id}>
+                <SidebarMenuSubButton
+                  render={<button type="button" />}
+                  isActive={onCalculator && calculatorKind === child.id}
+                  onClick={() => openCalculator(child.id)}
+                >
+                  <span>{child.title}</span>
+                </SidebarMenuSubButton>
+              </SidebarMenuSubItem>
+            ))}
+          </SidebarMenuSub>
+        </CollapsibleContent>
+      </SidebarMenuItem>
+    </Collapsible>
+  );
+}
+
 export function AppSidebar() {
   const section = useShopSection();
+  const role = useShopRole();
+  const calculatorKind = useCalculatorKind();
   const appearance = useAppearance();
   const { setOpenMobile, isMobile } = useSidebar();
+
+  const closeMobile = React.useCallback(() => {
+    if (isMobile) setOpenMobile(false);
+  }, [isMobile, setOpenMobile]);
 
   return (
     <Sidebar
@@ -93,26 +248,28 @@ export function AppSidebar() {
         <SidebarGroup>
           <SidebarGroupLabel>Shop</SidebarGroupLabel>
           <SidebarMenu>
-            {SHOP_NAV.map((item) => {
-              const Icon = item.icon;
-              const active = section === item.id;
-              return (
-                <SidebarMenuItem key={item.id}>
-                  <SidebarMenuButton
-                    type="button"
-                    isActive={active}
-                    tooltip={item.title}
-                    onClick={() => {
-                      getKmlabsShop()?.requestSection(item.id);
-                      if (isMobile) setOpenMobile(false);
-                    }}
-                  >
-                    <Icon className="size-4" />
-                    <span>{item.title}</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              );
-            })}
+            {SHOP_NAV.map((item) =>
+              item.id === "calculator" ? (
+                <CalculatorNavItem
+                  key={item.id}
+                  item={item}
+                  section={section}
+                  calculatorKind={calculatorKind}
+                  role={role}
+                  closeMobile={closeMobile}
+                />
+              ) : (
+                <FlatNavItem
+                  key={item.id}
+                  item={item}
+                  active={section === item.id}
+                  onNavigate={() => {
+                    getKmlabsShop()?.requestSection(item.id);
+                    closeMobile();
+                  }}
+                />
+              ),
+            )}
           </SidebarMenu>
         </SidebarGroup>
       </SidebarContent>

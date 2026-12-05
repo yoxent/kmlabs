@@ -9,9 +9,15 @@ import { MaterialsPanel } from "@/components/shop/materials-panel";
 import { ProductionPanel } from "@/components/shop/production-panel";
 import { ProductsPanel } from "@/components/shop/products-panel";
 import { CalculatorPanel } from "@/components/shop/calculator-panel";
+import { CalculatorPlaceholderPanel } from "@/components/shop/calculator-placeholder-panel";
+import {
+  getKmlabsShop,
+  type AccessRole,
+  type CalculatorKind,
+} from "@/components/shop/kmlabs-shop";
+import { canAccessCalculatorKind } from "@/lib/calculator-access.mjs";
 import { CalendarPanel } from "@/components/shop/calendar-panel";
 import { QuotationPanel } from "@/components/shop/quotation-panel";
-import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
 import { bindAppearance } from "@/lib/appearance.mjs";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -75,16 +81,53 @@ function useShopSection() {
   return section;
 }
 
+function useCalculatorKind(): CalculatorKind {
+  const [kind, setKind] = React.useState<CalculatorKind>("3d");
+
+  React.useEffect(() => {
+    const shop = getKmlabsShop();
+    if (!shop?.getCalculatorKind) return;
+    setKind(shop.getCalculatorKind());
+    return shop.subscribeCalculatorKind?.(setKind);
+  }, []);
+
+  return kind;
+}
+
+function useShopRole(): AccessRole {
+  const [role, setRole] = React.useState<AccessRole>("kmlabs");
+
+  React.useEffect(() => {
+    const shop = getKmlabsShop();
+    if (!shop?.getRole) return;
+    setRole(shop.getRole());
+    return shop.subscribeRole?.(setRole);
+  }, []);
+
+  return role;
+}
+
 export function ShopShell({ children }: { children: React.ReactNode }) {
   const unlocked = useShopUnlocked();
   const section = useShopSection();
+  const calculatorKind = useCalculatorKind();
+  const role = useShopRole();
 
   React.useEffect(() => bindAppearance(), []);
   const customersReact = unlocked && section === "customers";
   const materialsReact = unlocked && section === "materials";
   const productionReact = unlocked && section === "production";
   const productsReact = unlocked && section === "products";
-  const calculatorReact = unlocked && section === "calculator";
+  const calculatorReact =
+    unlocked &&
+    section === "calculator" &&
+    calculatorKind === "3d" &&
+    canAccessCalculatorKind(role, "3d");
+  const calculatorPlaceholder =
+    unlocked &&
+    section === "calculator" &&
+    (calculatorKind === "cricut" || calculatorKind === "laser") &&
+    canAccessCalculatorKind(role, calculatorKind);
   const calendarReact = unlocked && section === "calendar";
   const quotationReact = unlocked && section === "quotation";
 
@@ -132,8 +175,10 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
     };
   }, [productsReact]);
 
+  const calculatorReactLayer = calculatorReact || calculatorPlaceholder;
+
   React.useEffect(() => {
-    if (calculatorReact) {
+    if (calculatorReactLayer) {
       document.documentElement.dataset.calculatorReact = "1";
     } else {
       delete document.documentElement.dataset.calculatorReact;
@@ -141,7 +186,7 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
     return () => {
       delete document.documentElement.dataset.calculatorReact;
     };
-  }, [calculatorReact]);
+  }, [calculatorReactLayer]);
 
   React.useEffect(() => {
     if (calendarReact) {
@@ -177,6 +222,11 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
             {productionReact ? <ProductionPanel /> : null}
             {productsReact ? <ProductsPanel /> : null}
             {calculatorReact ? <CalculatorPanel /> : null}
+            {calculatorPlaceholder ? (
+              <CalculatorPlaceholderPanel
+                title={calculatorKind === "cricut" ? "Cricut" : "Laser"}
+              />
+            ) : null}
             {calendarReact ? <CalendarPanel /> : null}
             {quotationReact ? <QuotationPanel /> : null}
             {children}

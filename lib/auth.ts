@@ -1,4 +1,5 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { DEFAULT_ACCESS_ROLE, gateAfterValidSession, matchAccessRole } from "./access-role.mjs";
 import { sql } from "./db";
 import { attemptKey, recordAttempt } from "./rate-limit.mjs";
 import {
@@ -29,22 +30,11 @@ export function configuredCode(): string {
   return (process.env.KMLABS_ACCESS_CODE ?? "").trim();
 }
 
-function safeEqual(a: string, b: string): boolean {
-  const ab = Buffer.from(a, "utf8");
-  const bb = Buffer.from(b, "utf8");
-  // Compare fixed-length digests via buffers of equal length; length differences
-  // are folded in rather than leaked by an early return.
-  if (ab.length !== bb.length) {
-    const len = Math.max(ab.length, bb.length);
-    const pa = Buffer.alloc(len);
-    const pb = Buffer.alloc(len);
-    ab.copy(pa);
-    bb.copy(pb);
-    timingSafeEqual(pa, pb);
-    return false;
-  }
-  return timingSafeEqual(ab, bb);
+export function configuredEddyBCode(): string {
+  return (process.env.EDDYB_ACCESS_CODE ?? "").trim();
 }
+
+export type AccessRole = "kmlabs" | "eddyb";
 
 /* Only the hash is stored, so this table is not a list of usable sessions. The
    token is random, not a password, so a fast hash is right here: there is nothing
@@ -66,17 +56,19 @@ function cookieOf(request: Request): string {
 /* A session is valid only while its row exists and has not expired. A missing
    table is treated as "no session", never as "allowed": the fail-closed rule the
    rest of this gate follows. */
-async function sessionValid(token: string): Promise<boolean> {
-  if (!token) return false;
+async function sessionRole(token: string): Promise<AccessRole | null> {
+  if (!token) return null;
   try {
     const rows = await sql(SESSION_LOOKUP_SQL, [hashToken(token)]);
-    if (rows.length === 0) return false;
+    if (rows.length === 0) return null;
+    const row = rows[0] as { role?: string };
+    const role: AccessRole = row.role === "eddyb" ? "eddyb" : "kmlabs";
     /* Touch at most once a minute, and never let a failed touch deny a request
        that the lookup already approved. */
     try { await sql(SESSION_TOUCH_SQL, [hashToken(token)]); } catch { /* activity stamp only */ }
-    return true;
+    return role;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -84,12 +76,23 @@ async function sessionValid(token: string): Promise<boolean> {
    token is random, so it carries no claim that could be forged; the database row
    is what makes it valid. `trusted` lengthens the life for a device the unlock
    form marked as kept; the default stays a single shift. */
-export async function startSession(trusted = false): Promise<string> {
+export async function startSession(trusted = false, role: AccessRole = DEFAULT_ACCESS_ROLE): Promise<string> {
   const lifetimeMs = sessionLifetimeMs(trusted);
   const token = randomBytes(SESSION_BYTES).toString("base64url");
-  await sql(SESSION_INSERT_SQL, [hashToken(token), Math.floor(lifetimeMs / 1000)]);
+  const sessionRole: AccessRole = role === "eddyb" ? "eddyb" : "kmlabs";
+  await sql(SESSION_INSERT_SQL, [hashToken(token), Math.floor(lifetimeMs / 1000), sessionRole]);
   try { await sql(SESSION_SWEEP_SQL); } catch { /* housekeeping only */ }
   return sessionCookie(token, lifetimeMs);
+}
+
+/* Server Components read the session cookie via next/headers; API routes use
+   checkGate on the Request. Same DB lookup, no SQL in pages. */
+export async function readSessionRoleFromToken(token: string): Promise<AccessRole | null> {
+  return sessionRole(String(token ?? "").trim());
+}
+
+export async function readSessionRole(request: Request): Promise<AccessRole | null> {
+  return readSessionRoleFromToken(readSessionToken(cookieOf(request)));
 }
 
 export async function endSession(request: Request): Promise<string> {
@@ -104,7 +107,7 @@ export async function endSession(request: Request): Promise<string> {
    caller that must also mint a cookie can tell "verified right now" from "already
    had a session", without checking the secret twice. */
 export type Gate =
-  | { ok: true; usedCode: boolean }
+  | { ok: true; usedCode: boolean; role: AccessRole }
   | { ok: false; response: Response };
 
 /* Returns a successful gate, or a Response to send back.
@@ -130,13 +133,17 @@ export async function checkGate(request: Request): Promise<Gate> {
   }
 
   const token = readSessionToken(cookieOf(request));
-  if (token && await sessionValid(token)) {
-    return { ok: true, usedCode: false };
-  }
-
   const supplied = (request.headers.get(CODE_HEADER) ?? "").trim();
-  if (supplied !== "" && safeEqual(supplied, expected)) {
-    return { ok: true, usedCode: true };
+  if (token) {
+    const role = await sessionRole(token);
+    if (role) {
+      const afterSession = gateAfterValidSession(role, supplied, configuredCode(), configuredEddyBCode());
+      return { ok: true, ...afterSession };
+    }
+  }
+  const role = matchAccessRole(supplied, configuredCode(), configuredEddyBCode());
+  if (role) {
+    return { ok: true, usedCode: true, role };
   }
 
   /* From here the request is a failed attempt, and guessing is only possible by

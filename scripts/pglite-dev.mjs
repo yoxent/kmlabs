@@ -129,6 +129,8 @@ if (!syncOnly) {
     "POSTGRES_URL_NON_POOLING=",
     "# A local access code. It never leaves this directory.",
     "KMLABS_ACCESS_CODE=" + (process.env.KMLABS_TEST_CODE || "test"),
+    /* Local stand-in for the EddyB role — same pattern as KMLABS → "test". */
+    "EDDYB_ACCESS_CODE=" + (process.env.EDDYB_TEST_CODE || "admintest"),
     "",
   ].join("\n"), "utf8");
   console.log("wrote .env.local with POSTGRES_URL empty (PGlite)");
@@ -156,7 +158,10 @@ if (syncOnly) {
 console.log("\nstarting the shop on http://localhost:" + port);
 console.log("  database : in-memory PGlite (nothing is written to the live shop)");
 console.log("  directory: " + dir);
-console.log("  access   : " + (process.env.KMLABS_TEST_CODE || "test"));
+console.log(
+    "  access   : " + (process.env.KMLABS_TEST_CODE || "test")
+    + " (kmlabs) / " + (process.env.EDDYB_TEST_CODE || "admintest") + " (eddyb)",
+  );
 console.log("  data is lost when this process stops. --seed to reload a copy.\n");
 
 /* Watch the working tree so an edit reaches the running server without anyone

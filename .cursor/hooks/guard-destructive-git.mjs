@@ -189,10 +189,18 @@ function pathspecsOf(args) {
    whether a repository is there at all, and refuses the command when one is. */
 function treeIsDirty(cwd) {
   try {
+    /* Clear ambient GIT_* so a linked worktree's GIT_DIR does not make
+       `git status` report the parent checkout while cwd is a temp fixture. */
+    const env = { ...process.env };
+    delete env.GIT_DIR;
+    delete env.GIT_WORK_TREE;
+    delete env.GIT_COMMON_DIR;
+    delete env.GIT_INDEX_FILE;
     const r = spawnSync("git", ["status", "--porcelain"], {
       cwd,
       encoding: "utf8",
       timeout: 5000,
+      env,
     });
     if (r.status !== 0 || typeof r.stdout !== "string") return null;
     return r.stdout.trim().length > 0;

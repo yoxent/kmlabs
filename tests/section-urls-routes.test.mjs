@@ -34,3 +34,14 @@ test("shop-ui holds the shared shop shell", async () => {
   assert.match(src, /AppScript/);
   assert.match(src, /dangerouslySetInnerHTML/);
 });
+
+test("calculator kind page redirects KMLabs away from eddyb kinds", async () => {
+  const src = await readFile(
+    new URL("../app/(shop)/calculator/[[...kind]]/page.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(src, /redirect\(/);
+  assert.match(src, /canAccessCalculatorKind|EDDYB_ONLY|cricut|laser/);
+  assert.match(src, /readSessionRoleFromToken|readSessionRole/);
+  assert.doesNotMatch(src, /<ShopUI\s*\/>/);
+});

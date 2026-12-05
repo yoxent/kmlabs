@@ -91,3 +91,51 @@ test("pglite copy includes hooks for the shadcn sidebar", async () => {
   const src = await readFile(new URL("../scripts/pglite-dev.mjs", import.meta.url), "utf8");
   assert.match(src, /COPY\s*=\s*\[[^\]]*["']hooks["']/s);
 });
+
+test("AppSidebar nests Calculator children", async () => {
+  const src = await readFile(
+    new URL("../components/shop/app-sidebar.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(src, /Collapsible|SidebarMenuSub/);
+  assert.match(src, /3D Printing|cricut|Cricut/);
+  assert.match(src, /getRole|subscribeRole/);
+  assert.match(src, /requestCalculatorKind/);
+});
+
+test("shop-nav lists calculator children", async () => {
+  const src = await readFile(
+    new URL("../components/shop/shop-nav.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(src, /CALCULATOR_NAV_CHILDREN|cricut|laser/);
+});
+
+test("blob wires calculator kind, role, and paths", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.match(html, /requestCalculatorKind/);
+  assert.match(html, /getRole|shopAccessRole/);
+  assert.match(html, /pathForCalculator/);
+  assert.match(html, /refreshSessionRole/);
+});
+
+test("shop shell mounts 3D peel vs placeholder by kind", async () => {
+  const src = await readFile(
+    new URL("../components/shop/shop-shell.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(src, /CalculatorPlaceholderPanel/);
+  assert.match(src, /calculatorKind === "3d"/);
+  assert.match(src, /calculatorKind === "cricut"|calculatorKind === "laser"/);
+  assert.match(src, /calculatorReact\s*\|\|\s*calculatorPlaceholder/);
+  assert.match(src, /calculatorReactLayer/);
+});
+
+test("AppSidebar avoids node:crypto access-role import", async () => {
+  const src = await readFile(
+    new URL("../components/shop/app-sidebar.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(src, /calculator-access\.mjs/);
+  assert.doesNotMatch(src, /access-role\.mjs/);
+});

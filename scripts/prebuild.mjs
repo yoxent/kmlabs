@@ -73,6 +73,7 @@ export const PREBUILD_MODULES = [
   "lib/shop-model.mjs",
   "lib/dom.mjs",
   "lib/section-path.mjs",
+  "lib/calculator-access.mjs",
   "lib/presentation-state.mjs",
   "lib/domain-schedule.mjs",
   "lib/domain-rate-slots.mjs",
@@ -147,6 +148,7 @@ const js = html.slice(scriptStart + "<script>".length, scriptEnd).trim() + "\n";
 const modelSource = await readFile("lib/shop-model.mjs", "utf8");
 const domSource = await readFile("lib/dom.mjs", "utf8");
 const sectionPathSource = await readFile("lib/section-path.mjs", "utf8");
+const calculatorAccessSource = await readFile("lib/calculator-access.mjs", "utf8");
 const presentationSource = await readFile("lib/presentation-state.mjs", "utf8");
 const domainScheduleSource = await readFile("lib/domain-schedule.mjs", "utf8");
 const domainRateSlotsSource = await readFile("lib/domain-rate-slots.mjs", "utf8");
@@ -169,6 +171,10 @@ const quoteRendererSource = await readFile("lib/quote-renderer.mjs", "utf8");
 const modelHash = createHash("sha256").update(modelSource).digest("hex").slice(0, 12);
 const domHash = createHash("sha256").update(domSource).digest("hex").slice(0, 12);
 const sectionPathHash = createHash("sha256").update(sectionPathSource).digest("hex").slice(0, 12);
+const calculatorAccessHash = createHash("sha256")
+  .update(calculatorAccessSource)
+  .digest("hex")
+  .slice(0, 12);
 const presentationHash = createHash("sha256").update(presentationSource).digest("hex").slice(0, 12);
 const domainScheduleHash = createHash("sha256").update(domainScheduleSource).digest("hex").slice(0, 12);
 const domainRateSlotsHash = createHash("sha256").update(domainRateSlotsSource).digest("hex").slice(0, 12);
@@ -216,6 +222,11 @@ const imports =
   moduleImportBlock("/shop-model.mjs", modelHash, exportNames(modelSource)) +
   moduleImportBlock("/dom.mjs", domHash, exportNames(domSource)) +
   moduleImportBlock("/section-path.mjs", sectionPathHash, exportNames(sectionPathSource)) +
+  moduleImportBlock(
+    "/calculator-access.mjs",
+    calculatorAccessHash,
+    exportNames(calculatorAccessSource),
+  ) +
   moduleImportBlock("/presentation-state.mjs", presentationHash, exportNames(presentationSource)) +
   moduleImportBlock("/domain-schedule.mjs", domainScheduleHash, exportNames(domainScheduleSource)) +
   moduleImportBlock("/domain-rate-slots.mjs", domainRateSlotsHash, exportNames(domainRateSlotsSource)) +
@@ -269,6 +280,7 @@ await copyFile("assets/images/logo.png", "public/logo.png");
 await writeFile("public/shop-model.mjs", modelSource);
 await writeFile("public/dom.mjs", domSource);
 await writeFile("public/section-path.mjs", sectionPathSource);
+await writeFile("public/calculator-access.mjs", calculatorAccessSource);
 function rewriteShopModelImport(source, label) {
   const next = source.replace(
     /from\s+["']\.\/shop-model\.mjs["']/,
