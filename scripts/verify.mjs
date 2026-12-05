@@ -35,6 +35,29 @@ const root = process.cwd();
    It also skips npm's own startup, which is most of the wall time. */
 const TSC = resolve(root, "node_modules/typescript/bin/tsc");
 
+/* Git hands its own environment to a pre-commit hook — GIT_INDEX_FILE always, GIT_DIR
+   when the commit runs in a linked worktree. Every `git` a test spawns inherits them,
+   so a fixture's `git add -A` writes into THIS repository's index instead of its own
+   mkdtemp() copy. Measured 2026-12-05: with GIT_INDEX_FILE set to this index, one run
+   of the guard suite left the fixture's `a.txt` and `src/b.ts` staged here, and a
+   commit built from that index deleted all 277 files (reset before it pushed). The
+   same leak explains `core.bare = true` and `user.email t@t` appearing in
+   `.git/config`: a fixture's `git config` ran against the real repository. The test
+   suite is meant to be isolated, so these are dropped before any step runs. */
+const GIT_ENV = [
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_INDEX_FILE",
+  "GIT_COMMON_DIR",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_NAMESPACE",
+  "GIT_PREFIX",
+];
+
+const ENV = { ...process.env };
+for (const key of GIT_ENV) delete ENV[key];
+
 /* The test runner takes its files from `scripts.test` in package.json, so that list
    keeps one source of truth. `tests/test-script-guard.test.mjs` is what makes sure
    the list itself is complete. */
@@ -48,24 +71,24 @@ const steps = [
   {
     name: "prebuild",
     why: "the generated files match webapp/index.html, styles and the model",
-    run: () => spawnSync(process.execPath, ["scripts/prebuild.mjs"], { cwd: root, stdio: "inherit" }),
+    run: () => spawnSync(process.execPath, ["scripts/prebuild.mjs"], { cwd: root, stdio: "inherit", env: ENV }),
   },
   {
     name: "typecheck",
     why: "the TypeScript routes and libs, which the unit tests do not reach",
-    run: () => spawnSync(process.execPath, [TSC, "--noEmit"], { cwd: root, stdio: "inherit" }),
+    run: () => spawnSync(process.execPath, [TSC, "--noEmit"], { cwd: root, stdio: "inherit", env: ENV }),
   },
   {
     name: "tests",
     why: "the costing, session, and merge rules",
-    run: () => spawnSync(process.execPath, ["--test", ...testFiles()], { cwd: root, stdio: "inherit" }),
+    run: () => spawnSync(process.execPath, ["--test", ...testFiles()], { cwd: root, stdio: "inherit", env: ENV }),
   },
   {
     name: "reconcile",
     why: "the Customers cards still add up on real data",
     optional: !existsSync(resolve(root, "test-data/shop-copy.json")),
     skipNote: "no test-data/shop-copy.json — run `npm run db:copy` to include this",
-    run: () => spawnSync(process.execPath, ["scripts/inspect.mjs", "reconcile"], { cwd: root, stdio: "inherit" }),
+    run: () => spawnSync(process.execPath, ["scripts/inspect.mjs", "reconcile"], { cwd: root, stdio: "inherit", env: ENV }),
   },
 ];
 

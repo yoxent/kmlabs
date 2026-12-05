@@ -22,7 +22,7 @@ replace the prose rules they duplicate. Otherwise optional: **Inventory**
 
 | # | Item | Notes |
 |---|---|---|
-| e2e | Sparse flows | Path+`setTab` smoke exists; quotation/customers smokes thin; broader flows sparse. **Known test debt, pre-existing and verified against `dc7f643`:** `e2e/layout.spec.mjs` 2 failures in "customers summary"; `e2e/smoke.spec.mjs -g "section URLs"` 5 failures asserting `#panel-{section}` is visible when the Products/Calculator vanilla surfaces are hidden by their peels. |
+| e2e | Sparse flows | Path+`setTab` smoke exists; quotation/customers smokes thin; broader flows sparse. Current as of 2026-12-05: `smoke.spec.mjs -g "section URLs"` **9/9** (peel-aware section helpers) and `layout.spec.mjs` **4/4** (card origin, digit centring). Measurement narrative, traps and the remaining limits: `docs/ui-ux-and-architecture-plan.history.md` → *Customers summary layout spec*. |
 | 9 | Bundle | Optional; only if module count hurts. |
 
 Done items (7a, soft-C, hard-C peels, #8 quote renderer, typography/cascade, payment
@@ -151,13 +151,13 @@ scripts are in the history file.
 
 ## Verify / resume
 
-1. This file only (not history); roadmap complete — queued work is the safety-rails plan
+1. This file only (not history); roadmap complete — no queued work on this roadmap
 2. `npm test` — re-derive pass count (don't trust stale numbers)
-3. After routing/shell: `npm run e2e -- e2e/smoke.spec.mjs -g "section URLs"` (see *Open*: 5 pre-existing failures there)
-4. Hook changes: `npm run guard:test`
+3. After routing/shell: `npm run e2e -- e2e/smoke.spec.mjs -g "section URLs"` — expect **9/9** (the peel-aware section helpers closed the five failures this step used to warn about; re-derive the number rather than trusting it)
+4. Hook changes: `npm run guard:test`. `guard-destructive-git` also refuses `git config` writes and `git init` whose cwd is inside this checkout, linked worktrees included — a worktree shares `.git/config`, and on 2026-12-05 a fixture command typed at the repo prompt set `core.bare = true`, after which every git command in the tree failed. Fixtures go under the system temp directory; `--get`/`--list` reads and `--global` writes still pass.
 5. `inspect-script`×3 need `npm run db:copy` if no `test-data/shop-copy.json`
 
-**Baseline hold:** **926** (verified 2026-12-05; was 925 canvas font → 923 → 922 type tokens → 919 escapes → 917 layering → 914 payment rules → … → 660 step3).
+**Baseline hold:** this tree reported **984** passing when this revision was written (2026-12-05, 67 files in `scripts.test`); the committed floor is **951** at HEAD `0d9f68d`, counted from the files `scripts.test` names — the 926 and 944 in the history file match the same count at their commits. Above the floor is expected while uncommitted test work exists (the 33 are hook/guard tests added today, uncommitted). **Below** the floor means a test file stopped running: `tests/test-script-guard.test.mjs` names any file on disk missing from `scripts.test`. Re-derive with `npm test` rather than trusting either number; per-run history lives in the history file, not here.
 
 ---
 
