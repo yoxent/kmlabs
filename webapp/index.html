@@ -7406,7 +7406,7 @@
         renderTexts();
         buildProductsShopView();
       },
-      removeText: function (id) { removeTextPreset(id); buildProductsShopView(); },
+      removeText: function (id, trigger) { removeTextWithConfirm(id, trigger || null); },
     },
     calculator: {
       setPanelOpen: function (id, open) {
@@ -9090,6 +9090,26 @@
     toast("Text removed");
   }
 
+  /* One question for both the vanilla row and the React peel: a preset is gone
+     for good once removed, so the × asks first through the shared dialog. The
+     preset is read again here rather than trusted from the click, because the
+     row may have been renamed since it was drawn or already removed on another
+     device. */
+  function removeTextWithConfirm(id, trigger) {
+    var preset = findTextPresetById(id);
+    if (!preset) return;
+    openConfirm({
+      trigger: trigger || null,
+      title: "Remove text?",
+      body: "Remove <strong>" + esc(preset.text) + "</strong> from the preset texts?",
+      confirmLabel: "Remove text",
+      onConfirm: function () {
+        removeTextPreset(id);
+        buildProductsShopView();
+      }
+    });
+  }
+
   /* Mark one preset row's field while its words are refused, using the same
      invalid style the rest of the app uses for a rejected value. */
   function markTextRow(el, bad) {
@@ -9193,20 +9213,11 @@
          gone for good once removed — an emptied box already removes a row by
          itself, so a stray click must not do the same without asking. The
          question is the same one the Materials library asks; the words a saved
-         order holds are its own copy, so only the library is at stake.
-         The preset is read again here rather than trusted from the attribute:
-         the row may have been renamed since it was drawn, or already removed
-         on another device. `removeTextPreset` re-checks at commit time. */
+         order holds are its own copy, so only the library is at stake. The
+         helper re-reads the preset rather than trusting the attribute, so a row
+         already renamed or removed on another device asks nothing. */
       var presetId = del.getAttribute("data-del-text");
-      var preset = findTextPresetById(presetId);
-      if (!preset) return;
-      openConfirm({
-        trigger: del,
-        title: "Remove text?",
-        body: "Remove <strong>" + esc(preset.text) + "</strong> from the preset texts?",
-        confirmLabel: "Remove text",
-        onConfirm: function () { removeTextPreset(presetId); }
-      });
+      removeTextWithConfirm(presetId, del);
     });
     var card = $("#textsCard");
     var toggle = $("#textsToggle");

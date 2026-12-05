@@ -143,27 +143,33 @@ test("both the Add box and an inline rename use the shared phrase rule", () => {
 });
 
 /* The × sits beside a row of editable fields and removes the preset at once, so
-   a guard is what keeps a mis-click from deleting a phrase the shop uses. It must
-   ask through the shared dialog — the same one the Materials library uses — and
-   the removal must only happen from the dialog's commit callback, never from the
-   click itself. */
+   a guard is what keeps a mis-click from deleting a phrase the shop uses. Both
+   the vanilla row and the React peel (which draws its own ×) must ask through
+   the shared dialog — the same one the Materials library uses — and the removal
+   must only happen from the dialog's commit callback, never from the click. */
 test("removing a preset text asks first", () => {
   const start = html.indexOf('var del = t.closest("[data-del-text]");');
   assert.ok(start > 0, "the remove button is handled");
-  const handler = html.slice(start, start + 1400);
-  assert.match(handler, /openConfirm\(\{/, "the click opens the shared confirmation");
-  assert.match(handler, /title: "Remove text\?"/);
-  assert.match(handler, /confirmLabel: "Remove text"/);
+  const handler = html.slice(start, start + 1600);
+  assert.match(handler, /removeTextWithConfirm\(presetId, del\)/,
+    "the click asks through the shared confirmation");
+
+  const fnStart = html.indexOf("function removeTextWithConfirm(");
+  assert.ok(fnStart > 0, "the shared confirmation exists");
+  const fn = html.slice(fnStart, fnStart + 1200);
+  assert.match(fn, /openConfirm\(\{/, "it opens the shared confirmation");
+  assert.match(fn, /title: "Remove text\?"/);
+  assert.match(fn, /confirmLabel: "Remove text"/);
   /* The deletion belongs inside onConfirm. If it were called before openConfirm,
      the question would be asked after the fact and the answer would not matter. */
-  const onConfirmAt = handler.indexOf("onConfirm:");
-  const delCallAt = handler.indexOf("removeTextPreset(presetId)");
+  const onConfirmAt = fn.indexOf("onConfirm:");
+  const delCallAt = fn.indexOf("removeTextPreset(id)");
   assert.ok(onConfirmAt > 0, "the dialog has a commit callback");
   assert.ok(delCallAt > onConfirmAt, "the removal runs from the commit callback, not the click");
-  assert.equal(handler.indexOf("removeTextPreset("), delCallAt, "nothing else removes a preset");
+  assert.equal(fn.indexOf("removeTextPreset("), delCallAt, "nothing else removes a preset");
   /* A row already gone (renamed or removed on another device) must not draw a
      dialog about a phrase the record does not hold. */
-  assert.match(handler, /findTextPresetById\(presetId\)/, "the preset is re-read before asking");
+  assert.match(fn, /findTextPresetById\(id\)/, "the preset is re-read before asking");
 });
 
 test("a refused phrase is explained instead of silently dropped", () => {

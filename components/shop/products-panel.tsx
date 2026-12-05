@@ -869,7 +869,7 @@ export function ProductsPanel() {
                       variant="destructive"
                       className="size-8"
                       aria-label={"Remove " + item.text}
-                      onClick={() => products?.removeText(item.id)}
+                      onClick={(e) => products?.removeText(item.id, e.currentTarget)}
                     >
                       ×
                     </Button>

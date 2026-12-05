@@ -83,7 +83,7 @@ export type KmlabsShopBridge = {
     setTextDraft: (text: string) => void;
     addText: () => void;
     setText: (id: string, text: string) => void;
-    removeText: (id: string) => void;
+    removeText: (id: string, trigger?: Element | null) => void;
   };
   calculator: {
     setPanelOpen: (id: string, open: boolean) => void;

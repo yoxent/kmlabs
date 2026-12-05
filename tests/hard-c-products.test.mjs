@@ -35,6 +35,20 @@ test("ShopShell mounts ProductsPanel when products section", async () => {
   assert.match(src, /dataset\.productsReact/);
 });
 
+test("the React Texts × asks before removing a preset", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  const at = html.indexOf("removeText: function");
+  assert.ok(at > 0, "the bridge exposes removeText");
+  assert.match(html.slice(at, at + 300), /removeTextWithConfirm\(id, trigger \|\| null\)/,
+    "the bridge asks through the shared confirmation instead of removing at once");
+  const panel = await readFile(
+    new URL("../components/shop/products-panel.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(panel, /products\?\.removeText\(item\.id, e\.currentTarget\)/,
+    "the React × passes its button as the dialog trigger");
+});
+
 test("products vanilla surface wrapper and react peel CSS", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   assert.match(html, /id="productsVanillaSurface"/);
