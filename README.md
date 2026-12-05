@@ -351,7 +351,8 @@ the build instead of deploying code that expects a schema it does not have.
 
 ```powershell
 npm run typecheck            # 1s, 24 TypeScript files, zero dependencies
-npm test                     # every suite; prints how many it ran
+npm test                     # the gate: prebuild, typecheck, every suite, reconcile
+npm run test:unit            # just the suites; prints how many it ran
 node --test tests/shop-model.test.mjs   # one file, for a faster loop
 ```
 
@@ -367,8 +368,9 @@ string tests in `tests/ui-sorting-and-texts.test.mjs` read `webapp/index.html` a
 string and assert on selectors and on where a call sits, which catches a handler
 wired to the wrong moment but cannot catch how a page looks.
 
-**The `npm test` file list is hand-maintained.** A new `tests/*.test.mjs` that is
-not added to the `test` script in `package.json` never runs, and nothing says so.
+**The `test:unit` file list is hand-maintained.** A new `tests/*.test.mjs` that is
+not added to the `test:unit` script in `package.json` never runs, and nothing says so
+(`npm test` runs the gate, which reads that list).
 `node --test "tests/*.test.mjs"` picks them all up if that list ever gets ahead of
 the folder.
 
@@ -550,7 +552,8 @@ index live in `.cursor/hooks/state/` (gitignored).
 ## Verifying before a commit
 
 ```powershell
-npm run verify          # prebuild + typecheck + tests + reconcile, about 2.5s
+npm test                # prebuild + typecheck + tests + reconcile
+npm run verify          # the same gate, under the name the hook and CI use
 npm run hooks:install   # make it run automatically before every commit
 ```
 

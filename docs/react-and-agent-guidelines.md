@@ -232,7 +232,8 @@ must exist before any doc names it.
 
 | Command | Runs | Use when |
 |---|---|---|
-| `npm test` | `node --test` over the explicit file list in `scripts.test` | any logic change |
+| `npm test` | the gate: `scripts/verify.mjs` — prebuild → typecheck → `test:unit` → reconcile | any logic change |
+| `npm run test:unit` | `node --test` over the explicit file list in `scripts["test:unit"]` | one suite, without the gate's other steps |
 | `npm run guard:test` | the eight `tests/guard-*.test.mjs` files | editing anything under `.cursor/hooks/` or a guard |
 | `npm run e2e` | Playwright in Chrome, own `pg:dev` on :3998 in `.pglite-e2e` | rendered layout, computed style, paths, a real interaction |
 | `npm run e2e:ui` | the same headed, for one failing test | debugging a spec |
@@ -243,7 +244,7 @@ must exist before any doc names it.
 
 Rules that are easy to get wrong:
 
-- **A new test file must be added to `scripts.test`** (and to `guard:test` if it is
+- **A new test file must be added to `scripts["test:unit"]`** (and to `guard:test` if it is
   a `guard-*.test.mjs`). `tests/test-script-guard.test.mjs` fails the suite
   otherwise — the list is the only thing deciding what runs.
 - **No test file extension other than `.test.mjs`** under `tests/`; the same guard

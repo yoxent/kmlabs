@@ -66,12 +66,14 @@ export function scrubGitEnv(source = process.env) {
 
 const ENV = scrubGitEnv();
 
-/* The test runner takes its files from `scripts.test` in package.json, so that list
-   keeps one source of truth. `tests/test-script-guard.test.mjs` is what makes sure
-   the list itself is complete. */
+/* The test runner takes its files from `scripts["test:unit"]` in package.json, so that
+   list keeps one source of truth. `npm test` is this gate, which is why the file list
+   moved off it: a list on `test` that named a test spawning `test` would re-enter this
+   script for ever. `tests/test-script-guard.test.mjs` is what makes sure the list
+   itself is complete. */
 function testFiles() {
   const pkg = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
-  const script = pkg.scripts && pkg.scripts.test ? pkg.scripts.test : "";
+  const script = pkg.scripts && pkg.scripts["test:unit"] ? pkg.scripts["test:unit"] : "";
   return [...String(script).matchAll(/tests\/[\w.-]+\.test\.mjs/g)].map((m) => m[0]);
 }
 
