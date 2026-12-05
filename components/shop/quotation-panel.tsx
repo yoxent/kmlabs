@@ -582,7 +582,10 @@ export function QuotationPanel() {
                 />
                 Test quote
               </label>
-              <div className="grid gap-3 md:grid-cols-2">
+              {/* One column: the quote editor is roughly 370px wide beside the
+                  preview, and two columns left each status select ~50px — too
+                  narrow for "Quote Sent" once the date took its 7.5rem track. */}
+              <div className="grid gap-3">
                 <StatusField
                   label="Order status"
                   statusId="qOrderStatusReact"
@@ -647,8 +650,9 @@ export function QuotationPanel() {
                 <div className="payment-rows">
                   {snap.payments.map((p) => (
                     <div key={p.id} className="flex items-end gap-2">
-                      {/* Same tracks as `.status-row`, capped to one status-field column. */}
-                      <div className="status-row w-full min-w-0 md:max-w-[calc((100%-0.75rem)/2)]">
+                      {/* Same tracks as `.status-row`, at the same width as the
+                          status fields above, so amount and date line up. */}
+                      <div className="status-row w-full min-w-0">
                         <MoneyField>
                           <input
                             type="number"
@@ -1039,7 +1043,7 @@ export function QuotationPanel() {
                           />
                           {line.discountMode === "amount" ? (
                             <select
-                              className={compactFieldClass}
+                              className={cn(compactFieldClass, "min-w-[6.5rem]")}
                               value={line.discountScope}
                               disabled={snap.completedLocked}
                               onChange={(e) => q?.setLineField(line.id, "discountScope", e.target.value)}
@@ -1325,6 +1329,17 @@ export function QuotationPanel() {
                         onChange={(e) => q?.setSpecial(s.id, "note", e.target.value)}
                       />
                     </div>
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      className="size-7 shrink-0 px-0"
+                      disabled={snap.completedLocked}
+                      aria-label="Remove special request"
+                      onClick={() => q?.removeSpecial(s.id)}
+                    >
+                      ×
+                    </Button>
                   </div>
                 ))}
                 <Button

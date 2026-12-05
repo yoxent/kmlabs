@@ -163,6 +163,9 @@ function LiveField({
 
 const fieldClass =
   "h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm";
+/** Money fields carry the ₱ inside the box; `.ctl.money .pre` draws it there. */
+const moneyFieldClass =
+  "h-8 w-full min-w-0 rounded-md border border-input bg-transparent text-sm pl-[22px] pr-2.5";
 
 function Tip({ label, tip }: { label: string; tip: string }) {
   return (
@@ -261,14 +264,14 @@ function ProductEditor({ card }: { card: ProductCard }) {
             <label className="mb-1 block text-xs" htmlFor={"pl-" + pid}>
               Labor
             </label>
-            <div className="flex items-center gap-1">
-              <span className="text-muted-foreground">₱</span>
+            <div className="ctl money">
+              <span className="pre">₱</span>
               <LiveField
                 id={"pl-" + pid}
                 label="Labor cost"
                 value={String(card.laborCost)}
                 type="number"
-                className={fieldClass}
+                className={moneyFieldClass}
                 aria-invalid={card.laborFree || undefined}
                 onValue={(v) => products?.setField("product:" + pid + ":laborCost", v)}
               />
@@ -320,13 +323,13 @@ function ProductEditor({ card }: { card: ProductCard }) {
           ).map(([key, label, val]) => (
             <div key={key}>
               <label className="mb-1 block text-xs">{label}</label>
-              <div className="flex items-center gap-1">
-                <span className="text-muted-foreground">₱</span>
+              <div className="ctl money">
+                <span className="pre">₱</span>
                 <LiveField
                   label={label}
                   value={String(val)}
                   type="number"
-                  className={fieldClass}
+                  className={moneyFieldClass}
                   onValue={(v) => products?.setField("product:" + pid + ":" + key, v)}
                 />
               </div>
@@ -357,13 +360,13 @@ function ProductEditor({ card }: { card: ProductCard }) {
                 className={fieldClass}
                 onValue={(v) => products?.setField("other:" + pid + ":" + line.id + ":name", v)}
               />
-              <div className="flex items-center gap-1">
-                <span className="text-muted-foreground">₱</span>
+              <div className="ctl money">
+                <span className="pre">₱</span>
                 <LiveField
                   label="Other cost"
                   value={String(line.amount)}
                   type="number"
-                  className={fieldClass}
+                  className={moneyFieldClass}
                   onValue={(v) => products?.setField("other:" + pid + ":" + line.id + ":amount", v)}
                 />
               </div>
@@ -406,7 +409,22 @@ function ProductEditor({ card }: { card: ProductCard }) {
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-border">
-        <table className="w-full min-w-[56rem] border-collapse text-left text-sm [&_td]:px-2 [&_th]:px-2">
+        {/* Fixed shares: grams, minutes and offset hold four digits, so they get
+            a narrow column instead of an equal cut of the leftover width. The
+            label and material columns take the space those numbers do not need. */}
+        <table className="w-full min-w-[60rem] table-fixed border-collapse text-left text-sm [&_td]:px-2 [&_th]:px-2">
+          <colgroup>
+            <col className="w-[12%]" />
+            <col className="w-[13%]" />
+            <col className="w-[6%]" />
+            <col className="w-[12%]" />
+            <col className="w-[6%]" />
+            <col className="w-[12%]" />
+            <col className="w-[6%]" />
+            <col className="w-[12%]" />
+            <col className="w-[9%]" />
+            <col className="w-[12%]" />
+          </colgroup>
           <thead>
             <tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground">
               <th>Label</th>

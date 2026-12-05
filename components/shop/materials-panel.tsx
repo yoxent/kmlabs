@@ -273,15 +273,13 @@ export function MaterialsPanel() {
                       />
                     </td>
                     <td className="py-2 text-right">
-                      <div className="ml-auto flex max-w-[8rem] items-center gap-1">
-                        <span className="text-muted-foreground" aria-hidden>
-                          ₱
-                        </span>
+                      <div className="ctl money ml-auto w-full max-w-[8rem]">
+                        <span className="pre">₱</span>
                         <LiveField
                           label="Spool price"
                           value={String(row.spoolPrice)}
                           inputMode="decimal"
-                          className="h-8 w-full rounded-md border border-input bg-transparent px-2 text-right text-sm"
+                          className="h-8 w-full min-w-0 rounded-md border border-input bg-transparent pl-[22px] pr-2.5 text-right text-sm"
                           onValue={(next) => materials?.setField(row.id, "spoolPrice", next)}
                           onSettle={() => materials?.blurField(row.id, "spoolPrice")}
                         />
