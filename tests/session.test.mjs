@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import {
   SESSION_BYTES,
   SESSION_COOKIE,
+  SESSION_INSERT_SQL,
   SESSION_LOOKUP_SQL,
   SESSION_MS,
   TRUSTED_SESSION_MS,
@@ -129,4 +130,17 @@ test("the session migration applies and stores only a hash", async () => {
   assert.match(sqlText, /token_hash text primary key/);
   assert.doesNotMatch(sqlText, /\btoken text\b/, "the raw token must never be stored");
   assert.match(sqlText, /enable row level security/);
+});
+
+test("auth_sessions role column migration exists", async () => {
+  const sqlText = await readFile("migrations/008_auth_sessions_role.sql", "utf8");
+  assert.match(sqlText, /alter table.*auth_sessions/i);
+  assert.match(sqlText, /\brole\b/);
+  assert.match(sqlText, /kmlabs/);
+  assert.match(sqlText, /eddyb/);
+});
+
+test("session SQL reads and writes role", async () => {
+  assert.match(SESSION_LOOKUP_SQL, /\brole\b/);
+  assert.match(SESSION_INSERT_SQL, /\brole\b/);
 });
