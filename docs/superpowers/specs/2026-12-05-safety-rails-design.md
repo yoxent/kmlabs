@@ -1,6 +1,7 @@
 # Safety rails: deterministic guards over prose rules
 
-**Status:** decided. Implementation plan: `docs/superpowers/plans/2026-12-05-safety-rails.md`
+**Status:** built. Both hooks are registered and `npm run guard:test` covers all
+four. Implementation plan: `docs/superpowers/plans/2026-12-05-safety-rails.md`
 **Scope:** two new hooks, two new test files, one script fix, three rule-file edits,
 one e2e matrix, one `package.json` line.
 **Origin:** the typography/cascade session (`dc7f643..4bc254c`), where most defects

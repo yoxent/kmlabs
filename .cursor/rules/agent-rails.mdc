@@ -31,7 +31,7 @@ Do not treat every ticket identically. Do not invent a ticket→CI→ship factor
 | Risk | Isolation |
 | --- | --- |
 | Shop read/write / UI verify | Always `pg:dev` `:3999`, unlock `test`. Never live `.env.local` |
-| Parallel / destructive branch | Git worktree |
+| Parallel / destructive branch | Git worktree — never junction `node_modules` into it, and unlink before any recursive delete |
 | Everyday chore in-tree | OK — sandbox is `pg:dev`, not a clone per task |
 
 `guard-live-db` + PGlite are the backbone; agents must not bypass them.

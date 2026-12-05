@@ -50,3 +50,13 @@ fails when every card measures `(0, 0)`.
 
 That last one matters most: every script in `scripts/` was deliberately broken once
 and watched to fail. That is what turned them from decoration into evidence.
+
+**A selector that appears twice.** `indexOf(".back-to-top")` matched the stylesheet
+payload's copy *inside* a wrapper, so an "is it outside the wrapper" assertion was
+really testing the inside copy and could never fail. Use `lastIndexOf`, or
+brace-match the span and compare positions.
+
+**A probe that inherits what it asserts.** A `div.text-md` read 14px — but body is
+already `font-size: var(--text-md)`, so it proved nothing. Put the probe inside a
+parent with a deliberately different value (20px) and assert *that* too, so
+inheritance cannot pass.

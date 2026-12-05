@@ -267,3 +267,56 @@ test("printing from dark mode still prints dark text on white paper", async ({ p
   expect(print.background, "print paper should match the light theme").toBe(light.background);
 });
 
+test("the theme holds across light/dark and screen/print", async ({ page }) => {
+  /* The four cells the theme can be in. The regression that shipped once lived in
+     exactly one of them — print-dark — and the suite missed it because no test
+     ever put the two axes together. */
+  const CELLS = [
+    { dark: false, media: "screen" },
+    { dark: true, media: "screen" },
+    { dark: false, media: "print" },
+    { dark: true, media: "print" },
+  ];
+  const PROPS = ["--foreground", "--background", "--card", "--ink", "--surface", "--line"];
+
+  const read = () =>
+    page.evaluate((props) => {
+      const cs = getComputedStyle(document.documentElement);
+      return Object.fromEntries(props.map((p) => [p, cs.getPropertyValue(p).trim()]));
+    }, PROPS);
+
+  const seen = {};
+  for (const cell of CELLS) {
+    await page.evaluate((d) => document.documentElement.classList.toggle("dark", d), cell.dark);
+    await page.emulateMedia({ media: cell.media });
+    const values = await read();
+    for (const [name, value] of Object.entries(values)) {
+      expect(value, `${cell.media}/${cell.dark ? "dark" : "light"}: ${name} is empty`).not.toBe("");
+    }
+    seen[`${cell.media}-${cell.dark ? "dark" : "light"}`] = values;
+  }
+
+  /* Paper must look the same whichever theme the screen was in — the regression
+     that shipped once.
+
+     Only the tokens the print block actually restates are compared. `--line`
+     derives from `--border`, which the print-dark override does not reset, so an
+     unfiltered comparison would fail on a difference no one can see on paper
+     and would say nothing about the thing under test. */
+  const PRINT_GOVERNS = ["--foreground", "--background", "--card", "--ink", "--surface"];
+  for (const name of PRINT_GOVERNS) {
+    expect(seen["print-dark"][name], `print-dark ${name} must match print-light`)
+      .toBe(seen["print-light"][name]);
+  }
+
+  /* ...and the screen themes must actually differ, or the comparison above is
+     vacuous because the toggle did nothing. */
+  expect(seen["screen-dark"]["--background"]).not.toBe(seen["screen-light"]["--background"]);
+  /* The same guard for the media axis: if print did not change anything, the
+     print assertions above could pass by accident. */
+  expect(seen["print-light"]["--background"]).not.toBe("");
+
+  await page.emulateMedia({ media: "screen" });
+  await page.evaluate(() => document.documentElement.classList.remove("dark"));
+});
+

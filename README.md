@@ -130,27 +130,33 @@ orders and a high revision. If the copy shows your real orders and revision, it
 found `.env.local`, and you are about to edit production. Check this before
 writing anything.
 
-### The guard
+### The guards
 
-`.cursor/hooks/guard-live-db.mjs` blocks shell commands that would write to the
-live shop: API writes on :3000, SQL mutations using `.env.local` credentials, and
-data-changing scripts run against it. Reads, `:3999`, `npm test`, and migrations
-pass through.
+Four hooks run on every shell command, each from a failure that actually happened:
 
-**It needs no setup.** `beforeShellExecution` in `.cursor/hooks.json` runs it on
-every command Cursor issues, so `npm run pg:dev` neither starts it nor checks it.
+| Hook | What it blocks |
+|---|---|
+| `guard-live-db.mjs` | API writes on :3000, SQL mutations using `.env.local` credentials, data-changing scripts run against the live shop |
+| `guard-file-rewrite.mjs` | a command that reads a file and writes it back through the same path |
+| `guard-destructive-git.mjs` | whole-tree `checkout`/`restore`/`reset --hard`/`clean`/`stash drop` while the tree is dirty |
+| `guard-junction-delete.mjs` | a recursive delete over a directory containing a junction or symlink |
 
-Its tests are part of `npm test`, and are the only thing to run when changing the
+All four allow reads, `:3999`, `npm test`, and migrations.
+
+**They need no setup.** `beforeShellExecution` in `.cursor/hooks.json` runs them on
+every command Cursor issues, so `npm run pg:dev` neither starts them nor checks them.
+
+Their tests are part of `npm test`, and are the only thing to run when changing a
 hook:
 
 ```powershell
-npm run guard:test   # just the guard, for a faster loop
+npm run guard:test   # just the guards, for a faster loop
 ```
 
-They live in `tests/guard-live-db.test.mjs` and drive the real script through its
-real protocol, so a rule that stops matching fails the suite rather than leaving
-the shop quietly unprotected. A guard nobody would notice failing is worse than
-none, because it is trusted.
+They live in `tests/guard-*.test.mjs` and drive the real scripts through their real
+protocol, so a rule that stops matching fails the suite rather than leaving the shop
+quietly unprotected. A guard nobody would notice failing is worse than none, because
+it is trusted.
 
 ## Database migrations
 
@@ -279,24 +285,35 @@ re-fetching and retrying). Everything else fails the test that caused it.
 
 ## Guarded against repeating a mistake
 
-Two rules in `.cursor/rules/` and one hook, each built from a failure that actually
-happened here rather than a hypothetical one:
+Three rules in `.cursor/rules/` and four hooks, each built from a failure that
+actually happened here rather than a hypothetical one:
 
 | Guard | What it prevents |
 |---|---|
 | `file-safety.mdc` | `(Get-Content x) \| Set-Content x` — truncates the file, and the `git checkout` that follows deletes a session's work |
 | `verify-by-artifact.mdc` | reporting a measurement that described the wrong thing: a hidden panel read as aligned, a fix measured by recomputing the fix |
-| `guard-file-rewrite.mjs` | the specific command, blocked deterministically before it runs |
+| `agent-rails.mdc` | running a destructive branch in the main tree, and junctioning `node_modules` into a worktree |
+| `guard-file-rewrite.mjs` | the truncating pipeline, blocked deterministically before it runs |
+| `guard-destructive-git.mjs` | `git checkout HEAD -- .` and its relatives on a dirty tree — the command that discarded uncommitted files here |
+| `guard-junction-delete.mjs` | a recursive delete near a link, the pattern that left `node_modules/@next/env` missing |
 
-Both rules are `alwaysApply: false`, so they load only when the work is relevant.
+The rules are `alwaysApply: false`, so they load only when the work is relevant.
 That matters: a rule appended to `AGENTS.md` is read on every session forever,
 whether or not it applies — which is the compounding cost that makes "learning
 systems" expensive.
 
+A rule that is never loaded guards nothing, which is why the mechanical bans are
+hooks: `file-safety.mdc` already forbade `git checkout -- .` and the agent ran it
+anyway. Decidable from a command string → hook. Needs taste → `AGENTS.md`. Needs a
+worked example → a rule file.
+
 **Every check here was deliberately broken once and watched to fail.** The rewrite
 guard was tested against the command that emptied `package.json` and against the
-`.tmp` pattern that is the correct fix; the measurement rule cites four reports that
-looked like results and were not.
+`.tmp` pattern that is the correct fix; every new hook here was driven to `deny` with
+the command it exists for and to `allow` with its own recommended alternative; the
+four-cell theme test was run against a build with the theme unlayered, and failed
+with `print-dark --foreground must match print-light` before passing on the restore.
+The measurement rule cites four reports that looked like results and were not.
 
 ## Keeping the docs true
 

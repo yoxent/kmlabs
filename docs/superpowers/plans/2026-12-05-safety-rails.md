@@ -531,17 +531,34 @@ npm test                # full suite green
 
 Each line was checked by a command whose output you saw, not by reading code back:
 
-- [ ] `npm test` green
-- [ ] `npm run guard:test` green and names **four** test files
-- [ ] Both new hooks present in `.cursor/hooks.json` under `beforeShellExecution`
+- [x] `npm test` green
+- [x] `npm run guard:test` green and names **four** test files
+- [x] Both new hooks present in `.cursor/hooks.json` under `beforeShellExecution`
       with `"timeout": 10`; `guard-live-db` and `guard-file-rewrite` still registered
-- [ ] Each new hook driven to `deny` with the real historical command and to `allow`
+- [x] Each new hook driven to `deny` with the real historical command and to `allow`
       with the safe alternative
-- [ ] `node -e "require.resolve('@next/env')"` succeeds after `npm run pg:dev -- --fresh`
-- [ ] `e2e/cascade.spec.mjs` has the 4-cell test, and it was seen to fail when
+- [x] `node -e "require.resolve('@next/env')"` succeeds after `npm run pg:dev -- --fresh`
+- [x] `e2e/cascade.spec.mjs` has the 4-cell test, and it was seen to fail when
       print-dark was broken
-- [ ] No `alwaysApply` value changed
-- [ ] Rule files and `AGENTS.md` committed **with** the hooks they describe
+- [x] No `alwaysApply` value changed
+- [x] Rule files and `AGENTS.md` committed **with** the hooks they describe
+
+Notes on how two were checked, because the literal command differed:
+
+- **`--fresh` safety** was exercised with `node scripts/pglite-dev.mjs --fresh --dir
+  .pglite-freshprobe --port 3997` instead of the `pg:dev` form: a `pg:dev` server was
+  running on `.pglite-dev`, and `--fresh` would have deleted the directory under it.
+  Same script, same `--fresh` branch, same junction. A marker file proved the delete
+  branch ran; `@next/env` resolved before and after.
+- **The 4-cell test was seen to fail** by unwrapping the theme tokens from `@layer
+  base` in `styles/shadcn.css` — the change that shipped the original regression.
+  It failed with `print-dark --foreground must match print-light`, and passed again
+  on restore.
+
+The matrix compares only the tokens the print block restates (`--foreground`,
+`--background`, `--card`, `--ink`, `--surface`). `--line` derives from `--border`,
+which print-dark does not reset, so including it would fail on an invisible
+difference rather than on the thing under test.
 
 ## Self-review
 

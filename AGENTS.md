@@ -23,11 +23,13 @@ Read that hub before changing costing, products, or quotations. Child pages sepa
 
 Destructive work (merge rules, save paths, migrations) on a copy: `npm run db:copy` then `npm run pg:dev` (PGlite :3999, code `test`). PGlite starts at revision 0 with no orders — **real orders mean it found `.env.local` (production).**
 
-`.cursor/hooks/guard-live-db.mjs` blocks the dangerous commands; `npm run guard:test` checks it. Detail in `README.md`.
+`.cursor/hooks/` holds four shell guards (live DB, file rewrite, destructive git, junction delete); `npm run guard:test` checks all of them. Detail in `README.md`.
 
 ## Verify, do not recall
 
 Reading implementing code is not watching it run: a guard can fire at the wrong moment, a merge can match a field a save rebuilds, and a clean typecheck proves neither. Load-bearing claims ("cannot overwrite", "old figure survives") → run and paste output. Else do not spend the tokens.
+
+**Has this check ever been seen to fail?** One that never has has not been shown to work. Break the thing deliberately and watch the test go red before trusting it.
 
 ## Database migrations
 
