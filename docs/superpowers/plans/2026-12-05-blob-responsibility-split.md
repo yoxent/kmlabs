@@ -78,6 +78,122 @@ Each slice: new module in `PREBUILD_MODULES`, a `lib/*.test.mjs` file added to
 `npm test` (prebuild → typecheck → unit) and one live page load on `pg:dev`
 :3999.
 
+## Slice 4 — quotation model (narrowed after review)
+
+Status: step 1 (shared number helpers) done; steps 2–3 not started. Scope
+narrowed: number helpers dedupe, schema tests; the rest of the peel stops here.
+
+The block (`webapp/index.html` §quotation model, 4162–4614) holds 453 lines and
+three kinds of function:
+
+| Kind | Functions | What it needs |
+|---|---|---|
+| pure, id-free | `todayISO`, `normalizeCostSnapshot`, `normalizeCostBasis`, `normalizeCostHistory`, `normalizeLineColors`, `normalizeQtyOverflow`, `lineDiscountText`, `formatQuoteNumber`, `migrateQuoteNumber`, `quoteNumberValue`, `nextSeriesNumber` core | arguments only |
+| pure, id-making | `normalizeQuote`, `normalizeQuoteLine` | `uid` for missing ids and special-request ids |
+| state-bound | `nextSeriesNumber` wrapper, `nextQuoteNumber`, `rehomeTestQuoteNumbers`, `quoteDisplayNumber`, `newQuote`, `ensureCurrentQuote`, `suggestedUnitPrice` | `state.quotes`, `state.current`, `newestRateSetId()` |
+
+`normalizePrintTexts` and `migrateLegacyPrintText` are already in
+`lib/quote-print.mjs` (pure, tested, currently server-only); the blob keeps a
+copy under a "keep in step" comment. Slice 4 serves that module and deletes the
+copy rather than exporting a second definition.
+
+### Why the review narrowed it
+
+Moving 453 lines out of an 18,943-line file is a 2.4% size change with one
+consumer: nothing outside the blob calls these functions, so relocation alone
+buys no reuse. The parts that do buy something:
+
+- **Number helpers are duplicated five times.** `formatRealQuoteCode` and
+  `migrateQuoteNumber` are copied in `lib/view-calendar.mjs`,
+  `lib/view-customers.mjs`, `lib/view-production.mjs`,
+  `lib/view-quotation.mjs`, and privately in `lib/shop-model.mjs` (which already
+  owns `quoteNumberOf`, `quoteNumberRank`, `lowestFreeQuoteNumber`). The blob
+  holds a sixth copy plus `quoteNumberValue` and the series scan. Exporting one
+  implementation from `shop-model.mjs` and pointing the six copies at it removes
+  a real drift risk.
+- **`normalizeQuote` is the record schema and has no direct test.** Every save,
+  merge, and conflict path runs it; nothing asserts its key list, its legacy
+  migrations (rush fee lift, legacy print text, missing `payments`), or that it
+  drops unknown fields. The 1,061-test gate only reaches it through effects. One
+  focused suite over the seed plus a malformed matrix is the part of this slice
+  that pays for itself.
+
+What does not pay: wrapping the id-making functions in a factory. Passing `uid`
+as an explicit second argument at the 15 call sites (`normalizeQuote`,
+`normalizeQuoteLine`) and binding it once for `createSync` is plainer than a
+closure that hides which functions generate ids, and it keeps the save path free
+of one more indirection. `rehomeQuoteNumbers(quotes, current)` and
+`nextSeriesNumberFor(records, test, exceptId)` still take their state explicitly.
+
+### Shape
+
+1. `lib/shop-model.mjs` gains the number helpers (`formatQuoteNumber`,
+   `migrateQuoteNumber`, `quoteNumberValue`) and `nextSeriesNumberFor`, plus the
+   series scan; the five copies in views and the blob's local definitions are
+   deleted. No new module; no call-site renames in the blob because prebuild
+   auto-imports by exact name (`nextSeriesNumber` keeps a one-line wrapper that
+   passes `state.quotes`).
+2. `lib/quote-print.mjs` is served; the blob's two copies are deleted.
+3. `lib/quote-model.mjs` — `todayISO`, the cost/colour/overflow normalizers,
+   `lineDiscountText`, `normalizeQuote(q, uid)`, `normalizeQuoteLine(l, uid)`.
+   The 15 blob call sites pass `uid`; `createSync` gets
+   `function (q) { return normalizeQuote(q, uid); }`. Tests pass a counter as
+   `uid`, which makes records byte-comparable.
+4. `tests/quote-model.test.mjs`: key list, legacy migrations, malformed input,
+   id determinism under a stubbed `uid`; `tests/quote-numbers.test.mjs` or the
+   existing `shop-model` suite for the series scan and formatting.
+
+Stays in the blob: `newQuote`, `nextQuoteNumber`, `nextSeriesNumber` wrapper,
+`quoteDisplayNumber`, `rehomeTestQuoteNumbers` wrapper, `ensureCurrentQuote`
+(119 call sites), `suggestedUnitPrice`, `quoteFileName`, `lineDiscountValue`,
+`lineTotal`, `quoteTotal`, `quotePreviewCharges`, `quotePaidGroup`.
+
+### Order
+
+1. Number helpers: export from `shop-model.mjs`, delete the five view copies and
+   the blob's, gate.
+2. Serve `quote-print.mjs`; delete the blob's copies; parity on a print-text
+   matrix.
+3. `quote-model.mjs`; delete the normalizer core; parity over every seed record
+   and a malformed matrix; gate.
+4. Docs: `AGENTS.md` module list, this doc.
+
+Each step uses `PREBUILD_MODULES` where a new module is involved, hashed write,
+import rewrites with guards.
+
+### Why this is safe
+
+- Prebuild auto-imports each export by exact name, so deleting a pure function
+  body from the blob needs no call-site change; the only naming work is the
+  wrapper names above. Exporting `normalizePrintTexts` from the new module would
+  collide with `quote-print.mjs` and must not happen.
+- Equality is provable offline: extract the HEAD block into a temp harness (as
+  slices 1–3 did), stub `uid` with a counter and `todayISO` with a fixed date,
+  then diff old against new over every quote in `test-data/shop-copy.json` and a
+  crafted matrix (legacy rush fees, missing `payments`, legacy `socials`,
+  malformed lines, cost snapshot/basis/history, qty overflow, colourways, print
+  texts, status migrations, pinned DP).
+- For the number helpers the proof is stronger than parity: the five copies are
+  byte-identical in behaviour today (`Number(n) || 1` vs `num(n, 1)` differ only
+  for a string like `"KM00003"`), and the seed records show which inputs are
+  live.
+
+Residual risks: `createSync` must receive a bound `normalizeQuote`; the
+normalizer's key list is what drops unknown fields, so the parity matrix must
+include the legacy shapes the key list was written for; and `rehomeQuoteNumbers`
+mutates the records and `current` it is given, so the wrapper has to pass the
+live objects deliberately.
+
+### Where the peel stops
+
+After slice 4, do not continue mechanically. The remaining clusters
+(`rate slots`, `preset texts`, production/calendar scaffolding) are
+state-plus-effects: they mutate `state`, call `commit`, or own modals and
+canvases, which §3 keeps in the blob. Moving them adds context plumbing and
+prebuild wiring for no second consumer and no test that the effects don't
+already cover. Resume peeling only where a concrete bug or a new consumer makes
+one of them worth it.
+
 ## Slice 3 — product breakdown
 
 Moved `breakdownRowsFor` and `productDisplayTotals` to
