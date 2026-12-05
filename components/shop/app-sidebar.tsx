@@ -34,7 +34,7 @@ import {
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { canAccessCalculatorKind } from "@/lib/access-role.mjs";
+import { canAccessCalculatorKind } from "@/lib/calculator-access.mjs";
 
 function useShopSection() {
   const [section, setSection] = React.useState("products");

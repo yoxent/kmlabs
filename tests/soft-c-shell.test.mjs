@@ -110,3 +110,30 @@ test("shop-nav lists calculator children", async () => {
   );
   assert.match(src, /CALCULATOR_NAV_CHILDREN|cricut|laser/);
 });
+
+test("blob wires calculator kind, role, and paths", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.match(html, /requestCalculatorKind/);
+  assert.match(html, /getRole|shopAccessRole/);
+  assert.match(html, /pathForCalculator/);
+  assert.match(html, /refreshSessionRole/);
+});
+
+test("shop shell mounts 3D peel vs placeholder by kind", async () => {
+  const src = await readFile(
+    new URL("../components/shop/shop-shell.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(src, /CalculatorPlaceholderPanel/);
+  assert.match(src, /calculatorKind === "3d"/);
+  assert.match(src, /calculatorKind === "cricut"|calculatorKind === "laser"/);
+});
+
+test("AppSidebar avoids node:crypto access-role import", async () => {
+  const src = await readFile(
+    new URL("../components/shop/app-sidebar.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(src, /calculator-access\.mjs/);
+  assert.doesNotMatch(src, /access-role\.mjs/);
+});

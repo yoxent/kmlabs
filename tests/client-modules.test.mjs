@@ -77,6 +77,7 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
   await access(join(root, "public/shop-model.mjs"));
   await access(join(root, "public/dom.mjs"));
   await access(join(root, "public/section-path.mjs"));
+  await access(join(root, "public/calculator-access.mjs"));
   await access(join(root, "public/presentation-state.mjs"));
   await access(join(root, "public/domain-schedule.mjs"));
   await access(join(root, "public/domain-rate-slots.mjs"));
@@ -169,6 +170,7 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
   assert.match(client, /from\s+["']\/shop-model\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/dom\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/section-path\.mjs(?:\?v=[a-f0-9]+)?["']/);
+  assert.match(client, /from\s+["']\/calculator-access\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/presentation-state\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/domain-schedule\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/domain-rate-slots\.mjs\?v=[a-f0-9]+["']/);

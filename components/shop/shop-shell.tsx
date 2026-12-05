@@ -9,9 +9,13 @@ import { MaterialsPanel } from "@/components/shop/materials-panel";
 import { ProductionPanel } from "@/components/shop/production-panel";
 import { ProductsPanel } from "@/components/shop/products-panel";
 import { CalculatorPanel } from "@/components/shop/calculator-panel";
+import { CalculatorPlaceholderPanel } from "@/components/shop/calculator-placeholder-panel";
+import {
+  getKmlabsShop,
+  type CalculatorKind,
+} from "@/components/shop/kmlabs-shop";
 import { CalendarPanel } from "@/components/shop/calendar-panel";
 import { QuotationPanel } from "@/components/shop/quotation-panel";
-import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
 import { bindAppearance } from "@/lib/appearance.mjs";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -75,16 +79,35 @@ function useShopSection() {
   return section;
 }
 
+function useCalculatorKind(): CalculatorKind {
+  const [kind, setKind] = React.useState<CalculatorKind>("3d");
+
+  React.useEffect(() => {
+    const shop = getKmlabsShop();
+    if (!shop?.getCalculatorKind) return;
+    setKind(shop.getCalculatorKind());
+    return shop.subscribeCalculatorKind?.(setKind);
+  }, []);
+
+  return kind;
+}
+
 export function ShopShell({ children }: { children: React.ReactNode }) {
   const unlocked = useShopUnlocked();
   const section = useShopSection();
+  const calculatorKind = useCalculatorKind();
 
   React.useEffect(() => bindAppearance(), []);
   const customersReact = unlocked && section === "customers";
   const materialsReact = unlocked && section === "materials";
   const productionReact = unlocked && section === "production";
   const productsReact = unlocked && section === "products";
-  const calculatorReact = unlocked && section === "calculator";
+  const calculatorReact =
+    unlocked && section === "calculator" && calculatorKind === "3d";
+  const calculatorPlaceholder =
+    unlocked &&
+    section === "calculator" &&
+    (calculatorKind === "cricut" || calculatorKind === "laser");
   const calendarReact = unlocked && section === "calendar";
   const quotationReact = unlocked && section === "quotation";
 
@@ -177,6 +200,11 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
             {productionReact ? <ProductionPanel /> : null}
             {productsReact ? <ProductsPanel /> : null}
             {calculatorReact ? <CalculatorPanel /> : null}
+            {calculatorPlaceholder ? (
+              <CalculatorPlaceholderPanel
+                title={calculatorKind === "cricut" ? "Cricut" : "Laser"}
+              />
+            ) : null}
             {calendarReact ? <CalendarPanel /> : null}
             {quotationReact ? <QuotationPanel /> : null}
             {children}

@@ -6198,7 +6198,7 @@
   }
 
   function writeSectionPath(id, mode) {
-    var path = pathForSection(id);
+    var path = id === "calculator" ? pathForCalculator(calculatorKind) : pathForSection(id);
     if (!path) return;
     var cur = location.pathname;
     if (cur.length > 1 && cur.endsWith("/")) cur = cur.slice(0, -1);
@@ -6254,6 +6254,7 @@
     var header = document.getElementById("rateHeader");
     if (header) {
       var editsRates = RATE_TABS.indexOf(active) >= 0;
+      if (active === "calculator" && calculatorKind !== "3d") editsRates = false;
       header.hidden = !editsRates;
       if (editsRates) syncRateBar();
     }
@@ -6361,6 +6362,7 @@
         writeSectionPath(state.tab, "replace");
         return;
       }
+      if (id === "calculator") adoptCalculatorKindFromPath();
       if (id === state.tab) return;
       var adopted = false;
       var go = function () {
@@ -6386,6 +6388,70 @@
   /* Soft-C React sidebar calls into the blob instead of remounting via Link. */
   var shopSectionListeners = [];
   var shopUnlockedListeners = [];
+  var shopAccessRole = "kmlabs";
+  var shopRoleListeners = [];
+  var calculatorKind = DEFAULT_CALCULATOR_KIND;
+  var calculatorKindListeners = [];
+
+  function setShopAccessRole(role) {
+    var next = role === "eddyb" ? "eddyb" : "kmlabs";
+    if (next === shopAccessRole) return;
+    shopAccessRole = next;
+    notifyShopRole();
+    adoptCalculatorKindFromPath(true);
+  }
+
+  function notifyShopRole() {
+    for (var r = 0; r < shopRoleListeners.length; r++) {
+      try { shopRoleListeners[r](shopAccessRole); } catch (e) { /* listener faults stay isolated */ }
+    }
+  }
+
+  function notifyCalculatorKind() {
+    for (var k = 0; k < calculatorKindListeners.length; k++) {
+      try { calculatorKindListeners[k](calculatorKind); } catch (e) { /* listener faults stay isolated */ }
+    }
+  }
+
+  /* URL → kind; kmlabs bookmarks to /calculator/cricut snap back to 3D. */
+  function adoptCalculatorKindFromPath(silent) {
+    var kind = calculatorKindFromPathname(location.pathname);
+    if (!kind) return;
+    if (!canAccessCalculatorKind(shopAccessRole, kind)) {
+      if (calculatorKind !== DEFAULT_CALCULATOR_KIND) {
+        calculatorKind = DEFAULT_CALCULATOR_KIND;
+        notifyCalculatorKind();
+        if (!silent) applyTab();
+      }
+      var url = pathForCalculator(DEFAULT_CALCULATOR_KIND) + location.search + location.hash;
+      history.replaceState({ section: "calculator" }, "", url);
+      return;
+    }
+    if (kind !== calculatorKind) {
+      calculatorKind = kind;
+      notifyCalculatorKind();
+      if (!silent) applyTab();
+    }
+  }
+
+  function requestCalculatorKind(kind, trigger) {
+    if (!isCalculatorKind(kind)) return;
+    if (!canAccessCalculatorKind(shopAccessRole, kind)) return;
+    if (state.tab === "calculator" && calculatorKind === kind) return;
+    var adopt = function () {
+      if (calculatorKind !== kind) {
+        calculatorKind = kind;
+        notifyCalculatorKind();
+      }
+      if (state.tab !== "calculator") setTab("calculator", { focus: false });
+      else {
+        applyTab();
+        writeSectionPath("calculator", "push");
+      }
+    };
+    if (RATE_TABS.indexOf(state.tab) >= 0) guardRateDraft(trigger || null, adopt);
+    else adopt();
+  }
   var shopViews = { customers: null, materials: null, production: null, products: null, calculator: null, calendar: null, quotation: null };
   var shopViewListeners = { customers: [], materials: [], production: [], products: [], calculator: [], calendar: [], quotation: [] };
   /* Quotation folds are device-local (React peel). Vanilla keeps its own on the
@@ -7082,6 +7148,25 @@
         shopUnlockedListeners = shopUnlockedListeners.filter(function (x) { return x !== fn; });
       };
     },
+    getRole: function () { return shopAccessRole; },
+    subscribeRole: function (fn) {
+      if (typeof fn !== "function") return function () {};
+      shopRoleListeners.push(fn);
+      try { fn(shopAccessRole); } catch (e) { /* listener faults stay isolated */ }
+      return function () {
+        shopRoleListeners = shopRoleListeners.filter(function (x) { return x !== fn; });
+      };
+    },
+    getCalculatorKind: function () { return calculatorKind; },
+    subscribeCalculatorKind: function (fn) {
+      if (typeof fn !== "function") return function () {};
+      calculatorKindListeners.push(fn);
+      try { fn(calculatorKind); } catch (e) { /* listener faults stay isolated */ }
+      return function () {
+        calculatorKindListeners = calculatorKindListeners.filter(function (x) { return x !== fn; });
+      };
+    },
+    requestCalculatorKind: requestCalculatorKind,
     getView: function (sectionId) {
       if (Object.prototype.hasOwnProperty.call(shopViews, sectionId)) return shopViews[sectionId];
       return null;
@@ -17788,10 +17873,25 @@
       if (res.status === 429) return { ok: false, reason: "rate_limited" };
       if (res.status === 403) return { ok: false, reason: "server" };
       if (!res.ok) return { ok: false, reason: "server" };
+      var okBody = {};
+      try { okBody = await res.json(); } catch (e) { okBody = {}; }
+      setShopAccessRole(okBody.role);
       return { ok: true };
     } catch (e) {
       return { ok: false, reason: "offline" };
     }
+  }
+
+  async function refreshSessionRole() {
+    try {
+      var res = await fetch("/api/session", {
+        credentials: "same-origin",
+        cache: "no-store"
+      });
+      if (!res.ok) return;
+      var body = await res.json();
+      setShopAccessRole(body.role);
+    } catch (e) { /* offline: keep last role */ }
   }
 
   /* Whether this device already holds a working session. The cookie is HttpOnly,
@@ -18521,6 +18621,7 @@
 
     gateBusy(true);
     var alive = await sessionAlive();
+    if (alive) await refreshSessionRole();
     gateBusy(false);
     if (alive) {
       SYNC.code = SESSION_MARK;
@@ -18644,6 +18745,7 @@
   wireRateSlots();
   var fromUrl = readSectionFromLocation();
   if (fromUrl) state.tab = fromUrl;
+  adoptCalculatorKindFromPath(true);
   applyTab();
   writeSectionPath(state.tab, "replace");
   qInit();
