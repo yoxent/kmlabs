@@ -18,7 +18,6 @@ function stubDeps(overrides) {
       }
       return typeof line.printText === "string" ? line.printText.trim() : "";
     },
-    tightUnits: (text) => String(text || ""),
     quoteDisplayNumber: (q) => (q && q.number) || "KM00001",
     createCanvas: () => fakeCanvas(),
     getLogo: () => null,

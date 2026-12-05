@@ -169,6 +169,7 @@ export type QuotationSnapshot = {
   address: string;
   socials: Social[];
   socialPlatforms: string[];
+  socialsComplete: boolean;
   notes: string;
   packing: string;
   rushFee: string;
@@ -810,13 +811,14 @@ export function QuotationPanel() {
                   />
                   <div className="social-rows">
                     {snap.socials.length ? (
-                      <div className="social-cols">
+                      <div className={cn("social-cols", snap.socials.length > 1 && "has-remove")}>
                         <span>Handle/Name</span>
                         <span>Platform</span>
+                        {snap.socials.length > 1 ? <span /> : null}
                       </div>
                     ) : null}
                     {snap.socials.map((s, i) => (
-                      <div key={i} className="social-pair">
+                      <div key={i} className={cn("social-pair", snap.socials.length > 1 && "has-remove")}>
                         <input
                           type="text"
                           className={fieldClass}
@@ -838,6 +840,20 @@ export function QuotationPanel() {
                             </option>
                           ))}
                         </select>
+                        {snap.socials.length > 1 ? (
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="sm"
+                            /* 28px: the `has-remove` row template's third track. */
+                            className="size-7 shrink-0 px-0"
+                            disabled={snap.completedLocked}
+                            aria-label="Remove social"
+                            onClick={() => q?.removeSocial(i)}
+                          >
+                            ×
+                          </Button>
+                        ) : null}
                       </div>
                     ))}
                   </div>
@@ -846,7 +862,7 @@ export function QuotationPanel() {
                     variant="outline"
                     size="sm"
                     className="self-start w-auto"
-                    disabled={snap.completedLocked}
+                    disabled={snap.completedLocked || !snap.socialsComplete}
                     onClick={() => q?.addSocial()}
                   >
                     Add social

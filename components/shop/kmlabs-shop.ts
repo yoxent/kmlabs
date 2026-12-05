@@ -122,6 +122,7 @@ export type KmlabsShopBridge = {
     setPaymentFocus: (on: boolean) => void;
     setSocial: (index: number, field: string, raw: string) => void;
     addSocial: () => void;
+    removeSocial: (index: number) => void;
     openSavedPicker: () => void;
     closeSavedPicker: (restore?: boolean) => void;
     setSavedSearch: (text: string) => void;

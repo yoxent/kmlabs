@@ -4,6 +4,18 @@ import { readFile } from "node:fs/promises";
 import { createUi } from "../lib/presentation-state.mjs";
 import { productionView } from "../lib/view-production.mjs";
 
+test("view-production formats through display-format, not a local copy", async () => {
+  const src = await readFile(new URL("../lib/view-production.mjs", import.meta.url), "utf8");
+  assert.match(src, /from "\.\/display-format\.mjs"/);
+  assert.doesNotMatch(src, /function hoursShort\(/);
+});
+
+test("view-production takes its status tone from status-tone", async () => {
+  const src = await readFile(new URL("../lib/view-production.mjs", import.meta.url), "utf8");
+  assert.match(src, /from "\.\/status-tone\.mjs"/);
+  assert.doesNotMatch(src, /function statusTone\(/);
+});
+
 function baseOpts(overrides) {
   return {
     findProduct: () => null,

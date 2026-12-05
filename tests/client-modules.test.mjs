@@ -408,5 +408,6 @@ test("generated public modules are gitignored", async () => {
   assert.match(gi, /\/public\/sync\.mjs/);
   assert.match(gi, /\/public\/view-quotation\.mjs/);
   assert.match(gi, /\/public\/quote-renderer\.mjs/);
+  assert.match(gi, /\/public\/quotation-social\.mjs/);
   assert.match(gi, /\/public\/kmlabs\.js/);
 });

@@ -74,6 +74,14 @@ test("view-quotation exports only quotationView", async () => {
   assert.deepEqual(exports, ["quotationView"]);
 });
 
+test("view-quotation takes socials and platforms from quotation-social", async () => {
+  const src = await readFile(new URL("../lib/view-quotation.mjs", import.meta.url), "utf8");
+  assert.match(src, /from "\.\/quotation-social\.mjs"/);
+  assert.doesNotMatch(src, /var SOCIAL_PLATFORMS/);
+  assert.doesNotMatch(src, /function socialList\(/);
+  assert.match(src, /socials: quoteSocialList\(q\)/);
+});
+
 test("module source has no DOM APIs", async () => {
   const src = await readFile(new URL("../lib/view-quotation.mjs", import.meta.url), "utf8");
   const code = src.replace(/"[^"]*"/g, '""').replace(/'[^']*'/g, "''");
@@ -96,8 +104,17 @@ test("snapshot carries toolbar, buyer, and preview flags", () => {
   assert.equal(snap.previewFlags.showNumber, true);
   assert.equal(snap.previewFlags.showPayments, true);
   assert.equal(snap.previewFlags.showProduction, false);
+  assert.equal(snap.socialsComplete, true);
   assert.equal(snap.folds.fee, true);
   assert.equal(snap.folds.special, false);
+});
+
+test("a blank social row reports the list as incomplete", () => {
+  const snap = quotationView(
+    sampleState(sampleQuote({ socials: [{ platform: "Facebook", handle: "" }] })),
+    { saveLabel: "Save quote", folds: {}, lineOpen: {}, completedLocked: false },
+  );
+  assert.equal(snap.socialsComplete, false);
 });
 
 test("lines and grand total use shop-model totals", () => {

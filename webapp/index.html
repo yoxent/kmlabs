@@ -395,9 +395,13 @@
   .field label{font-size:var(--text-sm);color:var(--km-muted);font-weight:var(--weight-mid);display:flex;align-items:center;gap:4px}
   .field label .tip{color:var(--muted-2);font-weight:var(--weight-regular)}
   .ctl{position:relative;display:flex;align-items:center}
+  /* A native input centres its own text a touch below the box centre, so a
+     prefix/suffix centred on the box (line-box centring) read ~1.5px high — the
+     ₱ floated above the digits instead of sitting on their baseline. The em
+     nudge rides along with the symbol's size. */
   .ctl .pre,.ctl .suf{
     position:absolute;font-size:var(--text-sm);color:var(--muted-2);pointer-events:none;
-    top:50%;transform:translateY(-50%);
+    top:50%;transform:translateY(calc(-50% + 0.125em));
   }
   .ctl .pre{left:10px}
   .ctl .suf{right:10px}
@@ -3943,46 +3947,6 @@
     return false;
   }
 
-  /* ---------------- formatting ---------------- */
-  function moneyOrDash(n) { return isFinite(Number(n)) ? money(n) : "—"; }
-
-  /* Display rounding: the shown breakdown must add up to the shown total.
-     Each line is rounded to cents, then the total is presented as the sum of
-     those rounded lines, so a reader adding the column gets the printed total.
-     The unrounded figures still drive all pricing — this only affects display. */
-  function cents(n) { return Math.round((Number(n) || 0) * 100) / 100; }
-  function displayedLines(values) {
-    var out = values.map(cents);
-    var sum = cents(out.reduce(function (a, v) { return a + v; }, 0));
-    return { lines: out, sum: sum };
-  }
-  function pctOrDash(n) { return isFinite(Number(n)) ? pct(n) : "—"; }
-  function gramsLoose(n) {
-    var r = roundTo(n, 2);
-    var d = Math.abs(r - Math.round(r)) < 1e-9 ? 0 : 2;
-    return nf(r, d) + " g";
-  }
-  /* Quote lines keep a short duration against its unit: 21g, 88min.
-     Hour and day forms keep their spaces. */
-  function quoteGrams(n) { return gramsLoose(n).replace(/ g$/, "g"); }
-  function quoteMinutes(n) {
-    var text = minutes(n);
-    if (text.indexOf(" h") >= 0 || text.indexOf(" d") >= 0) return text;
-    return text.replace(/ min$/, "min");
-  }
-  function tightUnits(text) {
-    return String(text || "").replace(/(\d[\d,]*(?:\.\d+)?)\s+(g|min)\b/gi, function (full, num, unit, offset, str) {
-      if (String(unit).toLowerCase() === "min" && /\b[hd]\s+$/i.test(str.slice(0, offset))) return full;
-      return num + unit;
-    });
-  }
-  /* Hours, with one decimal only when the value is not whole. */
-  function hoursShort(mins) {
-    var h = (Number(mins) || 0) / 60;
-    return nf(h, Math.abs(h - Math.round(h)) < 1e-9 ? 0 : 1);
-  }
-  function nnum(n, d) { return nf(n, d === undefined ? 2 : d); }
-
   /* ---------------- shared pricing ---------------- */
 
   /* The rate bag every caller hands to priceFromUnit, read from calculator inputs. */
@@ -4197,9 +4161,6 @@
 
   /* ---------------- quotation model ---------------- */
 
-  /* A social is a platform plus the handle on it. Facebook is the default so a
-     row saved before platforms existed keeps the link it always had. */
-  var SOCIAL_PLATFORMS = ["Facebook", "Instagram", "Threads", "Personal"];
   /* How the buyer gets the order. Alphabetical, and blank stays possible so a
      quote taken before this existed reads as "not chosen" rather than
      claiming Courier. */
@@ -4650,74 +4611,7 @@
     if (!q) return false;
     return !!(String(q.contact || "").trim() || String(q.address || "").trim() || quoteSocialFilled(q));
   }
-  /* One row per social. An older quote stored a single socialHandle, which becomes
-     the first row, and an even older row stored only a handle string with no
-     platform, which is the Facebook handle it was saved as. */
-  function quoteSocialList(q) {
-    var list = [];
-    var push = function (item) {
-      if (typeof item === "string") {
-        list.push({ platform: SOCIAL_PLATFORMS[0], handle: item });
-      } else if (item && typeof item === "object") {
-        var platform = SOCIAL_PLATFORMS.indexOf(item.platform) >= 0 ? item.platform : SOCIAL_PLATFORMS[0];
-        list.push({ platform: platform, handle: typeof item.handle === "string" ? item.handle : "" });
-      }
-    };
-    if (q && Array.isArray(q.socials)) {
-      q.socials.forEach(push);
-    } else if (q && typeof q.socialHandle === "string" && q.socialHandle) {
-      list.push({ platform: SOCIAL_PLATFORMS[0], handle: q.socialHandle });
-    }
-    if (!list.length) list.push({ platform: SOCIAL_PLATFORMS[0], handle: "" });
-    return list;
-  }
-  function quoteSocialFilled(q) {
-    var list = quoteSocialList(q);
-    for (var i = 0; i < list.length; i++) if (String(list[i].handle).trim()) return true;
-    return false;
-  }
-  /* Small monochrome marks for the customers table. Text would not fit in the
-     column, so each platform is an icon sized to the cell. */
-  function socialPlatformIconSvg(platform) {
-    var common = " viewBox=\"0 0 24 24\" aria-hidden=\"true\"";
-    if (platform === "Instagram") {
-      return "<svg" + common + " fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\""
-        + " stroke-linecap=\"round\" stroke-linejoin=\"round\">"
-        + "<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"5\"/>"
-        + "<circle cx=\"12\" cy=\"12\" r=\"4\"/>"
-        + "<circle cx=\"17.5\" cy=\"6.5\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/></svg>";
-    }
-    if (platform === "Threads") {
-      return "<svg" + common + " fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\""
-        + " stroke-linecap=\"round\" stroke-linejoin=\"round\">"
-        + "<path d=\"M15.7 7.4A5.2 5.2 0 0 0 12 6.2c-3.2 0-5.8 2.4-5.8 5.8S8.8 17.8 12 17.8c2.7 0 4.6-1.5 4.6-3.8 0-2.1-1.5-3.3-3.5-3.3-1.3 0-2.3.6-2.7 1.5\"/>"
-        + "<path d=\"M9.8 11.8c.5 2.8 2.3 4.3 4.7 4.3\"/></svg>";
-    }
-    if (platform === "Personal") {
-      return "<svg" + common + " fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\""
-        + " stroke-linecap=\"round\" stroke-linejoin=\"round\">"
-        + "<circle cx=\"12\" cy=\"8\" r=\"3.5\"/>"
-        + "<path d=\"M5 19.5c1.6-3.2 4-4.8 7-4.8s5.4 1.6 7 4.8\"/></svg>";
-    }
-    /* Facebook is the default mark for any other / legacy platform name. */
-    return "<svg" + common + " fill=\"currentColor\">"
-      + "<path d=\"M14.5 22v-8.2h2.8l.4-3.3h-3.2V8.4c0-.9.3-1.6 1.6-1.6H18V3.1C17.4 3 16.3 2.9 15 2.9c-2.8 0-4.7 1.7-4.7 4.9v2.7H7.5v3.3h2.8V22h4.2z\"/></svg>";
-  }
-  function customerSocialCell(q) {
-    var seen = {};
-    var icons = [];
-    quoteSocialList(q).forEach(function (s) {
-      var handle = String(s.handle || "").trim();
-      if (!handle) return;
-      var platform = SOCIAL_PLATFORMS.indexOf(s.platform) >= 0 ? s.platform : SOCIAL_PLATFORMS[0];
-      if (seen[platform]) return;
-      seen[platform] = true;
-      icons.push("<span class=\"social-icon\" title=\"" + esc(platform + ": " + handle) + "\""
-        + " aria-label=\"" + esc(platform) + "\">" + socialPlatformIconSvg(platform) + "</span>");
-    });
-    if (!icons.length) return "<span class=\"social-empty\">-</span>";
-    return "<span class=\"social-icons\">" + icons.join("") + "</span>";
-  }
+
   /* ---------------- customer orders ---------------- */
 
   /* A record is just a saved quote with a savedAt stamp; state.quotes holds them
@@ -7691,7 +7585,21 @@
         var list = quoteSocialList(q).map(function (s) {
           return { platform: s.platform, handle: s.handle };
         });
+        if (!socialRowsComplete(list)) return;
         list.push({ platform: SOCIAL_PLATFORMS[0], handle: "" });
+        writeSocials(q, list);
+        commit();
+        buildQuotationShopView();
+      },
+      removeSocial: function (index) {
+        var q = ensureCurrentQuote();
+        var list = quoteSocialList(q).map(function (s) {
+          return { platform: s.platform, handle: s.handle };
+        });
+        var at = Number(index);
+        if (!(at >= 0) || at >= list.length) return;
+        list.splice(at, 1);
+        if (!list.length) list.push({ platform: SOCIAL_PLATFORMS[0], handle: "" });
         writeSocials(q, list);
         commit();
         buildQuotationShopView();
@@ -7939,6 +7847,16 @@
         }
         writeSpecialRequests(q, list);
         quotationEdited();
+      },
+      removeSpecial: function (id) {
+        var q = ensureCurrentQuote();
+        var list = ensureSpecialRequests(q).slice();
+        var next = list.filter(function (r) { return r.id !== id; });
+        if (next.length === list.length) return;
+        writeSpecialRequests(q, next);
+        commit();
+        buildQuotationShopView();
+        renderQuotePreview();
       },
       setPreviewFlag: function (key, on) {
         if (QUOTATION_PREVIEW_FLAGS.indexOf(key) < 0) return;
@@ -9042,52 +8960,8 @@
     btn.setAttribute("aria-label", expand ? "Expand all products" : "Collapse all products");
   }
 
-  function breakdownRowsFor(t) {
-    var loss = !!(t && t.totalLoss);
-    var rows = [
-      ["Material", loss ? t.batchMaterial : t.material],
-      ["Electricity", loss ? t.batchElectricity : t.electricity],
-      ["Machine cost", loss ? t.batchMachineCost : t.machineCost],
-      ["Labor", loss ? t.batchLabor : t.labor]
-    ];
-    if (!loss) {
-      if (t.design) rows.push(["Design / setup", t.design]);
-      if (t.hardware) rows.push(["Hardware / inserts", t.hardware]);
-      if (t.finishing) rows.push(["Finishing / consumables", t.finishing]);
-      if (t.packaging) rows.push(["Packaging", t.packaging]);
-      var namedOther = t.otherLines && t.otherLines.length;
-      if (namedOther) {
-        t.otherLines.forEach(function (line) {
-          if (!line.amount) return;
-          var label = String(line.name || "").trim() || "Other";
-          rows.push([label, line.amount]);
-        });
-      } else if (t.other) {
-        rows.push(["Other", t.other]);
-      }
-    }
-    rows.push(["Failure allowance", loss ? t.batchFailure : t.failure]);
-    return rows;
-  }
-
-  /* Tones for the order/payment/delivery badges, so state reads at a glance. */
-  function statusTone(value, kind) {
-    var v = String(value || "");
-    if (v === "Fully Paid" || v === "Paid" || v === "Delivered" || v === "Quote Sent" || v === "Sent to buyer") return "on";
-    if (v === "Done") return "on";
-    if (v === "Started") return "mid";
-    if (v === "DP paid" || v === "In transit") return "mid";
-    return "off";
-  }
-
-  /* Product breakdown rows, rounded so the printed lines add up to the printed
-     totals. Shared by the initial render and the live patch so they cannot drift. */
-  function productDisplayTotals(t) {
-    var rows = breakdownRowsFor(t);
-    var shown = displayedLines(rows.map(function (r) { return r[1]; }));
-    var total = cents(shown.sum);
-    return { lines: shown.lines, total: total };
-  }
+  /* Product breakdown rows and their rounded totals live in
+     lib/view-product-breakdown.mjs, shared with the Products view. */
 
   function productBreakdownHtml(t) {
     var rows = breakdownRowsFor(t);
@@ -10996,6 +10870,12 @@
     q.socialHandle = q.socials[0] ? q.socials[0].handle : "";
   }
 
+  /* Add stays off while any row has no handle. A second blank row is not a
+     place to write, and it would save a social with nothing in it. */
+  function syncSocialAdd(list) {
+    if (qEls.qAddSocial) qEls.qAddSocial.disabled = !socialRowsComplete(list);
+  }
+
   /* Rebuilds when the row count changes. Typing only updates that row's fields,
      so the caret stays put. */
   function renderSocials(q, opts) {
@@ -11003,6 +10883,7 @@
     var root = qEls.qSocials;
     if (!root) return;
     var list = quoteSocialList(q);
+    syncSocialAdd(list);
     var inputs = root.querySelectorAll("[data-social]");
     if (!opts.rebuild && inputs.length === list.length) {
       for (var i = 0; i < inputs.length; i++) {
@@ -12982,7 +12863,6 @@
         lineColorParts: lineColorParts,
         lineProduction: lineProduction,
         linePrintShown: linePrintShown,
-        tightUnits: tightUnits,
         quoteDisplayNumber: quoteDisplayNumber,
         createCanvas: function () { return document.createElement("canvas"); },
         getLogo: function () { return quoteLogoImg; }
@@ -13185,6 +13065,7 @@
     qEls.qAddSocial.addEventListener("click", function () {
       var q = ensureCurrentQuote();
       var list = readSocialRows();
+      if (!socialRowsComplete(list)) return;
       list.push({ platform: SOCIAL_PLATFORMS[0], handle: "" });
       writeSocials(q, list);
       commit();
@@ -17945,7 +17826,10 @@
     root.innerHTML = socialColsHtml(list.length)
       + list.map(function (item, i) { return orderSocialRowHtml(item, i, list.length); }).join("");
     var add = document.getElementById("orderAddSocial");
-    if (add) add.hidden = list.length >= ORDER_SOCIAL_MAX;
+    if (add) {
+      add.hidden = list.length >= ORDER_SOCIAL_MAX;
+      add.disabled = !socialRowsComplete(list);
+    }
     if (focusAt != null) {
       var next = root.querySelector("[data-order-social=\"" + focusAt + "\"]");
       if (next) next.focus();
@@ -18395,6 +18279,10 @@
       if (list.length >= ORDER_SOCIAL_MAX) return;
       list.push({ platform: SOCIAL_PLATFORMS[0], handle: "" });
       renderOrderSocials(list, list.length - 1);
+    });
+    if (socialRoot) socialRoot.addEventListener("input", function () {
+      var add = document.getElementById("orderAddSocial");
+      if (add) add.disabled = !socialRowsComplete(readOrderSocials());
     });
     if (socialRoot) socialRoot.addEventListener("click", function (ev) {
       var t = ev.target;

@@ -5,6 +5,18 @@ import { createUi } from "../lib/presentation-state.mjs";
 import { deriveRates } from "../lib/shop-model.mjs";
 import { productsView } from "../lib/view-products.mjs";
 
+test("view-products formats through display-format, not local copies", async () => {
+  const src = await readFile(new URL("../lib/view-products.mjs", import.meta.url), "utf8");
+  assert.match(src, /from "\.\/display-format\.mjs"/);
+  assert.doesNotMatch(src, /function (cents|displayedLines|gramsLoose|moneyOrDash)\(/);
+});
+
+test("view-products takes the breakdown from view-product-breakdown", async () => {
+  const src = await readFile(new URL("../lib/view-products.mjs", import.meta.url), "utf8");
+  assert.match(src, /from "\.\/view-product-breakdown\.mjs"/);
+  assert.doesNotMatch(src, /function (breakdownRowsFor|productDisplayTotals)\(/);
+});
+
 function sampleProduct(overrides) {
   return {
     id: "p1",

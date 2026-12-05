@@ -55,6 +55,14 @@ test("view-customers documents intentional local helper copies", async () => {
   assert.match(src, /function isCompleted\(/);
 });
 
+test("view-customers takes socials from quotation-social", async () => {
+  const src = await readFile(new URL("../lib/view-customers.mjs", import.meta.url), "utf8");
+  assert.match(src, /from "\.\/quotation-social\.mjs"/);
+  assert.doesNotMatch(src, /SOCIAL_PLATFORMS/);
+  assert.doesNotMatch(src, /function quoteSocialList\(/);
+  assert.match(src, /quoteSocialList\(q, \{ blankWhenEmpty: false \}\)/);
+});
+
 test("empty book → empty.kind none and no rows", () => {
   const ui = createUi();
   const snap = customersView({ quotes: [], current: null, inputs: { filaments: [PLA] } }, ui, baseOpts());
@@ -123,6 +131,12 @@ test("month book with DP-paid stamps → options and selectedKey", () => {
   assert.ok(snap.month.options.length > 0);
   assert.equal(snap.month.selectedKey, "2025-11");
   assert.equal(snap.month.count, 1);
+});
+
+test("view-customers takes its status tone from status-tone", async () => {
+  const src = await readFile(new URL("../lib/view-customers.mjs", import.meta.url), "utf8");
+  assert.match(src, /from "\.\/status-tone\.mjs"/);
+  assert.doesNotMatch(src, /function statusTone\(/);
 });
 
 test("module source has no DOM APIs", async () => {

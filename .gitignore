@@ -18,6 +18,9 @@ out/
 /public/kmlabs.js
 /public/shop-model.mjs
 /public/dom.mjs
+/public/display-format.mjs
+/public/view-product-breakdown.mjs
+/public/status-tone.mjs
 /public/section-path.mjs
 /public/presentation-state.mjs
 /public/domain-schedule.mjs
@@ -38,6 +41,7 @@ out/
 /public/view-calendar.mjs
 /public/view-quotation.mjs
 /public/quote-renderer.mjs
+/public/quotation-social.mjs
 /public/calculator-access.mjs
 
 # production
