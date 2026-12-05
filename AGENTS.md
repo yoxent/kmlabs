@@ -37,9 +37,9 @@ Reading implementing code is not watching it run: a guard can fire at the wrong 
 
 ## Access model
 
-`KMLABS_ACCESS_CODE` gates every shop read/write (deployment still requires it even when `EDDYB_ACCESS_CODE` is set). Optional `EDDYB_ACCESS_CODE` mints `role=eddyb`; the KMLabs code alone mints `role=kmlabs`. Same `app_state` workspace; role is on `auth_sessions` and returned by `GET`/`POST /api/session`. Exception: public order form may append one pending quote.
+`KMLABS_ACCESS_CODE` gates every shop read/write (deployment still requires it even when EddyB/admin codes are set). Optional `EDDYB_ACCESS_CODE` and `ADMIN_ACCESS_CODE` both mint `role=eddyb` (same privileges; admin is a second secret, not a third role); the KMLabs code alone mints `role=kmlabs`. Same `app_state` workspace; role is on `auth_sessions` and returned by `GET`/`POST /api/session`. Exception: public order form may append one pending quote.
 
-Browser posts once to `POST /api/session` → HttpOnly `SameSite=Strict` cookie (not in page JS; end session by deleting its `auth_sessions` row). Default 12h; Trust this device → 30d. Wrong codes count in `auth_attempts` per address; a correct code of either kind never does; blocked address can still unlock with the code. If both env secrets match the same non-empty string, unlock as `eddyb`.
+Browser posts once to `POST /api/session` → HttpOnly `SameSite=Strict` cookie (not in page JS; end session by deleting its `auth_sessions` row). Default 12h; Trust this device → 30d. Wrong codes count in `auth_attempts` per address; a correct code of any configured kind never does; blocked address can still unlock with the code. If KMLabs and EddyB secrets match the same non-empty string, unlock as `eddyb`.
 
 Calculator is nested under `/calculator` (3D home), `/calculator/cricut`, `/calculator/laser`. `kmlabs` sees the Calculator parent with only the 3D child; cold or soft navigation to Cricut/Laser redirects to `/calculator`. `eddyb` sees all three (Cricut/Laser placeholders this slice). `calculatorKind` is client path state, not `app_state`.
 

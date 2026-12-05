@@ -34,6 +34,11 @@ export function configuredEddyBCode(): string {
   return (process.env.EDDYB_ACCESS_CODE ?? "").trim();
 }
 
+/* Optional second secret that unlocks the same eddyb role (not a third role). */
+export function configuredAdminCode(): string {
+  return (process.env.ADMIN_ACCESS_CODE ?? "").trim();
+}
+
 export type AccessRole = "kmlabs" | "eddyb";
 
 /* Only the hash is stored, so this table is not a list of usable sessions. The
@@ -137,11 +142,22 @@ export async function checkGate(request: Request): Promise<Gate> {
   if (token) {
     const role = await sessionRole(token);
     if (role) {
-      const afterSession = gateAfterValidSession(role, supplied, configuredCode(), configuredEddyBCode());
+      const afterSession = gateAfterValidSession(
+        role,
+        supplied,
+        configuredCode(),
+        configuredEddyBCode(),
+        configuredAdminCode(),
+      );
       return { ok: true, ...afterSession };
     }
   }
-  const role = matchAccessRole(supplied, configuredCode(), configuredEddyBCode());
+  const role = matchAccessRole(
+    supplied,
+    configuredCode(),
+    configuredEddyBCode(),
+    configuredAdminCode(),
+  );
   if (role) {
     return { ok: true, usedCode: true, role };
   }
