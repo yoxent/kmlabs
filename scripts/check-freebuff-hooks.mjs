@@ -19,7 +19,7 @@
 
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -102,8 +102,12 @@ function adapterPathIn(command) {
     if (!normalize(raw).endsWith(ADAPTER_REL)) continue;
     const absolute = /^[a-z]:\//.test(normalize(raw)) || normalize(raw).startsWith("/");
     if (!absolute) return { raw, absolute };
-    const rel = relative(REPO, resolve(raw));
-    return { raw, absolute, here: Boolean(rel) && !rel.startsWith("..") && !isAbsolute(rel) };
+    /* Compare the path as written, not as this host would resolve it. `relative(REPO,
+       resolve(raw))` made a `D:/…` entry on a Linux runner resolve UNDER the checkout
+       (`<repo>/D:/elsewhere/…`), so another machine's adapter was reported as this
+       one's: CI got exit 0 where the test expects 1. A path ending in this adapter's
+       repo-relative tail is either this checkout's file or it is not. */
+    return { raw, absolute, here: normalize(raw) === normalize(ADAPTER) };
   }
   return null;
 }

@@ -72,9 +72,19 @@ test("fails when the hooks file does not exist", () => {
 });
 
 test("fails when the entry runs another checkout's adapter", () => {
-  const r = check(entry("node D:/elsewhere/kmlabs/.cursor/hooks/freebuff-guards.mjs"));
-  assert.equal(r.status, 1);
-  assert.match(r.out, /another checkout/);
+  /* Both flavours, because the checker used to resolve the path with the host's rules:
+     a `D:/…` entry on a Linux runner resolved under the checkout and reported another
+     machine's adapter as this one's (CI: expected 1, got 0). A `/opt/…` entry on
+     Windows resolves to E:\opt\… and does the same, so the Windows case would have
+     caught it here. */
+  for (const foreign of [
+    "node D:/elsewhere/kmlabs/.cursor/hooks/freebuff-guards.mjs",
+    "node /opt/elsewhere/kmlabs/.cursor/hooks/freebuff-guards.mjs",
+  ]) {
+    const r = check(entry(foreign));
+    assert.equal(r.status, 1, foreign + "\n" + r.out);
+    assert.match(r.out, /another checkout/, foreign);
+  }
 });
 
 test("fails when the command path is relative, because its cwd is not knowable", () => {
