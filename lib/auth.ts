@@ -85,6 +85,16 @@ export async function startSession(trusted = false, role: AccessRole = DEFAULT_A
   return sessionCookie(token, lifetimeMs);
 }
 
+/* Server Components read the session cookie via next/headers; API routes use
+   checkGate on the Request. Same DB lookup, no SQL in pages. */
+export async function readSessionRoleFromToken(token: string): Promise<AccessRole | null> {
+  return sessionRole(String(token ?? "").trim());
+}
+
+export async function readSessionRole(request: Request): Promise<AccessRole | null> {
+  return readSessionRoleFromToken(readSessionToken(cookieOf(request)));
+}
+
 export async function endSession(request: Request): Promise<string> {
   const token = readSessionToken(cookieOf(request));
   if (token) {
