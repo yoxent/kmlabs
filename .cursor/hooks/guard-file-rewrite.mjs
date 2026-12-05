@@ -81,7 +81,12 @@ if (!command) allow();
 /* A redirect truncates the same way a pipe to Set-Content does, and it has no pipe
    to split on: `Get-Content a.txt > a.txt` empties the file. Find the redirect
    first because it is the case a pipe-shaped detector misses. */
-const redirect = /(?:^|\s)(?:>{1,2})\s*(\S+)/.exec(command);
+/* The target stops at the first character the shell treats as a separator: `> a.txt;
+   echo done` redirects to `a.txt`, not to `a.txt;`. The greedy `\S+` this replaced
+   swallowed the `;`, so the target never matched the path that had been read and a
+   real self-truncation was allowed. Found by driving the installed hook, not by
+   reading this file. */
+const redirect = /(?:^|\s)(?:>{1,2})\s*([^\s;&|)]+)/.exec(command);
 if (redirect) {
   const target = redirect[1].replace(/\\/g, "/").replace(/^\.\//, "").toLowerCase().trim();
   const before = command.slice(0, redirect.index);

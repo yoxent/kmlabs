@@ -166,6 +166,21 @@ Three tiers, one home per fact:
 *Decidable from a command string → hook. Needs taste → `AGENTS.md`. Needs a worked
 example → rule file.*
 
+**Scope correction: a hook is not portable between harnesses.** The row above says a
+hook cannot be forgotten, and that is true only where its registry is read.
+`.cursor/hooks.json` is *Cursor's* registry; an agent running under Freebuff Desktop,
+Claude Code, or anything else never consults it. Measured, not assumed: under Freebuff
+`cat a.txt > a.txt` in a temp directory emptied the file and exited 0, although
+`guard-file-rewrite.mjs` denies exactly that shape. The four guards were armed for
+Cursor and silently unarmed everywhere else.
+
+`.cursor/hooks/freebuff-guards.mjs` is the adapter: it reads Claude Code's
+`PreToolUse` payload, asks all four guards in turn, and blocks with exit 2 (stderr
+carries the guard's own "do this instead"). It is registered per machine in Freebuff's
+settings rather than in this repo, so a clone is still unarmed until that step is done.
+The lesson generalises: **a process cannot be forgotten only within the process host
+that runs it** — check that the host is the one issuing the commands.
+
 ### Correction: what is actually known about the junction
 
 `scripts/pglite-dev.mjs:82-92` creates a `node_modules` **junction** in every

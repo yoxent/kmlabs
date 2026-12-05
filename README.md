@@ -143,6 +143,16 @@ Four hooks run on every shell command, each from a failure that actually happene
 
 All four allow reads, `:3999`, `npm test`, and migrations.
 
+**They do not run under Freebuff Desktop.** `.cursor/hooks.json` is Cursor's registry,
+and a command issued by another agent never consults it. Measured, not assumed: in a
+temp directory `cat a.txt > a.txt` emptied the file and exited 0, which
+`guard-file-rewrite` exists to deny. `.cursor/hooks/freebuff-guards.mjs` is the
+adapter — it reads Claude Code's `PreToolUse` payload, asks all four guards in turn,
+and blocks with exit 2, whose stderr carries the guards' own "do this instead" text.
+Register it once per machine as a Freebuff hook on `run_terminal_command`
+(Settings → Hooks). It allows any command whose working directory is outside this
+repo, so another project is untouched.
+
 **They need no setup.** `beforeShellExecution` in `.cursor/hooks.json` runs them on
 every command Cursor issues, so `npm run pg:dev` neither starts them nor checks them.
 

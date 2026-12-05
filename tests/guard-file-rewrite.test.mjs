@@ -45,6 +45,12 @@ test("a redirect onto the same file is blocked", () => {
   /* The case a pipe-shaped detector misses entirely: there is no pipe here. */
   denied(`Get-Content a.txt > a.txt`, "a single > empties the file first");
   denied(`Get-Content package.json > package.json`, "same shape, the file that was lost");
+  /* The target ends where the shell's separator begins. A regex taking `\S+` ate the
+     `;`, so `a.txt;` never matched the `a.txt` that was read and the truncation was
+     allowed - seen live through the installed Freebuff hook, not deduced. */
+  denied(`cat a.txt > a.txt; echo done`, "a trailing ; must not hide the target");
+  denied(`Get-Content a.txt > a.txt && echo done`, "so must &&");
+  denied(`Get-Content a.txt > a.txt | Out-Null`, "and a pipe");
 });
 
 test("a different quoting or path style does not slip past", () => {
@@ -58,6 +64,7 @@ test("a different quoting or path style does not slip past", () => {
 test("writing to a different file is allowed", () => {
   allowed(`Get-Content a.json | Set-Content b.json`, "the correct pattern");
   allowed(`node scripts/verify.mjs > out.txt`, "a redirect elsewhere is ordinary work");
+  allowed(`node scripts/verify.mjs > out.txt; cat out.txt`, "a separator after a safe target changes nothing");
   allowed(`npm test 2>&1 > log.txt`, "logging is not a collision");
 });
 
