@@ -47,9 +47,22 @@ export function readmeBlock(readme) {
   return chosen ? chosen.text : "(README.md no longer holds a paste block for this adapter)";
 }
 
+/* Rewrite the README example's absolute adapter path to this checkout. The committed
+   block is a template for one machine; CI, worktrees, and a second clone would all
+   fail a byte-equal check against it, and pasting the foreign path would arm the
+   wrong tree. Exported so the test drives the rewrite instead of restating it. */
+export function localizePasteBlock(block, adapter = ADAPTER) {
+  const adapterFwd = String(adapter).replace(/\\/g, "/");
+  return String(block).replace(
+    /("command"\s*:\s*"node\s+)([^"]+)(")/g,
+    (full, lead, path, trail) =>
+      normalize(path).endsWith(ADAPTER_REL) ? lead + adapterFwd + trail : full,
+  );
+}
+
 export function pasteBlock() {
   try {
-    return readmeBlock(readFileSync(join(REPO, "README.md"), "utf8"));
+    return localizePasteBlock(readmeBlock(readFileSync(join(REPO, "README.md"), "utf8")));
   } catch {
     return "(README.md could not be read)";
   }

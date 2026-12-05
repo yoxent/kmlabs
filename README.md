@@ -554,6 +554,10 @@ npm run verify          # prebuild + typecheck + tests + reconcile, about 2.5s
 npm run hooks:install   # make it run automatically before every commit
 ```
 
+The same gate runs on every push and pull request as the GitHub Actions check
+**`verify`** (workflow + job name). Put that exact name in a branch ruleset required
+status check.
+
 `verify` runs the four things that can be checked mechanically, cheapest first, and
 stops at the first failure so the output stays short:
 

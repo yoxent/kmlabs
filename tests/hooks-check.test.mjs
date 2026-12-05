@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { readmeBlock } from "../scripts/check-freebuff-hooks.mjs";
+import { localizePasteBlock, readmeBlock } from "../scripts/check-freebuff-hooks.mjs";
 
 const REPO = process.cwd();
 const SCRIPT = resolve(REPO, "scripts", "check-freebuff-hooks.mjs");
@@ -21,6 +21,7 @@ const README = readFileSync(join(REPO, "README.md"), "utf8");
 /* The same finder the script prints with, imported rather than restated: a second copy
    of the rule would drift, and noticing a wrong block is this test's whole job. */
 const README_BLOCK = readmeBlock(README);
+const PASTE_BLOCK = localizePasteBlock(README_BLOCK);
 
 function entry(command, matcher = "Bash") {
   return {
@@ -60,8 +61,8 @@ test("fails and prints the paste block when the file has no entry", () => {
   const r = check({ hooks: { PreToolUse: [] } });
   assert.equal(r.status, 1);
   assert.match(r.out, /NOT armed/);
-  /* The block is read from the README, so the two cannot drift apart. */
-  assert.ok(r.out.includes(README_BLOCK), "the failure prints the README's paste block");
+  /* Printed form is localized to this checkout; shape still comes from the README. */
+  assert.ok(r.out.includes(PASTE_BLOCK), "the failure prints the localized paste block");
 });
 
 test("fails when the hooks file does not exist", () => {
@@ -97,23 +98,31 @@ test("fails when the file is not valid JSON", () => {
 
 /* ---------------- the block being printed is the right one ---------------- */
 
-test("the printed block parses and runs this checkout's adapter", () => {
-  /* Presence alone is not enough: a block copied into the README from another clone
-     would print happily and arm nothing here. Parse it and check where it points. */
+test("the README arming block is a Bash absolute-path template", () => {
   assert.ok(README_BLOCK.startsWith("```json"), README_BLOCK);
   const body = README_BLOCK.replace(/^```json\r?\n/, "").replace(/\r?\n```$/, "");
   const parsed = JSON.parse(body);
   const group = parsed.hooks.PreToolUse[0];
   assert.equal(group.matcher, "Bash", "the block must register the Bash matcher");
-  /* Compare resolved paths, not the tail of the string: `D:/elsewhere/…/freebuff-guards.mjs`
-     also ends with `.cursor/hooks/freebuff-guards.mjs`, so a suffix check passed a block
-     that pointed at another clone. */
   const token = group.hooks[0].command.match(/[A-Za-z]:\/[^\s"']+|\/[^\s"']+/);
   assert.ok(token, "the block's command names a path: " + group.hooks[0].command);
+  assert.match(
+    token[0].replace(/\\/g, "/").toLowerCase(),
+    /\/\.cursor\/hooks\/freebuff-guards\.mjs$/,
+    "the template must name the adapter by absolute path",
+  );
+});
+
+test("the printed block is rewritten to this checkout's adapter", () => {
+  /* A README copied from another clone must not paste that clone's path here. */
+  const body = PASTE_BLOCK.replace(/^```json\r?\n/, "").replace(/\r?\n```$/, "");
+  const parsed = JSON.parse(body);
+  const token = parsed.hooks.PreToolUse[0].hooks[0].command.match(/[A-Za-z]:\/[^\s"']+|\/[^\s"']+/);
+  assert.ok(token, "the printed command names a path");
   assert.equal(
     resolve(token[0]).replace(/\\/g, "/").toLowerCase(),
     ADAPTER.toLowerCase(),
-    "the block must point at this checkout's adapter, not another checkout's",
+    "the printed block must point at this checkout's adapter, not another checkout's",
   );
 });
 
