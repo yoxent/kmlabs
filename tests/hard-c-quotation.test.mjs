@@ -114,6 +114,8 @@ test("quotation peel colors fold opens every part via openLineColor", async () =
   assert.match(html, /quotationLineColorsSnap/);
   assert.match(html, /quotationColorsSummarySnap/);
   assert.match(html, /summaryChips/);
+  assert.match(html, /colorwayAllocationNotice/);
+  assert.match(html, /alloc:\s*allocNotice/);
   assert.doesNotMatch(html, /of " \+ parts\.length \+ " set/);
   assert.match(html, /openLineColor:/);
   assert.match(html, /setLineColorsOpen:/);
@@ -144,9 +146,15 @@ test("QuotationPanel paints combobox lists and color picks", async () => {
   assert.match(src, /openLineColor/);
   assert.match(src, /setLineColorsOpen/);
   assert.match(src, /addColorway/);
+  assert.match(src, /colorway-alloc/);
+  assert.match(src, /qty-alloc-/);
+  assert.match(src, /line\.colors\.alloc/);
   assert.match(src, /colorHeadChips/);
   assert.match(src, /colorway-chip/);
   assert.match(src, /colorway-text/);
+  assert.match(src, /litem-peek/);
+  assert.match(src, /litem-peek-print/);
+  assert.match(src, /ColorSummaryView/);
   assert.match(src, /setLinePrintOpen/);
   assert.match(src, /setPrintText/);
   assert.match(src, /Print text/);
@@ -155,7 +163,15 @@ test("QuotationPanel paints combobox lists and color picks", async () => {
   const colorsToggle = src.indexOf('className="line-colors-toggle"');
   assert.ok(colorsToggle >= 0);
   const colorsToggleEnd = src.indexOf("</button>", colorsToggle);
-  assert.ok(src.slice(colorsToggle, colorsToggleEnd).includes("colorHeadChips"));
+  assert.ok(src.slice(colorsToggle, colorsToggleEnd).includes("ColorSummaryView"));
+  const summaryFn = src.indexOf("function ColorSummaryView");
+  assert.ok(summaryFn >= 0);
+  assert.ok(src.slice(summaryFn, summaryFn + 800).includes("colorHeadChips"));
+  /* Collapsed card reuses that summary; the peek hides while the line is open. */
+  const peek = src.indexOf('className="litem-peek"');
+  assert.ok(peek >= 0);
+  assert.ok(src.slice(peek, peek + 400).includes("ColorSummaryView"));
+  assert.ok(src.slice(peek, peek + 400).includes("litem-peek-print"));
 });
 
 test("quotationView footNote matches vanilla preview copy", async () => {

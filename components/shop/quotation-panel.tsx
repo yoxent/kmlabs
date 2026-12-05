@@ -37,6 +37,12 @@ type ColorSummaryChip = {
   qty: number;
 };
 
+type LineColorsAlloc = {
+  className: string;
+  role: string;
+  text: string;
+};
+
 type LineColors = {
   open: boolean;
   grouped: boolean;
@@ -46,6 +52,8 @@ type LineColors = {
   parts: { key: string; label: string; materialId: string }[];
   ways: ColorWay[];
   addLabel: string;
+  /** Short / exact / over line under several color sets (matches vanilla `.colorway-alloc`). */
+  alloc?: LineColorsAlloc | null;
 };
 
 /** Prefer snap chips; else rebuild from ways so a stale blob never shows "N of N set". */
@@ -70,6 +78,35 @@ function colorHeadChips(colors: LineColors | undefined): ColorSummaryChip[] {
       } as ColorSummaryChip;
     })
     .filter((c): c is ColorSummaryChip => !!c);
+}
+
+/** Same chips the open Colors head shows, so a collapsed line reads the panel. */
+function ColorSummaryView({ colors }: { colors: LineColors | undefined }) {
+  const chips = colorHeadChips(colors);
+  if (chips.length) {
+    return (
+      <span className="color-summary">
+        {chips.map((chip, i) => (
+          <span key={chip.text + ":" + chip.qty + ":" + i} className="colorway-chip">
+            <span className="colorway-dots" aria-hidden="true">
+              {chip.dots.map((hex, di) => (
+                <i
+                  key={di}
+                  className={hex ? undefined : "is-empty"}
+                  style={hex ? { background: hex } : undefined}
+                />
+              ))}
+            </span>
+            <span className="colorway-text">{chip.text}</span>
+            <span className="colorway-x">×{chip.qty}</span>
+          </span>
+        ))}
+      </span>
+    );
+  }
+  const fallback = colors?.summary || "No colors";
+  const staleCount = /^\d+\s+of\s+\d+\s+set$/.test(fallback);
+  return <span className="color-none">{staleCount ? "No colors" : fallback}</span>;
 }
 
 type LinePrintRow = {
@@ -843,6 +880,14 @@ export function QuotationPanel() {
                       <span className="litem-name">{line.name || "Item"}</span>
                       <span className="litem-qty">×{line.qty}</span>
                     </button>
+                    <div className="litem-peek">
+                      <ColorSummaryView colors={line.colors} />
+                      {line.print?.summary ? (
+                        <span className="litem-peek-print" title={line.print.summary}>
+                          {line.print.summary}
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
                   <Button
                     type="button"
@@ -1009,37 +1054,7 @@ export function QuotationPanel() {
                         >
                           <span className="caret" aria-hidden="true" />
                           <span className="line-colors-lab">Colors</span>
-                          {(() => {
-                            const chips = colorHeadChips(line.colors);
-                            if (chips.length) {
-                              return (
-                                <span className="color-summary">
-                                  {chips.map((chip, i) => (
-                                    <span key={chip.text + ":" + chip.qty + ":" + i} className="colorway-chip">
-                                      <span className="colorway-dots" aria-hidden="true">
-                                        {chip.dots.map((hex, di) => (
-                                          <i
-                                            key={di}
-                                            className={hex ? undefined : "is-empty"}
-                                            style={hex ? { background: hex } : undefined}
-                                          />
-                                        ))}
-                                      </span>
-                                      <span className="colorway-text">{chip.text}</span>
-                                      <span className="colorway-x">×{chip.qty}</span>
-                                    </span>
-                                  ))}
-                                </span>
-                              );
-                            }
-                            const fallback = line.colors?.summary || "No colors";
-                            const staleCount = /^\d+\s+of\s+\d+\s+set$/.test(fallback);
-                            return (
-                              <span className="color-none">
-                                {staleCount ? "No colors" : fallback}
-                              </span>
-                            );
-                          })()}
+                          <ColorSummaryView colors={line.colors} />
                         </button>
                         {line.colors?.open && line.colors.grouped ? (
                           <Button
@@ -1148,6 +1163,15 @@ export function QuotationPanel() {
                                 >
                                   {line.colors.addLabel || "+ Add colors"}
                                 </Button>
+                              ) : null}
+                              {line.colors.alloc?.text ? (
+                                <p
+                                  className={line.colors.alloc.className || "colorway-alloc is-short"}
+                                  id={"qty-alloc-" + line.id}
+                                  role={line.colors.alloc.role || "status"}
+                                >
+                                  {line.colors.alloc.text}
+                                </p>
                               ) : null}
                             </div>
                           )}

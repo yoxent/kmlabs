@@ -996,9 +996,18 @@
     min-width:0;
   }
   .litem:not(.is-collapsed) .litem-peek{display:none}
+  /* Every color set is listed. The row wraps instead of stopping at three. */
+  .litem-peek .color-summary{
+    display:flex;flex-wrap:wrap;align-items:center;width:100%;max-width:100%;
+    gap:4px 9px;
+  }
+  .litem-peek .colorway-chip{max-width:100%}
+  .litem-peek .colorway-text{
+    white-space:normal;max-width:none;overflow:visible;text-overflow:clip;
+  }
   .litem-peek .litem-peek-print{
     font-size:var(--text-sm);line-height:1.35;color:var(--km-muted);
-    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    white-space:normal;
   }
   .litem-body{display:flex;flex-direction:column;gap:8px}
   .litem.is-collapsed .litem-body{display:none}
@@ -1915,7 +1924,10 @@
   .line-colors-toggle .color-summary,
   .line-colors-toggle .color-none{
     text-transform:none;letter-spacing:var(--tracking-normal);font-weight:var(--weight-mid);font-size:var(--text-sm);color:var(--ink-2);
-    min-width:0;
+    min-width:0;display:flex;flex-wrap:wrap;flex:1 1 12rem;max-width:100%;
+  }
+  .line-colors-toggle .colorway-text{
+    white-space:normal;max-width:none;overflow:visible;text-overflow:clip;
   }
   .line-colors-toggle .color-none{color:var(--km-muted)}
   .line-colors.is-open .line-colors-toggle .caret{transform:rotate(90deg)}
@@ -6715,10 +6727,8 @@
     }
     var real = ways.filter(function (w) { return Math.max(0, Math.round(num(w && w.qty, 0))) > 0; });
     if (!real.length) return empty;
-    var visible = real.length > COLORWAY_CHIP_MAX ? real.slice(0, COLORWAY_CHIP_MAX) : real;
-    var chips = visible.map(function (w) { return chipFromWay(w); });
+    var chips = real.map(function (w) { return chipFromWay(w); });
     var text = chips.map(function (c) { return c.text + " ×" + c.qty; }).join("; ");
-    if (real.length > visible.length) text += " +" + (real.length - visible.length);
     return { text: text, chips: chips };
   }
   function quotationLineColorsSnap(line) {
@@ -6791,6 +6801,11 @@
       }];
     }
     var head = quotationColorsSummarySnap(line, parts, grouped);
+    var allocNotice = null;
+    if (grouped && waysSnap.length > 1) {
+      var shownWays = colorwaySetsFor(line, parts).sets;
+      allocNotice = colorwayAllocationNotice(line, colorwayAllocation(line.qty, shownWays));
+    }
     return {
       open: open,
       grouped: grouped,
@@ -6802,6 +6817,13 @@
       }),
       ways: waysSnap,
       addLabel: waysSnap.length > 1 ? "Add another set of colors" : "Add colors",
+      alloc: allocNotice
+        ? {
+            className: String(allocNotice.className || ""),
+            role: String(allocNotice.role || "status"),
+            text: String(allocNotice.text || ""),
+          }
+        : null,
     };
   }
   var QUOTATION_PREVIEW_FLAGS = [
@@ -11694,55 +11716,24 @@
     return html;
   }
 
-  /* The allocation line under the ways. It carries three different things, in
-     order of how much they need saying:
-
-     1. A number that was just refused, because the shop asked for more pieces
-        than the order has. This outranks the running total: after the cap the
-        total is correct, so saying "all accounted for" while a 50 was quietly
-        turned into 6 would be misleading.
-     2. An over-committed stored quote, which the clamp cannot produce but a
-        lowered line quantity or a sync can.
-     3. The plain running total. */
+  /* Allocation copy lives in colorwayAllocationNotice (shop-model) so the React
+     peel and this vanilla path stay on the same sentences. */
   function colorwayAllocationHtml(l, alloc) {
+    var notice = colorwayAllocationNotice(l, alloc);
+    if (!notice) return "";
     var id = "qty-alloc-" + l.id;
-    var over = l && l.qtyOverflow ? l.qtyOverflow : null;
-    if (over) {
-      /* The ceiling is what the other sets left free. When it is zero, the whole
-         order is already spoken for, so the sentence says that instead of
-         offering "0 of 7", which reads like a bug. */
-      if (over.allowed === 0) {
-        return "<p class=\"colorway-alloc is-over\" id=\"" + esc(id) + "\" role=\"alert\">"
-          + "All " + esc(String(over.total)) + " pieces are already assigned. "
-          + "Reduce another set first to give this one " + esc(String(over.wanted)) + ".</p>";
-      }
-      return "<p class=\"colorway-alloc is-over\" id=\"" + esc(id) + "\" role=\"alert\">"
-        + "Only " + esc(String(over.allowed)) + " of " + esc(String(over.total))
-        + " left for these colors. " + esc(String(over.wanted)) + " was too many.</p>";
-    }
-    if (alloc.isExact) {
-      return "<p class=\"colorway-alloc is-ok\" id=\"" + esc(id) + "\" role=\"status\">"
-        + "All " + esc(String(alloc.total)) + " accounted for.</p>";
-    }
-    if (alloc.isOver) {
-      return "<p class=\"colorway-alloc is-over\" id=\"" + esc(id) + "\" role=\"alert\">"
-        + "Colorways claim " + esc(String(alloc.allocated)) + " but the order is "
-        + esc(String(alloc.total)) + ". Remove " + esc(String(-alloc.remaining)) + ".</p>";
-    }
-    return "<p class=\"colorway-alloc is-short\" id=\"" + esc(id) + "\" role=\"status\">"
-      + esc(String(alloc.remaining)) + " of " + esc(String(alloc.total))
-      + " still to assign.</p>";
+    return "<p class=\"" + esc(notice.className) + "\" id=\"" + esc(id) + "\" role=\""
+      + esc(notice.role) + "\">" + esc(notice.text) + "</p>";
   }
 
   /* The collapsed summary of a grouped line: one chip per set, each a dot (or a
-     dot per part when the parts differ) and the quantity. With many sets the
-     chips give way to a count, the same rule the plain summary uses, so a line
-     split ten ways cannot push the head into a wall.
+     dot per part when the parts differ) and the quantity. Every set that makes
+     pieces is named; the chips wrap onto the next line instead of stopping at
+     a count.
 
      A single set is not a split — it is simply the line's colours — so it shows
-     as the plain colour names without a quantity, which would only repeat the
-     line's own Qty. */
-  var COLORWAY_CHIP_MAX = 3;
+     as the plain colour names. The count beside them is the line's own quantity,
+     the number of pieces that combination is made in. */
   function colorwayChipsHtml(l, parts) {
     var shown = colorwaySetsFor(l, parts);
     var ways = shown.sets;
@@ -11766,22 +11757,14 @@
         + "<span class=\"colorway-text\">" + esc(names.join(" · ")) + "</span>"
         + "<span class=\"colorway-x\">×" + esc(String(Math.max(0, Math.round(num(l.qty, 0))))) + "</span></span>";
     }
-    /* Only sets that make pieces belong in the summary. Filtering before the cap
-       matters: otherwise an empty set would consume one of the three chip slots
-       and the "+N" count would describe sets nobody is ordering. */
+    /* Only sets that make pieces belong in the summary. A zero-qty set is not
+       an item anyone ordered. Every remaining set is named; the row wraps. */
     var real = ways.filter(function (w) { return Math.max(0, Math.round(num(w && w.qty, 0))) > 0; });
     if (!real.length) return "<span class=\"color-none\">No colors</span>";
-    var visible = real.length > COLORWAY_CHIP_MAX ? real.slice(0, COLORWAY_CHIP_MAX) : real;
-    var hidden = real.length - visible.length;
     var html = "<span class=\"color-summary colorway-chips\">";
-    visible.forEach(function (way) {
+    real.forEach(function (way) {
       html += "<span class=\"colorway-chip\">" + colorwaySummaryHtml(way, parts) + "</span>";
     });
-    if (hidden > 0) {
-      html += "<span class=\"color-more\" title=\""
-        + esc(real.slice(COLORWAY_CHIP_MAX).map(function (w) { return "×" + Math.max(0, Math.round(num(w.qty, 0))); }).join(", "))
-        + "\">+" + hidden + "</span>";
-    }
     html += "</span>";
     return html;
   }

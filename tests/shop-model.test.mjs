@@ -17,6 +17,7 @@ import {
   colorwayQtyCeiling,
   clampColorwayQty,
   colorwayAllocation,
+  colorwayAllocationNotice,
   missingPartLabels,
   missingPrintTextLabels,
   alignLineColorParts,
@@ -4848,6 +4849,39 @@ test("the split reports an over-committed line rather than hiding it", () => {
   const r = colorwayAllocation(5, [{ id: "a", qty: 4 }, { id: "b", qty: 6 }]);
   assert.equal(r.remaining, -5);
   assert.equal(r.isOver, true);
+});
+
+test("allocation notice copy matches short, exact, over, and overflow", () => {
+  const short = colorwayAllocationNotice(
+    { id: "l1" },
+    colorwayAllocation(4, [{ id: "a", qty: 1 }, { id: "b", qty: 2 }]),
+  );
+  assert.equal(short.kind, "short");
+  assert.equal(short.className, "colorway-alloc is-short");
+  assert.equal(short.role, "status");
+  assert.equal(short.text, "1 of 4 still to assign.");
+
+  const exact = colorwayAllocationNotice(
+    { id: "l1" },
+    colorwayAllocation(4, [{ id: "a", qty: 1 }, { id: "b", qty: 3 }]),
+  );
+  assert.equal(exact.kind, "ok");
+  assert.equal(exact.text, "All 4 accounted for.");
+
+  const over = colorwayAllocationNotice(
+    { id: "l1" },
+    colorwayAllocation(5, [{ id: "a", qty: 4 }, { id: "b", qty: 6 }]),
+  );
+  assert.equal(over.kind, "over");
+  assert.equal(over.role, "alert");
+  assert.match(over.text, /Colorways claim 10 but the order is 5/);
+
+  const overflow = colorwayAllocationNotice(
+    { id: "l1", qtyOverflow: { wayId: "b", wanted: 50, allowed: 6, total: 10 } },
+    colorwayAllocation(10, [{ id: "a", qty: 4 }, { id: "b", qty: 6 }]),
+  );
+  assert.equal(overflow.kind, "overflow");
+  assert.match(overflow.text, /Only 6 of 10 left/);
 });
 
 test("a new way absorbs what the others left", () => {
