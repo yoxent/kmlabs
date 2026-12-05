@@ -26,7 +26,7 @@ type StatusCell = {
   isSet: boolean;
 };
 
-type CustomerRow = {
+type OrderRow = {
   id: string;
   editing: boolean;
   settled: boolean;
@@ -42,14 +42,14 @@ type CustomerRow = {
   statuses: StatusCell[];
 };
 
-type CustomersEmpty =
+type OrdersEmpty =
   | { kind: "none" }
   | { kind: "hidden-match"; hiddenMatch: number; cta: "show-completed" }
   | { kind: "all-finished"; hiddenCount: number; cta: "show-completed" }
   | { kind: "no-match"; search: string; totalQuotes: number; hiddenCount?: number }
   | { kind: "no-open" };
 
-export type CustomersSnapshot = {
+export type OrdersSnapshot = {
   summary: {
     count: number;
     totalLabel: string;
@@ -73,8 +73,8 @@ export type CustomersSnapshot = {
     sortKey: string;
     sortDir: string;
   };
-  empty: CustomersEmpty | null;
-  rows: CustomerRow[];
+  empty: OrdersEmpty | null;
+  rows: OrderRow[];
   hiddenCompletedCount: number;
 };
 
@@ -122,8 +122,8 @@ function nextCustSort(sortKey: string, sortDir: string, clicked: string): string
   return `${clicked}-${defaultCustSortDir(clicked)}`;
 }
 
-function useCustomersSnapshot(): CustomersSnapshot | null {
-  const [snap, setSnap] = React.useState<CustomersSnapshot | null>(null);
+function useOrdersSnapshot(): OrdersSnapshot | null {
+  const [snap, setSnap] = React.useState<OrdersSnapshot | null>(null);
 
   React.useEffect(() => {
     let unsub: (() => void) | undefined;
@@ -132,10 +132,10 @@ function useCustomersSnapshot(): CustomersSnapshot | null {
     const attach = () => {
       const shop = getKmlabsShop();
       if (!shop?.subscribeView) return false;
-      const initial = shop.getView("customers");
-      if (initial) setSnap(initial as CustomersSnapshot);
-      unsub = shop.subscribeView("customers", (next) => {
-        setSnap(next as CustomersSnapshot | null);
+      const initial = shop.getView("orders");
+      if (initial) setSnap(initial as OrdersSnapshot);
+      unsub = shop.subscribeView("orders", (next) => {
+        setSnap(next as OrdersSnapshot | null);
       });
       return true;
     };
@@ -227,13 +227,13 @@ function EmptyState({
   empty,
   onShowCompleted,
 }: {
-  empty: CustomersEmpty;
+  empty: OrdersEmpty;
   onShowCompleted: () => void;
 }) {
   if (empty.kind === "none" || empty.kind === "no-open") {
     return (
       <div className="rounded-xl border border-dashed border-border bg-muted/30 px-6 py-12 text-center">
-        <div className="text-lg font-semibold">No customer orders yet</div>
+        <div className="text-lg font-semibold">No orders yet</div>
         <p className="mt-2 text-sm text-muted-foreground">
           Save a quote from the Quotation tab and it will appear here.
         </p>
@@ -286,18 +286,18 @@ function EmptyState({
   return null;
 }
 
-/** Presentational Customers tab; snapshot and intents come from the shop bridge. */
-export function CustomersPanel() {
-  const snap = useCustomersSnapshot();
+/** Presentational Orders tab; snapshot and intents come from the shop bridge. */
+export function OrdersPanel() {
+  const snap = useOrdersSnapshot();
 
   if (!snap) return null;
 
   const shop = getKmlabsShop();
-  const customers = shop?.customers;
+  const orders = shop?.orders;
 
   const onSort = (key: string) => {
-    if (!customers) return;
-    customers.setSort(
+    if (!orders) return;
+    orders.setSort(
       nextCustSort(snap.toolbar.sortKey, snap.toolbar.sortDir, key),
     );
   };
@@ -310,7 +310,7 @@ export function CustomersPanel() {
   const showTable = snap.rows.length > 0;
 
   return (
-    <div className="flex min-w-0 flex-col gap-4" data-customers-panel>
+    <div className="flex min-w-0 flex-col gap-4" data-orders-panel>
       <div className="grid gap-3 lg:grid-cols-2">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <MetricCard
@@ -322,7 +322,7 @@ export function CustomersPanel() {
                 variant="ghost"
                 size="icon-sm"
                 aria-label="Product summary of recorded orders"
-                onClick={(ev) => customers?.openDemand(ev.currentTarget)}
+                onClick={(ev) => orders?.openDemand(ev.currentTarget)}
               >
                 <RiInformationLine className="size-4" />
               </Button>
@@ -339,7 +339,7 @@ export function CustomersPanel() {
                 variant="ghost"
                 size="icon-sm"
                 aria-label="Manufacturing cost breakdown"
-                onClick={(ev) => customers?.openCost(ev.currentTarget)}
+                onClick={(ev) => orders?.openCost(ev.currentTarget)}
               >
                 <RiInformationLine className="size-4" />
               </Button>
@@ -362,7 +362,7 @@ export function CustomersPanel() {
                 className="h-8 max-w-full rounded-lg border border-input bg-input/30 px-2 text-xs"
                 aria-label="Month by DP paid"
                 value={snap.month.selectedKey}
-                onChange={(e) => customers?.setMonth(e.target.value)}
+                onChange={(e) => orders?.setMonth(e.target.value)}
               >
                 {snap.month.options.map((opt) => (
                   <option key={opt.key} value={opt.key}>
@@ -387,7 +387,7 @@ export function CustomersPanel() {
 
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold tracking-tight">Customer orders</h2>
+          <h2 className="text-lg font-semibold tracking-tight">Orders</h2>
           <p className="text-sm text-muted-foreground">
             Saved quotations, earliest quote date first. Load one to reopen it in the
             Quotation tab.
@@ -404,7 +404,7 @@ export function CustomersPanel() {
               size="sm"
               variant={snap.toolbar.showCompleted ? "secondary" : "ghost"}
               aria-pressed={snap.toolbar.showCompleted}
-              onClick={() => customers?.setShowCompleted(true)}
+              onClick={() => orders?.setShowCompleted(true)}
             >
               Show completed
             </Button>
@@ -413,7 +413,7 @@ export function CustomersPanel() {
               size="sm"
               variant={!snap.toolbar.showCompleted ? "secondary" : "ghost"}
               aria-pressed={!snap.toolbar.showCompleted}
-              onClick={() => customers?.setShowCompleted(false)}
+              onClick={() => orders?.setShowCompleted(false)}
             >
               Hide completed
             </Button>
@@ -422,11 +422,11 @@ export function CustomersPanel() {
             type="search"
             className="w-full min-w-[12rem] md:w-64"
             placeholder="Search buyer, number, or contact"
-            aria-label="Search customer orders"
+            aria-label="Search orders"
             value={snap.toolbar.search}
-            onChange={(e) => customers?.setSearch(e.target.value)}
+            onChange={(e) => orders?.setSearch(e.target.value)}
           />
-          <Button type="button" variant="outline" onClick={() => customers?.refresh()}>
+          <Button type="button" variant="outline" onClick={() => orders?.refresh()}>
             Refresh
           </Button>
         </div>
@@ -481,6 +481,7 @@ export function CustomersPanel() {
               {snap.rows.map((row) => (
                 <tr
                   key={row.id}
+                  data-record={row.id}
                   className={cn(
                     "border-b border-border/70 last:border-b-0",
                     row.settled && "opacity-80",
@@ -555,7 +556,7 @@ export function CustomersPanel() {
                         type="button"
                         size="xs"
                         variant="outline"
-                        onClick={() => customers?.load(row.id)}
+                        onClick={() => orders?.load(row.id)}
                       >
                         Load
                       </Button>
@@ -563,7 +564,7 @@ export function CustomersPanel() {
                         type="button"
                         size="xs"
                         variant="destructive"
-                        onClick={() => customers?.delete(row.id)}
+                        onClick={() => orders?.delete(row.id)}
                       >
                         Delete
                       </Button>
@@ -577,7 +578,7 @@ export function CustomersPanel() {
       ) : snap.empty ? (
         <EmptyState
           empty={snap.empty}
-          onShowCompleted={() => customers?.setShowCompleted(true)}
+          onShowCompleted={() => orders?.setShowCompleted(true)}
         />
       ) : null}
 

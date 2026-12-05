@@ -7,6 +7,7 @@ import {
   RiFileList3Line,
   RiGroupLine,
   RiPrinterLine,
+  RiShoppingBagLine,
 } from "@remixicon/react";
 
 export type ShopNavItem = {
@@ -33,7 +34,7 @@ export const SHOP_NAV: ShopNavItem[] = [
   { id: "materials", title: "Materials", icon: RiDropLine },
   { id: "calculator", title: "Calculator", icon: RiCalculatorLine },
   { id: "quotation", title: "Quotation", icon: RiFileList3Line },
-  { id: "customers", title: "Customers", icon: RiGroupLine },
+  { id: "orders", title: "Orders", icon: RiShoppingBagLine },
   { id: "production", title: "Production", icon: RiPrinterLine },
   { id: "calendar", title: "Calendar", icon: RiCalendarLine },
 ];

@@ -102,6 +102,10 @@ import {
   lowestFreeQuoteNumber,
   quoteNumberOf,
   quoteNumberRank,
+  quoteNumberValue,
+  formatQuoteNumber,
+  migrateQuoteNumber,
+  nextSeriesNumberFor,
   testQuoteNumberOf,
   isTestQuoteCode,
   formatTestQuoteCode,
@@ -1309,11 +1313,11 @@ test("a quotation draft is dirty until Save / Update quote", () => {
 });
 
 test("a sync reply keeps the tab already open on this device", () => {
-  const known = (id) => id === "products" || id === "quotation" || id === "customers";
+  const known = (id) => id === "products" || id === "quotation" || id === "orders";
   assert.equal(tabAfterSync("quotation", "products", known), "quotation");
-  assert.equal(tabAfterSync("customers", "quotation", known), "customers");
+  assert.equal(tabAfterSync("orders", "quotation", known), "orders");
   assert.equal(tabAfterSync("retired", "products", known), "products");
-  assert.equal(tabAfterSync(undefined, "customers", known), "customers");
+  assert.equal(tabAfterSync(undefined, "orders", known), "orders");
 });
 
 test("the next quote number fills the lowest gap", () => {
@@ -4345,6 +4349,26 @@ test("a quote number reads through its code, not its digits as text", () => {
   assert.ok(quoteNumberOf({ number: "KM00010" }) > quoteNumberOf({ number: "KM00009" }));
 });
 
+test("one place formats, migrates and finds the next free quote code", () => {
+  /* These used to be copied into the blob and four view snapshots. */
+  assert.equal(formatQuoteNumber(7.6), "KM00008");
+  assert.equal(formatQuoteNumber(0), "KM00001");
+  assert.equal(migrateQuoteNumber("Q-0004"), "KM00004");
+  assert.equal(migrateQuoteNumber("KT00003"), "KT00003");
+  assert.equal(migrateQuoteNumber(null), "KM00001");
+  assert.equal(quoteNumberValue("KM00003"), 3);
+  assert.equal(quoteNumberValue("KT00003"), 0);
+  var quotes = [
+    { id: "a", number: "KM00001" },
+    { id: "b", number: "KM00003" },
+    { id: "c", number: "KT00002", isTest: true },
+  ];
+  assert.equal(nextSeriesNumberFor(quotes, false), "KM00002");
+  assert.equal(nextSeriesNumberFor(quotes, true), "KT00001");
+  /* The quote being moved gives its own number back to the pool. */
+  assert.equal(nextSeriesNumberFor(quotes, false, "b"), "KM00002");
+});
+
 test("older code forms still give a number", () => {
   assert.equal(quoteNumberOf({ number: "Q-0001" }), 1);
   assert.equal(quoteNumberOf({ number: "0007" }), 7);
@@ -5200,4 +5224,18 @@ test("a missing print does not hide a missing colour", () => {
   assert.equal(issues.length, 2);
   assert.equal(issues[0].kind, "print");
   assert.equal(issues[1].kind, "color");
+});
+test("quoteProfitSummary drops a test quote even when handed raw quotes", () => {
+  const practice = {
+    id: "practice",
+    number: "KT00001",
+    isTest: true,
+    lines: [{ qty: 1, unitPrice: 2079060 }],
+  };
+  const real = { id: "real", number: "KM00018", lines: [{ qty: 2, unitPrice: 100 }] };
+  const raw = quoteProfitSummary([practice, real], () => null, RATES2);
+  assert.equal(raw.count, 1);
+  assert.equal(raw.value, 200);
+  assert.equal(raw.cost, 0);
+  assert.equal(quoteProfitSummary([practice], () => null, RATES2).value, 0);
 });

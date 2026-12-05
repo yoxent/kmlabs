@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { createSync } from "../lib/sync.mjs";
 
 function memoryStorage() {
@@ -66,7 +67,7 @@ function baseDeps(overrides) {
     applyTab: noop,
     writeSectionPath: noop,
     renderQuote: noop,
-    renderCustomers: noop,
+    renderOrders: noop,
     render: noop,
     toast: noop,
     gateError: noop,

@@ -4,7 +4,7 @@ import * as React from "react";
 
 import { AppHeader } from "@/components/shop/app-header";
 import { AppSidebar } from "@/components/shop/app-sidebar";
-import { CustomersPanel } from "@/components/shop/customers-panel";
+import { OrdersPanel } from "@/components/shop/orders-panel";
 import { MaterialsPanel } from "@/components/shop/materials-panel";
 import { ProductionPanel } from "@/components/shop/production-panel";
 import { ProductsPanel } from "@/components/shop/products-panel";
@@ -114,7 +114,7 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
   const role = useShopRole();
 
   React.useEffect(() => bindAppearance(), []);
-  const customersReact = unlocked && section === "customers";
+  const ordersReact = unlocked && section === "orders";
   const materialsReact = unlocked && section === "materials";
   const productionReact = unlocked && section === "production";
   const productsReact = unlocked && section === "products";
@@ -132,15 +132,15 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
   const quotationReact = unlocked && section === "quotation";
 
   React.useEffect(() => {
-    if (customersReact) {
-      document.documentElement.dataset.customersReact = "1";
+    if (ordersReact) {
+      document.documentElement.dataset.ordersReact = "1";
     } else {
-      delete document.documentElement.dataset.customersReact;
+      delete document.documentElement.dataset.ordersReact;
     }
     return () => {
-      delete document.documentElement.dataset.customersReact;
+      delete document.documentElement.dataset.ordersReact;
     };
-  }, [customersReact]);
+  }, [ordersReact]);
 
   React.useEffect(() => {
     if (materialsReact) {
@@ -217,7 +217,7 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
         <SidebarInset className="min-w-0">
           {unlocked ? <AppHeader /> : null}
           <div className="app-main min-w-0 flex-1 p-3 md:p-4">
-            {customersReact ? <CustomersPanel /> : null}
+            {ordersReact ? <OrdersPanel /> : null}
             {materialsReact ? <MaterialsPanel /> : null}
             {productionReact ? <ProductionPanel /> : null}
             {productsReact ? <ProductsPanel /> : null}

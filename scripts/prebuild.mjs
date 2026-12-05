@@ -88,7 +88,7 @@ export const PREBUILD_MODULES = [
   "lib/domain-line-fields.mjs",
   "lib/sync.mjs",
   "lib/view-rate-slots.mjs",
-  "lib/view-customers.mjs",
+  "lib/view-orders.mjs",
   "lib/view-production.mjs",
   "lib/view-materials.mjs",
   "lib/view-products.mjs",
@@ -167,7 +167,7 @@ const domainStatusSource = await readFile("lib/domain-status.mjs", "utf8");
 const domainLineFieldsSource = await readFile("lib/domain-line-fields.mjs", "utf8");
 const syncSource = await readFile("lib/sync.mjs", "utf8");
 const viewRateSlotsSource = await readFile("lib/view-rate-slots.mjs", "utf8");
-const viewCustomersSource = await readFile("lib/view-customers.mjs", "utf8");
+const viewOrdersSource = await readFile("lib/view-orders.mjs", "utf8");
 const viewProductionSource = await readFile("lib/view-production.mjs", "utf8");
 const viewMaterialsSource = await readFile("lib/view-materials.mjs", "utf8");
 const viewProductsSource = await readFile("lib/view-products.mjs", "utf8");
@@ -221,7 +221,7 @@ const domainLineFieldsHash = createHash("sha256")
   .slice(0, 12);
 const syncHash = createHash("sha256").update(syncSource).digest("hex").slice(0, 12);
 const viewRateSlotsHash = createHash("sha256").update(viewRateSlotsSource).digest("hex").slice(0, 12);
-const viewCustomersHash = createHash("sha256").update(viewCustomersSource).digest("hex").slice(0, 12);
+const viewOrdersHash = createHash("sha256").update(viewOrdersSource).digest("hex").slice(0, 12);
 const viewProductionHash = createHash("sha256").update(viewProductionSource).digest("hex").slice(0, 12);
 const viewMaterialsHash = createHash("sha256").update(viewMaterialsSource).digest("hex").slice(0, 12);
 const viewProductsHash = createHash("sha256").update(viewProductsSource).digest("hex").slice(0, 12);
@@ -287,7 +287,7 @@ const imports =
   ) +
   moduleImportBlock("/sync.mjs", syncHash, exportNames(syncSource)) +
   moduleImportBlock("/view-rate-slots.mjs", viewRateSlotsHash, exportNames(viewRateSlotsSource)) +
-  moduleImportBlock("/view-customers.mjs", viewCustomersHash, exportNames(viewCustomersSource)) +
+  moduleImportBlock("/view-orders.mjs", viewOrdersHash, exportNames(viewOrdersSource)) +
   moduleImportBlock("/view-production.mjs", viewProductionHash, exportNames(viewProductionSource)) +
   moduleImportBlock("/view-materials.mjs", viewMaterialsHash, exportNames(viewMaterialsSource)) +
   moduleImportBlock("/view-products.mjs", viewProductsHash, exportNames(viewProductsSource)) +
@@ -418,7 +418,7 @@ if (!viewRateSlotsPublic.includes("dom.mjs?v=")) {
   process.exit(1);
 }
 await writeFile("public/view-rate-slots.mjs", viewRateSlotsPublic);
-const viewCustomersPublic = rewriteShopModelImport(viewCustomersSource, "view-customers.mjs")
+const viewOrdersPublic = rewriteShopModelImport(viewOrdersSource, "view-orders.mjs")
   .replace(
     /from\s+["']\.\/dom\.mjs["']/,
     `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
@@ -437,27 +437,27 @@ const viewCustomersPublic = rewriteShopModelImport(viewCustomersSource, "view-cu
     /from\s+["']\.\/status-tone\.mjs["']/,
     `from ${JSON.stringify("./status-tone.mjs?v=" + statusToneHash)}`,
   );
-if (!viewCustomersPublic.includes("status-tone.mjs?v=")) {
-  console.error("prebuild: view-customers.mjs must import ./status-tone.mjs");
+if (!viewOrdersPublic.includes("status-tone.mjs?v=")) {
+  console.error("prebuild: view-orders.mjs must import ./status-tone.mjs");
   process.exit(1);
 }
-if (!viewCustomersPublic.includes("shop-model.mjs?v=")) {
-  console.error("prebuild: view-customers.mjs must import ./shop-model.mjs");
+if (!viewOrdersPublic.includes("shop-model.mjs?v=")) {
+  console.error("prebuild: view-orders.mjs must import ./shop-model.mjs");
   process.exit(1);
 }
-if (!viewCustomersPublic.includes("dom.mjs?v=")) {
-  console.error("prebuild: view-customers.mjs must import ./dom.mjs");
+if (!viewOrdersPublic.includes("dom.mjs?v=")) {
+  console.error("prebuild: view-orders.mjs must import ./dom.mjs");
   process.exit(1);
 }
-if (!viewCustomersPublic.includes("presentation-state.mjs?v=")) {
-  console.error("prebuild: view-customers.mjs must import ./presentation-state.mjs");
+if (!viewOrdersPublic.includes("presentation-state.mjs?v=")) {
+  console.error("prebuild: view-orders.mjs must import ./presentation-state.mjs");
   process.exit(1);
 }
-if (!viewCustomersPublic.includes("quotation-social.mjs?v=")) {
-  console.error("prebuild: view-customers.mjs must import ./quotation-social.mjs");
+if (!viewOrdersPublic.includes("quotation-social.mjs?v=")) {
+  console.error("prebuild: view-orders.mjs must import ./quotation-social.mjs");
   process.exit(1);
 }
-await writeFile("public/view-customers.mjs", viewCustomersPublic);
+await writeFile("public/view-orders.mjs", viewOrdersPublic);
 const viewProductionPublic = rewriteShopModelImport(viewProductionSource, "view-production.mjs")
   .replace(
     /from\s+["']\.\/dom\.mjs["']/,

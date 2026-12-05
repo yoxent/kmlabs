@@ -693,7 +693,7 @@
   html[data-shop-shell="1"] header.topbar{display:none !important}
   html[data-shop-shell="1"]{--topbar-h:0px}
   html[data-shop-shell="1"] .previewwrap{top:4rem}
-  html[data-customers-react="1"] #customersVanillaSurface{display:none !important}
+  html[data-orders-react="1"] #ordersVanillaSurface{display:none !important}
   html[data-materials-react="1"] #materialsVanillaSurface{display:none !important}
   html[data-production-react="1"] #productionVanillaSurface{display:none !important}
   html[data-products-react="1"] #productsVanillaSurface{display:none !important}
@@ -891,7 +891,7 @@
   body[data-tab="products"] .sticky-result{display:none !important}
   body[data-tab="materials"] .sticky-result{display:none !important}
   body[data-tab="quotation"] .sticky-result{display:none !important}
-  body[data-tab="customers"] .sticky-result{display:none !important}
+  body[data-tab="orders"] .sticky-result{display:none !important}
   body[data-tab="production"] .sticky-result{display:none !important}
   body[data-tab="calendar"] .sticky-result{display:none !important}
 
@@ -1428,7 +1428,7 @@
     border-radius:var(--radius-lg);box-shadow:var(--shadow-float);
   }
 
-  /* ---------- customers ---------- */
+  /* ---------- orders ---------- */
   /* Lifetime book + monthly DP preview share one row: two equal panels. */
   .cust-overview{
     display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:0 0 14px;
@@ -3465,8 +3465,8 @@
     </section>
 
     <!-- ============ CUSTOMERS ============ -->
-    <section class="tabpanel" id="panel-customers" role="tabpanel" aria-labelledby="tab-customers" tabindex="0" hidden>
-      <div id="customersVanillaSurface">
+    <section class="tabpanel" id="panel-orders" role="tabpanel" aria-labelledby="tab-orders" tabindex="0" hidden>
+      <div id="ordersVanillaSurface">
       <div class="cust-overview">
         <div class="cust-summary">
           <div class="cust-stat has-action">
@@ -3550,7 +3550,7 @@
 
       <div class="products-head">
         <div>
-          <h2>Customer orders</h2>
+          <h2>Orders</h2>
           <p>Saved quotations, earliest quote date first. Load one to reopen it in the Quotation tab.</p>
         </div>
         <div class="toolbar">
@@ -3567,7 +3567,7 @@
             <button class="btn small seg-btn" type="button" data-cust-completed="on" aria-pressed="false">Show completed</button>
             <button class="btn small seg-btn is-on" type="button" data-cust-completed="off" aria-pressed="true">Hide completed</button>
           </div>
-          <input type="search" id="custSearch" placeholder="Search buyer, number, or contact" aria-label="Search customer orders" />
+          <input type="search" id="custSearch" placeholder="Search buyer, number, or contact" aria-label="Search orders" />
           <button class="btn" id="custRefresh" type="button" aria-live="polite">Refresh</button>
         </div>
       </div>
@@ -3596,7 +3596,7 @@
           </table>
         </div>
         <div class="cust-empty" id="custEmpty" hidden>
-          <div class="big">No customer orders yet</div>
+          <div class="big">No orders yet</div>
           <div class="sub2">Save a quote from the Quotation tab and it will appear here.</div>
         </div>
         <!-- What the filter is holding back, as a footer of the list itself.
@@ -3933,7 +3933,7 @@
     { id: "materials",  label: "Materials",  panel: "panel-materials" },
     { id: "calculator", label: "Calculator", panel: "panel-calculator" },
     { id: "quotation",  label: "Quotation",  panel: "panel-quotation" },
-    { id: "customers",  label: "Customers",  panel: "panel-customers" },
+    { id: "orders",     label: "Orders",     panel: "panel-orders" },
     { id: "production", label: "Production", panel: "panel-production" },
     { id: "calendar",   label: "Calendar",   panel: "panel-calendar" }
   ];
@@ -4171,31 +4171,10 @@
   /* A real quote code is KM plus five digits. A test quote is KT plus five
      digits, so a practice order never takes a real number. The next code in
      either series is the lowest number not already saved there. */
-  function quoteNumberValue(s) {
-    return quoteNumberOf({ number: s });
-  }
-  function formatQuoteNumber(n) {
-    return "KM" + String(Math.max(1, Math.round(num(n, 1)))).padStart(5, "0");
-  }
-  /* Migrates an older real form (Q-0001, 0001, 4) to KM plus five digits, and
-     leaves a test code on the KT series. */
-  function migrateQuoteNumber(s) {
-    if (isTestQuoteCode(s)) return formatTestQuoteCode(testQuoteNumberOf(s));
-    var v = quoteNumberValue(s);
-    return formatQuoteNumber(v > 0 ? v : 1);
-  }
-  /* The next free number in one series. `exceptId` is the quote being moved,
-     so its old number is not counted. */
+  /* The next free number in one series. The scan itself lives in shop-model;
+     this wrapper is the only place that reads the saved quotes. */
   function nextSeriesNumber(test, exceptId) {
-    var values = [];
-    (state.quotes || []).forEach(function (q) {
-      if (!q || q.id === exceptId) return;
-      if ((q.isTest === true) !== !!test) return;
-      var n = test ? testQuoteNumberOf(q.number) : quoteNumberValue(q.number);
-      if (n > 0) values.push(n);
-    });
-    var n = lowestFreeQuoteNumber(values);
-    return test ? formatTestQuoteCode(n) : formatQuoteNumber(n);
+    return nextSeriesNumberFor(state.quotes, test, exceptId);
   }
   function nextQuoteNumber() {
     return nextSeriesNumber(false);
@@ -4983,7 +4962,7 @@
     applyTab: function () { return applyTab(); },
     writeSectionPath: function (tab, mode) { return writeSectionPath(tab, mode); },
     renderQuote: function () { return renderQuote(); },
-    renderCustomers: function () { return renderCustomers(); },
+    renderOrders: function () { return renderOrders(); },
     render: function () { return render(); },
     toast: function (msg) { return toast(msg); },
     gateError: function (msg) { return gateError(msg); },
@@ -5367,7 +5346,7 @@
     state.rateDraft = null;
     commit();
     renderQuoteLines();
-    renderCustomers();
+    renderOrders();
     syncRateBar();
     syncRateSetPicker();
     return { captured: captured, recosted: followed.recosted, set: written.set };
@@ -5592,7 +5571,7 @@
      The tooltip carries what a one-line header cannot: when the slot was saved and
      how many orders cost at it, which is the number that tells you whether an
      Update has consequences. */
-  /* ---------------- customers refresh ---------------- */
+  /* ---------------- orders refresh ---------------- */
 
   /* While the page is visible, ask for the revision stamp every 3s. The full
      shop record, including the material library, is pulled only when another
@@ -5659,7 +5638,7 @@
         /* something changed: only now pull the full dataset */
         refreshPulls++;
         await syncPull();
-        renderCustomers();
+        renderOrders();
         return true;
       }
       return false;
@@ -5752,7 +5731,7 @@
       if (!changed && !localWriteBusy()) {
         refreshPulls++;
         did = await syncPull();
-        renderCustomers();
+        renderOrders();
       }
       if (did) setUpdatedLabel("done");
       return !!did;
@@ -5798,7 +5777,7 @@
   /* Which sections sit in the rail itself and which fold behind More. Order is
      the work order of a day: quote, look up a buyer, run the line. The rest are
      referenced, not lived in. */
-  var PRIMARY_TABS = ["quotation", "customers", "production", "calendar"];
+  var PRIMARY_TABS = ["quotation", "orders", "production", "calendar"];
 
   /* Only a narrow viewport folds. Above it every section is in the bar and More
      takes no room, so a desktop session reads exactly as it did before. */
@@ -5885,7 +5864,7 @@
      words for the button's accessible name and its tooltip. One table so the
      rail button, the More button and the menu row cannot drift apart. */
   function tabNoticeCount(id) {
-    if (id === "customers") return flaggedCustomerCount();
+    if (id === "orders") return flaggedCustomerCount();
     if (id === "products") return zeroLaborProductCount();
     return 0;
   }
@@ -6091,7 +6070,7 @@
   }
   function syncCustomerTabNotice() {
     syncTabMoreNotices();
-    syncTabNotice("customers");
+    syncTabNotice("orders");
     syncTabNotice("products");
   }
 
@@ -6368,8 +6347,8 @@
     if (RATE_TABS.indexOf(state.tab) >= 0) guardRateDraft(trigger || null, adopt);
     else adopt();
   }
-  var shopViews = { customers: null, materials: null, production: null, products: null, calculator: null, calendar: null, quotation: null };
-  var shopViewListeners = { customers: [], materials: [], production: [], products: [], calculator: [], calendar: [], quotation: [] };
+  var shopViews = { orders: null, materials: null, production: null, products: null, calculator: null, calendar: null, quotation: null };
+  var shopViewListeners = { orders: [], materials: [], production: [], products: [], calculator: [], calendar: [], quotation: [] };
   /* Quotation folds are device-local (React peel). Vanilla keeps its own on the
      card elements. Client / special / fee auto-open once per loaded quote, the
      way syncClientPanel / syncSpecialPanel / syncFeePanel do. */
@@ -6410,8 +6389,8 @@
       try { list[i](snap); } catch (e) { /* listener faults stay isolated */ }
     }
   }
-  function customersReactPeelActive() {
-    return document.documentElement.dataset.customersReact === "1";
+  function ordersReactPeelActive() {
+    return document.documentElement.dataset.ordersReact === "1";
   }
   function materialsReactPeelActive() {
     return document.documentElement.dataset.materialsReact === "1";
@@ -6767,7 +6746,7 @@
       }
       commit();
       renderQuote();
-      renderCustomers();
+      renderOrders();
       renderQuoteSavedList();
       renderProduction();
       renderCalendar();
@@ -6799,7 +6778,7 @@
     commit();
     buildQuotationShopView();
     renderQuotePreview();
-    renderCustomers();
+    renderOrders();
   }
   function quotationSetStatusDate(kind, value) {
     var spec = QUOTATION_TRACKS[kind];
@@ -6856,8 +6835,8 @@
     if (!quotationReactPeelActive()) return;
     paintQuoteEditorFields(ensureCurrentQuote());
   }
-  function buildCustomersShopView() {
-    var snap = customersView(state, ui, {
+  function buildOrdersShopView() {
+    var snap = ordersView(state, ui, {
       findProduct: findProduct,
       rates: compute(state.inputs),
       todayYm: todayYearMonth(),
@@ -6866,8 +6845,8 @@
     if (snap && snap.month && snap.month.selectedKey) {
       ui.custDpMonthKey = snap.month.selectedKey;
     }
-    shopViews.customers = snap;
-    notifyShopView("customers");
+    shopViews.orders = snap;
+    notifyShopView("orders");
   }
   function prodFoldMap(kind) {
     if (kind === "card") return PROD_CARD_CLOSED;
@@ -7113,23 +7092,23 @@
         shopViewListeners[sectionId] = shopViewListeners[sectionId].filter(function (x) { return x !== fn; });
       };
     },
-    customers: {
+    orders: {
       setSearch: function (text) {
         ui.custSearch = String(text || "");
-        renderCustomers();
+        renderOrders();
       },
       setSort: function (key) {
         ui.custSort = key || "date-asc";
-        renderCustomers();
+        renderOrders();
       },
       setShowCompleted: function (on) {
         ui.custShowCompleted = !!on;
         writeCustShowCompleted(ui.custShowCompleted);
-        renderCustomers();
+        renderOrders();
       },
       setMonth: function (key) {
         ui.custDpMonthKey = String(key || "");
-        renderCustomers();
+        renderOrders();
       },
       refresh: function () { void manualRefresh(); },
       load: function (id) { loadRecord(id); },
@@ -7522,7 +7501,7 @@
         commit();
         buildQuotationShopView();
         renderQuotePreview();
-        renderCustomers();
+        renderOrders();
       },
       setPayment: function (id, field, raw) {
         var q = ensureCurrentQuote();
@@ -7560,7 +7539,7 @@
         if (quotationPaymentDirty) {
           quotationPaymentDirty = false;
           commit();
-          renderCustomers();
+          renderOrders();
         }
         buildQuotationShopView();
         renderQuotePreview();
@@ -13258,7 +13237,7 @@
                 refreshPayStatusFromLedger(q);
                 commit();
                 renderQuotePreview();
-                renderCustomers();
+                renderOrders();
               },
               onClose: function () {
                 if (keep) return;
@@ -13277,7 +13256,7 @@
         refreshPayStatusFromLedger(q);
         commit();
         renderQuotePreview();
-        renderCustomers();
+        renderOrders();
       }, true);
       qEls.qPaymentList.addEventListener("click", function (ev) {
         var btn = ev.target && ev.target.closest && ev.target.closest("[data-payment-del]");
@@ -13296,7 +13275,7 @@
         renderPayments(q, { rebuild: true, focus: Math.min(at, Math.max(0, list.length - 1)) });
         commit();
         renderQuotePreview();
-        renderCustomers();
+        renderOrders();
       });
     }
     if (qEls.qSpecialList) {
@@ -13391,7 +13370,7 @@
         }
         commit();
         renderQuote();
-        renderCustomers();
+        renderOrders();
         renderQuoteSavedList();
         renderProduction();
         renderCalendar();
@@ -13432,7 +13411,7 @@
         /* The table, the production line, and the day's load all read this
            value, so they repaint with it. */
         renderQuotePreview();
-        renderCustomers();
+        renderOrders();
       });
       var dateEl = qEls[pair[3]];
       if (!dateEl) return;
@@ -14126,7 +14105,7 @@
     state.current = normalizeQuote(JSON.parse(JSON.stringify(snapshot)));
     commit();
     renderQuote();
-    renderCustomers();
+    renderOrders();
 
     /* When the server assigns numbers, the local number is provisional until the
        push returns. Await it so callers (and the toast) report the real one. */
@@ -14243,7 +14222,7 @@
   }
   window.addEventListener("pagehide", presenceRelease);
 
-  /* ---------------- customers UI ---------------- */
+  /* ---------------- orders UI ---------------- */
 
   /* Whether finished orders are listed is a reading preference, not a shop
      setting: one person keeping the book tidy on their laptop should not hide
@@ -14270,7 +14249,7 @@
     if (!btn) return;
     ui.custShowCompleted = btn.getAttribute("data-cust-completed") === "on";
     writeCustShowCompleted(ui.custShowCompleted);
-    renderCustomers();
+    renderOrders();
   }
 
   /* "Completed" here is the same test the Quotation tab uses to lock a record:
@@ -15708,7 +15687,7 @@
     commit();
     renderProduction();
     renderCalendar();
-    renderCustomers();
+    renderOrders();
     renderQuote();
   }
 
@@ -15785,7 +15764,7 @@
     commit();
     renderProduction();
     renderCalendar();
-    renderCustomers();
+    renderOrders();
     renderQuote();
   }
 
@@ -16933,12 +16912,12 @@
     root.addEventListener("focusout", function () { clearPinTip(root); });
   }
 
-  function renderCustomers() {
+  function renderOrders() {
     renderCalendar();
     renderProduction();
     syncCustomerTabNotice();
-    buildCustomersShopView();
-    if (customersReactPeelActive()) {
+    buildOrdersShopView();
+    if (ordersReactPeelActive()) {
       if (demandModal.open) renderDemandSummary();
       if (costModal.open) renderCostBreakdown();
       return;
@@ -17289,7 +17268,7 @@
     if (trigger && typeof trigger.focus === "function") trigger.focus();
   }
 
-  function wireCustomers() {
+  function wireOrders() {
     wirePinTips(cEls.custBody);
     demandEls.overlay = document.getElementById("demandOverlay");
     demandEls.card = document.getElementById("demandCard");
@@ -17359,7 +17338,7 @@
     });
     cEls.custSearch.addEventListener("input", function (ev) {
       ui.custSearch = ev.target.value;
-      renderCustomers();
+      renderOrders();
     });
     /* The choice outlives the page, so it is written the moment it is made
        rather than with the quote data, which is shared with every device. */
@@ -17392,7 +17371,7 @@
       var currentDir = cut < 0 ? "" : mode.slice(cut + 1);
       var dir = currentKey === key ? (currentDir === "asc" ? "desc" : "asc") : defaultCustSortDir(key);
       ui.custSort = key + "-" + dir;
-      renderCustomers();
+      renderOrders();
     });
     var refreshBtn = document.getElementById("custRefresh");
     if (refreshBtn) refreshBtn.addEventListener("click", function () { void manualRefresh(); });
@@ -17578,7 +17557,7 @@
         draft.number = nextRecordNumber();
         state.current = draft;
       }
-      commit(); renderQuote(); renderCustomers();
+      commit(); renderQuote(); renderOrders();
       toast(doneLabel || "Order deleted");
     });
   }
@@ -18649,7 +18628,7 @@
     commit();
   }
   wireQuote();
-  wireCustomers();
+  wireOrders();
   wireProduction();
   wireCalendar();
   rememberMissingProduction();
@@ -18660,7 +18639,7 @@
     commit();
   }
   renderQuote();
-  renderCustomers();
+  renderOrders();
   syncTopbarHeight();
   window.addEventListener("resize", syncTopbarHeight);
   window.addEventListener("orientationchange", syncTopbarHeight);
@@ -18803,7 +18782,7 @@
       confirmLabel: function () { return modalEls.confirmOk.textContent; },
       overlayHidden: function () { return modalEls.confirmOverlay.hidden; }
     },
-    customers: {
+    orders: {
       records: function () { return JSON.parse(JSON.stringify(state.quotes)); },
       stats: function () { return recordStats(); },
       save: function () { return saveQuote(); },
@@ -18817,7 +18796,7 @@
       },
       sort: function (mode) {
         ui.custSort = mode || "date-asc";
-        renderCustomers();
+        renderOrders();
         return visibleRecords().map(function (q) { return migrateQuoteNumber(q.number); });
       },
       rowCount: function () { return document.querySelectorAll('#custBody tr').length; },
@@ -18856,7 +18835,7 @@
       },
       completedIds: function () { return completedRecords().map(function (r) { return r.id; }); },
       completedNumbers: function () { return completedRecords().map(function (r) { return migrateQuoteNumber(r.number); }); },
-      deleteViaCustomers: function (id) {
+      deleteViaOrders: function (id) {
         var btn = document.querySelector('[data-del-record="' + id + '"]');
         if (!btn) return 'no-button';
         btn.click();
@@ -18895,7 +18874,7 @@
         r.orderStatus = 'Quote Sent';
         r.payStatus = 'Fully Paid';
         r.deliveryStatus = 'Delivered';
-        commit(); renderCustomers();
+        commit(); renderOrders();
         return { id: r.id, completed: isCompleted(r) };
       }
     },

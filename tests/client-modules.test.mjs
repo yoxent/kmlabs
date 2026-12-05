@@ -89,7 +89,7 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
   await access(join(root, "public/domain-line-fields.mjs"));
   await access(join(root, "public/sync.mjs"));
   await access(join(root, "public/view-rate-slots.mjs"));
-  await access(join(root, "public/view-customers.mjs"));
+  await access(join(root, "public/view-orders.mjs"));
   await access(join(root, "public/view-production.mjs"));
   await access(join(root, "public/view-materials.mjs"));
   await access(join(root, "public/view-products.mjs"));

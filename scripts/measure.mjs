@@ -43,7 +43,7 @@ const flag = (name, fallback) => {
 const commands = argv.filter((a) => !a.startsWith("--") && !/^http|^test$|^localhost/.test(a));
 const URL_ARG = flag("--url", "http://localhost:3999/");
 const CODE = flag("--code", "test");
-const TAB = flag("--tab", "customers");
+const TAB = flag("--tab", "orders");
 const TOLERANCE = Number(flag("--tolerance", "0.25"));
 
 /* ---------------- chrome over CDP ---------------- */
@@ -346,7 +346,7 @@ function record(name, pass, detail) {
    vertically centred while its siblings were not. */
 async function checkCards(page) {
   const measured = await page.evaluate(`
-    const cards = [...document.querySelectorAll("#panel-customers .cust-stat")];
+    const cards = [...document.querySelectorAll("#panel-orders .cust-stat")];
     return cards.map((card) => {
       const box = card.getBoundingClientRect();
       const label = card.querySelector(".lab");
@@ -536,7 +536,7 @@ async function checkResponsive(page) {
     await page.setViewport(w, h);
     await new Promise((r) => setTimeout(r, 120));
     const state = await page.evaluate(`
-      const cards = [...document.querySelectorAll("#panel-customers .cust-stat")];
+      const cards = [...document.querySelectorAll("#panel-orders .cust-stat")];
       const note = document.getElementById("custCostNote");
       const box = note ? note.getBoundingClientRect() : null;
       const card = note ? note.closest(".cust-stat").getBoundingClientRect() : null;

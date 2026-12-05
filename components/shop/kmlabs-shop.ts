@@ -16,7 +16,7 @@ export type KmlabsShopBridge = {
   subscribeUnlocked: (listener: (unlocked: boolean) => void) => () => void;
   getView: (sectionId: string) => unknown | null;
   subscribeView: (sectionId: string, listener: (snap: unknown) => void) => () => void;
-  customers: {
+  orders: {
     setSearch: (text: string) => void;
     setSort: (key: string) => void;
     setShowCompleted: (on: boolean) => void;
@@ -153,6 +153,7 @@ export type KmlabsShopBridge = {
     removeColorway: (lineId: string, wayId: string) => void;
     setColorwayQty: (lineId: string, wayId: string, raw: string) => void;
     addSpecial: () => void;
+    removeSpecial: (id: string) => void;
     setSpecial: (id: string, field: string, raw: string) => void;
     setPreviewFlag: (key: string, on: boolean) => void;
   };

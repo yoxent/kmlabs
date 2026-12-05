@@ -12,8 +12,8 @@ import {
   test,
   expect,
   openQuotation,
-  openCustomers,
-  expectCustomersSection,
+  openOrders,
+  expectOrdersSection,
   expectMaterialsSection,
   expectProductsSection,
   expectCalculatorSection,
@@ -92,7 +92,7 @@ test.describe("section URLs", () => {
     "materials",
     "calculator",
     "quotation",
-    "customers",
+    "orders",
     "production",
     "calendar",
   ];
@@ -105,8 +105,8 @@ test.describe("section URLs", () => {
       });
 
       await expect(page.locator("#appRoot")).toBeVisible();
-      if (section === "customers") {
-        await expectCustomersSection(page);
+      if (section === "orders") {
+        await expectOrdersSection(page);
       } else if (section === "materials") {
         await expectMaterialsSection(page);
       } else if (section === "products") {
@@ -140,8 +140,8 @@ test.describe("section URLs", () => {
   test("setTab visits every section without a page error", async ({ page }) => {
     for (const section of SECTIONS) {
       await page.evaluate((id) => window.KM.setTab(id), section);
-      if (section === "customers") {
-        await expectCustomersSection(page);
+      if (section === "orders") {
+        await expectOrdersSection(page);
       } else if (section === "materials") {
         await expectMaterialsSection(page);
       } else if (section === "products") {
@@ -159,15 +159,15 @@ test.describe("section URLs", () => {
   });
 });
 
-test.describe("customers", () => {
+test.describe("orders", () => {
   test("the four cards tell one consistent story", async ({ page }) => {
-    await openCustomers(page);
+    await openOrders(page);
 
     /* This is the invariant `npm run inspect -- reconcile` asserts at the model
        level, checked here against what is actually on screen: the cards have to
        agree with each other, not just with the data. */
     const cards = await page.evaluate(() => {
-      const snap = window.__kmlabsShop?.getView?.("customers");
+      const snap = window.__kmlabsShop?.getView?.("orders");
       if (!snap?.summary) return { value: null, cost: null, profit: null };
       const peso = (s) => Number(String(s).replace(/[^\d.-]/g, ""));
       return {

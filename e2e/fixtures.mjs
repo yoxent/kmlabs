@@ -84,13 +84,13 @@ export async function expectMaterialsSection(page) {
   await expect(page.getByRole("searchbox", { name: "Search materials" })).toBeVisible();
 }
 
-/** Customers hard-C: vanilla `#panel-customers` surface may stay hidden; React peel is the UI. */
-export async function expectCustomersSection(page) {
-  await expect(page.locator("body")).toHaveAttribute("data-tab", "customers");
-  await expect.poll(() => new URL(page.url()).pathname).toBe("/customers");
-  await expect(page.locator("html")).toHaveAttribute("data-customers-react", "1");
-  await expect(page.locator("[data-customers-panel]")).toBeVisible();
-  await expect(page.getByRole("searchbox", { name: "Search customer orders" })).toBeVisible();
+/** Orders hard-C: vanilla `#panel-orders` surface may stay hidden; React peel is the UI. */
+export async function expectOrdersSection(page) {
+  await expect(page.locator("body")).toHaveAttribute("data-tab", "orders");
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/orders");
+  await expect(page.locator("html")).toHaveAttribute("data-orders-react", "1");
+  await expect(page.locator("[data-orders-panel]")).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search orders" })).toBeVisible();
 }
 
 /** Products hard-C: vanilla `#panel-products` surface may stay hidden; React peel is the UI. */
@@ -126,14 +126,14 @@ export async function expectProductionSection(page) {
 /* Open a tab and wait for the figure on it to be real. An empty record shows
    ₱0.00 for a long time, and treating that as "loaded" is how a measurement
    reports zeros as geometry. */
-export async function openCustomers(page) {
-  await page.evaluate(() => window.KM.setTab("customers"));
-  await expectCustomersSection(page);
+export async function openOrders(page) {
+  await page.evaluate(() => window.KM.setTab("orders"));
+  await expectOrdersSection(page);
   await expect
     .poll(
       async () =>
         page.evaluate(() => {
-          const snap = window.__kmlabsShop?.getView?.("customers");
+          const snap = window.__kmlabsShop?.getView?.("orders");
           return snap?.summary?.costLabel?.trim() ?? "";
         }),
       { timeout: 20_000 },

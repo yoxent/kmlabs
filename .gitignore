@@ -33,7 +33,7 @@ out/
 /public/domain-line-fields.mjs
 /public/sync.mjs
 /public/view-rate-slots.mjs
-/public/view-customers.mjs
+/public/view-orders.mjs
 /public/view-materials.mjs
 /public/view-products.mjs
 /public/view-production.mjs
