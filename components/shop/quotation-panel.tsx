@@ -408,6 +408,11 @@ export function QuotationPanel() {
 
   if (!snap || !editorHost) return null;
   const q = getKmlabsShop()?.quotation;
+  /* The blob builds this snapshot from its own copy of view-quotation.mjs, so an
+     open tab can hand over one built before these keys existed. Paint an empty
+     list rather than crash on a stale module. */
+  const buyerSuggestions = snap.buyerSuggestions ?? [];
+  const contactSuggestions = snap.contactSuggestions ?? [];
 
   const toolbar =
     toolbarHost ? (
@@ -779,7 +784,7 @@ export function QuotationPanel() {
                   {/* Saved buyers only — the shop types one or two letters to
                       reuse a name and its contact instead of retyping them. */}
                   <datalist id="qBuyerSuggestions">
-                    {snap.buyerSuggestions.map((name) => (
+                    {buyerSuggestions.map((name) => (
                       <option key={name} value={name} />
                     ))}
                   </datalist>
@@ -826,7 +831,7 @@ export function QuotationPanel() {
                     {/* Narrowed to the buyer typed above, so a name pick leaves
                         the numbers saved for that buyer. */}
                     <datalist id="qContactSuggestions">
-                      {snap.contactSuggestions.map((number) => (
+                      {contactSuggestions.map((number) => (
                         <option key={number} value={number} />
                       ))}
                     </datalist>
