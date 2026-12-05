@@ -5,16 +5,16 @@
 | | |
 |---|---|
 | Created | 2026-11-29 |
-| Last rev | **2026-12-05** (typography/cascade closed) |
-| Status | **Roadmap complete.** All stages, all Phase 2 steps, all seven peels, #8 renderer, typography/cascade, payment ledger — done. Open: only optional Inventory / #9 bundle, plus recorded e2e debt |
-| Specs | `docs/superpowers/specs/2026-12-05-safety-rails-design.md` (next work) · prior: typography-cascade, quote-renderer |
+| Last rev | **2026-12-05** (safety rails landed) |
+| Status | **Roadmap complete.** All stages, all Phase 2 steps, all seven peels, #8 renderer, typography/cascade, payment ledger, safety rails — done. Open: only optional Inventory / #9 bundle, plus recorded e2e debt |
+| Specs | `docs/superpowers/specs/2026-12-05-safety-rails-design.md` (built) · prior: typography-cascade, quote-renderer |
 | Last plan | `docs/superpowers/plans/2026-12-05-safety-rails.md` |
 | History | `docs/ui-ux-and-architecture-plan.history.md` |
 
-**NEXT:** nothing required on this roadmap. The queued work is the **safety rails**
-plan (`docs/superpowers/plans/2026-12-05-safety-rails.md`) — hooks replacing prose
-rules, unrelated to the roadmap. Otherwise optional: **Inventory** (greenfield
-Orbyn-style stock module) and/or **#9 bundle**.
+**NEXT:** nothing required on this roadmap. The safety rails plan
+(`docs/superpowers/plans/2026-12-05-safety-rails.md`) is built — four shell guards
+replace the prose rules they duplicate. Otherwise optional: **Inventory**
+(greenfield Orbyn-style stock module) and/or **#9 bundle**.
 
 ---
 
