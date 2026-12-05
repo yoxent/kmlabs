@@ -91,3 +91,22 @@ test("pglite copy includes hooks for the shadcn sidebar", async () => {
   const src = await readFile(new URL("../scripts/pglite-dev.mjs", import.meta.url), "utf8");
   assert.match(src, /COPY\s*=\s*\[[^\]]*["']hooks["']/s);
 });
+
+test("AppSidebar nests Calculator children", async () => {
+  const src = await readFile(
+    new URL("../components/shop/app-sidebar.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(src, /Collapsible|SidebarMenuSub/);
+  assert.match(src, /3D Printing|cricut|Cricut/);
+  assert.match(src, /getRole|subscribeRole/);
+  assert.match(src, /requestCalculatorKind/);
+});
+
+test("shop-nav lists calculator children", async () => {
+  const src = await readFile(
+    new URL("../components/shop/shop-nav.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(src, /CALCULATOR_NAV_CHILDREN|cricut|laser/);
+});

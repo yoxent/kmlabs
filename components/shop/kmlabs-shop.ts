@@ -1,8 +1,16 @@
+export type AccessRole = "kmlabs" | "eddyb";
+export type CalculatorKind = "3d" | "cricut" | "laser";
+
 /** Bridge the React shell uses to talk to the vanilla shop blob. */
 export type KmlabsShopBridge = {
   requestSection: (id: string, trigger?: Element | null) => void;
   getSection: () => string | undefined;
   subscribe: (listener: (section: string) => void) => () => void;
+  getRole: () => AccessRole;
+  subscribeRole: (listener: (role: AccessRole) => void) => () => void;
+  getCalculatorKind: () => CalculatorKind;
+  subscribeCalculatorKind: (listener: (kind: CalculatorKind) => void) => () => void;
+  requestCalculatorKind: (kind: string, trigger?: Element | null) => void;
   /** True once the access gate has revealed #appRoot. */
   isUnlocked: () => boolean;
   subscribeUnlocked: (listener: (unlocked: boolean) => void) => () => void;
