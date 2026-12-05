@@ -6,8 +6,8 @@ the id is chosen by the shop, never derived, and no migration exists.
 
 The product decision this rests on ("a customer is a record the shop picks, not
 a spelling of a name") is recorded in the Notion hub: the `Customer` row in
-§2 and the customer-identity bullets in §3.13. This file is the implementation
-plan for that shape.
+§2 and the customer-identity rules in §3.14; the `customerId` field itself stays
+in §3.13. This file is the implementation plan for that shape.
 
 Line numbers below are as of 2026-12-05 and drift; the function names are the
 anchors.
@@ -140,7 +140,9 @@ numbers saved with that buyer. Nothing new is stored.
 
 ## Slice 3 — grouping helper and read model
 
-No screen changes in this slice; it makes the grouping rule exist once.
+No screen changes in this slice; it makes the grouping rule exist once, and that
+rule is owned by §3.14 Customer in the Proposed Data Schema — §3.13 keeps only
+the `customerId` field.
 
 1. `lib/shop-model.mjs`:
    - `normalizeBuyerName(value)` — NFD-strip accents, lowercase, punctuation to
