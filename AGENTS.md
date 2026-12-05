@@ -10,6 +10,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 Docs root: `.` (`docs/`, `README.md`, `AGENTS.md`; no separate docs checkout).
 Notion hub = accepted decisions, not a git docs root.
+Component and state conventions: `docs/react-and-agent-guidelines.md` owns them (§3 the peel
+pattern, §4 state and effects). Engineering conventions only — accepted product and
+costing decisions still live in Notion.
 
 ## Product spec
 
