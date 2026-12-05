@@ -156,10 +156,11 @@ checkout.
 
 **Two hosts, one set of rules.** Under Cursor one entry runs all four:
 `beforeShellExecution` in `.cursor/hooks.json` starts `.cursor/hooks/cursor-guards.mjs`,
-which asks the judges in one process — 97 ms measured here, against 229 ms for four
-entries starting one file each. `npm run pg:dev` neither starts them nor checks them. An agent whose hooks are read
-somewhere else needs the adapter, `.cursor/hooks/freebuff-guards.mjs`: it reads Claude
-Code's `PreToolUse` payload, asks all four guards in turn, and blocks with exit 2, whose
+which asks the judges in one process — 54 ms measured here on a quiet machine, against
+228 ms for four entries starting one file each. `npm run pg:dev` neither starts them nor
+checks them. An agent whose hooks are read somewhere else needs the adapter,
+`.cursor/hooks/freebuff-guards.mjs`: it reads Claude Code's `PreToolUse` payload, asks
+all four judges, and blocks with exit 2, whose
 stderr carries the guards' own "do this instead" text. Measured before the adapter
 existed, not assumed: in a temp directory `cat a.txt > a.txt` emptied the file and
 exited 0, which `guard-file-rewrite` exists to deny.
@@ -174,6 +175,39 @@ string, so there is nothing to judge in them. Hook input names the tool after th
 matcher, so a PTY command arrives as `tool_name: "Bash"` — which is why the adapter
 matches names, not Freebuff tool ids. It allows any command whose working directory is
 outside this repo, so another project is untouched.
+
+#### What a command costs
+
+Measured, not remembered. `scripts/bench-guards.mjs` prints one line per command and a
+mean of medians for four arms, interleaved run by run so machine load hits all of them:
+
+```powershell
+npm run bench:guards        # 9 runs per arm; -- 21 when the machine is busy
+```
+
+- **adapter** — the Freebuff hook, end to end
+- **floor** — the same file with the judges removed: Node plus reading the
+  payload, the part no guard change can shrink
+- **four spawns** — four guards started in turn, the shape both hosts used before they
+  ran the judges in one process
+- **cursor** — Cursor's single `beforeShellExecution` entry, end to end
+
+Recorded on 2026-12-05:
+
+```
+npm test                      adapter   85  floor   48  four spawns  208  cursor   49 ms
+git status --porcelain        adapter   89  floor   49  four spawns  206  cursor   51 ms
+cat README.md > README.md     adapter  107  floor   60  four spawns  270  cursor   63 ms
+mean of medians               adapter   93  floor   53  four spawns  228  cursor   54 ms
+the guards cost 41 ms over the floor
+```
+
+Read the ratio, not the absolute, and check the machine first: on a loaded one this
+script printed 106 ms for the adapter and 289 ms for four spawns. A bare `node -e 0`
+median of 42 ms is what marked the window above as quiet — the recorded run is the one
+taken there, at 21 runs per arm. The 307 ms this work started from was the same four
+spawns; roughly 40 ms of the adapter's 93 ms is the guards themselves, about 30 of that
+the worker that makes a hung judge interruptible and the rest the four judges.
 
 ### Arming a new machine
 
@@ -212,8 +246,8 @@ starts the four files on its own. It calls them inside a worker
 (`.cursor/hooks/guard-runner.mjs`), because a judge that never returns cannot be timed
 out from the thread it blocks — a `setTimeout` there never fires. `timeout` is 20
 rather than Cursor's 10 because one command runs four guards plus a `git status`, about
-100 ms measured here (307 ms while they were spawned one after another, 160 ms when
-spawned at once, 74 ms when the worker start is taken out);
+93 ms measured here on a quiet machine (307 ms while they were spawned one after
+another, 160 ms when spawned at once, 74 ms with the worker start taken out);
 `freebuffName` is only the label Settings lists the entry under.
 
 Then prove it is armed. Create `probe.txt` in the repo with any content
@@ -274,9 +308,11 @@ it is trusted.
   A guard that wedges the shell gets switched off, and then it guards nothing.
 - **A hung judge is cut off after 3 s.** Each judge's start resets the adapter's
   deadline; an overrun terminates the worker and fails that judge and every one after it
-  open, the way a spawned guard was killed at 5 s. `KMLABS_GUARD_DEADLINE_MS` changes the
-  bound. What it does not do is report which rule hung — the log line is the guard's, and
-  a killed worker writes none.
+  open, the way a spawned guard was killed at 5 s. `KMLABS_GUARD_DEADLINE_MS` sets the
+  bound. A killed worker writes nothing itself, so the deadline writes the line: with
+  `KMLABS_GUARD_LOG` set it records the judge that was running, the deadline it was
+  given, and the judges after it that never got a turn. Without that variable the kill
+  is silent, like every other fail-open here.
 - **A crash fails open in Cursor as well.** Cursor blocks on exit 2, or on invalid JSON
   from a hook that exits 0; a crash, a timeout, or any other exit code lets the command
   run, and a hook that cannot be spawned counts as one of those. Its docs call this
@@ -285,8 +321,9 @@ it is trusted.
   non-JSON and Cursor treats a permission hook's invalid output as a block.
 A fail-open is silent by design, which is why there is an opt-in log: set
 `KMLABS_GUARD_LOG` to a file path and every guard appends one JSON line per decision
-— verdict, guard, command, and the error when it was a crash rather than a rule. Off
-unless set, and unwritable logging never changes a verdict.
+— verdict, guard, command, and the error when it was a crash rather than a rule. The
+adapter's deadline writes to the same file when it kills a judge, naming the rule and
+what never ran. Off unless set, and unwritable logging never changes a verdict.
 
 ## Database migrations
 

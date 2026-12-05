@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -42,6 +42,49 @@ test("a judge that hangs is cut off instead of wedging the hook", async () => {
     /* Slack for process startup, not for the loop: the point is that it returned at all. */
     assert.ok(elapsed < 3000, `askAll returned after ${elapsed} ms`);
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a judge that overruns its deadline is named in the log", async () => {
+  /* A killed worker writes no line of its own, so without this the hook allows the
+     command, says nothing, and the guard still looks armed. The line has to name the
+     judge that hung and the ones that never ran after it. */
+  const dir = scratch();
+  const log = join(dir, "guard.log");
+  const stuck = join(dir, "slow-worker.mjs");
+  writeFileSync(
+    stuck,
+    'import { parentPort } from "node:worker_threads";\n'
+      + 'parentPort.postMessage({ type: "start", index: 0 });\n'
+      + 'parentPort.postMessage({ type: "result", index: 0, reason: null });\n'
+      + 'parentPort.postMessage({ type: "start", index: 1 });\n'
+      + "while (true) { /* the second judge never returns */ }\n",
+    "utf8",
+  );
+
+  const previous = process.env.KMLABS_GUARD_LOG;
+  process.env.KMLABS_GUARD_LOG = log;
+  try {
+    const answers = await askAll(
+      stuck,
+      ["guard-quick.mjs", "guard-slow.mjs", "guard-never.mjs"],
+      "echo hi",
+      dir,
+      200,
+    );
+    assert.deepEqual(answers, [null, null, null], "everything unanswered fails open");
+
+    const lines = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    const line = lines.find((entry) => /timed out/.test(String(entry.error)));
+    assert.ok(line, "the deadline must leave a line: " + JSON.stringify(lines));
+    assert.equal(line.guard, "guard-slow.mjs", "naming the judge that was running");
+    assert.match(line.error, /200 ms/, "and for how long it was given");
+    assert.deepEqual(line.skipped, ["guard-never.mjs"], "and what never got a turn");
+    assert.equal(line.command, "echo hi");
+  } finally {
+    if (previous === undefined) delete process.env.KMLABS_GUARD_LOG;
+    else process.env.KMLABS_GUARD_LOG = previous;
     rmSync(dir, { recursive: true, force: true });
   }
 });

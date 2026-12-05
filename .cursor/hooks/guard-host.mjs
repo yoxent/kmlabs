@@ -10,6 +10,7 @@
    and the hook wedges. A worker is the only thing a host can `terminate()`. */
 
 import { Worker } from "node:worker_threads";
+import { logDecision } from "./log-decision.mjs";
 
 /* Every guard in this directory. A new guard is added here once. */
 export const GUARDS = [
@@ -29,13 +30,34 @@ export const JUDGE_DEADLINE_MS = Number(process.env.KMLABS_GUARD_DEADLINE_MS) ||
 
    Resolves to an array of reason strings or nulls, and always resolves: a worker that
    will not start, exits early, or overruns a judge's deadline fails those judges open,
-   exactly as a crashed child would have. */
+   exactly as a crashed child would have.
+
+   A killed worker writes nothing on its own, so a wedged rule would leave no trace: the
+   command is allowed, the hook says nothing, and the guard looks armed. The deadline
+   therefore logs which judge was running and what never ran after it, in the same
+   opt-in file the guards write to. */
 export function askAll(runnerPath, guards, command, cwd, timeoutMs = JUDGE_DEADLINE_MS) {
   return new Promise((resolveAnswers) => {
     const answers = new Array(guards.length).fill(null);
     let timer = null;
     let settled = false;
     let worker;
+    /* The judge whose `start` arrived last, which is the one the deadline applies to. */
+    let running = -1;
+
+    const onDeadline = () => {
+      /* Before any `start`, nothing has hung: the runner itself did not come up. Saying
+         otherwise would blame the first guard for a problem it never reached. */
+      logDecision(running < 0 ? "guard-runner.mjs" : guards[running] ?? "guard-runner.mjs",
+        "error", {
+          command,
+          error: running < 0
+            ? `runner did not report a judge within ${timeoutMs} ms`
+            : `judge timed out after ${timeoutMs} ms`,
+          ...(running >= 0 ? { skipped: guards.slice(running + 1) } : {}),
+        });
+      finish();
+    };
 
     const finish = () => {
       if (settled) return;
@@ -49,7 +71,7 @@ export function askAll(runnerPath, guards, command, cwd, timeoutMs = JUDGE_DEADL
 
     const arm = () => {
       if (timer) clearTimeout(timer);
-      timer = setTimeout(finish, timeoutMs);
+      timer = setTimeout(onDeadline, timeoutMs);
       /* A timer alone does not hold the hook open; the worker does. */
       if (typeof timer.unref === "function") timer.unref();
     };
@@ -63,7 +85,10 @@ export function askAll(runnerPath, guards, command, cwd, timeoutMs = JUDGE_DEADL
 
     worker.on("message", (msg) => {
       if (!msg || settled) return;
-      if (msg.type === "start") arm();
+      if (msg.type === "start") {
+        running = msg.index;
+        arm();
+      }
       else if (msg.type === "result") answers[msg.index] = msg.reason ?? null;
       else if (msg.type === "done") finish();
     });
