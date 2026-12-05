@@ -38,6 +38,7 @@
 | 2026-12-05 Typography & cascade | Shop sheet wrapped in `@layer components` by `prebuild.mjs` (`webapp/index.html` stays a plain `<style>` block). 42 redundant `!` escapes removed — 32 bare, plus 10 that the plan initially missed because they sit inside arbitrary variants (`[&_td]:!px-2`) and the guard's `startsWith("!")` check skipped them. Weight and letter-spacing named 1:1 (8 + 11 tokens); a round-trip expansion of every `var()` back to its literal proved no value moved. `text-md` mapped in `@theme inline` with `@source inline("text-md")` so it emits before any component uses it. Canvas `qImgFont` reads `--font-sans` (cached once; 39 calls per render). Guard: `e2e/cascade.spec.mjs`, 7 tests. |
 | 2026-12-05 Cascade regressions | Two regressions the layering itself introduced, both caught in final review, neither visible in a screen-only snapshot. **(1) Print-from-dark:** the shop's `@media print { html.dark { … } }` override beat the shell's `.dark` on specificity while both were unlayered; once layered, the shell's still-unlayered `.dark` won and printing from dark mode produced white text on a dark block. Fixed by moving the shell's theme tokens (`:root`, `.dark`) into `@layer base` in `styles/shadcn.css`. **(2) Dense labels:** `.litem .field label` / `.prod-extras .field label` intend `--text-xs` (11px) but the peels put `text-sm` on the same labels, and a utilities-layer class beats every component-layer rule regardless of specificity — confirmed, `.field.field` doubling did not help. Rules moved into `@layer utilities` so specificity decides again. Both guarded and proven non-vacuous against the broken cascade. |
 | 2026-12-05 Safety rails | `file-safety.mdc` already banned `git checkout -- .` and it was never loaded, so the mechanical bans became hooks: `guard-destructive-git` (whole-tree checkout/restore/reset --hard/clean/stash drop, dirty tree only) and `guard-junction-delete` (recursive delete over a directory containing a junction; depth<=2, <=2000 entries, <=1.5s, allows its own recommended unlink-first fix). Both allow what they cannot parse. `pglite-dev --fresh` unlinks the junction first — hygiene, not a proven fix: `fs.rm`, `Remove-Item -Recurse` and `cmd rmdir /s` each preserved a junction target when tested, so the deny messages say "not proven safe" rather than asserting a mechanism. `guard:test` covered one hook of four and now names all four. The 4-cell theme matrix compares only the tokens the print block restates (`--line` derives from `--border`, which print-dark does not reset). 944 tests pass. |
+| 2026-12-05 Customers layout spec | `e2e/fixtures.mjs` gains `expectProductsSection` / `expectCalculatorSection` / `expectProductionSection` — `smoke.spec.mjs -g "section URLs"` 4/9 → 9/9; `MetricCard` clamps its label to two lines with `min-h-[2lh]` and the cost label is now `Mfg cost`, so the four figures share one origin with nothing truncated; the digit-centring test splits into an exact content-box assertion and a 0.75px ink guard. Detail below. |
 
 ---
 
@@ -52,7 +53,9 @@
 | Tests (then) | 446 | 660 | — |
 | JS gz (era) | 191KB inlined | ~227KB w/ modules | 223KB served |
 
-**Tests 2026-12-05 (re-derived): 926.** Sequence 660 step3 → 869 Calendar → 883 Quotation peel → 897 quote renderer → 899 Quotation type/readonly → 913 payment rules → 917 layering → 919 escapes (incl. arbitrary-variant follow-up) → 922 type tokens → 923 canvas font → 925 (behavioral qImgFont tests) → **926** (`text-md` probe).
+**Tests 2026-12-05 (re-derived): 951 at HEAD `0d9f68d`.** Sequence 660 step3 → 869 Calendar → 883 Quotation peel → 897 quote renderer → 899 Quotation type/readonly → 913 payment rules → 917 layering → 919 escapes (incl. arbitrary-variant follow-up) → 922 type tokens → 923 canvas font → 925 (behavioral qImgFont tests) → **926** (`text-md` probe, typography close `879f5e4`) → **944** (safety rails: the `guard-destructive-git` + `guard-junction-delete` test files, `6912005`) → **951** (`freebuff-guards-bridge` tests, `01fb8ca`).
+
+Both recorded numbers were real, at different commits. Re-counted 2026-12-05 from the files `scripts.test` names: `test(` lines total 926 at `879f5e4`, 944 at `6912005`/`6da1245`, 951 at `0d9f68d`. The 926 and 944 match what was recorded from real runs; the ledger's "baseline hold 926" was a stale pointer left behind when the safety rails added 18 tests, not a wrong measurement. Counts from a dirty tree are not comparable to a commit — this checkout reported 966 and then 977 while uncommitted hook tests were being added.
 
 Fan-in top `f3e9b4c`: `esc`87 `save`43 `toast`37 `findRecord`32 `money`28. Largest: `wireQuote`726 `drawQuoteCanvas`457 `bootApp`337… Mutual pairs: `flushPush↔handleSyncFailure`, `closeProductPick↔setProductPickOpen` (local → split OK). Classification 2026-11-29 (not re-derived): View DOM 124 / Pure 259 / markup 57 / domain 63 / markup+DOM 20 / infra 40 / presentation 9.
 
@@ -117,3 +120,61 @@ questions. Wording states the difference; it never calls the figure wrong, becau
 paying above the DP is ordinary. Cancel reverts to the value captured **on focus**.
 `canAddPayment` blocks a second row while the last is blank or the sum covers the
 total. Balance line uses `quotePaymentSummary`.
+
+## Customers summary layout spec — full detail (2026-12-05)
+
+**Section URLs.** `smoke.spec.mjs` asserted `#panel-{section}` visible for every
+section, but products, calculator and production hide their vanilla surface behind
+the peel (`html[data-*-react="1"]`, `webapp/index.html:692–698`), and `history.back`
+and `setTab` failed transitively through products — 5 of 9 red. The cause was three
+missing peel-aware helpers, not the peels: `expectMaterialsSection` /
+`expectCustomersSection` already existed and every peel exposes a `data-*-panel`.
+The new helpers assert `data-tab`, the path, `html[data-*-react="1"]`, the panel,
+and one real control each (product search, the Machine fold, production search).
+
+**Card origin.** The four summary labels wrapped 2 / 1 / 3 / 1 lines in 117px
+cards, so the figure tops were 50 / 33.5 / 66.5 / 33.5. `MetricCard` clamps to two
+lines inside a `min-h-[2lh]` box, and the cost label is now `Mfg cost` (matching the
+monthly row) so nothing ellipsises — all four measure a 33px client height with a
+33px `scrollHeight`, and the clamp stays as a guard rather than a truncation.
+
+**Digit centring.** The reported 0.5px horizontal offset was the measurement, not
+the page:
+
+- the CDP `deviceScaleFactor` override was applied after load and left the
+  screenshot at 1x, where whole-pixel extents make the even-width ring and the
+  odd-width glyph disagree by half a pixel; the group now sets
+  `deviceScaleFactor: 4` through `test.use`;
+- extents use the span convention `(first + last + 1) / 2`; the old
+  `(first + last) / 2` biases an even-width extent against an odd-width one;
+- ink is classified by luminance midpoint, not channel distance: subpixel
+  antialiasing gives a near-background fringe pixel (255/236/159 against a
+  255/236/206 face) a 47/255 channel gap, asymmetrically.
+
+The measurement lives in `e2e/ink.mjs` (`measureInk(page, locator)` → dx/dy in CSS
+pixels). Once the screenshot is truly 4x, the element's own box is an exact
+reference, so the ring detection and the face-colour tally are gone: the cut is
+halfway between the darkest and lightest pixel of the box, which the page
+background behind the pill's corners cannot pass. The layout spec went from ~130
+lines of inline pixel work to six.
+
+With real supersampling the horizontal offset was 0 and the true residual was
+vertical, 0.375px. The peel has no `translateY` correction like the vanilla mark
+(`webapp/index.html:1631`) and deliberately adds none: 0.375px is a third of the
+1.16px vanilla corrects and under one device pixel at 1x, so the CSS stays plain and
+the ink guard absorbs it. The check is two layers so a Geist update cannot fail it
+without a regression: two exact checks — the digit's advance box on the mark's
+content-box centre, and that content-box centre on the border-box centre, both
+within 0.05px (layout rounding is 1/64px) — plus a 0.75px ink guard that still fails
+the 1.16px bug it was written for. The second check exists because flex centres the
+digit in a lopsided content box just as happily, so the advance check alone cannot
+see asymmetric padding; only ink past 0.75px would. All three proven live: 2px of
+vertical shift reported 1.796875px on the trimmed measurement; `justify-start` on
+the mark reported 2.5625px (and 2.5px at the ink layer with the layout budget
+relaxed); `pl-1 pr-2` on the mark reported 2px on the content-vs-border check.
+
+**Limits.** The 0.75px ink budget catches gross optical drift only, not a few
+tenths of a pixel; the content check assumes the padding it measures is the padding
+that applies on the rendered side (RTL or a logical-property rewrite would need it
+re-read); `test.use({ deviceScaleFactor: 4 })` covers all four tests in the file,
+and the group is the only rendered-pixel check in the e2e suite.

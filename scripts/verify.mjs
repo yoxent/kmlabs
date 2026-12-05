@@ -26,6 +26,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const root = process.cwd();
 
@@ -44,7 +45,7 @@ const TSC = resolve(root, "node_modules/typescript/bin/tsc");
    same leak explains `core.bare = true` and `user.email t@t` appearing in
    `.git/config`: a fixture's `git config` ran against the real repository. The test
    suite is meant to be isolated, so these are dropped before any step runs. */
-const GIT_ENV = [
+export const GIT_ENV = [
   "GIT_DIR",
   "GIT_WORK_TREE",
   "GIT_INDEX_FILE",
@@ -55,8 +56,15 @@ const GIT_ENV = [
   "GIT_PREFIX",
 ];
 
-const ENV = { ...process.env };
-for (const key of GIT_ENV) delete ENV[key];
+/* Exported so a test can drive the scrub and inspect a real child's environment,
+   rather than reading this source and asserting that a string appears in it. */
+export function scrubGitEnv(source = process.env) {
+  const env = { ...source };
+  for (const key of GIT_ENV) delete env[key];
+  return env;
+}
+
+const ENV = scrubGitEnv();
 
 /* The test runner takes its files from `scripts.test` in package.json, so that list
    keeps one source of truth. `tests/test-script-guard.test.mjs` is what makes sure
@@ -92,31 +100,38 @@ const steps = [
   },
 ];
 
-const failed = [];
-const started = Date.now();
+function main() {
+  const failed = [];
+  const started = Date.now();
 
-for (const step of steps) {
-  if (step.optional) {
-    console.log(`\n— ${step.name}: skipped (${step.skipNote})`);
-    continue;
+  for (const step of steps) {
+    if (step.optional) {
+      console.log(`\n— ${step.name}: skipped (${step.skipNote})`);
+      continue;
+    }
+    console.log(`\n— ${step.name}: ${step.why}`);
+    const result = step.run();
+    if (result.status !== 0) {
+      failed.push(step.name);
+      /* Stop at the first failure: a later step running on a tree an earlier one
+         rejected produces noise, and the noise is what costs tokens to read. */
+      break;
+    }
   }
-  console.log(`\n— ${step.name}: ${step.why}`);
-  const result = step.run();
-  if (result.status !== 0) {
-    failed.push(step.name);
-    /* Stop at the first failure: a later step running on a tree an earlier one
-       rejected produces noise, and the noise is what costs tokens to read. */
-    break;
+
+  const seconds = ((Date.now() - started) / 1000).toFixed(1);
+
+  if (failed.length) {
+    console.error(`\nverify: FAILED at ${failed[0]} after ${seconds}s`);
+    console.error("Fix that step, then run `npm run verify` again.\n");
+    return 1;
   }
+
+  console.log(`\nverify: all checks pass in ${seconds}s`);
+  console.log("Not covered: the browser suite (npm run e2e) and whether the docs still match.\n");
+  return 0;
 }
 
-const seconds = ((Date.now() - started) / 1000).toFixed(1);
-
-if (failed.length) {
-  console.error(`\nverify: FAILED at ${failed[0]} after ${seconds}s`);
-  console.error("Fix that step, then run `npm run verify` again.\n");
-  process.exit(1);
-}
-
-console.log(`\nverify: all checks pass in ${seconds}s`);
-console.log("Not covered: the browser suite (npm run e2e) and whether the docs still match.\n");
+/* Importable for its scrub without running the gate: the test imports this file. */
+const invokedDirectly = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (invokedDirectly) process.exit(main());
