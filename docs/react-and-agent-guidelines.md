@@ -83,17 +83,19 @@ Three layers, in dependency order:
    - Display strings (money, dates, tone class keys) may be precomputed here.
      Price and cost *math* stays in `shop-model.mjs`.
 2. **React painter — `components/shop/*.tsx`**. Dumb UI.
-   - Props in: the snapshot plus explicit action callbacks.
+   - Snapshot in: a local `use…Snapshot` hook calls `getView`/`subscribeView`;
+     actions go back through `getKmlabsShop()`.
    - Paints the snapshot only. No business rules, no costing imports, no `commit`,
      no merge, no direct read of `window` shop state for business fields.
-   - Clicks emit intents (`onSetSearch`, `onLoad`, `onDelete`); they do not perform
-     the effect. The blob or a bridge action handler does.
+   - Clicks call the section's bridge actions through `getKmlabsShop()` (for
+     example `shop.customers.setSearch`, `shop.customers.load`, `shop.customers.delete`);
+     they do not perform the effect. The blob or a bridge action handler does.
    - Subscribes to the view channel (`getView(sectionId)` /
      `subscribeView(sectionId, listener)`); it does not poll.
 3. **Blob — the vanilla shop client** (`webapp/index.html` script, now mostly
    `lib/*.mjs`). Owns effects: load/save/delete, search/sort state, modal openers,
    leave guards, drag-and-drop, canvas/preview, cross-tab fan-out, polling. It calls
-   `notifyView(sectionId)` after rebuilding a snapshot.
+   `notifyShopView(sectionId)` after rebuilding a snapshot.
 
 Domain logic is split out of the blob into flat `lib/domain-*.mjs` modules:
 `domain-products`, `domain-quote-lines`, `domain-rate-slots`, `domain-schedule`,
@@ -184,8 +186,9 @@ a local problem; validation lives with the model and the route.
 
 ## 6. Styling and the cascade
 
-The shop sheet is a real component stylesheet, injected into `app/globals.css`
-(`%%APP_CSS%%`) inside `@layer components` by `scripts/prebuild.mjs`.
+The shop sheet is a real component stylesheet, injected at the `%%APP_CSS%%`
+marker in `styles/shadcn.css` and written to `app/globals.css` inside
+`@layer components` by `scripts/prebuild.mjs`.
 `webapp/index.html` keeps its own plain `<style>` block.
 
 Tailwind v4 declares `theme, base, components, utilities`. Consequences, in order:

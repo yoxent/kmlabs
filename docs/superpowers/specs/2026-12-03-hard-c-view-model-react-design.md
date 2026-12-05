@@ -53,7 +53,8 @@ the soft-C shell can host section UI without remounting `ShopUI`.
 
 - Mount inside soft-C (`ShopShell` / section host), gated by unlock + active
   section (same unlock bridge as sidebar chrome).
-- Props in: view-model snapshot (+ optional stable action callbacks).
+- Snapshot in: a local `use…Snapshot` hook calls `getView`/`subscribeView`;
+  actions go back through `getKmlabsShop()`.
 - No direct reads of `window` shop state for business fields; subscribe to
   pushed snapshots (or a bridge getter that returns the last built model).
 - shadcn / base-maia primitives already in-repo; add table/card pieces as
@@ -68,13 +69,12 @@ enough for later peels:
 ```
 getView(sectionId) -> snapshot | null
 subscribeView(sectionId, listener) -> unsubscribe
-// blob calls notifyView(sectionId) after building
+// blob calls notifyShopView(sectionId) after building
 ```
 
-Actions for the active peel are explicit methods or a single
-`dispatch(sectionId, intent)` — Customers intents listed below. Prefer named
-methods for the first peel if that stays clearer; generalise when the second
-peel lands.
+Actions for the active peel live under a per-section namespace on the bridge
+(`customers`, `production`, `materials`, …), each with named methods. Customers
+intents are listed below.
 
 **Mount:** React `CustomersPanel` renders from soft-C (`ShopShell` or a thin
 section host) when unlocked and `section === "customers"`. The vanilla
@@ -100,7 +100,7 @@ intents). Do not portal into `#panel-customers` — soft-C owns the React tree.
 
 - Demand summary modal body + open/close focus trap
 - Manufacturing cost breakdown modal body + open/close focus trap
-- Confirm-delete dialog (React may call `onDelete(id)`; blob opens confirm)
+- Confirm-delete dialog (React may call `customers.delete(id)`; blob opens confirm)
 - Calendar / Production re-render fan-out from the old `renderCustomers()`
 - Status **editing** (Customers pills are read-only display + optional milestone
   date tip data; status dropdowns remain on Quotation)
@@ -123,14 +123,15 @@ intents). Do not portal into `#panel-customers` — soft-C owns the React tree.
 ```
 {
   summary: { count, totalLabel, costLabel, costNotes[], profitLabel, profitIsLoss },
-  month: { options[], selected, metrics… },  // full-book DP-paid buckets
+  month: null | { selectedKey, options[], count, valueLabel, costLabel,
+                  profitLabel, profitIsLoss },  // full-book DP-paid buckets
   toolbar: { search, showCompleted, sortKey, sortDir },
   empty: null | { kind, …counts, cta?: "show-completed" },
   rows: [{
-    id, editing, settled, issueCount, doneMark?,
-    numberLabel, buyer, isTest, socialLabel,
+    id, editing, settled, issueCount,
+    numberLabel, buyer, isTest, social: [{ platform, handle }],
     quoteDateLabel, deliveryDateLabel, itemCount, totalLabel,
-    statuses: [{ track, label, tone, dateLabel? }],
+    statuses: [{ track, label, tone, dateLabel?, isSet }],
   }],
   hiddenCompletedCount
 }
