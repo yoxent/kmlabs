@@ -21,6 +21,12 @@ import { readmeBlock } from "../scripts/check-freebuff-hooks.mjs";
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HOOK = join(REPO, ".cursor", "hooks", "freebuff-guards.mjs");
 
+/* Files in `.cursor/hooks` that carry the `guard-` prefix but are not rules. Declared once,
+   because both rules below need them and must not disagree: the candidate check exempts
+   them from the shared list, and the reachability walk keeps them in scope — the worker is
+   spawned by path and nothing imports it, so dropping it there would leave it unchecked. */
+const NOT_GUARDS = new Set(["guard-host.mjs", "guard-runner.mjs"]);
+
 function drive(payload) {
   const out = spawnSync(process.execPath, [HOOK], {
     input: JSON.stringify(payload),
@@ -141,14 +147,14 @@ test("every guard file is listed, and every listed name is callable", () => {
      measured, that arrangement ran green with `.cursor/hooks/guard-probe.mjs`
      (`process.exit(0)`, no export) sitting unlisted beside the four real guards.
 
-     Files in the directory that share the prefix but are not rules must be named here.
-     Two members, and the second one is not a choice: `guard-host.mjs` holds the shared
-     list itself, so requiring it to be listed would be asking the list to name the list.
-     `guard-runner.mjs` is the worker the host spawns. Both carry the prefix because they
-     are part of the guard machinery rather than rules in it. Adding a third entry is a
-     deliberate edit, visible in a diff, and it can only ever hide a file someone chose
-     to exempt under its real name. */
-  const NOT_GUARDS = new Set(["guard-host.mjs", "guard-runner.mjs"]);
+     This is the only statement of that invariant. The reachability rule below leaves plain
+     candidates to it rather than reporting the same file a second time.
+
+     `NOT_GUARDS`, at the top of this file, names the prefix-carrying files that are not
+     rules: `guard-host.mjs` holds the shared list itself (requiring it to be listed would
+     ask the list to name the list) and `guard-runner.mjs` is the worker the host spawns.
+     Adding a third entry is a deliberate edit, visible in a diff, and it can only ever
+     hide a file someone chose to exempt under its real name. */
   const candidates = readdirSync(join(REPO, ".cursor", "hooks"))
     .filter((name) => /^guard-.*\.mjs$/.test(name))
     .sort();
@@ -162,8 +168,9 @@ test("every guard file is listed, and every listed name is callable", () => {
   assert.deepEqual(
     unlisted,
     [],
-    "these guard-*.mjs files are beside the bridge, are not in the shared list, and are not\n"
-      + "the worker: they run under neither host, and the suite would otherwise be green:\n  "
+    "these files carry the guard- prefix but are missing from `GUARDS` in\n"
+      + ".cursor/hooks/guard-host.mjs, so neither host runs them (add each to that list, or\n"
+      + "to NOT_GUARDS if it is not a rule):\n  "
       + unlisted.join("\n  "),
   );
 });
@@ -265,7 +272,13 @@ test("every hook entry point exists and every hook file is reachable from one", 
     for (const next of edges.get(name) || []) if (!reached.has(next)) queue.push(next);
   }
 
-  const unreachable = files.filter((name) => !reached.has(name));
+  /* Plain `guard-*.mjs` candidates are not judged here: the candidate rule above owns
+     "this guard is not in the shared list", and one absent list entry must produce one
+     failure that names the list, not a second failure about reachability that sends the
+     reader to the wrong place. The worker stays in scope, so a path to it is still
+     required by the walk. */
+  const walkTargets = files.filter((name) => !/^guard-.*\.mjs$/.test(name) || NOT_GUARDS.has(name));
+  const unreachable = walkTargets.filter((name) => !reached.has(name));
   assert.deepEqual(
     unreachable,
     [],
