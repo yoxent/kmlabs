@@ -155,8 +155,10 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
     };
   }, [productsReact]);
 
+  const calculatorReactLayer = calculatorReact || calculatorPlaceholder;
+
   React.useEffect(() => {
-    if (calculatorReact) {
+    if (calculatorReactLayer) {
       document.documentElement.dataset.calculatorReact = "1";
     } else {
       delete document.documentElement.dataset.calculatorReact;
@@ -164,7 +166,7 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
     return () => {
       delete document.documentElement.dataset.calculatorReact;
     };
-  }, [calculatorReact]);
+  }, [calculatorReactLayer]);
 
   React.useEffect(() => {
     if (calendarReact) {

@@ -127,6 +127,8 @@ test("shop shell mounts 3D peel vs placeholder by kind", async () => {
   assert.match(src, /CalculatorPlaceholderPanel/);
   assert.match(src, /calculatorKind === "3d"/);
   assert.match(src, /calculatorKind === "cricut"|calculatorKind === "laser"/);
+  assert.match(src, /calculatorReact\s*\|\|\s*calculatorPlaceholder/);
+  assert.match(src, /calculatorReactLayer/);
 });
 
 test("AppSidebar avoids node:crypto access-role import", async () => {
