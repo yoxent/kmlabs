@@ -93,6 +93,36 @@ export async function expectCustomersSection(page) {
   await expect(page.getByRole("searchbox", { name: "Search customer orders" })).toBeVisible();
 }
 
+/** Products hard-C: vanilla `#panel-products` surface may stay hidden; React peel is the UI. */
+export async function expectProductsSection(page) {
+  await expect(page.locator("body")).toHaveAttribute("data-tab", "products");
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/products");
+  await expect(page.locator("html")).toHaveAttribute("data-products-react", "1");
+  await expect(page.locator("[data-products-panel]")).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search products" })).toBeVisible();
+}
+
+/** Calculator hard-C: vanilla `#panel-calculator` surface may stay hidden; React peel is the UI. */
+export async function expectCalculatorSection(page) {
+  await expect(page.locator("body")).toHaveAttribute("data-tab", "calculator");
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/calculator");
+  await expect(page.locator("html")).toHaveAttribute("data-calculator-react", "1");
+  await expect(page.locator("[data-calculator-panel]")).toBeVisible();
+  /* The panel cards fold through one control each; the Machine fold is always painted. */
+  await expect(
+    page.getByRole("button", { name: /^(Collapse|Expand) Machine$/ }),
+  ).toBeVisible();
+}
+
+/** Production hard-C: vanilla `#panel-production` surface may stay hidden; React peel is the UI. */
+export async function expectProductionSection(page) {
+  await expect(page.locator("body")).toHaveAttribute("data-tab", "production");
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/production");
+  await expect(page.locator("html")).toHaveAttribute("data-production-react", "1");
+  await expect(page.locator("[data-production-panel]")).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search production orders" })).toBeVisible();
+}
+
 /* Open a tab and wait for the figure on it to be real. An empty record shows
    ₱0.00 for a long time, and treating that as "loaded" is how a measurement
    reports zeros as geometry. */

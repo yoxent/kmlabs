@@ -8,7 +8,17 @@
    They run against the PGlite copy on its own port, so nothing here touches the
    live shop. */
 
-import { test, expect, openQuotation, openCustomers, expectCustomersSection, expectMaterialsSection } from "./fixtures.mjs";
+import {
+  test,
+  expect,
+  openQuotation,
+  openCustomers,
+  expectCustomersSection,
+  expectMaterialsSection,
+  expectProductsSection,
+  expectCalculatorSection,
+  expectProductionSection,
+} from "./fixtures.mjs";
 
 test.describe("quotation", () => {
   test("a saved quote keeps its buyer and its number", async ({ page }) => {
@@ -99,6 +109,12 @@ test.describe("section URLs", () => {
         await expectCustomersSection(page);
       } else if (section === "materials") {
         await expectMaterialsSection(page);
+      } else if (section === "products") {
+        await expectProductsSection(page);
+      } else if (section === "calculator") {
+        await expectCalculatorSection(page);
+      } else if (section === "production") {
+        await expectProductionSection(page);
       } else {
         await expect(page.locator(`#panel-${section}`)).toBeVisible();
         await expect(page.locator("body")).toHaveAttribute("data-tab", section);
@@ -118,9 +134,7 @@ test.describe("section URLs", () => {
     await expect.poll(() => new URL(page.url()).pathname).toBe("/quotation");
 
     await page.goBack();
-    await expect.poll(() => new URL(page.url()).pathname).toBe("/products");
-    await expect(page.locator("#panel-products")).toBeVisible();
-    await expect(page.locator("body")).toHaveAttribute("data-tab", "products");
+    await expectProductsSection(page);
   });
 
   test("setTab visits every section without a page error", async ({ page }) => {
@@ -130,6 +144,12 @@ test.describe("section URLs", () => {
         await expectCustomersSection(page);
       } else if (section === "materials") {
         await expectMaterialsSection(page);
+      } else if (section === "products") {
+        await expectProductsSection(page);
+      } else if (section === "calculator") {
+        await expectCalculatorSection(page);
+      } else if (section === "production") {
+        await expectProductionSection(page);
       } else {
         await expect(page.locator(`#panel-${section}`)).toBeVisible();
         await expect(page.locator("body")).toHaveAttribute("data-tab", section);
