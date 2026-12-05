@@ -13,6 +13,7 @@ ever need to re-derive the work on an older tree.
 | `wire-quote-renderer.mjs` | 2026-12-04 #8 | `getQuoteRenderer()` is wired at `webapp/index.html:12857`; it self-checks and prints `already wired` |
 | `check-extract.mjs` | 2026-12-04 #8 | Extraction is covered by `tests/quote-renderer.test.mjs` |
 | `trace-braces.mjs` | 2026-12-04 #8 | Debug aid for slicing `drawQuoteCanvas`; it is now a 3-line wrapper at `webapp/index.html:12907` |
+| `guard-redirect-probe.cjs` | 2026-12-05 safety rails | The redirect-target bug is fixed and covered by `tests/guard-file-rewrite.test.mjs`; kept because the case strings cannot go on a command line (the hook blocks the very text it tests) |
 
 Deleting these loses the only record of how the extraction was performed — the
 result is in git, the method is not.
