@@ -104,14 +104,15 @@ test("the guard list reaches every guard file on disk", () => {
      not tell them apart by name, and it failed for a reason unrelated to the rule: a
      guard caught mid-rename made the two sets disagree for a second, so this test
      failed about one run in two while the bridge was entirely correct. */
-  const bridge = readFileSync(HOOK, "utf8");
-  const listed = [...new Set([...bridge.matchAll(/"guard-[a-z-]+\.mjs"/g)].map((m) => m[0].slice(1, -1)))].sort();
+  const host = readFileSync(join(REPO, ".cursor", "hooks", "guard-host.mjs"), "utf8");
+  const listed = [...new Set([...host.matchAll(/"guard-[a-z-]+\.mjs"/g)].map((m) => m[0].slice(1, -1)))].sort();
+  assert.ok(listed.length > 0, "the shared list names at least one guard");
   /* A name the bridge lists but that is gone means every Freebuff command pays a
      spawn that fails. Equality used to catch this incidentally; check it directly. */
   for (const name of listed) {
     assert.ok(
       readdirSync(join(REPO, ".cursor", "hooks")).includes(name),
-      `the bridge names ${name}, which is not in .cursor/hooks`,
+      `the shared list names ${name}, which is not in .cursor/hooks`,
     );
   }
   /* A guard is a file that exports the function the runner calls, not a file whose name
@@ -135,19 +136,18 @@ test("every guard the adapter runs is also registered for Cursor", () => {
      the test above compares the adapter's list to the directory — nothing went from
      the list to Cursor's registry. Add a guard, wire it into the adapter, forget
      `.cursor/hooks.json`, and Cursor alone was silently unarmed with every suite green. */
-  const bridge = readFileSync(HOOK, "utf8");
-  const listed = [
-    ...new Set([...bridge.matchAll(/"guard-[a-z-]+\.mjs"/g)].map((m) => m[0].slice(1, -1))),
-  ];
-  assert.ok(listed.length > 0, "the adapter names at least one guard");
-
   const config = JSON.parse(readFileSync(join(REPO, ".cursor", "hooks.json"), "utf8"));
-  const commands = (config.hooks.beforeShellExecution || []).map((h) => h.command).join(" ");
-  const missing = listed.filter((name) => !commands.includes(name));
-  assert.deepEqual(
-    missing,
-    [],
-    "guards missing from `.cursor/hooks.json` under beforeShellExecution, so Cursor\n"
-      + "never runs them:\n  " + missing.join("\n  "),
-  );
+  const commands = (config.hooks.beforeShellExecution || []).map((h) => h.command);
+
+  /* One entry, not four: Cursor starting four Node processes per command is what this
+     replaced. A second entry would silently double every decision. */
+  assert.equal(commands.length, 1, "beforeShellExecution must hold exactly one guard entry");
+  assert.match(commands[0], /cursor-guards\.mjs/, "and it must be the one runner");
+
+  /* Both hosts import the same list, which is what makes the registration true by
+     construction: a guard added there runs under Cursor and Freebuff in the same edit. */
+  const cursor = readFileSync(join(REPO, ".cursor", "hooks", "cursor-guards.mjs"), "utf8");
+  assert.match(cursor, /from "\.\/guard-host\.mjs"/, "the Cursor runner must read the shared list");
+  const adapter = readFileSync(HOOK, "utf8");
+  assert.match(adapter, /from "\.\/guard-host\.mjs"/, "so must the adapter");
 });

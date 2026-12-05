@@ -213,23 +213,23 @@ function isRepository(cwd) {
   } catch { return false; }
 }
 
-const WHY = "That git command discards uncommitted changes across whole paths, and git has no "
+export const WHY = "That git command discards uncommitted changes across whole paths, and git has no "
   + "copy of work that was never committed — it cannot bring them back. "
   + "It discarded this tree's uncommitted files once already.";
-const INSTEAD = "Commit first, or `git stash push -u` and pop it afterwards. To undo one file: "
+export const INSTEAD = "Commit first, or `git stash push -u` and pop it afterwards. To undo one file: "
   + "`git checkout -- <path>`. To preview a clean: `git clean -n`.";
 
-const CONFIG_WHY = "That writes this checkout's git config. Every worktree shares it, and on "
+export const CONFIG_WHY = "That writes this checkout's git config. Every worktree shares it, and on "
   + "2026-12-05 a config write here set core.bare = true, after which every git command "
   + "in the tree failed with \"this operation must be run in a work tree\". Fixture "
   + "repos are supposed to live in the system temp directory.";
-const CONFIG_INSTEAD = "Read it with `git config --get <key>` or `--list`; ask the owner to change "
+export const CONFIG_INSTEAD = "Read it with `git config --get <key>` or `--list`; ask the owner to change "
   + "repo config. Fixture repos: `mkdtempSync` outside the checkout.";
 
-const INIT_WHY = "That initialises a repository inside this checkout, which already has one. "
+export const INIT_WHY = "That initialises a repository inside this checkout, which already has one. "
   + "`git init --bare` here silently turns the checkout into a bare repo — it happened "
   + "on 2026-12-05 and broke every git command until it was reset.";
-const INIT_INSTEAD = "Create fixtures under the system temp directory (`mkdtempSync`), never "
+export const INIT_INSTEAD = "Create fixtures under the system temp directory (`mkdtempSync`), never "
   + "inside the working tree.";
 
 /* Is this path inside the checkout this hook belongs to? Worktrees live inside it,
@@ -255,11 +255,11 @@ function writesConfig(args, cwd) {
   }
   return true;
 }
-const UNKNOWN_WHY = "That command discards uncommitted changes, and `git status` failed in "
+export const UNKNOWN_WHY = "That command discards uncommitted changes, and `git status` failed in "
   + "that tree — usually `core.bare = true` on a repository that still has a work tree, "
   + "which also breaks `git checkout`, `git restore` and `git stash`. The guard cannot "
   + "see whether there is work to lose, so it refuses rather than guess.";
-const UNKNOWN_INSTEAD = "Fix the config with `git config core.bare false`, then retry. If the "
+export const UNKNOWN_INSTEAD = "Fix the config with `git config core.bare false`, then retry. If the "
   + "tree is unreadable for another reason, commit or `git stash push -u` first.";
 
 /* ---------------- decision ---------------- */
@@ -328,15 +328,16 @@ function judge(argv, baseCwd) {
   return dirty === true ? "deny" : null;
 }
 
-try {
-  const inp = await readInput();
-  /* Different Cursor versions name this field differently; accept each. */
-  const command = String(inp.command ?? inp.shell_command ?? inp.commandLine ?? "").trim();
-loggedCommand = command;
-  if (!command) allow();
+const MESSAGES = {
+  deny: { why: WHY, instead: INSTEAD },
+  unreadable: { why: UNKNOWN_WHY, instead: UNKNOWN_INSTEAD },
+  config: { why: CONFIG_WHY, instead: CONFIG_INSTEAD },
+  init: { why: INIT_WHY, instead: INIT_INSTEAD },
+};
 
-  const baseCwd = typeof inp.cwd === "string" && inp.cwd ? inp.cwd : process.cwd();
-
+/* Pure decision over a whole command, exported so the adapter can run this rule inside
+   its own process. Returns the `{ why, instead }` for the rule that fired, or null. */
+export function judgeCommand(command, baseCwd) {
   for (const segment of segments(command)) {
     const argv = tokens(segment);
     /* `& git ...` is how PowerShell runs a command by path/name; the operator is
@@ -346,16 +347,33 @@ loggedCommand = command;
     const name = (argv[0] || "").toLowerCase().replace(/\.exe$/, "");
     if (name !== "git") continue;
     const verdict = judge(argv, baseCwd);
-    if (verdict === "deny") deny(WHY, INSTEAD);
-    if (verdict === "unreadable") deny(UNKNOWN_WHY, UNKNOWN_INSTEAD);
-    if (verdict === "config") deny(CONFIG_WHY, CONFIG_INSTEAD);
-    if (verdict === "init") deny(INIT_WHY, INIT_INSTEAD);
+    if (verdict) return MESSAGES[verdict] ?? MESSAGES.deny;
   }
+  return null;
+}
 
-  allow();
-} catch (e) {
-  /* A hook that throws can wedge the shell tool. Confusion must not block work. */
-  logDecision(GUARD, "error", { command: loggedCommand, error: String(e) });
-  allow();
+/* The CLI entry, run only when this file is the program. Importing `judgeCommand` must
+   not read a stdin that is not this hook's, answer on its stdout, or exit its host. */
+async function run() {
+  try {
+    const inp = await readInput();
+    /* Different Cursor versions name this field differently; accept each. */
+    const command = String(inp.command ?? inp.shell_command ?? inp.commandLine ?? "").trim();
+    loggedCommand = command;
+    if (!command) allow();
+
+    const baseCwd = typeof inp.cwd === "string" && inp.cwd ? inp.cwd : process.cwd();
+    const hit = judgeCommand(command, baseCwd);
+    if (hit) deny(hit.why, hit.instead);
+    allow();
+  } catch (e) {
+    /* A hook that throws can wedge the shell tool. Confusion must not block work. */
+    logDecision(GUARD, "error", { command: loggedCommand, error: String(e) });
+    allow();
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await run();
 }
 

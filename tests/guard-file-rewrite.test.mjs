@@ -51,6 +51,21 @@ test("a redirect onto the same file is blocked", () => {
   denied(`cat a.txt > a.txt; echo done`, "a trailing ; must not hide the target");
   denied(`Get-Content a.txt > a.txt && echo done`, "so must &&");
   denied(`Get-Content a.txt > a.txt | Out-Null`, "and a pipe");
+  /* Every redirect, not only the first. A safe `> b.txt` in front moved the real
+     collision out of the single match the guard looked at, and a command with no
+     pipe never reached the second branch, so it was allowed. */
+  denied(`echo x > b.txt && cat a.txt > a.txt`, "the second redirect truncates");
+  denied(`node build.mjs > out.log; Get-Content package.json > package.json`,
+    "a separator hides it the same way");
+});
+
+test("an extensionless file is still a path", () => {
+  /* The path token required a dot-plus-extension, so `Makefile` and `.gitignore` were
+     invisible to every rule here — the same truncation, one filename shape further out. */
+  denied(`cat Makefile > Makefile`, "no extension, same truncation");
+  denied(`type .gitignore > .gitignore`, "a dotfile without an extension");
+  allowed(`cat Makefile > Makefile.bak`, "writing elsewhere is the safe form");
+  allowed(`Get-Content .gitignore | Set-Content .gitignore.tmp`, "the staging pattern");
 });
 
 test("a different quoting or path style does not slip past", () => {
@@ -66,6 +81,12 @@ test("writing to a different file is allowed", () => {
   allowed(`node scripts/verify.mjs > out.txt`, "a redirect elsewhere is ordinary work");
   allowed(`node scripts/verify.mjs > out.txt; cat out.txt`, "a separator after a safe target changes nothing");
   allowed(`npm test 2>&1 > log.txt`, "logging is not a collision");
+  allowed(`echo x > b.txt && cat a.txt > c.txt`, "neither redirect rewrites what it reads");
+  /* Two redirects writing the SAME file is ordinary (`> log; echo done > log`). The
+     second redirect's target must not be counted as a path read before it — found by
+     probing a command that redirected to /dev/null twice and being refused. */
+  allowed(`echo a > log.txt; echo b > log.txt`, "writing twice is not reading");
+  allowed(`cmd > out.txt && echo done > out.txt`, "same, with &&");
 });
 
 test("the staging pattern is allowed, because it is the fix for the bug", () => {
@@ -101,9 +122,13 @@ test("an ordinary piped command from real work is allowed", () => {
 /* ---------------- registration ---------------- */
 
 test("the guard is registered alongside the live-database guard", () => {
+  /* Cursor runs one entry now (`.cursor/hooks/cursor-guards.mjs`), so a guard is
+     registered by being in the shared list that entry reads. */
   const config = JSON.parse(readFileSync(join(process.cwd(), ".cursor", "hooks.json"), "utf8"));
   const commands = (config.hooks.beforeShellExecution || []).map((h) => h.command).join(" ");
-  assert.match(commands, /guard-file-rewrite\.mjs/, "the rewrite guard must be registered");
-  /* Adding one must not remove the other. */
-  assert.match(commands, /guard-live-db\.mjs/, "the live-db guard must survive the edit");
+  assert.match(commands, /cursor-guards\.mjs/, "Cursor must run the shell guards");
+  const host = readFileSync(join(process.cwd(), ".cursor", "hooks", "guard-host.mjs"), "utf8");
+  for (const name of ["guard-file-rewrite.mjs", "guard-live-db.mjs"]) {
+    assert.ok(host.includes(`"${name}"`), name + " must stay in the shared guard list");
+  }
 });

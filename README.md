@@ -132,7 +132,7 @@ writing anything.
 
 ### The guards
 
-Four hooks run on every shell command, each from a failure that actually happened:
+Four rules run on every shell command, each from a failure that actually happened:
 
 | Hook | What it blocks |
 |---|---|
@@ -154,9 +154,10 @@ repos belong under the system temp directory. Driven before it was written: the 
 returned `allow` for both `git config core.bare true` and `git init --bare` in this
 checkout.
 
-**Two hosts, one set of rules.** Under Cursor the four run themselves:
-`beforeShellExecution` in `.cursor/hooks.json` starts them on every command, and
-`npm run pg:dev` neither starts them nor checks them. An agent whose hooks are read
+**Two hosts, one set of rules.** Under Cursor one entry runs all four:
+`beforeShellExecution` in `.cursor/hooks.json` starts `.cursor/hooks/cursor-guards.mjs`,
+which asks the judges in one process — 97 ms measured here, against 229 ms for four
+entries starting one file each. `npm run pg:dev` neither starts them nor checks them. An agent whose hooks are read
 somewhere else needs the adapter, `.cursor/hooks/freebuff-guards.mjs`: it reads Claude
 Code's `PreToolUse` payload, asks all four guards in turn, and blocks with exit 2, whose
 stderr carries the guards' own "do this instead" text. Measured before the adapter
@@ -204,9 +205,15 @@ this is the whole file; paste it and change the one path:
 If the file already has entries, add this `PreToolUse` object to that array rather than
 replacing the file — once only, because a second copy asks all four guards twice per
 command. `command` must be absolute and point at your clone, since a relative path
-resolves against whatever directory the agent is in. `timeout` is 20 rather than
-Cursor's 10 because one command runs four guards plus a `git status`, about 160 ms
-measured here with the four started at once (307 ms while they ran in turn);
+resolves against whatever directory the agent is in. Each guard exports
+`judgeCommand(command, cwd)` and runs as a CLI only when it is the program itself, which
+is what lets the adapter call the four rules instead of starting them; Cursor still
+starts the four files on its own. It calls them inside a worker
+(`.cursor/hooks/guard-runner.mjs`), because a judge that never returns cannot be timed
+out from the thread it blocks — a `setTimeout` there never fires. `timeout` is 20
+rather than Cursor's 10 because one command runs four guards plus a `git status`, about
+100 ms measured here (307 ms while they were spawned one after another, 160 ms when
+spawned at once, 74 ms when the worker start is taken out);
 `freebuffName` is only the label Settings lists the entry under.
 
 Then prove it is armed. Create `probe.txt` in the repo with any content
@@ -265,6 +272,11 @@ it is trusted.
   repository is present but `git status` fails, naming the config fix. With no
   repository there, it still allows: nothing to protect, and git refuses by itself.
   A guard that wedges the shell gets switched off, and then it guards nothing.
+- **A hung judge is cut off after 3 s.** Each judge's start resets the adapter's
+  deadline; an overrun terminates the worker and fails that judge and every one after it
+  open, the way a spawned guard was killed at 5 s. `KMLABS_GUARD_DEADLINE_MS` changes the
+  bound. What it does not do is report which rule hung — the log line is the guard's, and
+  a killed worker writes none.
 - **A crash fails open in Cursor as well.** Cursor blocks on exit 2, or on invalid JSON
   from a hook that exits 0; a crash, a timeout, or any other exit code lets the command
   run, and a hook that cannot be spawned counts as one of those. Its docs call this

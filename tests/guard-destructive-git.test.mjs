@@ -18,16 +18,70 @@ import { join } from "node:path";
 
 const HOOK = join(process.cwd(), ".cursor", "hooks", "guard-destructive-git.mjs");
 
+/* Git hands its own environment to a pre-commit hook — GIT_INDEX_FILE always, GIT_DIR
+   when the commit runs in a linked worktree — and every `git` this file spawns inherits
+   it. Measured 2026-12-05: run under the hook, a fixture's `git add -A` staged its own
+   `a.txt` and `src/b.ts` into THIS repository's index instead of the temp copy, and a
+   commit built from that index deleted all 277 files (reset before it left the machine).
+   The same leak put `core.bare = true` in this checkout's config. Fixtures are meant to
+   be isolated, so the git variables are dropped before anything is spawned. */
+const GIT_VARS = [
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_INDEX_FILE",
+  "GIT_COMMON_DIR",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_NAMESPACE",
+  "GIT_PREFIX",
+];
+
+/* Read at spawn time, not once at load, so a test can dirty `process.env` and watch a
+   fixture child stay clean. */
+function cleanEnv() {
+  const env = { ...process.env };
+  for (const key of GIT_VARS) delete env[key];
+  return env;
+}
+
+/* The scrub is the fix for the destructive commit, so it is pinned at the boundary
+   where the damage happened: a real child process must not see the variables. A
+   source grep would keep passing even if they were dropped and re-added. */
+test("a fixture child never sees this repository's git environment", () => {
+  const saved = {};
+  for (const key of GIT_VARS) saved[key] = process.env[key];
+  process.env.GIT_DIR = "C:/leak/.git";
+  process.env.GIT_INDEX_FILE = "C:/leak/.git/index";
+  try {
+    const env = cleanEnv();
+    for (const key of GIT_VARS) assert.equal(env[key], undefined, `${key} survived the scrub`);
+    assert.equal(env.PATH ?? env.Path, process.env.PATH ?? process.env.Path, "the rest of the environment is kept");
+
+    const out = spawnSync(
+      process.execPath,
+      ["-e", "process.stdout.write(JSON.stringify([process.env.GIT_DIR ?? null, process.env.GIT_INDEX_FILE ?? null]))"],
+      { env, encoding: "utf8" },
+    );
+    assert.equal(out.status, 0);
+    assert.deepEqual(JSON.parse(out.stdout), [null, null], "a fixture child must not inherit them");
+  } finally {
+    for (const key of GIT_VARS) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
+  }
+});
+
 /* Every case runs in a temp repo this test creates and dirties. Never the
    developer's tree: a guard test that depends on local uncommitted work would
    pass or fail depending on what someone happened to be editing. */
 function dirtyRepo() {
   const dir = mkdtempSync(join(tmpdir(), "kmlabs-guard-"));
-  execSync("git init -q && git config user.email t@t && git config user.name t", { cwd: dir });
+  execSync("git init -q && git config user.email t@t && git config user.name t", { cwd: dir, env: cleanEnv() });
   writeFileSync(join(dir, "a.txt"), "one");
   mkdirSync(join(dir, "src"));
   writeFileSync(join(dir, "src", "b.ts"), "one");
-  execSync("git add -A && git commit -qm init", { cwd: dir });
+  execSync("git add -A && git commit -qm init", { cwd: dir, env: cleanEnv() });
   writeFileSync(join(dir, "a.txt"), "changed");
   return dir;
 }
@@ -40,6 +94,7 @@ function permissionIn(command, cwd) {
     input: JSON.stringify({ command, tool_name: "Shell", cwd }),
     encoding: "utf8",
     cwd,
+    env: cleanEnv(),
   });
   assert.equal(out.status, 0, "the hook must always exit 0");
   const parsed = JSON.parse(out.stdout || "{}");
@@ -88,15 +143,15 @@ test("removing a dirty worktree with --force is denied", () => {
      refuses when this tree is clean and only the worktree has work in it. */
   const cwd = dirtyRepo();
   const wt = mkdtempSync(join(tmpdir(), "kmlabs-wt-"));
-  execSync(`git worktree add -q "${wt}"`, { cwd });
+  execSync(`git worktree add -q "${wt}"`, { cwd, env: cleanEnv() });
   writeFileSync(join(wt, "a.txt"), "work in the worktree");
 
   denied(`git worktree remove --force "${wt}"`, cwd, "the worktree holds uncommitted work");
-  execSync("git checkout -- a.txt", { cwd });
+  execSync("git checkout -- a.txt", { cwd, env: cleanEnv() });
   denied(`git worktree remove -f "${wt}"`, cwd, "a clean main tree does not make it safe");
   allowed(`git worktree remove "${wt}"`, cwd, "without force, git refuses a dirty worktree itself");
   allowed(`git worktree list`, cwd, "listing removes nothing");
-  execSync(`git worktree remove --force "${wt}"`, { cwd });
+  execSync(`git worktree remove --force "${wt}"`, { cwd, env: cleanEnv() });
 });
 
 /* ---------------- the same tree, the forms that are safe ---------------- */
@@ -120,7 +175,7 @@ test("a clean tree allows everything", () => {
   /* Nothing is at risk when there is nothing uncommitted, so the guard stays out
      of the way — that is what keeps it switched on for the day it matters. */
   const cwd = dirtyRepo();
-  execSync("git checkout -- a.txt", { cwd });
+  execSync("git checkout -- a.txt", { cwd, env: cleanEnv() });
   assert.equal(readFileSync(join(cwd, "a.txt"), "utf8"), "one", "fixture must be clean");
   allowed("git checkout HEAD -- .", cwd, "nothing is at risk on a clean tree");
   allowed("git reset --hard", cwd, "nothing is at risk on a clean tree");
@@ -230,12 +285,16 @@ test("a command that cannot be judged is allowed", () => {
 /* ---------------- registration ---------------- */
 
 test("the guard is registered alongside the other shell guards", () => {
+  /* Cursor runs one entry now (`.cursor/hooks/cursor-guards.mjs`), so a guard is
+     registered by being in the shared list that entry reads. */
   const config = JSON.parse(readFileSync(join(process.cwd(), ".cursor", "hooks.json"), "utf8"));
   const commands = (config.hooks.beforeShellExecution || []).map((h) => h.command).join(" ");
-  assert.match(commands, /guard-destructive-git\.mjs/, "the destructive-git guard must be registered");
-  /* Adding one must not remove the others: an unregistered hook silently does nothing. */
-  assert.match(commands, /guard-live-db\.mjs/, "the live-db guard must survive the edit");
-  assert.match(commands, /guard-file-rewrite\.mjs/, "the rewrite guard must survive the edit");
+  assert.match(commands, /cursor-guards\.mjs/, "Cursor must run the shell guards");
+  const host = readFileSync(join(process.cwd(), ".cursor", "hooks", "guard-host.mjs"), "utf8");
+  /* Adding one must not remove the others: an unregistered guard silently does nothing. */
+  for (const name of ["guard-destructive-git.mjs", "guard-live-db.mjs", "guard-file-rewrite.mjs"]) {
+    assert.ok(host.includes(`"${name}"`), name + " must stay in the shared guard list");
+  }
 });
 
 test("a repository whose status cannot be read is refused, not waved through", () => {
@@ -245,7 +304,7 @@ test("a repository whose status cannot be read is refused, not waved through", (
      so it refuses and names the usual cause. */
   const dir = mkdtempSync(join(tmpdir(), "kmlabs-bare-"));
   try {
-    execSync("git init --bare", { cwd: dir, stdio: "ignore" });
+    execSync("git init --bare", { cwd: dir, stdio: "ignore", env: cleanEnv() });
     denied("git reset --hard", dir, "a repository whose status cannot be read");
     denied("git checkout -f main", dir, "the forced form too");
   } finally {
