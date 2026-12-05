@@ -18,6 +18,7 @@ ever need to re-derive the work on an older tree.
 | `guard-hardening-probe.cjs` | 2026-12-05 safety rails | Its cases moved into the suites: the migrate gate and IPv6 loopback in `tests/guard-live-db.test.mjs`, redirects in `tests/guard-file-rewrite.test.mjs`; kept because the case strings cannot go on a command line (the hook blocks the very text it tests) |
 | `guard-tokenizer-probe.cjs` | 2026-12-05 safety rails | The cases it probed are `tests/guard-file-rewrite.test.mjs`'s — `an extensionless file is still a path`, and the filter chains that must stay allowed |
 | `staged-secrets-check.cjs` | 2026-12-05 safety rails | No npm script runs it and the commit path still has no secret scan; kept as the rule set, and as the reason it reads `git show :path` rather than the worktree copy |
+| `visual-live-vs-local.mjs` | 2026-12-05 colorway chips + allocation line | Read-only comparison of unlocked shop chrome, live against `pg:dev`; nothing imports it and it writes only `test-data/_visual-compare.json`, which is gitignored |
 | `flake-log.txt` | output of `capture-guard-flake.cjs` | Not a script: that failing run's stderr, kept because the summary truncates the assertion and the list it compared |
 
 Deleting these loses the only record of how the extraction was performed — the
