@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { assertRegistered } from "./guard-registration.mjs";
 
 /* This guard exists because a pipeline emptied `package.json`:
    `(Get-Content package.json -Raw) -replace ... | Set-Content package.json`.
@@ -121,14 +122,10 @@ test("an ordinary piped command from real work is allowed", () => {
 
 /* ---------------- registration ---------------- */
 
-test("the guard is registered alongside the live-database guard", () => {
-  /* Cursor runs one entry now (`.cursor/hooks/cursor-guards.mjs`), so a guard is
-     registered by being in the shared list that entry reads. */
-  const config = JSON.parse(readFileSync(join(process.cwd(), ".cursor", "hooks.json"), "utf8"));
-  const commands = (config.hooks.beforeShellExecution || []).map((h) => h.command).join(" ");
-  assert.match(commands, /cursor-guards\.mjs/, "Cursor must run the shell guards");
-  const host = readFileSync(join(process.cwd(), ".cursor", "hooks", "guard-host.mjs"), "utf8");
-  for (const name of ["guard-file-rewrite.mjs", "guard-live-db.mjs"]) {
-    assert.ok(host.includes(`"${name}"`), name + " must stay in the shared guard list");
-  }
+test("the guard is registered in the shared list", () => {
+  /* Stated once in `tests/guard-registration.mjs`: one entry runs the one runner, the
+     runner reads the shared list, and this guard's name is in it. Only its own name —
+     the sibling it used to name here is a second copy of the roster, and the copies
+     drifted apart; the complete comparison lives in `freebuff-guards-bridge.test.mjs`. */
+  assertRegistered(["guard-file-rewrite.mjs"]);
 });

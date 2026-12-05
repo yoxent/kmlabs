@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, mkdirSync, symlinkSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { assertRegistered } from "./guard-registration.mjs";
 
 /* `file-safety.mdc` records both experiments: deleting a directory that *contains* a
    junction left the target intact (Node `fs.rm`, `Remove-Item -Recurse` and
@@ -200,21 +201,10 @@ test("an unparseable or empty command is allowed", () => {
 
 /* ---------------- registration ---------------- */
 
-test("the guard is registered alongside the other shell guards", () => {
-  /* Cursor runs one entry now, so the names live in the runner's shared list instead of
-     in the registry. Both halves are checked: a guard dropped from either the entry or
-     the list stops running. */
-  const config = JSON.parse(readFileSync(join(process.cwd(), ".cursor", "hooks.json"), "utf8"));
-  const commands = (config.hooks.beforeShellExecution || []).map((h) => h.command).join(" ");
-  assert.match(commands, /cursor-guards\.mjs/, "Cursor must run the shell guards");
-
-  const host = readFileSync(join(process.cwd(), ".cursor", "hooks", "guard-host.mjs"), "utf8");
-  for (const guard of [
-    "guard-junction-delete.mjs",
-    "guard-live-db.mjs",
-    "guard-file-rewrite.mjs",
-    "guard-destructive-git.mjs",
-  ]) {
-    assert.ok(host.includes(`"${guard}"`), guard + " must stay in the shared guard list");
-  }
+test("the guard is registered in the shared list", () => {
+  /* Stated once in `tests/guard-registration.mjs`: one entry runs the one runner, the
+     runner reads the shared list, and this guard's name is in it. Only its own name: a
+     sibling roster here is a second copy of the list, and it went stale every time the
+     wiring moved. The full directory comparison is in `freebuff-guards-bridge.test.mjs`. */
+  assertRegistered(["guard-junction-delete.mjs"]);
 });

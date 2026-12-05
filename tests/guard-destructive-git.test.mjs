@@ -4,6 +4,7 @@ import { spawnSync, execSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { assertRegistered } from "./guard-registration.mjs";
 
 /* Whole-tree destructive git is the thing that actually did damage this session:
    `git checkout HEAD -- .` discarded the user's uncommitted `AGENTS.md` and
@@ -284,17 +285,13 @@ test("a command that cannot be judged is allowed", () => {
 
 /* ---------------- registration ---------------- */
 
-test("the guard is registered alongside the other shell guards", () => {
-  /* Cursor runs one entry now (`.cursor/hooks/cursor-guards.mjs`), so a guard is
-     registered by being in the shared list that entry reads. */
-  const config = JSON.parse(readFileSync(join(process.cwd(), ".cursor", "hooks.json"), "utf8"));
-  const commands = (config.hooks.beforeShellExecution || []).map((h) => h.command).join(" ");
-  assert.match(commands, /cursor-guards\.mjs/, "Cursor must run the shell guards");
-  const host = readFileSync(join(process.cwd(), ".cursor", "hooks", "guard-host.mjs"), "utf8");
-  /* Adding one must not remove the others: an unregistered guard silently does nothing. */
-  for (const name of ["guard-destructive-git.mjs", "guard-live-db.mjs", "guard-file-rewrite.mjs"]) {
-    assert.ok(host.includes(`"${name}"`), name + " must stay in the shared guard list");
-  }
+test("the guard is registered in the shared list", () => {
+  /* Stated once in `tests/guard-registration.mjs`: one entry runs the one runner, the
+     runner reads the shared list, and this guard's name is in it. Only its own name:
+     the roster of siblings restated here is a second copy, and these copies went stale
+     one by one as the wiring changed. That every guard on disk is in the list is
+     `freebuff-guards-bridge.test.mjs`'s job, compared against the directory. */
+  assertRegistered(["guard-destructive-git.mjs"]);
 });
 
 test("a repository whose status cannot be read is refused, not waved through", () => {

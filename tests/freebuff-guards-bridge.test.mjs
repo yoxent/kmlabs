@@ -14,6 +14,9 @@ import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { assertRegistered } from "./guard-registration.mjs";
+
+import { readmeBlock } from "../scripts/check-freebuff-hooks.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HOOK = join(REPO, ".cursor", "hooks", "freebuff-guards.mjs");
@@ -92,7 +95,7 @@ test("an unreadable payload allows", () => {
   assert.equal(empty.status, 0);
 });
 
-test("the guard list reaches every guard file on disk", () => {
+test("every guard in the shared list exists and the runner can call it", () => {
   /* Compare the bridge's list against the DIRECTORY, not against a written-out
      list. An earlier version of this test hardcoded the four names it expected,
      so adding a fifth guard would leave it green while that guard — and only that
@@ -105,7 +108,12 @@ test("the guard list reaches every guard file on disk", () => {
      guard caught mid-rename made the two sets disagree for a second, so this test
      failed about one run in two while the bridge was entirely correct. */
   const host = readFileSync(join(REPO, ".cursor", "hooks", "guard-host.mjs"), "utf8");
-  const listed = [...new Set([...host.matchAll(/"guard-[a-z-]+\.mjs"/g)].map((m) => m[0].slice(1, -1)))].sort();
+  /* The `GUARDS` array itself, not every quoted `guard-*.mjs` in the file: the host also
+     names the worker in a log label (`logDecision(… "guard-runner.mjs")`), and reading
+     that as a listed guard fails on an entry point that is not one. */
+  const array = host.match(/export const GUARDS = \[([\s\S]*?)\];/);
+  assert.ok(array, "guard-host.mjs must export a `GUARDS` array");
+  const listed = [...array[1].matchAll(/"([^"]+\.mjs)"/g)].map((m) => m[1]).sort();
   assert.ok(listed.length > 0, "the shared list names at least one guard");
   /* A name the bridge lists but that is gone means every Freebuff command pays a
      spawn that fails. Equality used to catch this incidentally; check it directly. */
@@ -115,19 +123,75 @@ test("the guard list reaches every guard file on disk", () => {
       `the shared list names ${name}, which is not in .cursor/hooks`,
     );
   }
-  /* A guard is a file that exports the function the runner calls, not a file whose name
-     starts with `guard-`. The adapter's own worker, `guard-runner.mjs`, sits beside them
-     and exports no `judgeCommand`; counting it by name demanded it be listed as a guard,
-     which would spawn a worker whose only output is worker messages. A genuinely new
-     guard still fails this when the bridge forgets it, because it exports that function. */
-  const onDisk = readdirSync(join(REPO, ".cursor", "hooks"))
-    .filter((name) => /^guard-.*\.mjs$/.test(name))
-    .filter((name) => readFileSync(join(REPO, ".cursor", "hooks", name), "utf8").includes("export function judgeCommand"))
-    .sort();
+  /* A name the runner lists must also be callable by it: the host hands the file to the
+     worker, which imports it and calls `judgeCommand`. A guard rewritten back to the old
+     CLI shape — no export — would still be "listed" and still stop nothing. */
+  for (const name of listed) {
+    assert.match(
+      readFileSync(join(REPO, ".cursor", "hooks", name), "utf8"),
+      /export function judgeCommand/,
+      `${name} is in the shared list but exports no judgeCommand, so the runner never calls it`,
+    );
+  }
+});
+
+/* Whether a hook file may exist is now a property of the directory, not of one filter.
+   The export-based filter that used to stand here had a hole: a guard file written back
+   in the old CLI shape exports no `judgeCommand`, so it was dropped from the comparison
+   before the comparison ran, and a new guard left out of the shared list stayed invisible.
+
+   So: a file is accounted for when something can reach it — a command in
+   `.cursor/hooks.json`, the README block that arms the other harnesses, or a sibling
+   that imports or spawns it by name. Anything else is dead or unregistered.
+
+   Limit worth naming: one hop, not a closure. Two mutually-referencing files that
+   nothing runs would pass. The failure this exists to catch — a file nobody mentions at
+   all — is caught, and the closure would cost a walk for a case no edit has produced. */
+test("every hook file is registered or imported by a sibling", () => {
+  const DIR = join(REPO, ".cursor", "hooks");
+  /* A leading dot marks data kept beside the hooks rather than a hook: `.bench-floor.mjs`
+     is a recorded baseline the bench writes. Nothing runs it, and it is not a rule —
+     the convention is what tells the two apart, so it is asserted rather than implied. */
+  const files = readdirSync(DIR).filter((name) => name.endsWith(".mjs") && !name.startsWith(".")).sort();
+  assert.ok(files.length > 0, "the hooks directory holds at least one file");
+
+  const config = JSON.parse(readFileSync(join(REPO, ".cursor", "hooks.json"), "utf8"));
+  const registered = new Set();
+  for (const groups of Object.values(config.hooks || {})) {
+    for (const group of groups) {
+      /* Two shapes in the wild: Cursor's `{command}` entries and Claude Code's
+         `{matcher, hooks:[{command}]}` groups. */
+      const commands = Array.isArray(group && group.hooks)
+        ? group.hooks.map((hook) => String((hook && hook.command) || ""))
+        : [String((group && group.command) || "")];
+      for (const command of commands) {
+        for (const match of command.matchAll(/[A-Za-z0-9._-]+\.mjs/g)) registered.add(match[0]);
+      }
+    }
+  }
+  /* The Freebuff adapter is registered on the machine, not in the repo. The README's
+     arming block is this checkout's record of that registration, and `npm run hooks:check`
+     already treats it as the source of truth, so it counts as reachable here too. */
+  for (const match of readmeBlock(readFileSync(join(REPO, "README.md"), "utf8")).matchAll(/[A-Za-z0-9._-]+\.mjs/g)) {
+    registered.add(match[0]);
+  }
+
+  const orphans = files.filter((name) => {
+    if (registered.has(name)) return false;
+    const literal = new RegExp("[\"'`](?:\\./)?" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[\"'`]");
+    return !files.some((sibling) => {
+      if (sibling === name) return false;
+      /* A quoted literal or a `./` path — something that would load the file. A name in
+         prose is not a reference, so a bare substring is deliberately not enough. */
+      return literal.test(readFileSync(join(DIR, sibling), "utf8"));
+    });
+  });
+
   assert.deepEqual(
-    onDisk.filter((name) => !listed.includes(name)),
+    orphans,
     [],
-    "every guard-*.mjs beside the bridge must be listed in it, or that guard does not run under Freebuff",
+    "these files sit in .cursor/hooks but nothing runs or imports them, so they are dead or unregistered:\n"
+      + orphans.map((name) => `  ${name}`).join("\n"),
   );
 });
 
@@ -136,18 +200,14 @@ test("every guard the adapter runs is also registered for Cursor", () => {
      the test above compares the adapter's list to the directory — nothing went from
      the list to Cursor's registry. Add a guard, wire it into the adapter, forget
      `.cursor/hooks.json`, and Cursor alone was silently unarmed with every suite green. */
-  const config = JSON.parse(readFileSync(join(REPO, ".cursor", "hooks.json"), "utf8"));
-  const commands = (config.hooks.beforeShellExecution || []).map((h) => h.command);
+  /* Registration itself is one assertion, in `guard-registration.mjs`. What belongs here
+     is the direction this file exists for: the names Cursor runs are the names the
+     adapter runs, and both read them from the same list rather than restating them. */
+  const host = readFileSync(join(REPO, ".cursor", "hooks", "guard-host.mjs"), "utf8");
+  const listed = [...new Set([...host.matchAll(/"guard-[a-z-]+\.mjs"/g)].map((m) => m[0].slice(1, -1)))];
+  assert.ok(listed.length > 0, "the shared list names at least one guard");
+  assertRegistered(listed);
 
-  /* One entry, not four: Cursor starting four Node processes per command is what this
-     replaced. A second entry would silently double every decision. */
-  assert.equal(commands.length, 1, "beforeShellExecution must hold exactly one guard entry");
-  assert.match(commands[0], /cursor-guards\.mjs/, "and it must be the one runner");
-
-  /* Both hosts import the same list, which is what makes the registration true by
-     construction: a guard added there runs under Cursor and Freebuff in the same edit. */
-  const cursor = readFileSync(join(REPO, ".cursor", "hooks", "cursor-guards.mjs"), "utf8");
-  assert.match(cursor, /from "\.\/guard-host\.mjs"/, "the Cursor runner must read the shared list");
   const adapter = readFileSync(HOOK, "utf8");
-  assert.match(adapter, /from "\.\/guard-host\.mjs"/, "so must the adapter");
+  assert.match(adapter, /from "\.\/guard-host\.mjs"/, "the adapter must read the shared list too");
 });
