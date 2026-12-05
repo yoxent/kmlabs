@@ -30,6 +30,13 @@ quote keeps `customerId: ""` and stays on the name fallback until someone picks 
 customer in its own Buyer card, and that pick lands on the next **Update quote**.
 A save never mints an id for a quote that has none.
 
+Counted on the `pg:dev` seed (revision 8086, 2026-12-05): 19 saved
+quote records, 1 of them the test quote `KT00001`, which every read model
+excludes, so the Orders book shows 18. Of those 18, 6 are delivered and can
+never take an id, and 12 are open. No quote carries `customerId` yet, not even
+an empty key, so all 19 are id-less and the name fallback is what names every
+row the shop sees.
+
 That last part is the decision, not an omission. A save-time backfill would make
 the customer a quote shows depend on which quote was opened and saved last: the
 first quote saved would mint an id from whatever name it holds, its siblings on
@@ -64,7 +71,8 @@ that button is designed.
 - It cannot merge what it exists to merge: "Kristelle Sumbilon" and
   "kristelle sumbilon" unify only if normalization catches every variant, and
   "Lance" / "Lance Cruz" never unify. Two different buyers named "Lance" collapse.
-- The 19 quotes have 19 distinct buyers, so keying by it groups nothing today.
+- The 18 book quotes have 18 distinct buyers, and no buyer holds two quotes
+  (open or delivered), so keying by it groups nothing today.
 - Reaching the 6 completed quotes needs a payload rewrite (`mergeQuoteRecords`
   re-imposes the stored record), which is the riskiest step in the old plan and
   buys nothing the name fallback does not already give.
