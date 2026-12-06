@@ -10,6 +10,70 @@ test("blob bridge exposes quotation view channel", async () => {
   assert.match(html, /shopViews\s*=\s*\{[^}]*quotation/);
 });
 
+/* Slice 2 of the customer-identity plan. `normalizeQuote` rebuilds every quote
+   from an explicit list, so a key it does not name is dropped on the next
+   open-and-save. These are source checks: the client script has no module
+   boundary to import, and the failure is "a key is not in a list". */
+
+const clientHtml = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+
+const quoteNormalizer = (() => {
+  const start = clientHtml.indexOf("var out = {", clientHtml.indexOf("function normalizeQuote(q)"));
+  assert.ok(start > 0, "normalizeQuote still builds the stored shape explicitly");
+  return clientHtml.slice(start, start + 4000);
+})();
+
+test("normalizeQuote keeps a picked customer", () => {
+  assert.match(
+    quoteNormalizer,
+    /customerId: typeof q\.customerId === "string" \? q\.customerId\.trim\(\) : ""/,
+    "an id written by any route must survive load and save",
+  );
+});
+
+test("a new draft starts with no customer", () => {
+  const start = clientHtml.indexOf("function newQuote()");
+  assert.ok(start > 0, "newQuote is still in the client");
+  const body = clientHtml.slice(start, start + 1200);
+  assert.match(body, /customerId: ""/, "a fresh quote names no customer");
+});
+
+test("only a minted id or none can be written", () => {
+  const start = clientHtml.indexOf("function quotationSetField(key, raw)");
+  assert.ok(start > 0, "quotationSetField is still the one write path");
+  const end = clientHtml.indexOf("var QUOTATION_TRACKS", start);
+  const body = clientHtml.slice(start, end > start ? end : start + 4000);
+  assert.match(body, /key === "customerId"/, "the field has its own branch");
+  assert.match(body, /!isCustomerId\(v\)/, "anything that is not a minted id is refused");
+  assert.match(body, /q\.customerId = v \? v\.trim\(\) : ""/, "and the empty string clears it");
+});
+
+test("editing the buyer name does not move the customer", () => {
+  const start = clientHtml.indexOf("function quotationSetField(key, raw)");
+  const buyerAt = clientHtml.indexOf('key === "buyer"', start);
+  const customerAt = clientHtml.indexOf('key === "customerId"', start);
+  assert.ok(buyerAt > start && customerAt > buyerAt, "both branches are in the setter");
+  const buyerBranch = clientHtml.slice(buyerAt, customerAt);
+  assert.equal(buyerBranch.includes("q.customerId"), false, "a rename is not a re-file");
+});
+
+test("the bridge mints an id and leaves the typed name alone", () => {
+  const start = clientHtml.indexOf("newCustomer: function ()");
+  assert.ok(start > 0, "the quotation bridge offers New customer");
+  const body = clientHtml.slice(start, start + 400);
+  assert.match(body, /newCustomerId\(\)/, "the id is minted, never derived from the name");
+  assert.match(body, /quotationSetField\("customerId", id\)/, "and written through the one setter");
+  assert.equal(body.includes("q.buyer"), false, "the pick does not rewrite the buyer");
+});
+
+test("a reorder keeps the customer it was filed under", () => {
+  const start = clientHtml.indexOf("function duplicateCompletedQuote()");
+  assert.ok(start > 0, "duplicateCompletedQuote is still in the client");
+  const body = clientHtml.slice(start, start + 900);
+  assert.equal(body.includes("q.customerId"), false, "the copy must not clear the customer");
+  assert.match(body, /q\.id = uid\("q"\)/, "it is a new record for the same buyer");
+});
+
 test("blob bridge exposes quotation actions", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   assert.match(html, /quotation:\s*\{/);

@@ -167,6 +167,10 @@ export type QuotationSnapshot = {
   buyerSuggestions: string[];
   /** Numbers saved for the buyer typed, or every saved number while none is. */
   contactSuggestions: string[];
+  /** The customer this quote is filed under, empty until the shop picks one. */
+  customerId: string;
+  /** Customers already in use, plus this quote's own pick while it is unsaved. */
+  customerOptions: { id: string; name: string }[];
   deliveryMode: string;
   deliveryModes: string[];
   contact: string;
@@ -413,6 +417,7 @@ export function QuotationPanel() {
      list rather than crash on a stale module. */
   const buyerSuggestions = snap.buyerSuggestions ?? [];
   const contactSuggestions = snap.contactSuggestions ?? [];
+  const customerOptions = snap.customerOptions ?? [];
 
   const toolbar =
     toolbarHost ? (
@@ -810,6 +815,45 @@ export function QuotationPanel() {
                     ))}
                   </select>
                 </div>
+              </div>
+              {/* The customer is a record the shop picks, so this is the one
+                  Buyer-card field that is stored. "New customer" mints an id
+                  here and leaves the typed name exactly as it is. */}
+              <div className="field">
+                <label className={fieldLabelClass} htmlFor="qCustomerReact">
+                  Customer
+                </label>
+                <div className="flex gap-2">
+                  <select
+                    id="qCustomerReact"
+                    className={fieldClass}
+                    value={snap.customerId}
+                    disabled={snap.completedLocked}
+                    onChange={(e) => q?.setField("customerId", e.target.value)}
+                  >
+                    <option value="">Not picked</option>
+                    {customerOptions.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.name}
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0"
+                    disabled={snap.completedLocked}
+                    onClick={() => q?.newCustomer()}
+                  >
+                    New customer
+                  </Button>
+                </div>
+                <p className="m-0 text-xs text-muted-foreground">
+                  {snap.customerId
+                    ? "Filed under this customer. Changing the name above leaves it as is."
+                    : "Pick the customer this quote belongs to, or start a new one."}
+                </p>
               </div>
               <Button type="button" variant="ghost" size="sm" className="self-start w-auto" onClick={() => q?.setFold("client", !snap.folds.client)}>
                 Client information

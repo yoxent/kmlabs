@@ -4417,6 +4417,11 @@
       date: /^\d{4}-\d{2}-\d{2}$/.test(String(q.date || "")) ? q.date : todayISO(),
       deliveryDate: /^\d{4}-\d{2}-\d{2}$/.test(String(q.deliveryDate || "")) ? q.deliveryDate : "",
       buyer: typeof q.buyer === "string" ? q.buyer : "",
+      /* Chosen in the Buyer card, never derived from the name or the phone.
+         This whitelist entry has to exist before anything writes the field:
+         the list below is the whole stored shape, so an unnamed key is dropped
+         on the next open-and-save. "" is every quote saved without a pick. */
+      customerId: typeof q.customerId === "string" ? q.customerId.trim() : "",
       contact: typeof q.contact === "string" ? q.contact : "",
       address: typeof q.address === "string" ? q.address : "",
       socials: socials,
@@ -4516,6 +4521,7 @@
       number: formatQuoteNumber(1),
       date: todayISO(),
       buyer: "",
+      customerId: "",
       notes: "",
       lines: [],
       payments: [],
@@ -6721,8 +6727,14 @@
     } else if (key === "deliveryDate") {
       q.deliveryDate = iso ? v : "";
     } else if (key === "buyer") {
+      /* The name is not the identity: editing it leaves `customerId` alone. */
       q.buyer = v;
       if (currentQuoteBuyer(q)) clearBuyerNeeded();
+    } else if (key === "customerId") {
+      /* Only the two shapes the field may hold, a minted id or none. Anything
+         else is refused rather than stored, and the card snaps back. */
+      if (v && !isCustomerId(v)) { buildQuotationShopView(); return; }
+      q.customerId = v ? v.trim() : "";
     } else if (key === "deliveryMode") {
       q.deliveryMode = DELIVERY_MODES.indexOf(v) >= 0 ? v : "";
     } else if (key === "contact") {
@@ -7467,6 +7479,13 @@
         window.print();
       },
       setField: function (key, raw) { quotationSetField(String(key || ""), raw); },
+      /* Mints an id for a customer the shop is starting here. The typed buyer
+         name is not touched, because the pick only files the quote. */
+      newCustomer: function () {
+        var id = newCustomerId();
+        quotationSetField("customerId", id);
+        return id;
+      },
       setFold: function (name, open) {
         if (!Object.prototype.hasOwnProperty.call(quotationFolds, name)) return;
         quotationFolds[name] = !!open;
@@ -13915,6 +13934,7 @@
      the same buyer, dated today, with every status back to Pending. */
   function duplicateCompletedQuote() {
     var q = ensureCurrentQuote();
+    /* The buyer and their `customerId` stay: a reorder is the same customer. */
     q.id = uid("q");
     q.isDraft = true;
     q.savedAt = "";

@@ -112,6 +112,8 @@ export type KmlabsShopBridge = {
     downloadPng: () => void;
     printPdf: () => void;
     setField: (key: string, raw: string) => void;
+    /** Mint a customer id for a new customer and file this quote under it. */
+    newCustomer: () => string;
     setFold: (name: string, open: boolean) => void;
     setStatus: (kind: string, value: string) => void;
     setStatusDate: (kind: string, value: string) => void;

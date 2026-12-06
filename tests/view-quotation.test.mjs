@@ -253,3 +253,42 @@ test("the start of a buyer name is enough to offer its numbers, a middle fragmen
   );
   assert.deepEqual(middle.contactSuggestions, []);
 });
+
+test("the snapshot carries the picked customer and the picker's options", () => {
+  const opts = { saveLabel: "Save quote", folds: {}, lineOpen: {}, completedLocked: false };
+  const state = {
+    current: sampleQuote({ buyer: "Lance Cruz", customerId: "c-00000001" }),
+    quotes: [
+      sampleQuote({ id: "a", buyer: "Lance Cruz", customerId: "c-00000001", savedAt: "2026-12-05" }),
+      sampleQuote({ id: "b", buyer: "Ada Lovelace", customerId: "c-00000002", savedAt: "2026-12-04" }),
+      sampleQuote({ id: "c", buyer: "No id yet" }),
+    ],
+    rateSets: [],
+    inputs: {},
+  };
+  const snap = quotationView(state, opts);
+  assert.equal(snap.customerId, "c-00000001");
+  assert.deepEqual(snap.customerOptions, [
+    { id: "c-00000002", name: "Ada Lovelace" },
+    { id: "c-00000001", name: "Lance Cruz" },
+  ]);
+
+  // a pick made in this draft has no saved quote behind it yet, but the select
+  // still has to show the value it holds
+  const fresh = quotationView(
+    { ...state, current: sampleQuote({ customerId: "c-00000009" }) },
+    opts,
+  );
+  assert.equal(fresh.customerId, "c-00000009");
+  assert.equal(fresh.customerOptions[0].id, "c-00000009");
+  assert.equal(fresh.customerOptions[0].name, "New customer");
+});
+
+test("an id-less quote preselects nothing in the picker", () => {
+  const snap = quotationView(
+    sampleState(sampleQuote({ buyer: "Ada Lovelace", customerId: "" })),
+    { saveLabel: "Save quote", folds: {}, lineOpen: {}, completedLocked: false },
+  );
+  assert.equal(snap.customerId, "");
+  assert.deepEqual(snap.customerOptions, []);
+});

@@ -75,6 +75,9 @@ import {
   recostQuoteAtSet,
   recostQuotesNamedAtSet,
   quotesForCustomerBook,
+  newCustomerId,
+  isCustomerId,
+  customerOptions,
   recordedOrderProductSummary,
   quoteManufacturingBreakdown,
   quoteLineTotal,
@@ -1306,6 +1309,7 @@ test("a quotation draft is dirty until Save / Update quote", () => {
   assert.equal(quoteDraftIsDirty({ id: "q1", buyer: "", lines: [{ id: "l1" }] }, null), true);
   assert.equal(quoteDraftIsDirty({ id: "q1", buyer: "", lines: [], notes: "rush" }, null), true);
   assert.equal(quoteDraftIsDirty({ id: "q1", buyer: "", lines: [], contact: "09" }, null), true);
+  assert.equal(quoteDraftIsDirty({ id: "q1", buyer: "", lines: [], customerId: "c-00000001" }, null), true);
 
   const saved = { id: "q2", number: "KM00002", buyer: "Bea", lines: [] };
   assert.equal(quoteDraftIsDirty(saved, saved), false);
@@ -1340,6 +1344,18 @@ test("a completed order stays unless the write names it and leaves it out", () =
   assert.equal(mergeQuoteRecords([done], [unlocked], []).find((q) => q.id === "c1").payStatus, "Fully Paid");
   assert.equal(mergeQuoteRecords([done], [unlocked], ["c1"]).find((q) => q.id === "c1").payStatus, "Fully Paid");
   assert.equal(mergeQuoteRecords([done], [], ["c1"]).length, 0);
+});
+
+test("a save cannot move a completed order to another customer", () => {
+  /* The merge rule is unchanged by `customerId`: a closed order keeps the id it
+     was filed under, even when the payload names a different customer. */
+  const done = {
+    id: "c1", buyer: "Ada", customerId: "c-00000001",
+    orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered",
+  };
+  const incoming = { ...done, customerId: "c-00000002" };
+  const out = mergeQuoteRecords([done], [incoming], []).find((q) => q.id === "c1");
+  assert.equal(out.customerId, "c-00000001");
 });
 
 test("a completed order is locked server-side, even against a newer write", () => {
@@ -4338,6 +4354,51 @@ test("a test quote stays out of the customer book", () => {
   assert.equal(withTest.count, 1);
   assert.equal(withTest.value, 200);
   assert.equal(withTest.cost, 0);
+});
+
+/* ---------------- customer identity ---------------- */
+
+test("a minted customer id has one shape and does not repeat", () => {
+  const seen = new Set();
+  for (let i = 0; i < 2000; i += 1) {
+    const id = newCustomerId();
+    assert.match(id, /^c-[0-9a-f]{8}$/);
+    assert.equal(isCustomerId(id), true);
+    seen.add(id);
+  }
+  assert.equal(seen.size, 2000, "2000 draws must not collide");
+});
+
+test("only a minted id or nothing counts as a customer id", () => {
+  assert.equal(isCustomerId("c-abcdef12"), true);
+  assert.equal(isCustomerId("  c-abcdef12 "), true);
+  assert.equal(isCustomerId(""), false);
+  assert.equal(isCustomerId(null), false);
+  assert.equal(isCustomerId("c-1234567"), false);
+  assert.equal(isCustomerId("c-1234567A"), false);
+  assert.equal(isCustomerId("Lance Cruz"), false);
+});
+
+test("customer options are the ids in use, named by their newest quote", () => {
+  const list = customerOptions([
+    { id: "q1", customerId: "c-00000001", buyer: "Lance", savedAt: "2026-12-01T00:00:00.000Z" },
+    { id: "q2", customerId: "c-00000001", buyer: "Lance Cruz", savedAt: "2026-12-05T00:00:00.000Z" },
+    { id: "q3", customerId: "c-00000002", buyer: "Ada Lovelace", savedAt: "2026-12-03T00:00:00.000Z" },
+    { id: "q4", buyer: "No id yet", savedAt: "2026-12-04T00:00:00.000Z" },
+    { id: "q5", customerId: "c-00000003", buyer: "Xent Testing", isTest: true, savedAt: "2026-12-06T00:00:00.000Z" },
+  ]);
+  assert.deepEqual(list, [
+    { id: "c-00000002", name: "Ada Lovelace" },
+    { id: "c-00000001", name: "Lance Cruz" },
+  ]);
+});
+
+test("a newer quote with a blank buyer does not erase the customer's name", () => {
+  const list = customerOptions([
+    { id: "q1", customerId: "c-00000001", buyer: "Lance Cruz", savedAt: "2026-12-01" },
+    { id: "q2", customerId: "c-00000001", buyer: "   ", savedAt: "2026-12-05" },
+  ]);
+  assert.deepEqual(list, [{ id: "c-00000001", name: "Lance Cruz" }]);
 });
 
 /* ---------------- saved quotes listed by number ---------------- */
