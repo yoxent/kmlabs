@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -161,6 +161,121 @@ test("two deletions in one batch are both reported", async () => {
     assert.equal(existsSync(join(ws.dest, "lib/a.ts")), false);
     assert.equal(existsSync(join(ws.dest, "lib/b.ts")), false);
     assert.deepEqual(events.at(-1).removedPaths.sort(), ["lib/a.ts", "lib/b.ts"]);
+  } finally {
+    w?.close();
+    await ws.done();
+  }
+});
+
+test("a deleted directory leaves no stale module in the copy", async () => {
+  const ws = await workspace();
+  let w = null;
+  try {
+    for (const name of ["a.ts", "b.ts"]) {
+      await mkdir(join(ws.root, "lib/gone"), { recursive: true });
+      await mkdir(join(ws.dest, "lib/gone"), { recursive: true });
+      await writeFile(join(ws.root, "lib/gone", name), "export {};\n");
+      await writeFile(join(ws.dest, "lib/gone", name), "export {};\n");
+    }
+    w = createSourceWatcher({ root: ws.root, dest: ws.dest, dirs: ["lib"], debounceMs: 10 });
+    /* Which paths arrive is the platform's business: one directory, or one per
+       child. The copy has to lose the modules either way, or the next page served
+       from it imports a file the tree no longer has. */
+    await rm(join(ws.root, "lib/gone"), { recursive: true });
+    await new Promise((r) => setTimeout(r, 120));
+    await w.flush();
+    const left = existsSync(join(ws.dest, "lib/gone")) ? await readdir(join(ws.dest, "lib/gone")) : [];
+    assert.deepEqual(left, [], "no module survives the directory");
+  } finally {
+    w?.close();
+    await ws.done();
+  }
+});
+
+test("a directory moved out of the tree takes its modules out of the copy", async () => {
+  const ws = await workspace();
+  let w = null;
+  try {
+    /* A move reports the directory and nothing under it — the same shape a
+       platform may report for a recursive delete. Handling the children only
+       leaves every module in the copy, which is the shelf this pins against. */
+    await mkdir(join(ws.root, "lib/gone"), { recursive: true });
+    await mkdir(join(ws.dest, "lib/gone"), { recursive: true });
+    for (const name of ["a.ts", "b.ts"]) {
+      await writeFile(join(ws.root, "lib/gone", name), "export {};\n");
+      await writeFile(join(ws.dest, "lib/gone", name), "export {};\n");
+    }
+    w = createSourceWatcher({ root: ws.root, dest: ws.dest, dirs: ["lib"], debounceMs: 10 });
+    await rename(join(ws.root, "lib/gone"), join(ws.root, "gone-away"));
+    await new Promise((r) => setTimeout(r, 120));
+    await w.flush();
+    assert.equal(existsSync(join(ws.dest, "lib/gone")), false, "the whole directory leaves the copy");
+  } finally {
+    w?.close();
+    await ws.done();
+  }
+});
+
+test("a directory moved into the tree arrives with its modules", async () => {
+  const ws = await workspace();
+  let w = null;
+  try {
+    /* Staged outside the watched directory, so the move is the only event: it
+       reports the directory and nothing under it. */
+    await mkdir(join(ws.root, "staging/gone"), { recursive: true });
+    for (const name of ["a.ts", "b.ts"]) {
+      await writeFile(join(ws.root, "staging/gone", name), "export const n = 1;\n");
+    }
+    w = createSourceWatcher({ root: ws.root, dest: ws.dest, dirs: ["lib"], debounceMs: 10 });
+    await rename(join(ws.root, "staging/gone"), join(ws.root, "lib/gone"));
+    await new Promise((r) => setTimeout(r, 120));
+    await w.flush();
+    for (const name of ["a.ts", "b.ts"]) {
+      const copied = await readFile(join(ws.dest, "lib/gone", name), "utf8").catch(() => "");
+      assert.equal(copied, "export const n = 1;\n", name + " reaches the copy");
+    }
+  } finally {
+    w?.close();
+    await ws.done();
+  }
+});
+
+test("a directory gained with its files in one batch copies each file once", async () => {
+  const ws = await workspace();
+  let w = null;
+  try {
+    const seen = [];
+    w = createSourceWatcher({ root: ws.root, dest: ws.dest, dirs: ["lib"], debounceMs: 60, onChange: (e) => seen.push(e) });
+    await mkdir(join(ws.root, "lib/fresh"), { recursive: true });
+    for (const name of ["a.ts", "b.ts"]) await writeFile(join(ws.root, "lib/fresh", name), "export const n = 1;\n");
+    await new Promise((r) => setTimeout(r, 250));
+    await w.flush();
+    const copied = seen.reduce((n, e) => n + e.copied, 0);
+    assert.equal(existsSync(join(ws.dest, "lib/fresh/b.ts")), true, "the modules arrive");
+    assert.equal(copied, 2, "the directory event and the file events do not copy twice");
+  } finally {
+    w?.close();
+    await ws.done();
+  }
+});
+
+test("a directory moved in over a stale one drops the modules the tree lacks", async () => {
+  const ws = await workspace();
+  let w = null;
+  try {
+    /* The copy already has lib/kept, from a tree that used to hold old.ts. The
+       move reports lib/kept alone, so adding the new tree over it would leave
+       old.ts behind under a name the tree says is current. */
+    await mkdir(join(ws.dest, "lib/kept"), { recursive: true });
+    await writeFile(join(ws.dest, "lib/kept/old.ts"), "export const old = 1;\n");
+    await mkdir(join(ws.root, "staging/kept"), { recursive: true });
+    await writeFile(join(ws.root, "staging/kept/new.ts"), "export const next = 1;\n");
+    w = createSourceWatcher({ root: ws.root, dest: ws.dest, dirs: ["lib"], debounceMs: 10 });
+    await rename(join(ws.root, "staging/kept"), join(ws.root, "lib/kept"));
+    await new Promise((r) => setTimeout(r, 120));
+    await w.flush();
+    assert.equal(existsSync(join(ws.dest, "lib/kept/new.ts")), true, "the tree's module arrives");
+    assert.equal(existsSync(join(ws.dest, "lib/kept/old.ts")), false, "the copy's stale module goes");
   } finally {
     w?.close();
     await ws.done();

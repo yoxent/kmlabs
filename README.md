@@ -80,6 +80,13 @@ rather than on the event: `fs.watch` reports a delete and an editor's atomic sav
 for the half-second a save takes is how a page breaks for no reason. By flush
 time the save has its file back; a real deletion is still missing.
 
+A directory comes across as its own path, never as the files under it: one moved
+in is mirrored whole, and the copy's own modules under that name, which the tree
+no longer has, go with it; one deleted takes its subtree out in a single `rm -r`.
+A directory that arrives with its files in the same batch — a checkout, an
+archive extract, `cp -r` — names the directory *and* every file, so each file is
+copied once per batch rather than twice.
+
 It is `scripts/source-watch.mjs`, tested in `tests/source-watch.test.mjs`. Its
 skip list is the safety property, not a convenience: `.env.local`, `.env`,
 `node_modules`, `.next`, `.git`, `.pglite-dev` and `test-data` are never copied

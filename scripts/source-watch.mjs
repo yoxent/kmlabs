@@ -19,7 +19,7 @@
    drives this through its own two temporary directories. */
 
 import { existsSync, watch } from "node:fs";
-import { cp, mkdir, readdir, rmdir, stat, unlink } from "node:fs/promises";
+import { cp, lstat, mkdir, readdir, rm, rmdir, stat, unlink } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
 /* Never copied, whatever the caller passes in `dirs`. `.env.local` is first
@@ -68,7 +68,12 @@ async function removeOne(root, dest, rel) {
   if (existsSync(resolve(root, rel))) return false;
   const to = resolve(dest, rel);
   if (!existsSync(to)) return false;
-  await unlink(to).catch(() => {});
+  /* A deleted directory arrives as its own path on one platform and as each of its
+     children on another. Removing the directory whole covers the first; the
+     children's own events cover the second. */
+  const info = await lstat(to).catch(() => null);
+  if (info && info.isDirectory()) await rm(to, { recursive: true, force: true }).catch(() => {});
+  else await unlink(to).catch(() => {});
   return !existsSync(to);
 }
 
@@ -195,11 +200,46 @@ export function createSourceWatcher(options) {
       let copied = 0;
       let build = false;
       const gone = [];
+      /* A directory gained with its files in one batch arrives as the directory
+         and every file under it, so a file can be named twice: once by `copyTree`
+         and once by its own event. `done` makes each file copy once per batch. */
+      const done = new Set();
+      const note = (path) => {
+        done.add(path);
+        copied++;
+        if (needsBuild.some((rule) => (rule instanceof RegExp ? rule.test(path) : path === rule))) build = true;
+      };
+      /* A directory the tree just gained arrives as its own path, never as its
+         children, so it is mirrored by walking it. Deleting took the mirror image
+         of this in `removeOne`; without it the copy lacks the subtree until a
+         restart, and every page importing from it fails. */
+      const copyTree = async (rel) => {
+        const base = resolve(root, rel);
+        for (const inner of await listFiles(base)) {
+          const path = rel + "/" + inner;
+          if (isSkipped(path, skip) || done.has(path)) continue;
+          if (await copyOne(root, dest, path)) note(path);
+        }
+        /* The copy may already hold a directory of that name, holding modules the
+           tree dropped while nothing was watching. The subtree is reconciled, not
+           only added to, so the copy is not left with a shelf under the new name. */
+        for (const inner of await listFiles(resolve(dest, rel))) {
+          const path = rel + "/" + inner;
+          if (isSkipped(path, skip)) continue;
+          if (existsSync(resolve(base, inner))) continue;
+          if (await removeOne(root, dest, path)) gone.push(path);
+        }
+      };
       for (const rel of paths) {
-        if (isSkipped(rel, skip)) continue;
+        if (isSkipped(rel, skip) || done.has(rel)) continue;
         if (needsBuild.some((rule) => (rule instanceof RegExp ? rule.test(rel) : rel === rule))) build = true;
-        if (await copyOne(root, dest, rel)) copied++;
-        else if (await removeOne(root, dest, rel)) gone.push(rel);
+        if (await copyOne(root, dest, rel)) {
+          note(rel);
+        } else if (await removeOne(root, dest, rel)) {
+          gone.push(rel);
+        } else {
+          await copyTree(rel);
+        }
       }
       const change = { copied, removedPaths: gone, paths, rebuild: build };
       onChange(change);
