@@ -40,16 +40,13 @@ test("the panel paints the read-only customer directory", async () => {
   assert.match(src, /customerRows\.map/);
 });
 
-test("a name-fallback customer row is tagged, and the copy says how to file it", async () => {
+test("a name-only customer row is tagged, and the copy says how to file it", async () => {
   const src = await readFile(new URL("../components/shop/orders-panel.tsx", import.meta.url), "utf8");
 
-  /* The tag hangs off the id the row already carries: no new snapshot field, so a
-     row is "filed" or "by name" for exactly the reason the model grouped it. */
-  const cell = src.match(/\{row\.customerId \?([\s\S]*?)\) : \(([\s\S]*?)\)\}/);
-  assert.ok(cell, "the customer name cell branches on customerId");
-  assert.doesNotMatch(cell[1], /by name/, "a filed row shows the id, not the tag");
-  assert.match(cell[2], /by name/);
-  assert.match(cell[2], /Pick the customer on one of this buyer's quotes to file it/);
+  /* One chip, filled from the id the row already carries: a filed row shows its
+     id, an unfiled one shows the tag, so no new snapshot field was needed. */
+  assert.match(src, /\{row\.customerId \|\| "by name"\}/);
+  assert.match(src, /Pick the customer on one of this buyer's quotes to file it/);
 
   /* And the line above the table says it too, for a reader who never hovers. */
   assert.match(src, /Pick the customer on a quote to file a .{1,3}by name.{1,3} row\./);

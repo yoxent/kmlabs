@@ -557,21 +557,21 @@ export function OrdersPanel() {
                     >
                       <td className="py-2">
                         <span className="font-medium">{row.name}</span>
-                        {row.customerId ? (
-                          <span className="ml-2 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
-                            {row.customerId}
-                          </span>
-                        ) : (
-                          /* No id means the row is a saved name, not a customer the
-                             shop filed. The tag says which, and its tip says how to
-                             fix it. */
-                          <span
-                            className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
-                            title="Pick the customer on one of this buyer's quotes to file it. Its quotes then count as one customer."
-                          >
-                            by name
-                          </span>
-                        )}
+                        {/* No id means a saved name, not a customer the shop filed;
+                            the tip says what fixes it. */}
+                        <span
+                          className={cn(
+                            "ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground",
+                            row.customerId ? "font-mono" : null,
+                          )}
+                          title={
+                            row.customerId
+                              ? undefined
+                              : "Pick the customer on one of this buyer's quotes to file it. Its quotes then count as one customer."
+                          }
+                        >
+                          {row.customerId || "by name"}
+                        </span>
                       </td>
                       <td className="py-2 text-right tabular-nums">{row.quoteCount}</td>
                       <td className="py-2 text-right font-medium tabular-nums">
