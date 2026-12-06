@@ -34,6 +34,10 @@ npm run db:copy   # read-only copy of the real record (optional, see below)
 npm run pg:dev    # PGlite on :3999, beside the normal dev server
 ```
 
+`npm run pg:dev -- 4000` runs the same shop on :4000 instead, in its own directory
+(`.pglite-dev/port-4000`) so it can run beside the one on :3999. Extra flags such
+as `--fresh` go after the port.
+
 Open http://localhost:3999 and unlock with the code `test`. Your normal
 `npm run dev` on :3000 keeps running untouched.
 
@@ -55,6 +59,26 @@ directory is needed because Next refuses a second dev server in the same project
 --port <n>       a different port
 --sync           copy the working tree in and regenerate, then exit
 ```
+
+To stop whatever is listening and start again on that port (the in-memory shop
+re-seeds from `test-data/shop-copy.json`):
+
+```powershell
+npm run pg:restart -- 4000
+npm run pg:kill -- 4000
+npm run pg:kill -- all
+npm run pg:list
+```
+
+`pg:list` prints each running PGlite shop as a port, a localhost URL, and the
+copy directory. `npm run dev` is not included.
+
+With no number, `pg:restart` restarts :3999 in `.pglite-dev/`. Any other port uses
+its own directory (`.pglite-dev/port-4000`) so it can run beside the one on :3999.
+`pg:kill` only stops the listener. It requires the port, so a bare
+`npm run pg:kill` cannot guess :3999 and take that server down. `pg:kill -- all`
+stops every shop `pg:list` shows (the e2e copy and other worktrees' shops too) and
+nothing else.
 
 ## Editing code while `pg:dev` is running
 
