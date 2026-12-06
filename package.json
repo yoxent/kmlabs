@@ -29,8 +29,6 @@
     "@base-ui/react": "^1.9.0",
     "@electric-sql/pglite": "^0.2.17",
     "@remixicon/react": "^4.9.0",
-    "@supabase/ssr": "^0.12.7",
-    "@supabase/supabase-js": "^2.119.0",
     "@tailwindcss/postcss": "^4.3.5",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",

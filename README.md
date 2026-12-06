@@ -358,7 +358,7 @@ node --test tests/shop-model.test.mjs   # one file, for a faster loop
 
 `npm run typecheck` is worth running first because it is the only check that
 covers the TypeScript half of the app — the API routes, `lib/auth.ts`,
-`lib/state.ts`, `proxy.ts` — which no unit test touches. It is clean today
+`lib/state.ts` — which no unit test touches. It is clean today
 and takes about a second, so a red result is a real finding rather than noise.
 
 Most of the suite is model and server logic, with `tests/shop-model.test.mjs`
