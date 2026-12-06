@@ -11,14 +11,15 @@
 
    So the refresh is automatic while the server runs. This module holds that
    logic without starting anything, so it can be exercised directly: that it
-   copies a changed file, that it never copies `.env.local`, and that it asks for
-   a rebuild only when a source of the generated files changed.
+   copies a changed file, that it never copies `.env.local`, that it asks for a
+   rebuild only when a source of the generated files changed, and that a file the
+   tree has deleted leaves the copy.
 
    Deliberately no dependency on Next, PGlite, or the prebuild script: the test
    drives this through its own two temporary directories. */
 
-import { watch } from "node:fs";
-import { cp, mkdir, stat } from "node:fs/promises";
+import { existsSync, watch } from "node:fs";
+import { cp, mkdir, readdir, rmdir, stat, unlink } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
 /* Never copied, whatever the caller passes in `dirs`. `.env.local` is first
@@ -46,10 +47,8 @@ function isSkipped(rel, skip) {
   });
 }
 
-/* Copies one file into the copy. A file that has been deleted in the working
-   tree is left alone rather than removed: the copy is a running server, and
-   deleting a module under it would break the page for no benefit. The next
-   `--sync` or `--fresh` settles deletions. */
+/* Copies one file into the copy, and says whether it did. A file the tree no
+   longer has is handled by `removeOne`, not here. */
 async function copyOne(root, dest, rel) {
   const from = resolve(root, rel);
   const to = resolve(dest, rel);
@@ -58,6 +57,98 @@ async function copyOne(root, dest, rel) {
   await mkdir(dirname(to), { recursive: true });
   await cp(from, to, { force: true });
   return true;
+}
+
+/* `fs.watch` reports a delete and an editor's atomic save the same way: a
+   `rename` event with the file briefly absent while it is rewritten through a
+   temp file. Acting on the event would delete a live module from the copy, so
+   the decision waits for the flush that follows the debounce — by then a save
+   has its file back, and only a real deletion is still missing. */
+async function removeOne(root, dest, rel) {
+  if (existsSync(resolve(root, rel))) return false;
+  const to = resolve(dest, rel);
+  if (!existsSync(to)) return false;
+  await unlink(to).catch(() => {});
+  return !existsSync(to);
+}
+
+/* Every file under `directory`, as paths relative to it. Symlinks are never
+   followed, which is what keeps the `node_modules` junction out of the walk. */
+async function listFiles(directory) {
+  const entries = await readdir(directory, { withFileTypes: true }).catch(() => []);
+  const out = [];
+  for (const entry of entries) {
+    if (entry.isSymbolicLink()) continue;
+    if (entry.isDirectory()) {
+      for (const rel of await listFiles(resolve(directory, entry.name))) out.push(entry.name + "/" + rel);
+    } else if (entry.isFile()) {
+      out.push(entry.name);
+    }
+  }
+  return out;
+}
+
+/* Removes directories a prune emptied, but never the mirrored ones themselves:
+   the next start copies into them again. */
+async function removeEmptyDirs(directory, isBase) {
+  const entries = await readdir(directory, { withFileTypes: true }).catch(() => null);
+  if (!entries) return;
+  for (const entry of entries) {
+    if (entry.isDirectory() && !entry.isSymbolicLink()) {
+      await removeEmptyDirs(resolve(directory, entry.name), false);
+    }
+  }
+  const left = await readdir(directory).catch(() => null);
+  if (isBase || !left || left.length) return;
+  await rmdir(directory).catch(() => {});
+}
+
+/* Removes files from the copy that the working tree no longer has.
+
+   Why: the copy is served by `next dev`, so a deleted route or middleware left
+   behind is still read. That is not hypothetical — a stale `proxy.ts` kept the
+   PGlite copy returning 500 for every page after the middleware was removed.
+   The watcher settles a deletion it sees (`removeOne`), but it only sees paths an
+   editor or a tool touched, and it never runs for `--sync` or for the copy a
+   fresh start adopts. This is the full reconcile of the same rule, run at
+   startup and by `--sync`, and the only path that also clears emptied
+   directories.
+
+   The skip list applies as it does to copying, `.env.local` included, so this
+   can never remove the copy's environment or an in-copy database. Returns the
+   paths removed, relative to the copy, for a caller to report. */
+export async function pruneCopy(options) {
+  const { root, dest, dirs = [], files = [], skip = DEFAULT_SKIP } = options;
+  const removed = [];
+
+  /* Only a path that is really gone is reported: a locked file on Windows fails
+     to unlink, and a caller that logged the attempt as a prune would lie. */
+  const drop = async (path) => {
+    const target = resolve(dest, path);
+    await unlink(target).catch(() => {});
+    if (!existsSync(target)) removed.push(path);
+  };
+
+  for (const name of dirs) {
+    const from = resolve(root, name);
+    for (const rel of await listFiles(resolve(dest, name))) {
+      const path = name + "/" + rel;
+      if (isSkipped(path, skip)) continue;
+      if (existsSync(resolve(from, rel))) continue;
+      await drop(path);
+    }
+  }
+
+  for (const name of files) {
+    if (isSkipped(name, skip)) continue;
+    if (existsSync(resolve(root, name)) || !existsSync(resolve(dest, name))) continue;
+    await drop(name);
+  }
+
+  if (removed.length) {
+    for (const name of dirs) await removeEmptyDirs(resolve(dest, name), true);
+  }
+  return removed;
 }
 
 /* Watches `dirs` under `root` and mirrors changed files into `dest`.
@@ -103,13 +194,16 @@ export function createSourceWatcher(options) {
     running = (async () => {
       let copied = 0;
       let build = false;
+      const gone = [];
       for (const rel of paths) {
         if (isSkipped(rel, skip)) continue;
         if (needsBuild.some((rule) => (rule instanceof RegExp ? rule.test(rel) : rel === rule))) build = true;
         if (await copyOne(root, dest, rel)) copied++;
+        else if (await removeOne(root, dest, rel)) gone.push(rel);
       }
-      onChange({ copied, paths, rebuild: build });
-      return { copied, paths, rebuild: build };
+      const change = { copied, removedPaths: gone, paths, rebuild: build };
+      onChange(change);
+      return change;
     })();
 
     try {

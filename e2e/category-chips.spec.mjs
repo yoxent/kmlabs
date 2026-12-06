@@ -50,10 +50,25 @@ function visibleCardIds(page) {
     .evaluateAll((cards) => cards.map((card) => card.getAttribute("data-product-card")));
 }
 
-async function serverState(page) {
+/* One GET of the record. `state` is what the panel shows; `revision` is the only
+   thing that moves when a save lands, so it is how "nothing was written" is said
+   from the browser. */
+async function serverRecord(page) {
   const reply = await page.request.get("/api/state");
-  const { state } = await reply.json();
-  return state || {};
+  const { state, revision } = await reply.json();
+  return { state: state || {}, revision };
+}
+
+/* A blur that commits would POST /api/state/write (the save endpoint; the poll
+   is a GET on /api/state/stamp). Watching requests catches the save as it is
+   dispatched, so a reply that arrives after the sample cannot hide it. */
+function stateWrites(page) {
+  const writes = [];
+  page.on("request", (request) => {
+    if (request.method() !== "POST") return;
+    if (new URL(request.url()).pathname === "/api/state/write") writes.push(request.url());
+  });
+  return writes;
 }
 
 test("a category is added, files a product, filters the list, renames and deletes", async ({ page }) => {
@@ -76,7 +91,7 @@ test("a category is added, files a product, filters the list, renames and delete
   let categoryId = "";
   await expect
     .poll(async () => {
-      categoryId = ((await serverState(page)).categories || []).find((c) => c.name === name)?.id || "";
+      categoryId = ((await serverRecord(page)).state.categories || []).find((c) => c.name === name)?.id || "";
       return categoryId;
     })
     .not.toBe("");
@@ -85,7 +100,7 @@ test("a category is added, files a product, filters the list, renames and delete
 
   /* A second add of the same label in another case is refused, and the panel
      says so instead of leaving the draft sitting there with no reason. */
-  const storedNames = ((await serverState(page)).categories || []).map((c) => c.name);
+  const storedNames = ((await serverRecord(page)).state.categories || []).map((c) => c.name);
   const refusal = manager.getByRole("alert");
   await draftBox.fill(name.toLowerCase());
   await manager.getByRole("button", { name: "Add", exact: true }).click();
@@ -95,7 +110,7 @@ test("a category is added, files a product, filters the list, renames and delete
   /* The stored list is the proof: a refusal that still committed would show up
      here as a second row whatever the panel painted. */
   await expect
-    .poll(async () => ((await serverState(page)).categories || []).map((c) => c.name))
+    .poll(async () => ((await serverRecord(page)).state.categories || []).map((c) => c.name))
     .toEqual(storedNames);
   await draftBox.fill("");
   await expect(refusal, "typing again clears the refusal").toHaveCount(0);
@@ -110,7 +125,7 @@ test("a category is added, files a product, filters the list, renames and delete
 
   await expect(chip(page, categoryId)).toHaveText(`${name} 1`);
   await expect
-    .poll(async () => (await serverState(page)).products?.find((p) => p.id === cardId)?.categoryId)
+    .poll(async () => (await serverRecord(page)).state.products?.find((p) => p.id === cardId)?.categoryId)
     .toBe(categoryId);
 
   /* --- the chip filters ------------------------------------------------- */
@@ -133,7 +148,7 @@ test("a category is added, files a product, filters the list, renames and delete
   await expect(chip(page, categoryId), "the count survives the rename").toHaveText(`${renamed} 1`);
   await expect
     .poll(async () =>
-      ((await serverState(page)).categories || []).some((c) => c.id === categoryId && c.name === renamed),
+      ((await serverRecord(page)).state.categories || []).some((c) => c.id === categoryId && c.name === renamed),
     )
     .toBe(true);
 
@@ -142,8 +157,27 @@ test("a category is added, files a product, filters the list, renames and delete
   await reloadProducts(page);
   await expect(chip(page, categoryId)).toHaveText(`${renamed} 1`);
   await expect
-    .poll(async () => (await serverState(page)).products?.find((p) => p.id === cardId)?.categoryId)
+    .poll(async () => (await serverRecord(page)).state.products?.find((p) => p.id === cardId)?.categoryId)
     .toBe(categoryId);
+
+  /* --- an unchanged name writes nothing --------------------------------- */
+  await openManager(page);
+  const quietRow = page.locator(`li[data-category-row="${categoryId}"]`);
+  const quietBox = quietRow.getByRole("textbox", { name: "Category name" });
+  await quietBox.click();
+  const revisionBefore = (await serverRecord(page)).revision;
+  /* Count the writes, not only the revision: a save the blur starts is dispatched
+     before its reply moves the revision, so a slow reply would otherwise land
+     after the sample and pass. */
+  const writes = stateWrites(page);
+  await quietBox.blur();
+  /* No wait proves an absence, only samples one. This is long enough for a save to
+     be dispatched and answered on a busy machine; the request count is what a slow
+     reply cannot hide behind. */
+  await page.waitForTimeout(3000);
+  expect(writes, "a blur with no edit must not post a save").toEqual([]);
+  expect((await serverRecord(page)).revision, "a blur with no edit must not commit").toBe(revisionBefore);
+  await expect(chip(page, categoryId), "and the chip is untouched").toHaveText(`${renamed} 1`);
 
   /* Deleted while its own chip is the filter: the blob no longer clears the
      filter, so the view must clamp the dead id and show the whole catalog. */
@@ -162,10 +196,10 @@ test("a category is added, files a product, filters the list, renames and delete
     .poll(() => visibleCardIds(page), { message: "a deleted filter shows the whole catalog" })
     .toEqual(allIds);
   await expect
-    .poll(async () => ((await serverState(page)).categories || []).some((c) => c.id === categoryId))
+    .poll(async () => ((await serverRecord(page)).state.categories || []).some((c) => c.id === categoryId))
     .toBe(false);
   await expect
-    .poll(async () => (await serverState(page)).products?.find((p) => p.id === cardId)?.categoryId)
+    .poll(async () => (await serverRecord(page)).state.products?.find((p) => p.id === cardId)?.categoryId)
     .toBe("");
 
   /* The product is still there, unfiled: that is the whole point of the rule. */

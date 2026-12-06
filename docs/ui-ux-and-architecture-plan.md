@@ -155,4 +155,4 @@ in the browser, and `presentation-state` sits between them.
 
 ## Tooling
 
-`pg:dev` mirrors tree → `.pglite-dev` (`source-watch.mjs`); skips `.env.local`; never deletes. Copy alone insufficient — `buildApp()` regenerates CSS/JS/markup.
+`pg:dev` mirrors tree → `.pglite-dev` (`source-watch.mjs`); skips `.env.local`; the watcher mirrors deletions too, decided at flush (after the debounce) so an editor's atomic save cannot delete a live module, and every start and `--sync` run `pruneCopy` as the backstop (a stale proxy.ts in the copy returned 500 for every page). Copy alone insufficient — `buildApp()` regenerates CSS/JS/markup.

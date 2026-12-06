@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
 import { PREBUILD_INPUTS, PREBUILD_MODULES, deployConfigErrors } from "../scripts/prebuild.mjs";
 
 /* Prebuild reads a set of modules and writes each one into `public/`. Two watch
@@ -112,4 +113,23 @@ test("a Preview build needs no database, a Production build still does", () => {
     "postgres://example/db",
   );
   assert.deepEqual(configured, [], "a configured Production deploy goes on");
+});
+
+/* The decision above is a predicate; this is the exit path it feeds. Nothing
+   covered that until now — the imported function can be right while the script
+   prints the errors and carries on. Spawned with a Production env and no
+   database, the guard stops before `buildApp`, so this run writes nothing. */
+test("a Production build with no database exits 1 and names POSTGRES_URL", () => {
+  const env = { ...process.env, VERCEL: "1", VERCEL_ENV: "production" };
+  for (const name of ["POSTGRES_URL", "POSTGRES_PRISMA_URL", "DATABASE_URL", "KMLABS_ACCESS_CODE"]) {
+    delete env[name];
+  }
+  const run = spawnSync(process.execPath, ["scripts/prebuild.mjs"], {
+    cwd: process.cwd(),
+    env,
+    encoding: "utf8",
+  });
+  assert.equal(run.status, 1, "a Production deploy without a database must not build");
+  assert.match(run.stderr, /prebuild: POSTGRES_URL is required on Vercel/, "it names the missing variable");
+  assert.doesNotMatch(run.stdout, /prebuild: ok/, "it stops before writing the generated files");
 });

@@ -71,7 +71,14 @@ The watcher prints one line per batch it copies:
 ```
   ↻ lib/state.ts
   ↻ webapp/index.html → rebuilt the copy
+  - lib/proxy.ts removed from the copy
 ```
+
+A deletion reaches the copy as well, but the decision is taken after the debounce
+rather than on the event: `fs.watch` reports a delete and an editor's atomic save
+(a temp file renamed over the target) the same way, and deleting a live module
+for the half-second a save takes is how a page breaks for no reason. By flush
+time the save has its file back; a real deletion is still missing.
 
 It is `scripts/source-watch.mjs`, tested in `tests/source-watch.test.mjs`. Its
 skip list is the safety property, not a convenience: `.env.local`, `.env`,
@@ -83,9 +90,11 @@ caller passes in.
 **`npm run pg:sync` is still there** for the cases the watcher does not cover:
 
 - no server is running (a one-off refresh)
-- **a file was deleted** — the watcher copies changes but never removes, because
-  deleting a module under a live server breaks the page for no benefit. A sync or
-  `--fresh` settles deletions.
+- **a file was deleted and no server was running**, or it was deleted from
+  `public/` or `scripts/` — the watcher only follows the directories it copies,
+  and those two are refreshed at the next start. Every start and every `--sync`
+  prunes files the tree no longer has (and says which), which is also the
+  backstop for a copy that outlived the watcher.
 - the watcher could not start (a filesystem without recursive `watch` support)
 
 Prefer either over starting a second copy on another port, which rebuilds the
