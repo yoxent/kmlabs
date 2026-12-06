@@ -1,5 +1,6 @@
 ﻿import test from "node:test";
 import assert from "node:assert/strict";
+import { SOCIAL_PLATFORMS } from "../lib/quotation-social.mjs";
 import {
   deriveRates,
   filamentsFromInputs,
@@ -4410,6 +4411,10 @@ test("a buyer name normalizes to one fallback key", () => {
   assert.equal(normalizeBuyerName("  Kristelle   SUMBILON "), "kristelle sumbilon");
   assert.equal(normalizeBuyerName("Kristelle-Sumbilon"), "kristelle sumbilon");
   assert.equal(normalizeBuyerName("José D'Angelo-Reyes"), "jose d angelo reyes");
+  /* Letters outside ASCII are names, not punctuation: an ASCII-only strip would
+     turn every such customer into the one empty key and merge them all. */
+  assert.equal(normalizeBuyerName("张 伟"), "张 伟");
+  assert.equal(normalizeBuyerName("Ñoño Peña"), "nono pena");
   assert.equal(normalizeBuyerName("———"), "");
   assert.equal(normalizeBuyerName(null), "");
 });
@@ -4499,6 +4504,9 @@ test("a legacy single social handle still reaches a customer row", () => {
     { id: "q1", buyer: "Lance", socialHandle: "lance.old", savedAt: "2026-12-01" },
   ]);
   assert.deepEqual(groups[0].socials, [{ platform: "Facebook", handle: "lance.old" }]);
+  /* The local reader cannot import the platform list, so this is what keeps the
+     one hardcoded default from drifting away from it. */
+  assert.equal(groups[0].socials[0].platform, SOCIAL_PLATFORMS[0]);
 });
 
 test("a practice quote is not a customer", () => {
