@@ -49,6 +49,23 @@ type OrdersEmpty =
   | { kind: "no-match"; search: string; totalQuotes: number; hiddenCount?: number }
   | { kind: "no-open" };
 
+type CustomerRow = {
+  key: string;
+  customerId: string;
+  name: string;
+  quoteCount: number;
+  valueLabel: string;
+  lastQuoteLabel: string;
+  contactLabel: string;
+  addressLabel: string;
+  social: SocialRow[];
+};
+
+type CustomersBlock = {
+  empty: { kind: "none" } | { kind: "no-match"; search: string } | null;
+  rows: CustomerRow[];
+};
+
 export type OrdersSnapshot = {
   summary: {
     count: number;
@@ -67,6 +84,7 @@ export type OrdersSnapshot = {
     profitLabel: string;
     profitIsLoss: boolean;
   };
+  mode?: "quotes" | "customers";
   toolbar: {
     search: string;
     showCompleted: boolean;
@@ -75,6 +93,9 @@ export type OrdersSnapshot = {
   };
   empty: OrdersEmpty | null;
   rows: OrderRow[];
+  /* Absent on a snapshot built by an older blob; the mode segment stays hidden
+     until a rebuilt one arrives. */
+  customers?: CustomersBlock | null;
   hiddenCompletedCount: number;
 };
 
@@ -286,6 +307,26 @@ function EmptyState({
   return null;
 }
 
+function CustomersEmptyState({
+  empty,
+}: {
+  empty: { kind: "none" } | { kind: "no-match"; search: string };
+}) {
+  const miss = empty.kind === "no-match" ? empty : null;
+  return (
+    <div className="rounded-xl border border-dashed border-border bg-muted/30 px-6 py-12 text-center">
+      <div className="text-lg font-semibold">
+        {miss ? "No customers match" : "No customers yet"}
+      </div>
+      <p className="mt-2 text-sm text-muted-foreground">
+        {miss
+          ? `No saved customer matches “${miss.search}”. Clear it to see them all.`
+          : "Save a quote with a buyer name and it will appear here."}
+      </p>
+    </div>
+  );
+}
+
 /** Presentational Orders tab; snapshot and intents come from the shop bridge. */
 export function OrdersPanel() {
   const snap = useOrdersSnapshot();
@@ -308,9 +349,12 @@ export function OrdersPanel() {
   };
 
   const showTable = snap.rows.length > 0;
+  const customers = snap.customers ?? null;
+  const mode = customers && snap.mode === "customers" ? "customers" : "quotes";
+  const customerRows = customers?.rows ?? [];
 
   return (
-    <div className="flex min-w-0 flex-col gap-4" data-orders-panel>
+    <div className="flex min-w-0 flex-col gap-4" data-orders-panel data-orders-mode={mode}>
       <div className="grid gap-3 lg:grid-cols-2">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <MetricCard
@@ -387,13 +431,45 @@ export function OrdersPanel() {
 
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold tracking-tight">Orders</h2>
+          <h2 className="text-lg font-semibold tracking-tight">
+            {mode === "customers" ? "Customers" : "Orders"}
+          </h2>
           <p className="text-sm text-muted-foreground">
-            Saved quotations, earliest quote date first. Load one to reopen it in the
-            Quotation tab.
+            {mode === "customers"
+              ? "One row per buyer: filed under the customer the shop picked, else the saved name."
+              : "Saved quotations, earliest quote date first. Load one to reopen it in the Quotation tab."}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {customers ? (
+            <div
+              className="inline-flex rounded-4xl border border-border p-0.5"
+              role="group"
+              aria-label="Orders or customers"
+            >
+              <Button
+                type="button"
+                size="sm"
+                variant={mode === "quotes" ? "secondary" : "ghost"}
+                aria-pressed={mode === "quotes"}
+                onClick={() => orders?.setMode("quotes")}
+              >
+                Orders
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={mode === "customers" ? "secondary" : "ghost"}
+                aria-pressed={mode === "customers"}
+                onClick={() => orders?.setMode("customers")}
+              >
+                Customers
+              </Button>
+            </div>
+          ) : null}
+          {/* A directory of buyers is not workflow, so the completed filter only
+              belongs to the quote list. */}
+          {mode === "quotes" ? (
           <div
             className="inline-flex rounded-4xl border border-border p-0.5"
             role="group"
@@ -418,11 +494,16 @@ export function OrdersPanel() {
               Hide completed
             </Button>
           </div>
+          ) : null}
           <Input
             type="search"
             className="w-full min-w-[12rem] md:w-64"
-            placeholder="Search buyer, number, or contact"
-            aria-label="Search orders"
+            placeholder={
+              mode === "customers"
+                ? "Search name, contact, or social"
+                : "Search buyer, number, or contact"
+            }
+            aria-label={mode === "customers" ? "Search customers" : "Search orders"}
             value={snap.toolbar.search}
             onChange={(e) => orders?.setSearch(e.target.value)}
           />
@@ -432,7 +513,65 @@ export function OrdersPanel() {
         </div>
       </div>
 
-      {showTable ? (
+      {mode === "customers" ? (
+        customerRows.length > 0 ? (
+          <div className="flex flex-col gap-2">
+            <div className="overflow-x-auto rounded-xl border border-border">
+              <table className="w-full min-w-[40rem] border-collapse text-sm [&_th]:px-2.5 [&_td]:px-2.5">
+                <thead>
+                  <tr className="border-b border-border bg-muted/40 text-left text-xs font-semibold text-muted-foreground">
+                    <th className="py-2">Customer</th>
+                    <th className="py-2 text-right">Quotes</th>
+                    <th className="py-2 text-right">Value</th>
+                    <th className="hidden py-2 md:table-cell">Last quote</th>
+                    <th className="hidden py-2 lg:table-cell">Contact</th>
+                    <th
+                      className="hidden w-px whitespace-nowrap py-2 text-center lg:table-cell"
+                      aria-label="Social platform"
+                    >
+                      <RiShareLine className="mx-auto size-3.5" aria-hidden />
+                    </th>
+                    <th className="hidden py-2 xl:table-cell">Address</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {customerRows.map((row) => (
+                    <tr
+                      key={row.key}
+                      data-customer={row.key}
+                      className="border-b border-border/70 last:border-b-0"
+                    >
+                      <td className="py-2">
+                        <span className="font-medium">{row.name}</span>
+                        {row.customerId ? (
+                          <span className="ml-2 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                            {row.customerId}
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="py-2 text-right tabular-nums">{row.quoteCount}</td>
+                      <td className="py-2 text-right font-medium tabular-nums">
+                        {row.valueLabel}
+                      </td>
+                      <td className="hidden py-2 md:table-cell">{row.lastQuoteLabel}</td>
+                      <td className="hidden py-2 lg:table-cell">{row.contactLabel}</td>
+                      <td className="hidden w-px whitespace-nowrap py-2 text-center lg:table-cell">
+                        <SocialCell social={row.social} />
+                      </td>
+                      <td className="hidden py-2 xl:table-cell">{row.addressLabel}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-right text-xs text-muted-foreground">
+              Test quotes are left out.
+            </p>
+          </div>
+        ) : customers?.empty ? (
+          <CustomersEmptyState empty={customers.empty} />
+        ) : null
+      ) : showTable ? (
         <div className="overflow-x-auto rounded-xl border border-border">
           <table className="w-full min-w-[48rem] border-collapse text-sm [&_th]:px-2.5 [&_td]:px-2.5 [&_th.col-social]:pl-8 [&_th.col-social]:pr-3 [&_td.col-social]:pl-8 [&_td.col-social]:pr-3">
             <thead>
@@ -582,7 +721,7 @@ export function OrdersPanel() {
         />
       ) : null}
 
-      {snap.hiddenCompletedCount > 0 && showTable ? (
+      {mode === "quotes" && snap.hiddenCompletedCount > 0 && showTable ? (
         <p className="text-right text-xs text-muted-foreground" aria-live="polite">
           {snap.hiddenCompletedCount === 1
             ? "1 finished order hidden"

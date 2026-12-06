@@ -70,6 +70,7 @@ test("empty book → empty.kind none and no rows", () => {
   assert.equal(snap.rows.length, 0);
   assert.equal(snap.summary.count, 0);
   assert.equal(snap.month, null);
+  assert.equal(snap.mode, "quotes");
 });
 
 test("one open quote → one row, summary labels, empty null", () => {
@@ -131,6 +132,116 @@ test("month book with DP-paid stamps → options and selectedKey", () => {
   assert.ok(snap.month.options.length > 0);
   assert.equal(snap.month.selectedKey, "2025-11");
   assert.equal(snap.month.count, 1);
+});
+
+function customerQuote(id, buyer, extra) {
+  return { ...openQuote(id, buyer), ...extra };
+}
+
+test("the directory lists one row per customer and leaves the test quote out", () => {
+  const ui = createUi();
+  const snap = ordersView(
+    {
+      quotes: [
+        customerQuote("q-name", "Ada Lovelace", { contact: "09171234567" }),
+        customerQuote("q-id", "Ada L.", { customerId: "c-11111111" }),
+        customerQuote("q-test", "Xent Testing", { isTest: true, number: "KT00001" }),
+      ],
+      current: null,
+      inputs: { filaments: [PLA] },
+    },
+    ui,
+    baseOpts(),
+  );
+  assert.equal(snap.mode, "quotes");
+  assert.equal(snap.customers.rows.length, 2);
+  assert.equal(snap.customers.empty, null);
+  const byId = snap.customers.rows.find((r) => r.customerId === "c-11111111");
+  assert.equal(byId.name, "Ada L.");
+  assert.equal(byId.quoteCount, 1);
+  assert.equal(byId.valueLabel, "\u20b1100.00");
+  assert.equal(byId.lastQuoteLabel, "1 Dec 2025");
+  const byName = snap.customers.rows.find((r) => r.customerId === "");
+  assert.equal(byName.name, "Ada Lovelace");
+  assert.equal(byName.contactLabel, "09171234567");
+  assert.equal(byName.addressLabel, "\u2014");
+  assert.ok(snap.customers.rows.every((r) => r.name !== "Xent Testing"));
+  /* Read-only at the model too: a directory row carries no quote id, so the
+     panel has nothing to hand Load or Delete. */
+  assert.ok(snap.customers.rows.every((r) => !("id" in r)));
+});
+
+test("two quotes under one id are one directory row, and their value adds up", () => {
+  const ui = createUi();
+  const snap = ordersView(
+    {
+      quotes: [
+        customerQuote("q1", "Kristelle", { customerId: "c-22222222" }),
+        customerQuote("q2", "KRISTELLE SUMBILON", { customerId: "c-22222222", date: "2025-12-04" }),
+      ],
+      current: null,
+      inputs: { filaments: [PLA] },
+    },
+    ui,
+    baseOpts(),
+  );
+  assert.equal(snap.customers.rows.length, 1);
+  assert.equal(snap.customers.rows[0].quoteCount, 2);
+  assert.equal(snap.customers.rows[0].valueLabel, "\u20b1200.00");
+  assert.equal(snap.customers.rows[0].lastQuoteLabel, "4 Dec 2025");
+});
+
+test("a blank buyer still gets its own row rather than merging", () => {
+  const ui = createUi();
+  const snap = ordersView(
+    { quotes: [{ ...openQuote("q-blank"), buyer: "" }], current: null, inputs: { filaments: [PLA] } },
+    ui,
+    baseOpts(),
+  );
+  assert.equal(snap.customers.rows.length, 1);
+  assert.equal(snap.customers.rows[0].name, "\u2014");
+});
+
+test("customer search reads the name, the number and a handle, and explains a miss", () => {
+  const ui = createUi();
+  const quotes = [
+    customerQuote("q-ada", "Ada Lovelace", { contact: "09171234567" }),
+    customerQuote("q-lance", "Lance", { socials: [{ platform: "Instagram", handle: "lance.makes" }] }),
+  ];
+  const state = { quotes, current: null, inputs: { filaments: [PLA] } };
+
+  ui.custSearch = "ADA";
+  assert.deepEqual(ordersView(state, ui, baseOpts()).customers.rows.map((r) => r.name), ["Ada Lovelace"]);
+
+  ui.custSearch = "0917";
+  assert.deepEqual(ordersView(state, ui, baseOpts()).customers.rows.map((r) => r.name), ["Ada Lovelace"]);
+
+  ui.custSearch = "lance.makes";
+  assert.deepEqual(ordersView(state, ui, baseOpts()).customers.rows.map((r) => r.name), ["Lance"]);
+
+  ui.custSearch = "nobody";
+  const miss = ordersView(state, ui, baseOpts());
+  assert.equal(miss.customers.rows.length, 0);
+  assert.equal(miss.customers.empty.kind, "no-match");
+  assert.equal(miss.customers.empty.search, "nobody");
+  assert.equal(miss.toolbar.search, "nobody");
+  assert.equal("toolbar" in miss.customers, false);
+});
+
+test("an empty book has no customers to show", () => {
+  const ui = createUi();
+  const snap = ordersView({ quotes: [], current: null, inputs: { filaments: [PLA] } }, ui, baseOpts());
+  assert.equal(snap.customers.rows.length, 0);
+  assert.equal(snap.customers.empty.kind, "none");
+});
+
+test("the snapshot reports the mode the shop picked", () => {
+  const ui = createUi();
+  const state = { quotes: [openQuote("q1", "Ada")], current: null, inputs: { filaments: [PLA] } };
+  ui.custMode = "customers";
+  assert.equal(ordersView(state, ui, baseOpts()).mode, "customers");
+  ui.custMode = "nonsense";
+  assert.equal(ordersView(state, ui, baseOpts()).mode, "quotes");
 });
 
 test("view-orders takes its status tone from status-tone", async () => {

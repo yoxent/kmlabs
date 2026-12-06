@@ -17,6 +17,7 @@ export type KmlabsShopBridge = {
   getView: (sectionId: string) => unknown | null;
   subscribeView: (sectionId: string, listener: (snap: unknown) => void) => () => void;
   orders: {
+    setMode: (mode: "quotes" | "customers") => void;
     setSearch: (text: string) => void;
     setSort: (key: string) => void;
     setShowCompleted: (on: boolean) => void;

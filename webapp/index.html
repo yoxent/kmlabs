@@ -7105,6 +7105,12 @@
       };
     },
     orders: {
+      /* Which table the Orders tab shows. Presentation state only: the directory
+         reads the same quotes, so nothing is stored for it. */
+      setMode: function (mode) {
+        ui.custMode = mode === "customers" ? "customers" : "quotes";
+        renderOrders();
+      },
       setSearch: function (text) {
         ui.custSearch = String(text || "");
         renderOrders();

@@ -18,6 +18,7 @@ test("blob bridge exposes orders actions", async () => {
   assert.match(html, /setSort:/);
   assert.match(html, /setShowCompleted:/);
   assert.match(html, /setMonth:/);
+  assert.match(html, /setMode:/);
   assert.match(html, /openDemand:/);
   assert.match(html, /openCost:/);
 });
@@ -28,6 +29,15 @@ test("KmlabsShopBridge types include orders view channel", async () => {
   assert.match(src, /subscribeView/);
   assert.match(src, /orders:\s*\{/);
   assert.match(src, /setSearch/);
+  assert.match(src, /setMode/);
+});
+
+test("the panel paints the read-only customer directory", async () => {
+  const src = await readFile(new URL("../components/shop/orders-panel.tsx", import.meta.url), "utf8");
+  assert.match(src, /data-orders-mode/);
+  assert.match(src, /setMode\("customers"\)/);
+  assert.match(src, /customers\?\.empty/);
+  assert.match(src, /customerRows\.map/);
 });
 
 test("orders vanilla surface wrapper and react peel CSS", async () => {

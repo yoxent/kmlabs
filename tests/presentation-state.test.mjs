@@ -27,6 +27,7 @@ test("createUi returns the shop presentation defaults", () => {
   assert.equal(ui.custSort, "date-asc");
   assert.equal(ui.custShowCompleted, false);
   assert.equal(ui.custDpMonthKey, "");
+  assert.equal(ui.custMode, "quotes");
   assert.equal(ui.prodView, "waiting");
   assert.equal(ui.prodGroup, "owner");
   assert.equal(ui.prodShowCompleted, true);

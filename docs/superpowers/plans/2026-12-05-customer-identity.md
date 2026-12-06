@@ -184,7 +184,9 @@ the `customerId` field.
 ## Slice 4 — customer directory (read-only, inside Orders)
 
 Sliced 2026-12-06, before any code. The first real consumer of
-`customerGroups`.
+`customerGroups`. Built the same day as written: `lib/view-orders.mjs` builds
+the `customers` block, `orders-panel.tsx` paints it and the mode segment,
+`ui.custMode` and `orders.setMode` carry the mode.
 
 ### Where it lives
 
@@ -243,8 +245,9 @@ filter.
 ### Smallest first slice (read-only)
 
 1. `lib/view-orders.mjs` — internal `buildCustomers(state, ui)` returning
-   `{ toolbar: { search }, empty, rows }`, added to the `ordersView` snapshot as
-   `customers`. Row: `{ key, customerId, name, quoteCount, valueLabel,
+   `{ empty, rows }`, added to the `ordersView` snapshot as `customers`, with the
+   mode at the snapshot root (`mode: "quotes" | "customers"`) rather than inside
+   `toolbar`, which is the quote list's own controls. Row: `{ key, customerId, name, quoteCount, valueLabel,
    lastQuoteLabel, contactLabel, addressLabel, social }`, drawn from one
    `customerGroups(state.quotes)` call, no re-sorting (the group order is
    already the name order). No sort headers, no per-row actions, no editing.
