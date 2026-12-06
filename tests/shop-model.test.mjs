@@ -180,6 +180,9 @@ import {
   collapseCategories,
   normalizeCategories,
   mergeCategories,
+  addCategory,
+  renameCategory,
+  removeCategory,
   categoryChips,
   newCategoryId,
   isCategoryId,
@@ -5499,6 +5502,62 @@ test("a case variant never makes a second chip, and its products count on the su
     [{ id: "p1", categoryId: second }, { id: "p2", categoryId: first }],
   );
   assert.deepEqual(chips, [{ id: first, name: "Home", count: 2 }]);
+});
+
+test("a category add refuses a name the list already holds, in any case", () => {
+  const home = newCategoryId();
+  const list = [{ id: home, name: "Home" }];
+  assert.equal(addCategory(list, " home ", "cat0000abcd"), null, "one label, one chip");
+  assert.equal(addCategory(list, "   ", "cat0000abcd"), null, "a blank name adds nothing");
+  assert.equal(addCategory(list, "Planters", home), null, "a mint that collides on id adds nothing");
+  assert.deepEqual(
+    addCategory(list, " Planters ", "cat0000beef"),
+    [{ id: home, name: "Home" }, { id: "cat0000beef", name: "Planters" }],
+    "a new label is trimmed and appended",
+  );
+  assert.equal(isCategoryId(addCategory([], "Plants").at(-1).id), true, "no id given means a fresh one");
+});
+
+test("a rename keeps the id, so filed products stay filed", () => {
+  const home = newCategoryId();
+  const planters = newCategoryId();
+  const list = [{ id: home, name: "Home" }, { id: planters, name: "Planters" }];
+  const products = [{ id: "p1", categoryId: home }];
+  assert.deepEqual(
+    renameCategory(list, home, "Home Decor"),
+    [{ id: home, name: "Home Decor" }, { id: planters, name: "Planters" }],
+    "the id survives the label change",
+  );
+  assert.equal(products[0].categoryId, home, "filing is an id, so a rename cannot move it");
+  assert.deepEqual(
+    categoryChips(renameCategory(list, home, "Home Decor"), products),
+    [{ id: home, name: "Home Decor", count: 1 }, { id: planters, name: "Planters", count: 0 }],
+    "the card still counts under the new label",
+  );
+  assert.equal(renameCategory(list, home, "planters"), null, "a name another category holds is refused");
+  assert.equal(renameCategory(list, "cat0000dead", "Anything"), null, "an unknown id renames nothing");
+  assert.equal(renameCategory(list, planters, "  "), null, "a blank name renames nothing");
+});
+
+test("deleting a category unfiles its products and leaves the rest filed", () => {
+  const home = newCategoryId();
+  const planters = newCategoryId();
+  const products = [
+    { id: "p1", categoryId: home },
+    { id: "p2", categoryId: planters },
+    { id: "p3", categoryId: home },
+    { id: "p4", categoryId: "" },
+  ];
+  const next = removeCategory([{ id: home, name: "Home" }, { id: planters, name: "Planters" }], home, products);
+  assert.deepEqual(next, [{ id: planters, name: "Planters" }]);
+  assert.deepEqual(
+    products.map((p) => p.categoryId),
+    ["", planters, "", ""],
+    "an id no chip can show would otherwise stay on the product",
+  );
+  assert.equal(removeCategory([{ id: home, name: "Home" }], planters, products), null,
+    "an id the list does not hold deletes nothing");
+  assert.equal(products[1].categoryId, planters, "and unfiles nothing on the way out");
 });
 
 test("a list the save sends wins, and a page that sends none keeps the stored one", () => {

@@ -10525,50 +10525,34 @@
 
   /* ---------------- categories ---------------- */
 
-  /* The shop's list is stored, not derived from the products: adding, renaming
-     and removing are whole-list writes through commit(), and the server keeps a
-     list the save sends, so a removal sticks on the next reload. */
-  function categoryWords() {
-    return normalizeCategories(state.categories);
-  }
-
+  /* The shop's list is stored, not derived from the products. The rules live in
+     shop-model (`addCategory` / `renameCategory` / `removeCategory`): they refuse
+     a duplicate name, keep the id on rename and unfile a deleted category's
+     products. Each write is a whole-list commit(), and the server keeps a list the
+     save sends, so a removal sticks on the next reload. */
   function addCategoryFromUi(name) {
-    var label = normalizeCategory(name);
-    if (!label) return false;
-    var list = categoryWords();
-    var lower = label.toLowerCase();
-    if (list.some(function (c) { return c.name.toLowerCase() === lower; })) return false;
-    state.categories = list.concat([{ id: newCategoryId(), name: label }]);
+    var next = addCategory(state.categories, name);
+    if (!next) return false;
+    state.categories = next;
     commit();
     renderProducts(tabRates());
     return true;
   }
 
   function renameCategoryFromUi(id, name) {
-    var label = normalizeCategory(name);
-    if (!label) return false;
-    var list = categoryWords();
-    var lower = label.toLowerCase();
-    if (!list.some(function (c) { return c.id === id; })) return false;
-    if (list.some(function (c) { return c.id !== id && c.name.toLowerCase() === lower; })) return false;
-    state.categories = list.map(function (c) {
-      return c.id === id ? { id: c.id, name: label } : c;
-    });
+    var next = renameCategory(state.categories, id, name);
+    if (!next) return false;
+    state.categories = next;
     commit();
     renderProducts(tabRates());
     return true;
   }
 
   function removeCategoryFromUi(id) {
-    var list = categoryWords();
-    var next = list.filter(function (c) { return c.id !== id; });
-    if (next.length === list.length) return false;
+    var next = removeCategory(state.categories, id, state.products || []);
+    if (!next) return false;
     state.categories = next;
-    /* Its products are unfiled in the same write, or they would keep an id no
-       chip can show; a filter pointing at it goes back to the whole list. */
-    (state.products || []).forEach(function (p) {
-      if (p && p.categoryId === id) p.categoryId = "";
-    });
+    /* A filter pointing at the deleted chip goes back to the whole list. */
     if (ui.productCategory === id) ui.productCategory = "";
     commit();
     renderProducts(tabRates());

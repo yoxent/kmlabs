@@ -61,8 +61,17 @@ test("the blob stores the category list and files products by id", async () => {
   assert.match(html, /function addCategoryFromUi/);
   assert.match(html, /function renameCategoryFromUi/);
   assert.match(html, /function removeCategoryFromUi/);
-  /* Deleting a category unfiles its products in the same write. */
-  assert.match(html, /if \(p && p\.categoryId === id\) p\.categoryId = ""/);
+  /* The list rules are the model's, pure and unit-tested: refuse a duplicate
+     name, keep the id on rename, and unfile a deleted category's products. The
+     blob only commits, renders and clears its filter. */
+  const model = await readFile(new URL("../lib/shop-model.mjs", import.meta.url), "utf8");
+  assert.match(model, /export function addCategory\(/);
+  assert.match(model, /export function renameCategory\(/);
+  assert.match(model, /export function removeCategory\(/);
+  assert.match(model, /if \(p && p\.categoryId === id\) p\.categoryId = ""/);
+  assert.match(html, /var next = addCategory\(state\.categories, name\)/);
+  assert.match(html, /var next = renameCategory\(state\.categories, id, name\)/);
+  assert.match(html, /var next = removeCategory\(state\.categories, id, state\.products \|\| \[\]\)/);
   assert.match(html, /bits\[2\] === "categoryId"/);
   assert.match(html, /filterCategory: function \(id\)/);
   assert.match(html, /ui\.productCategory = isCategoryId\(id\)/);
