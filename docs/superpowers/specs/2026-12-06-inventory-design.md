@@ -116,3 +116,31 @@ Nothing else is open for the owner. Open for the build, not the owner: G10 (qty 
 - CSV import/export (Orbyn's are mock).
 - Reprint / waste tracking beyond the override.
 - Backfilling any past production.
+
+---
+
+## 9. Punchlist (before build)
+
+Owner decisions from 2026-12-07 are recorded here. Sections 1-8 above are not yet rewritten to match; the items below say what to change.
+
+**Settled by the owner (2026-12-07)**
+- [ ] §4 data model: drop the stored `items` list. A row is a spool color that has at least one receive or count movement (tracked rows, plan D1). Receive picks only from library colors.
+- [ ] §4 units: grams everywhere, integer (D2). Replace the kg wording.
+- [ ] §5 and §1: Inventory is a nested sidebar parent with two children. Overview at `/inventory` shows the high-level tiles, the weight table, Receive, Adjust and the threshold. History at `/inventory/history` shows every movement with filters (D3, D11).
+- [ ] Brand is out of v1 (D12). Do not add a brand field, column or filter now. Revisit in a later version.
+- [ ] §8: delete "reprint / waste tracking beyond the override". The override was removed in revision 3.
+- [ ] §6: replace "Nothing else is open for the owner" with the open items below.
+
+**Still to verify in the build (plan Task 0 and section 1)**
+- [ ] Tick then untick a piece on a completed order: does Production refuse it? If it does not, a completed order must not write movements (D6).
+- [ ] A tick on a saved quote that meets a 409 conflict: do the tick and its movement stay together? (D7)
+- [ ] For each quote in the e2e copy, the grams from the resolver equal the quote's own grams. Run this before any code writes movements.
+- [ ] A piece's join key is its requirement id, and `colorId` must reach the piece builder. The read-only findings are in the plan, section 1 (F1, F2). Confirm by running them.
+
+**Known limits, not built in v1**
+- [ ] G10: a quantity edited after a tick is not reconciled. Left to the owner; fix with Adjust.
+- [ ] G8: two devices ticking opposite directions at once can drop one movement.
+- [ ] Most library spools have no colors (7 of 8 on the e2e copy), so they cannot be tracked until colors are added in Materials.
+
+**Process**
+- [ ] `/gap-check` after the build, before merge (plan Task 6). The conflict-retry fix in `c6a3017` is a separate, earlier candidate for `/gap-check`; it has not been run.
