@@ -181,10 +181,106 @@ the `customerId` field.
    Orders book keeps one row per quote; its money summary keeps using
    `quotesForCustomerBook` / `customerBookByDpMonth` unchanged.
 
+## Slice 4 — customer directory (read-only, inside Orders)
+
+Sliced 2026-12-06, before any code. The first real consumer of
+`customerGroups`.
+
+### Where it lives
+
+**Inside the Orders section, as a second table beside the quote list — not a
+new `/customers` section.** This revises the out-of-scope line below, which
+assumed a directory must be a new screen because `ordersView` is one row per
+quote. Two facts argue the other way:
+
+- The `customers` section was deliberately retired: `AGENTS.md:87` records that
+  it is now `orders`, and a stored `customers` tab id falls back to the default
+  section through `applyTab`. A new section re-adds an id that route already
+  treats as stale.
+- A section costs six enumeration points before a row is painted — the `TABS`
+  registry and its `panel-<id>` markup in `webapp/index.html`, `SHOP_SECTIONS`
+  and `SHOP_NAV`, the mount and `data-*-react` attribute in `shop-shell.tsx`,
+  the `SECTIONS` list in `e2e/smoke.spec.mjs`, plus docs. A mode reuses all of
+  them, and the Orders panel already owns the buyer book's money summary and
+  monthly preview.
+
+The panel gets a segmented control in its header, the same shape as the
+existing Show/Hide completed pair: **Orders · Customers**. `ui.custMode`
+(`"quotes"` default) joins the defaults in `presentation-state.mjs`.
+
+### What it must reuse, not rebuild
+
+| Job | Owner to call | Why not a local copy |
+|---|---|---|
+| Grouping, newest-field rule, test-quote exclusion, name order | `customerGroups` (`lib/shop-model.mjs`) | It is the reason slice 3 exists; a second pass would re-open the blank-field and fallback questions |
+| Per-customer value | `quoteGrandTotal` per quote in the group, summed | The directory shows the same money the Orders table shows per row |
+| Money and date labels | `money` (`lib/dom.mjs`), the `formatQuoteDate` already local to `lib/view-orders.mjs` | `formatQuoteDate` is already copied in four modules; a fifth copy is drift, and this slice needs no new date code |
+| Search/empty-state pattern | the existing `customerMatchesSearch`/`buildEmpty` shapes in `lib/view-orders.mjs` | Same panel, same vocabulary ("No customers match") |
+| Table CSS | `.cust` styles the Orders table already uses | No new design surface |
+| Bridge | `orders` actions in `components/shop/kmlabs-shop.ts`; one new `setMode` | The view channel is section-keyed; a second channel id would need a section that does not exist |
+
+No new lib module and no `PREBUILD_MODULES` entry: the customer block is built
+inside `lib/view-orders.mjs` and rides the existing `orders` snapshot, so the
+blob, the panel and the tests keep reading one file and `pg:sync` is not needed.
+
+### What the seed says the screen must handle
+
+Measured on `pg:dev` (`:3999`, code `test`) at revision 8137:
+
+- `customerGroups` → **18 rows**: 17 by name fallback, 1 by id (`c-21733446`).
+- Orders today → **13 rows** by default (6 completed hidden), **19** with Show
+  completed, and that 19 includes `KT00001`.
+
+So the two tables legitimately disagree, and the mode must not pretend
+otherwise: the Customers table shows 18 while the quote list can show 13 or 19.
+The mode therefore (a) hides the Show/Hide completed pair while it is active —
+the directory is a book of buyers, not workflow — and (b) carries a one-line
+note that test quotes are left out, the same sentence the summary tooltips use.
+The search box stays shared (`ui.custSearch`): a quote-number search that finds
+no customer lands on "No customers match" rather than a silently different
+filter.
+
+### Smallest first slice (read-only)
+
+1. `lib/view-orders.mjs` — internal `buildCustomers(state, ui)` returning
+   `{ toolbar: { search }, empty, rows }`, added to the `ordersView` snapshot as
+   `customers`. Row: `{ key, customerId, name, quoteCount, valueLabel,
+   lastQuoteLabel, contactLabel, addressLabel, social }`, drawn from one
+   `customerGroups(state.quotes)` call, no re-sorting (the group order is
+   already the name order). No sort headers, no per-row actions, no editing.
+2. `components/shop/orders-panel.tsx` — mode segment, the second table, and the
+   empty/no-match states. Default `snap.customers` to `null` and hide the
+   segment when it is missing: an open tab can still be serving a snapshot from
+   the previous blob (`AGENTS.md` records this crash class in the Buyer card).
+3. `components/shop/kmlabs-shop.ts` — `orders.setMode(mode)`; `webapp/index.html`
+   stores it in `ui.custMode`, rebuilds and notifies through the existing
+   `shopViews.orders` path.
+4. Tests: `tests/view-orders.test.mjs` for the customer block (18 rows from a
+   fixture mirroring the seed; `KT00001` absent; the id row and the name rows in
+   one list; a blank buyer still gets its own row rather than merging; search miss →
+   `no-match`; empty book → `none`), `tests/presentation-state.test.mjs` for the
+   new default, and the bridge contract check for `setMode`.
+5. `AGENTS.md:94` gains one clause naming the mode and that it reads
+   `customerGroups`.
+
+Acceptance: on `pg:dev`, Orders → Customers lists 18 buyers, the Kristelle row
+is the only one with an id, search `lance` narrows to one row, the Show/Hide
+completed pair is absent in that mode, and switching back restores the 13-row
+quote list unchanged. `npm test` green.
+
+### Deferred (not this slice)
+
+- Editing a customer (`note`, `isActive`) — the stored shape stays absent, so
+  there is nothing to write to.
+- Sorting headers, per-customer value totals in the summary cards, export.
+- Opening a customer's quotes, or loading one — that is a row action with intent
+  design of its own.
+- Merging two ids into one person.
+
 ## Out of scope
 
-- The customer directory screen: it has no owner yet. `ordersView` is one row
-  per quote, so a directory is a new screen, not a change to this one.
+- Directory write features: `note`, `isActive`, merging, and any per-row action.
+  The read-only screen is slice 4 above.
 - Merging two existing customers (two ids, one person): the shop picks one id on
   future quotes; open quotes can be edited, completed ones cannot.
 - Any `migrations/*.sql`, `scripts/migrate-seed.mjs` or live `npm run migrate`
