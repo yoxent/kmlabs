@@ -11,6 +11,13 @@ import { test as base, expect } from "@playwright/test";
 
 const CODE = process.env.KMLABS_TEST_CODE || "test";
 
+/* A peel flag is set by a client effect once the shell mounts and the section's
+   chunk has compiled. On a cold dev server that is a compile, not a product
+   failure: the default 5s expired once mid-run while the same helper passed for
+   the spec that ran two tests later. A panel that never mounts still fails, only
+   later than a cold start does. */
+const PEEL_WAIT = { timeout: 20_000 };
+
 /* A small subset of the app's own verification surface, declared here so the tests
    read in the shop's vocabulary rather than in DOM selectors. */
 export const test = base.extend({
@@ -79,7 +86,7 @@ export const test = base.extend({
 export async function expectMaterialsSection(page) {
   await expect(page.locator("body")).toHaveAttribute("data-tab", "materials");
   await expect.poll(() => new URL(page.url()).pathname).toBe("/materials");
-  await expect(page.locator("html")).toHaveAttribute("data-materials-react", "1");
+  await expect(page.locator("html")).toHaveAttribute("data-materials-react", "1", PEEL_WAIT);
   await expect(page.locator("[data-materials-panel]")).toBeVisible();
   await expect(page.getByRole("searchbox", { name: "Search materials" })).toBeVisible();
 }
@@ -88,7 +95,7 @@ export async function expectMaterialsSection(page) {
 export async function expectOrdersSection(page) {
   await expect(page.locator("body")).toHaveAttribute("data-tab", "orders");
   await expect.poll(() => new URL(page.url()).pathname).toBe("/orders");
-  await expect(page.locator("html")).toHaveAttribute("data-orders-react", "1");
+  await expect(page.locator("html")).toHaveAttribute("data-orders-react", "1", PEEL_WAIT);
   await expect(page.locator("[data-orders-panel]")).toBeVisible();
   await expect(page.getByRole("searchbox", { name: "Search orders" })).toBeVisible();
 }
@@ -97,7 +104,7 @@ export async function expectOrdersSection(page) {
 export async function expectProductsSection(page) {
   await expect(page.locator("body")).toHaveAttribute("data-tab", "products");
   await expect.poll(() => new URL(page.url()).pathname).toBe("/products");
-  await expect(page.locator("html")).toHaveAttribute("data-products-react", "1");
+  await expect(page.locator("html")).toHaveAttribute("data-products-react", "1", PEEL_WAIT);
   await expect(page.locator("[data-products-panel]")).toBeVisible();
   await expect(page.getByRole("searchbox", { name: "Search products" })).toBeVisible();
 }
@@ -106,7 +113,7 @@ export async function expectProductsSection(page) {
 export async function expectCalculatorSection(page) {
   await expect(page.locator("body")).toHaveAttribute("data-tab", "calculator");
   await expect.poll(() => new URL(page.url()).pathname).toBe("/calculator");
-  await expect(page.locator("html")).toHaveAttribute("data-calculator-react", "1");
+  await expect(page.locator("html")).toHaveAttribute("data-calculator-react", "1", PEEL_WAIT);
   await expect(page.locator("[data-calculator-panel]")).toBeVisible();
   /* The panel cards fold through one control each; the Machine fold is always painted. */
   await expect(
@@ -118,7 +125,7 @@ export async function expectCalculatorSection(page) {
 export async function expectProductionSection(page) {
   await expect(page.locator("body")).toHaveAttribute("data-tab", "production");
   await expect.poll(() => new URL(page.url()).pathname).toBe("/production");
-  await expect(page.locator("html")).toHaveAttribute("data-production-react", "1");
+  await expect(page.locator("html")).toHaveAttribute("data-production-react", "1", PEEL_WAIT);
   await expect(page.locator("[data-production-panel]")).toBeVisible();
   await expect(page.getByRole("searchbox", { name: "Search production orders" })).toBeVisible();
 }

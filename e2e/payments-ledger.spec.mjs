@@ -26,6 +26,14 @@
    there is nothing to go back to, so Revert is not offered and Keep is the
    only answer — which still has to commit.
 
+   A fifth pulls the shared copy onto a row that is not saved yet, in three
+   windows: the row added and empty, the amount typed while the box still has
+   focus, and a keystroke landing while a pull is already on the wire. The row
+   survives because `draftAfterAdopt` keeps a draft that differs from the
+   record; with that rule disabled the same window loses the row and the save
+   stores a quote with no payments, which is the shape of one composed run's
+   failure.
+
    The copy is the e2e one, so nothing here touches a real book. */
 
 import { test, expect, newDraftWithLine, openOrders, openQuotation, reloadShop, storedQuoteByBuyer } from "./fixtures.mjs";
@@ -98,6 +106,21 @@ async function savedQuoteWithDownPayment(page, label) {
   await page.getByLabel("Payment amount").fill(String(dp));
   await page.getByLabel("Payment date").fill("2026-12-01");
   await page.getByLabel("Payment date").press("Tab");
+
+  /* The row has to be in the draft before the save, and this is checked there
+     rather than only in the record: one composed run stored the quote with no
+     payments at all after 20s, which no longer wait can repair. If this line
+     ever fails, the row was lost while typing; if the record poll below fails
+     while this one passed, the write dropped it. */
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const rows = window.KM.quotation.current().payments || [];
+        const row = rows[0] || {};
+        return `${rows.length}|${row.amount}`;
+      }),
+    )
+    .toBe(`1|${dp}`);
 
   await page
     .locator("[data-quotation-toolbar]")
@@ -433,4 +456,122 @@ test("removing a payment row re-derives the status and the removal sticks", asyn
   expect(reopened, "the quote is still in the record").not.toBeNull();
   expect(reopened.count).toBe(0);
   expect(reopened.payStatus).toBe("Pending");
+});
+
+/* A pull may not land on top of a payment row that has not been saved.
+
+   The row is unsaved work twice over: between Add payment and the first
+   keystroke (the record has it only as an empty row the save compacts away), and
+   while the amount box holds focus (the write is deferred to the blur). A pull
+   in either window that adopted the stored record would take the row with it,
+   and the next save would store a quote with no payments at all — which is the
+   shape of one composed run's failure. `syncPull()` is called directly here, so
+   a guard in the poll cannot hide the adoption rule behind it.
+
+   The hidden `#qPaymentList` is not checked here: it is painted by
+   `quotationMirrorToVanilla()` at the top of the save, so its content before a
+   save says nothing about what the save will read. */
+test("a pull cannot drop a payment row that is not saved yet", async ({ page }) => {
+  await openQuotation(page);
+  test.skip(!(await newDraftWithLine(page)), "the copy has no products to quote");
+
+  const buyer = `E2e Pull ${Date.now()}`;
+  await page.locator("#qBuyerReact").fill(buyer);
+  await expect.poll(() => page.evaluate(() => window.KM.quotation.current().buyer)).toBe(buyer);
+  await page
+    .locator("[data-quotation-toolbar]")
+    .getByRole("button", { name: "Save quote", exact: true })
+    .click();
+  let saved = null;
+  await expect
+    .poll(
+      async () => {
+        saved = await storedQuoteByBuyer(page, buyer);
+        return saved ? saved.id : "";
+      },
+      { timeout: 20_000 },
+    )
+    .not.toBe("");
+  expect(saved, "the quote was saved before a payment was added").not.toBeNull();
+
+  const dp = Number(await page.locator("#qDownPaymentDueReact").inputValue());
+  expect(dp, "the copy's quote has a down payment to pay").toBeGreaterThan(0);
+
+  /* What the editor holds, and what the save will read. */
+  const draftLedger = () =>
+    page.evaluate(() => {
+      const rows = window.KM.quotation.current().payments || [];
+      const row = rows[0] || {};
+      return `${rows.length}|${row.amount}`;
+    });
+  await page.getByRole("button", { name: "Add payment", exact: true }).click();
+  await expect.poll(draftLedger).toBe("1|0");
+
+  /* Adding a row commits, and a pull asked for while that write is still queued
+     is refused by the app. Wait for the push first, or the window under test is
+     the queue rather than the adoption. `pull()` answers true only when it
+     adopted a reply, so no assertion here can pass on a pull that did nothing. */
+  await expect.poll(() => page.evaluate(() => window.KM.sync.dirty().flag)).toBe(false);
+
+  /* Window one: the row exists and is empty. */
+  expect(await page.evaluate(() => window.KM.sync.pull()), "the pull adopted a reply").toBe(true);
+  expect(await draftLedger(), "an added row survives a pull before any typing").toBe("1|0");
+
+  /* Window two: the amount is in the draft and the box still has focus, so the
+     write is deferred and the record does not have it. The pull does land here —
+     only the background poll's own guard keeps it out, and a reply already on the
+     wire gets past that — so the adoption rule is the thing that has to keep the
+     figure. Both the draft and the box are checked: a repaint that reset the
+     focused box would be committed by the blur that follows, and that is exactly
+     how a payment of 0 gets saved. */
+  const amountBox = page.getByLabel("Payment amount");
+  await amountBox.fill(String(dp));
+  expect(await page.evaluate(() => window.KM.sync.pull()), "the pull adopted a reply").toBe(true);
+  expect(await draftLedger(), "a typed amount survives a landed pull").toBe(`1|${dp}`);
+  await expect(amountBox, "and the box still shows it").toHaveValue(String(dp));
+
+  /* Window three: the pull is already on the wire when a keystroke lands, so a
+     guard checked before the request left cannot help. The reply is held here so
+     the keystroke is guaranteed to arrive in that window, and it stays in the
+     amount box so nothing commits and moves the record. */
+  await page.route("**/api/state", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    await new Promise((done) => setTimeout(done, 1200));
+    return route.continue();
+  });
+  await page.evaluate(() => {
+    window.__kmlabsPullLanded = null;
+    window.KM.sync.pull().then((adopted) => {
+      window.__kmlabsPullLanded = adopted;
+    });
+  });
+  await amountBox.focus();
+  await amountBox.press("5");
+  const typedDuringPull = Number(`${dp}5`);
+  await expect
+    .poll(() => page.evaluate(() => window.__kmlabsPullLanded), { timeout: 10_000 })
+    .toBe(true);
+  await page.unroute("**/api/state");
+  expect(
+    await draftLedger(),
+    "a keystroke that landed while a pull was in flight survives it",
+  ).toBe(`1|${typedDuringPull}`);
+  await expect(amountBox, "and the box still shows it").toHaveValue(String(typedDuringPull));
+
+  await amountBox.fill(String(dp));
+  await page.getByLabel("Payment date").press("Tab");
+  await page
+    .locator("[data-quotation-toolbar]")
+    .getByRole("button", { name: "Update quote", exact: true })
+    .click();
+  await expect
+    .poll(
+      async () => {
+        const stored = await storedQuote(page, saved.id);
+        const row = (stored?.payments || [])[0] || {};
+        return stored ? `${(stored.payments || []).length}|${row.amount}` : "";
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(`1|${dp}`);
 });
