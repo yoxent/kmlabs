@@ -4868,14 +4868,10 @@
     var texts = normalizeTextPresets(raw.texts);
     /* The shop's categories, named here or the first save's reply drops them: a
        state this function rebuilds is what every later write sends back. One
-       label is one category: two rows differing only in case collapse to the
-       spelling typed first, and products filed under the dropped id move to the
-       survivor in this same rebuild, so the one chip still counts them. */
-    var collapsed = collapseCategories(raw.categories);
-    var categories = collapsed.categories;
-    products.forEach(function (p) {
-      if (p && collapsed.remap[p.categoryId]) p.categoryId = collapsed.remap[p.categoryId];
-    });
+       label is one category: two rows differing only in case keep the first
+       row's spelling, and a product filed under the dropped row's id reads as
+       unfiled, like any id the list no longer holds. */
+    var categories = normalizeCategories(raw.categories);
 
     return {
       state: {
@@ -7292,9 +7288,11 @@
         renderProducts(tabRates());
       },
       /* The category chips above the list. Presentation state only: no save, no
-         commit — a filter is where you are looking, not what the shop keeps. */
+         commit — a filter is where you are looking, not what the shop keeps. An
+         id the list no longer holds is clamped away where the products are
+         filtered, so the picker does not check the id first. */
       filterCategory: function (id) {
-        ui.productCategory = isCategoryId(id) ? String(id).trim() : "";
+        ui.productCategory = id == null ? "" : String(id);
         buildProductsShopView();
       },
       /* The list the shop manages. Each returns whether the write happened, so a
@@ -10549,11 +10547,12 @@
   }
 
   function removeCategoryFromUi(id) {
-    var next = removeCategory(state.categories, id, state.products || []);
-    if (!next) return false;
-    state.categories = next;
-    /* A filter pointing at the deleted chip goes back to the whole list. */
-    if (ui.productCategory === id) ui.productCategory = "";
+    var removed = removeCategory(state.categories, id, state.products || []);
+    if (!removed) return false;
+    state.categories = removed.categories;
+    state.products = removed.products;
+    /* No filter reset here: the view clamps a filter id the list no longer
+       holds, so the deleted chip's filter reads as the whole catalog. */
     commit();
     renderProducts(tabRates());
     return true;
@@ -10578,8 +10577,8 @@
          An id the list does not hold is refused rather than stored, so a stale
          pick cannot file a product under a category nobody can see. */
       if (bits[2] === "categoryId") {
-        var known = normalizeCategories(state.categories).some(function (c) { return c.id === value; });
-        prod.categoryId = known ? value : "";
+        var wanted = String(value == null ? "" : value).trim();
+        prod.categoryId = hasCategory(state.categories, wanted) ? wanted : "";
         commit();
         buildProductsShopView();
         return;

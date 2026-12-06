@@ -33,7 +33,6 @@ type ProductCard = {
   id: string;
   open: boolean;
   name: string;
-  category: string;
   categoryId: string;
   nameDuplicate: boolean;
   showInOrderForm: boolean;
@@ -760,10 +759,18 @@ function CategoryManager({
   const products = getKmlabsShop()?.products;
   const [draft, setDraft] = React.useState("");
   const [pending, setPending] = React.useState("");
+  const [refused, setRefused] = React.useState(false);
 
   const add = () => {
     if (!draft.trim()) return;
-    if (products?.addCategory(draft)) setDraft("");
+    /* The model refuses a label the list already holds in any case. Say so — the
+       box keeps the text so the owner can edit it instead of retyping. */
+    if (products?.addCategory(draft)) {
+      setDraft("");
+      setRefused(false);
+    } else {
+      setRefused(true);
+    }
   };
 
   return (
@@ -833,18 +840,27 @@ function CategoryManager({
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Input
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            if (refused) setRefused(false);
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter") add();
           }}
           placeholder="New category"
           aria-label="New category"
+          aria-invalid={refused || undefined}
           className="h-8 w-full max-w-xs"
         />
         <Button type="button" variant="outline" size="sm" onClick={add} disabled={!draft.trim()}>
           Add
         </Button>
       </div>
+      {refused ? (
+        <p className="mt-1 text-xs text-destructive" role="alert">
+          That name is already a category. Type a different one.
+        </p>
+      ) : null}
       <p className="mt-2 text-xs text-muted-foreground">
         Renaming keeps every product filed. Deleting a category unfiles its products; it
         never deletes them.
@@ -932,6 +948,7 @@ export function ProductsPanel() {
           <button
             key={cat.id}
             type="button"
+            data-category-chip={cat.id}
             aria-pressed={snap.categoryFilter === cat.id}
             className={cn(
               "rounded-full border border-border px-2.5 py-0.5 text-xs",

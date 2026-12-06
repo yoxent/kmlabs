@@ -1,12 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
-import { PREBUILD_INPUTS, PREBUILD_MODULES } from "../scripts/prebuild.mjs";
-
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+import { PREBUILD_INPUTS, PREBUILD_MODULES, deployConfigErrors } from "../scripts/prebuild.mjs";
 
 /* Prebuild reads a set of modules and writes each one into `public/`. Two watch
    lists — `scripts/dev.mjs` and `scripts/pglite-dev.mjs` — used to repeat that set
@@ -88,41 +83,33 @@ test("every module source exists", async () => {
   }
 });
 
-/* The four database/code variables are scoped to Production in Vercel, so a
-   Preview has none of them. Its build has to pass anyway; a Production deploy
-   must still refuse to ship without them, which is the whole point of the guard. */
-function deployEnv(extra) {
-  const env = { ...process.env };
-  for (const name of [
-    "POSTGRES_URL",
-    "POSTGRES_PRISMA_URL",
-    "DATABASE_URL",
-    "POSTGRES_URL_NON_POOLING",
-    "KMLABS_ACCESS_CODE",
-    "EDDYB_ACCESS_CODE",
-  ]) {
-    delete env[name];
-  }
-  return { ...env, VERCEL: "1", ...extra };
-}
-
-function runPrebuild(env) {
-  return spawnSync(process.execPath, ["scripts/prebuild.mjs"], {
-    cwd: root,
-    encoding: "utf8",
-    env,
-  });
-}
-
+/* The database/code variables are scoped to Production in Vercel, so a Preview has
+   none of them. Its build has to pass anyway; a Production deploy must still
+   refuse to ship without them, which is the whole point of the guard. The
+   decision is asked in-process: a spawned prebuild writes the working tree, and
+   three of them per run is both slower and a source of dirty trees in CI. */
 test("a Preview build needs no database, a Production build still does", () => {
-  const preview = runPrebuild(deployEnv({ VERCEL_ENV: "preview" }));
-  assert.equal(preview.status, 0, preview.stderr);
-  assert.doesNotMatch(preview.stderr, /POSTGRES_URL is required/);
+  const preview = deployConfigErrors({ VERCEL: "1", VERCEL_ENV: "preview" }, "");
+  assert.deepEqual(preview, [], "a Preview is built without a database on purpose");
 
-  const production = runPrebuild(deployEnv({ VERCEL_ENV: "production" }));
-  assert.notEqual(production.status, 0, "a Production deploy with no database must fail");
-  assert.match(production.stderr, /POSTGRES_URL is required on Vercel/);
+  /* The case that actually runs here: no VERCEL at all, no database. */
+  assert.deepEqual(deployConfigErrors({}, ""), [], "a local build is not a deploy and needs no database");
 
-  const older = runPrebuild(deployEnv({ VERCEL_ENV: "" }));
-  assert.notEqual(older.status, 0, "an unset VERCEL_ENV is a Production build, so the guard stays");
+  const production = deployConfigErrors({ VERCEL: "1", VERCEL_ENV: "production" }, "");
+  assert.match(production.join("\n"), /POSTGRES_URL is required on Vercel/, "a Production deploy with no database must fail");
+
+  const unset = deployConfigErrors({ VERCEL: "1" }, "");
+  assert.match(unset.join("\n"), /POSTGRES_URL is required/, "an unset VERCEL_ENV is a Production build, so the guard stays");
+
+  const misspelt = deployConfigErrors({ VERCEL: "1", VERCEL_ENV: "Preview" }, "");
+  assert.match(misspelt.join("\n"), /POSTGRES_URL is required/, "only the exact word skips the guard");
+
+  const noCode = deployConfigErrors({ VERCEL: "1", VERCEL_ENV: "production" }, "postgres://example/db");
+  assert.deepEqual(noCode, ["prebuild: KMLABS_ACCESS_CODE is required on Vercel."]);
+
+  const configured = deployConfigErrors(
+    { VERCEL: "1", VERCEL_ENV: "production", KMLABS_ACCESS_CODE: "secret" },
+    "postgres://example/db",
+  );
+  assert.deepEqual(configured, [], "a configured Production deploy goes on");
 });

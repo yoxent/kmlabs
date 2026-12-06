@@ -16,23 +16,34 @@ import { resolveDatabaseUrl } from "../lib/database-url.mjs";
 
 /* Only a PRODUCTION deploy has to prove the database and the access code are
    configured. A local copy has neither and must not be held to it, and a Preview
-   is deliberately both: its four database/code variables are scoped to Production
-   in Vercel, so it builds with no database and the gate then refuses every code.
-   An unset VERCEL_ENV is read as production, so an older `vercel build` keeps the
-   guard it had. */
-function assertDeployConfigured() {
-if (process.env.VERCEL === "1" && (process.env.VERCEL_ENV || "production") === "production") {
-  if (resolveDatabaseUrl() === "") {
-    console.error(
+   is deliberately both: its database/code variables are scoped to Production in
+   Vercel, so it builds with no database and the gate then refuses every code.
+   Only the exact string "preview" skips the guard — a misspelt value or an unset
+   VERCEL_ENV is read as production, so an older `vercel build` and a typo both
+   keep it.
+
+   The decision is exported and takes the database url rather than reading it, so
+   a test asks the question in-process instead of spawning a build that writes the
+   working tree. Returns what the build must stop on, empty when it may go on. */
+export function deployConfigErrors(env, databaseUrl) {
+  if (env.VERCEL !== "1" || env.VERCEL_ENV === "preview") return [];
+  const errors = [];
+  if (!databaseUrl) {
+    errors.push(
       "prebuild: POSTGRES_URL is required on Vercel. In-memory PGlite does not persist on serverless.",
     );
-    process.exit(1);
   }
-  if ((process.env.KMLABS_ACCESS_CODE ?? "").trim() === "") {
-    console.error("prebuild: KMLABS_ACCESS_CODE is required on Vercel.");
-    process.exit(1);
+  if ((env.KMLABS_ACCESS_CODE ?? "").trim() === "") {
+    errors.push("prebuild: KMLABS_ACCESS_CODE is required on Vercel.");
   }
+  return errors;
 }
+
+function assertDeployConfigured() {
+  const errors = deployConfigErrors(process.env, resolveDatabaseUrl());
+  if (errors.length === 0) return;
+  for (const line of errors) console.error(line);
+  process.exit(1);
 }
 
 function exportNames(source) {

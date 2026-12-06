@@ -177,8 +177,8 @@ import {
   pullIsSafe,
   mergeProducts,
   normalizeCategory,
-  collapseCategories,
   normalizeCategories,
+  hasCategory,
   mergeCategories,
   addCategory,
   renameCategory,
@@ -5442,6 +5442,17 @@ test("a category label is trimmed and its runs collapsed, blank stays unfiled", 
   assert.equal(normalizeCategory("x".repeat(60)).length, 40);
 });
 
+test("a category id is known only to the list that holds it", () => {
+  const home = newCategoryId();
+  const list = [{ id: home, name: "Home" }];
+  assert.equal(hasCategory(list, home), true);
+  assert.equal(hasCategory(list, ` ${home} `), true, "a picked id is trimmed like every other");
+  assert.equal(hasCategory(list, "cat0000dead"), false, "a ghost id is not a category");
+  assert.equal(hasCategory(list, ""), false, "empty is not a category to file under");
+  assert.equal(hasCategory([], home), false);
+  assert.equal(hasCategory(null, home), false);
+});
+
 test("a category id is minted in one shape and nothing else is a category", () => {
   const a = newCategoryId();
   const b = newCategoryId();
@@ -5475,47 +5486,42 @@ test("the stored list drops nameless and repeated rows and keeps its order", () 
 test("one label is one category whatever its case, and the first spelling wins", () => {
   const home = newCategoryId();
   const planters = newCategoryId();
-  const shouty = newCategoryId();
-  const collapsed = collapseCategories([
+  const list = normalizeCategories([
     { id: home, name: "home" },
     { id: planters, name: "Planters" },
-    { id: shouty, name: " Home " },
+    { id: newCategoryId(), name: " Home " },
   ]);
   assert.deepEqual(
-    collapsed.categories,
+    list,
     [{ id: home, name: "home" }, { id: planters, name: "Planters" }],
     "the row typed first keeps its spelling; the later case variant is not a second category",
   );
-  assert.deepEqual(
-    collapsed.remap,
-    { [shouty]: home },
-    "the dropped id says which survivor its products belong to",
-  );
-  assert.deepEqual(collapseCategories(null), { categories: [], remap: {} });
+  assert.deepEqual(normalizeCategories(null), []);
 });
 
-test("a case variant never makes a second chip, and its products count on the survivor", () => {
+test("a case variant never makes a second chip, and the dropped row files nothing", () => {
   const first = newCategoryId();
   const second = newCategoryId();
   const chips = categoryChips(
     [{ id: first, name: "Home" }, { id: second, name: "home" }],
     [{ id: "p1", categoryId: second }, { id: "p2", categoryId: first }],
   );
-  assert.deepEqual(chips, [{ id: first, name: "Home", count: 2 }]);
+  assert.deepEqual(
+    chips,
+    [{ id: first, name: "Home", count: 1 }],
+    "one chip for the label, counting only the id the list kept",
+  );
 });
 
 test("a category add refuses a name the list already holds, in any case", () => {
   const home = newCategoryId();
   const list = [{ id: home, name: "Home" }];
-  assert.equal(addCategory(list, " home ", "cat0000abcd"), null, "one label, one chip");
-  assert.equal(addCategory(list, "   ", "cat0000abcd"), null, "a blank name adds nothing");
-  assert.equal(addCategory(list, "Planters", home), null, "a mint that collides on id adds nothing");
-  assert.deepEqual(
-    addCategory(list, " Planters ", "cat0000beef"),
-    [{ id: home, name: "Home" }, { id: "cat0000beef", name: "Planters" }],
-    "a new label is trimmed and appended",
-  );
-  assert.equal(isCategoryId(addCategory([], "Plants").at(-1).id), true, "no id given means a fresh one");
+  assert.equal(addCategory(list, " home "), null, "one label, one chip");
+  assert.equal(addCategory(list, "   "), null, "a blank name adds nothing");
+  const next = addCategory(list, " Planters ");
+  assert.deepEqual(next.map((c) => c.name), ["Home", "Planters"], "a new label is trimmed and appended");
+  assert.equal(next[0].id, home, "the stored row keeps its id");
+  assert.match(next[1].id, /^cat[0-9a-f]{8}$/, "the new row is minted in the one shape");
 });
 
 test("a rename keeps the id, so filed products stay filed", () => {
@@ -5528,7 +5534,6 @@ test("a rename keeps the id, so filed products stay filed", () => {
     [{ id: home, name: "Home Decor" }, { id: planters, name: "Planters" }],
     "the id survives the label change",
   );
-  assert.equal(products[0].categoryId, home, "filing is an id, so a rename cannot move it");
   assert.deepEqual(
     categoryChips(renameCategory(list, home, "Home Decor"), products),
     [{ id: home, name: "Home Decor", count: 1 }, { id: planters, name: "Planters", count: 0 }],
@@ -5537,6 +5542,21 @@ test("a rename keeps the id, so filed products stay filed", () => {
   assert.equal(renameCategory(list, home, "planters"), null, "a name another category holds is refused");
   assert.equal(renameCategory(list, "cat0000dead", "Anything"), null, "an unknown id renames nothing");
   assert.equal(renameCategory(list, planters, "  "), null, "a blank name renames nothing");
+});
+
+test("a rename to the label it already holds writes nothing", () => {
+  const home = newCategoryId();
+  const planters = newCategoryId();
+  const list = [{ id: home, name: "Home" }, { id: planters, name: "Planters" }];
+  /* The panel renames on blur, so a click out of the box must not cost a
+     full-state write. Only a label that differs is a rename. */
+  assert.equal(renameCategory(list, home, "Home"), null);
+  assert.equal(renameCategory(list, home, "  Home  "), null, "a padded copy of the same label is not a rename");
+  assert.deepEqual(
+    renameCategory(list, home, "HOME"),
+    [{ id: home, name: "HOME" }, { id: planters, name: "Planters" }],
+    "re-spelling the same word in another case is still a rename the owner asked for",
+  );
 });
 
 test("deleting a category unfiles its products and leaves the rest filed", () => {
@@ -5549,11 +5569,16 @@ test("deleting a category unfiles its products and leaves the rest filed", () =>
     { id: "p4", categoryId: "" },
   ];
   const next = removeCategory([{ id: home, name: "Home" }, { id: planters, name: "Planters" }], home, products);
-  assert.deepEqual(next, [{ id: planters, name: "Planters" }]);
+  assert.deepEqual(next.categories, [{ id: planters, name: "Planters" }]);
   assert.deepEqual(
-    products.map((p) => p.categoryId),
+    next.products.map((p) => p.categoryId),
     ["", planters, "", ""],
     "an id no chip can show would otherwise stay on the product",
+  );
+  assert.deepEqual(
+    products.map((p) => p.categoryId),
+    [home, planters, home, ""],
+    "the array handed in is left alone: the caller assigns what it gets back",
   );
   assert.equal(removeCategory([{ id: home, name: "Home" }], planters, products), null,
     "an id the list does not hold deletes nothing");

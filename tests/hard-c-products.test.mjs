@@ -48,37 +48,20 @@ test("the panel chips every category, files products by id, and manages the list
 
 test("the blob stores the category list and files products by id", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
-  /* The list is state, not derived: a save carries it, or a reload loses it.
-     Both whitelists have to name it — the product normalizer for the filing, and
-     normalizeState, because it rebuilds the state every later write sends. */
+  /* The list is state, not derived: a save carries it, or a reload loses it. These
+     are the two whitelists and the default — the product normalizer names the
+     filing, normalizeState names the list, and the rebuilt state starts empty —
+     because a normalizer drops every key it does not name. */
   assert.match(html, /categories: \[\],/);
-  assert.match(html, /var collapsed = collapseCategories\(raw\.categories\)/);
-  assert.match(html, /var categories = collapsed\.categories;/);
-  /* Two rows differing only in case are one label; the loader moves products off
-     the dropped id, so a chip never silently unfiles them. */
-  assert.match(html, /collapsed\.remap\[p\.categoryId\]/);
-  assert.match(html, /rateSets: rateSets, texts: texts,\s*categories: categories/);
-  assert.match(html, /function addCategoryFromUi/);
-  assert.match(html, /function renameCategoryFromUi/);
-  assert.match(html, /function removeCategoryFromUi/);
+  assert.match(html, /var categories = normalizeCategories\(raw\.categories\)/);
+  assert.match(html, /categoryId: isCategoryId\(p\.categoryId\)/);
+
   /* The list rules are the model's, pure and unit-tested: refuse a duplicate
-     name, keep the id on rename, and unfile a deleted category's products. The
-     blob only commits, renders and clears its filter. */
+     name, keep the id on rename, and unfile a deleted category's products. */
   const model = await readFile(new URL("../lib/shop-model.mjs", import.meta.url), "utf8");
   assert.match(model, /export function addCategory\(/);
   assert.match(model, /export function renameCategory\(/);
   assert.match(model, /export function removeCategory\(/);
-  assert.match(model, /if \(p && p\.categoryId === id\) p\.categoryId = ""/);
-  assert.match(html, /var next = addCategory\(state\.categories, name\)/);
-  assert.match(html, /var next = renameCategory\(state\.categories, id, name\)/);
-  assert.match(html, /var next = removeCategory\(state\.categories, id, state\.products \|\| \[\]\)/);
-  assert.match(html, /bits\[2\] === "categoryId"/);
-  assert.match(html, /filterCategory: function \(id\)/);
-  assert.match(html, /ui\.productCategory = isCategoryId\(id\)/);
-  assert.match(html, /name: "_New product", categoryId: ""/);
-  /* The whitelist normalizer drops anything it does not name, so the filing link
-     disappears on the next load unless it is listed here. */
-  assert.match(html, /categoryId: isCategoryId\(p\.categoryId\)/);
 });
 
 test("ShopShell mounts ProductsPanel when products section", async () => {
