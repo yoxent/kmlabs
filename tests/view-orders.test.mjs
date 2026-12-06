@@ -235,6 +235,32 @@ test("an empty book has no customers to show", () => {
   assert.equal(snap.customers.empty.kind, "none");
 });
 
+test("the directory ignores Show completed, so a settled-only customer still has a row", () => {
+  const ui = createUi();
+  ui.custShowCompleted = false;
+  const state = { quotes: [completedQuote("q-done", "Closed Customer")], current: null, inputs: { filaments: [PLA] } };
+  const snap = ordersView(state, ui, baseOpts());
+
+  /* The quote list is workflow and hides the settled order; the directory is a
+     book of buyers, so the same book still names them. */
+  assert.equal(snap.rows.length, 0);
+  assert.equal(snap.hiddenCompletedCount, 1);
+  assert.equal(snap.customers.rows.length, 1);
+  assert.equal(snap.customers.rows[0].name, "Closed Customer");
+  assert.equal(snap.customers.rows[0].quoteCount, 1);
+  assert.equal(snap.customers.rows[0].valueLabel, "\u20b1100.00");
+
+  /* The filter is a quote-list control only: flipping it moves the quote row and
+     leaves the directory exactly as it was. */
+  ui.custShowCompleted = true;
+  const shown = ordersView(state, ui, baseOpts());
+  assert.equal(shown.rows.length, 1);
+  assert.deepEqual(
+    shown.customers.rows.map((r) => r.name),
+    snap.customers.rows.map((r) => r.name),
+  );
+});
+
 test("the snapshot reports the mode the shop picked", () => {
   const ui = createUi();
   const state = { quotes: [openQuote("q1", "Ada")], current: null, inputs: { filaments: [PLA] } };
