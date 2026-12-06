@@ -436,7 +436,7 @@ export function OrdersPanel() {
           </h2>
           <p className="text-sm text-muted-foreground">
             {mode === "customers"
-              ? "One row per buyer: filed under the customer the shop picked, else the saved name."
+              ? "One row per buyer: filed under the customer the shop picked, else the saved name. Pick the customer on a quote to file a \"by name\" row."
               : "Saved quotations, earliest quote date first. Load one to reopen it in the Quotation tab."}
           </p>
         </div>
@@ -547,7 +547,17 @@ export function OrdersPanel() {
                           <span className="ml-2 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
                             {row.customerId}
                           </span>
-                        ) : null}
+                        ) : (
+                          /* No id means the row is a saved name, not a customer the
+                             shop filed. The tag says which, and its tip says how to
+                             fix it. */
+                          <span
+                            className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                            title="Pick the customer on one of this buyer's quotes to file it. Its quotes then count as one customer."
+                          >
+                            by name
+                          </span>
+                        )}
                       </td>
                       <td className="py-2 text-right tabular-nums">{row.quoteCount}</td>
                       <td className="py-2 text-right font-medium tabular-nums">
