@@ -1,6 +1,6 @@
 # Bug: a page that writes before it has pulled can replace the filament library
 
-**Status:** open. Found 2026-12-06 writing the Quotation color-guard e2e spec; mechanism confirmed the same day on the e2e copy. Not reproduced in real use, and never checked on the live database.
+**Status:** fixed 2026-12-07 (option A in `docs/superpowers/specs/2026-12-07-filament-library-merge-design.md`; the conflict retry keeps rows the page never read). Found 2026-12-06 writing the Quotation color-guard e2e spec; mechanism confirmed the same day on the e2e copy. Never checked on the live database (a read-only server-side query is still the open question: did it ever happen there?). Remaining gap: a device-B delete can reappear from a stale device A (`docs/deferred-edit-conflicts.md`).
 **Found in:** branch `feat/inventory`, worktree `e:\Projects\Web\kmlabs-inventory`.
 **Severity (provisional):** high if it can happen on the live shop, because a lost spool library is not recoverable from `app_state` (one JSONB row, no history).
 
@@ -32,17 +32,19 @@ The timing dependence also explains one unexplained single failure of the out-of
 - **Before the first pull:** the shop hides the UI until access unlocks and the first pull lands, so a person normally cannot edit first. The e2e specs can, because they call `KM.quotation.*` straight away.
 - **Stale page with unsaved work (inferred, not run):** `pullIsSafe` skips the 3 s pull while this device has unsaved work. If another device changes the library meanwhile, this device's save gets a 409; it is dirty, so steps 3–4 put its older `inputs` over the other device's library. That needs two devices (owner and EddyB share one workspace) and a library change inside someone's unsaved window. Narrow, but it is the real-world version of the same path.
 
+## Stale-page case: confirmed (2026-12-07)
+
+`e2e/library-concurrent.spec.mjs`: page A focused in a quotation with unsaved work, device B (state API, correct base revision) adds a color, A keeps typing. B's write lands (asserted), then A's dirty-409 retry removes it: the color is gone from the server. So the two-device case is real, not inferred. It needs the dirty branch (field focused, or an edit during the request), which is the normal state of someone typing.
+
+`tests/library-409-retry.test.mjs` shows the same at the `sendState` level for a **color, a spool and a printer**, so printers behave like filaments (open question 2 answered: yes).
+
 ## Open questions
 
-1. Run the stale-page case on `pg:dev`: page A open with unsaved edits, an API client adds a color, A saves. Does the new color survive?
-2. Do printers behave the same way (`mergeSharedPrinters`)?
-3. Does the live database already show it? Read-only server-side query only, not the page.
+1. Does the live database already show it? Read-only server-side query only, not the page.
 
-## Likely fix directions (not decided, not started)
+## Fix
 
-- Server: make `mergeSharedFilaments` grow-only like the docs say (union by id, never drop a stored spool; an incoming spool replaces a stored one only when it names a `colors` list that the page actually read).
-- Client: on a dirty 409, do not re-impose `mineInputs` unless this page changed `inputs` since its last pull (the same "only from the value the page read" idea as `mergeShowInOrderForm`).
-- Either needs plan and tests first: it is in the save path.
+Option A of `docs/superpowers/specs/2026-12-07-filament-library-merge-design.md`: on a dirty 409 the retry keeps spools, colors and printers the server holds that this page never read. Both tests were red first and are green; each goes red again if the call is removed, and a version that ignores what was read (naive union) fails the two "stays deleted" cases. Before the fix the page's first-write race could empty the library; with it, `quote-color-guard`, `customer-pick` and `one-part-color-sync` pass twice in a row with `ensurePalette` switched off. `ensurePalette` stays only as setup for a seed with no palette.
 
 ## Impact on our work
 

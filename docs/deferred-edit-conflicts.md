@@ -28,8 +28,16 @@ page that is *behind*:
   says, statuses and milestone dates included. A payload is not accepted just
   because it still reads as completed, and deleting the order is the only removal.
 - a scalar setting a page has never heard of is not erased (`mergeSharedInputs`)
-- material and printer libraries only grow (`mergeSharedFilaments`,
-  `mergeSharedPrinters`)
+- material and printer libraries: a page that sends **no** list keeps the stored
+  one (`mergeSharedFilaments`, `mergeSharedPrinters`); a list the write does send
+  wins, which is what lets a deleted spool, color or printer stay deleted. They do
+  **not** only grow on the server. The protection against a stale page lives in the
+  client instead: a conflict retry (`sendState`, dirty 409) puts back the spools,
+  colors and printers the server holds that this page never read
+  (`keepUnreadLibraryRows` / `noteLibraryRead`), and leaves a row it read and
+  removed removed. Gap: if device B deletes a spool and device A's stale copy still
+  has it, A's retry brings it back (a reappearing row, not a lost one). A server
+  tombstone list would close it; not built.
 - Show on order form changes only from the value the page read
   (`mergeShowInOrderForm`). A save that omits the flag, or that still has an
   older value, leaves the stored tick alone. That is one field, not a general

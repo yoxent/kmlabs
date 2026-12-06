@@ -18,8 +18,8 @@
       record would show the same toast, so the stored list is read back.
 
    The one setup shortcut: a spool with no palette is given one through the Add
-   color dialog (`ensurePalette`), because the copy's palette can read back empty
-   after a fresh page's first write. That is setup, not the thing under test.
+   color dialog (`ensurePalette`), for a seed that has none. That is setup, not the
+   thing under test.
 
    The copy is a real `app_state` and the other specs add quotes to it, so nothing
    here asserts a total: each test compares the stored count with itself. */

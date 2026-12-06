@@ -146,16 +146,15 @@ export async function openQuotation(page) {
   await expect(page.locator("#panel-quotation")).toBeVisible();
 }
 
-/* The copy's library can arrive without colors. A fresh page starts on the app's
-   built-in library and its first write, at the current revision, replaces the
-   stored one (the server keeps a stored spool's colors only when the incoming
-   spool has no `colors` key, mergeSharedFilaments), so the seed's PLA can read
-   back with none (docs/bugs/2026-12-06-filament-library-overwrite.md). A spec
-   that depends on a color palette existing (the quote color guard only fires for
-   a part with something to pick) makes sure the spool has one through the app's
-   own Add color dialog, and that both the server and this page hold it: a page
-   whose first write has not landed yet can still wipe a palette the server
-   shows, so the server alone is not proof. A healthy copy is left alone. */
+/* Setup for a seed whose spool has no colors. A spec that depends on a color
+   palette existing (the quote color guard only fires for a part with something to
+   pick) makes sure the spool has one through the app's own Add color dialog, and
+   that both the server and this page hold it. A healthy copy is left alone.
+
+   It used to also paper over a bug: a fresh page's first write replaced the stored
+   library and the seed's PLA could read back with no colors. That is fixed (the
+   conflict retry keeps rows it never read; docs/bugs/2026-12-06-filament-library-
+   overwrite.md), and the specs pass without this on a healthy copy. */
 export async function ensurePalette(page) {
   const hasColors = (inputs) => (inputs?.filaments || []).some((f) => (f.colors || []).length);
   await expect
