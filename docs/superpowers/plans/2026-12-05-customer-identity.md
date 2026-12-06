@@ -432,6 +432,13 @@ and the confirmation says it was left alone.
   picked a customer for.
 - **`customerId` is a display key**, not an auth boundary: nothing scopes reads
   by it, and two quotes with one id are only as correct as the shop's pick.
+- **The grouping key trusts any non-empty `customerId`** and is not gated on
+  `isCustomerId`. Mint shape is enforced where ids are written
+  (`quotationSetField`, slice 5's `fileCustomer`), so the read never rejects what
+  the writer accepted; a gate in `customerKeyOf` would demote a stored id whose
+  format changed to the name key and split that customer in two, silently. A test
+  in `tests/shop-model.test.mjs` pins the permissive choice, so changing it has
+  to be deliberate.
 - **Phone is never the key.** Numbers change, and one customer may hold several;
   the contact box only feeds suggestions.
 - **The field must ship with `normalizeQuote`'s whitelist**, or the first

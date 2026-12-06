@@ -4423,6 +4423,13 @@ test("a quote keys by its customer id, else by its buyer's name", () => {
   assert.equal(customerKeyOf({ customerId: "c-00000001", buyer: "Lance" }), "c-00000001");
   assert.equal(customerKeyOf({ customerId: "   ", buyer: "Lance Cruz" }), "name:lance cruz");
   assert.equal(customerKeyOf({}), "name:");
+
+  /* Any non-empty id keys as an id, deliberately. Mint shape is enforced where
+     ids are written (`isCustomerId` in the editor, `fileCustomer` in slice 5), so
+     this read never demotes a stored id to the name key: a gate here would split
+     one customer in two the day the id format changes, with nothing to report it. */
+  assert.equal(customerKeyOf({ customerId: "c-1234", buyer: "Lance" }), "c-1234");
+  assert.equal(customerKeyOf({ customerId: "Lance Cruz", buyer: "Lance" }), "Lance Cruz");
 });
 
 test("one id is one customer however the buyer is spelled", () => {
