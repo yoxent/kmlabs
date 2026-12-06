@@ -70,6 +70,17 @@ test("the directory says the cards above it count the whole book", async () => {
   const captionAt = src.indexOf("The cards and month preview above are the whole quote book");
   const tableAt = src.indexOf("<table");
   assert.ok(tableAt > captionAt, "the caption precedes the table it qualifies");
+
+  /* The cards are read before the caption, so the scope has to sit above them
+     too, and only in Customers mode — in Orders mode the table is the book. */
+  const qualifierAt = flat.indexOf("Whole quote book — every saved quote, not only the buyers below");
+  const cardsAt = flat.indexOf("<MetricCard");
+  assert.ok(qualifierAt > 0, "the cards carry a whole-book qualifier");
+  assert.ok(cardsAt > qualifierAt, "the qualifier sits above the cards");
+  assert.match(
+    flat,
+    /mode === "customers" \? \( <p className="text-xs font-medium text-muted-foreground"> Whole quote book/
+  );
 });
 
 test("orders vanilla surface wrapper and react peel CSS", async () => {

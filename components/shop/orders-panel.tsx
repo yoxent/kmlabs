@@ -355,6 +355,13 @@ export function OrdersPanel() {
 
   return (
     <div className="flex min-w-0 flex-col gap-4" data-orders-panel data-orders-mode={mode}>
+      {/* In Customers mode the table below counts buyers, but these cards do not:
+          they are the whole quote book either way, so say it where they are read. */}
+      {mode === "customers" ? (
+        <p className="text-xs font-medium text-muted-foreground">
+          Whole quote book — every saved quote, not only the buyers below
+        </p>
+      ) : null}
       <div className="grid gap-3 lg:grid-cols-2">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <MetricCard
