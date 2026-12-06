@@ -4867,8 +4867,15 @@
        record that predates the feature, and becomes an empty library. */
     var texts = normalizeTextPresets(raw.texts);
     /* The shop's categories, named here or the first save's reply drops them: a
-       state this function rebuilds is what every later write sends back. */
-    var categories = normalizeCategories(raw.categories);
+       state this function rebuilds is what every later write sends back. One
+       label is one category: two rows differing only in case collapse to the
+       spelling typed first, and products filed under the dropped id move to the
+       survivor in this same rebuild, so the one chip still counts them. */
+    var collapsed = collapseCategories(raw.categories);
+    var categories = collapsed.categories;
+    products.forEach(function (p) {
+      if (p && collapsed.remap[p.categoryId]) p.categoryId = collapsed.remap[p.categoryId];
+    });
 
     return {
       state: {

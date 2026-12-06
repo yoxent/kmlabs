@@ -52,7 +52,11 @@ test("the blob stores the category list and files products by id", async () => {
      Both whitelists have to name it — the product normalizer for the filing, and
      normalizeState, because it rebuilds the state every later write sends. */
   assert.match(html, /categories: \[\],/);
-  assert.match(html, /var categories = normalizeCategories\(raw\.categories\)/);
+  assert.match(html, /var collapsed = collapseCategories\(raw\.categories\)/);
+  assert.match(html, /var categories = collapsed\.categories;/);
+  /* Two rows differing only in case are one label; the loader moves products off
+     the dropped id, so a chip never silently unfiles them. */
+  assert.match(html, /collapsed\.remap\[p\.categoryId\]/);
   assert.match(html, /rateSets: rateSets, texts: texts,\s*categories: categories/);
   assert.match(html, /function addCategoryFromUi/);
   assert.match(html, /function renameCategoryFromUi/);

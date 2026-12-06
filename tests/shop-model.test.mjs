@@ -177,6 +177,7 @@ import {
   pullIsSafe,
   mergeProducts,
   normalizeCategory,
+  collapseCategories,
   normalizeCategories,
   mergeCategories,
   categoryChips,
@@ -5466,6 +5467,38 @@ test("the stored list drops nameless and repeated rows and keeps its order", () 
   assert.deepEqual(list[1], { id: b, name: "Home Decor" });
   assert.equal(list[2].name.length, 40, "a pasted paragraph is capped like any label");
   assert.deepEqual(normalizeCategories(null), []);
+});
+
+test("one label is one category whatever its case, and the first spelling wins", () => {
+  const home = newCategoryId();
+  const planters = newCategoryId();
+  const shouty = newCategoryId();
+  const collapsed = collapseCategories([
+    { id: home, name: "home" },
+    { id: planters, name: "Planters" },
+    { id: shouty, name: " Home " },
+  ]);
+  assert.deepEqual(
+    collapsed.categories,
+    [{ id: home, name: "home" }, { id: planters, name: "Planters" }],
+    "the row typed first keeps its spelling; the later case variant is not a second category",
+  );
+  assert.deepEqual(
+    collapsed.remap,
+    { [shouty]: home },
+    "the dropped id says which survivor its products belong to",
+  );
+  assert.deepEqual(collapseCategories(null), { categories: [], remap: {} });
+});
+
+test("a case variant never makes a second chip, and its products count on the survivor", () => {
+  const first = newCategoryId();
+  const second = newCategoryId();
+  const chips = categoryChips(
+    [{ id: first, name: "Home" }, { id: second, name: "home" }],
+    [{ id: "p1", categoryId: second }, { id: "p2", categoryId: first }],
+  );
+  assert.deepEqual(chips, [{ id: first, name: "Home", count: 2 }]);
 });
 
 test("a list the save sends wins, and a page that sends none keeps the stored one", () => {
