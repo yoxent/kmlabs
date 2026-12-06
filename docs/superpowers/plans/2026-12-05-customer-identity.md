@@ -113,9 +113,12 @@ numbers saved with that buyer. Nothing new is stored.
    This must land **before** anything writes the field: `normalizeQuote` rebuilds
    every quote from an explicit list and drops what it does not name, so an id
    written by any other route disappears on the first open-and-save.
-2. `newQuote` (`:4509`) and the clone/copy path start a draft with
-   `customerId: ""`; a duplicated quote keeps its customer's id, because it is
-   the same buyer.
+2. `newQuote` (`:4509`) starts a draft with `customerId: ""`; a duplicated
+   quote keeps its customer's id, because it is the same buyer.
+
+   (Corrected 2026-12-06: the first draft of this step said the clone/copy path
+   also starts with `""`, which contradicts the next clause. The copy keeps the
+   id — `duplicateCompletedQuote` does not touch `customerId`.)
 3. `lib/shop-model.mjs` — `newCustomerId()`: `c-` + 8 lowercase hex, generated
    once at pick time. No name input, no hashing; tests inject the id rather than
    asserting a value. Beside it, `customerOptions(quotes)`: the distinct ids in
@@ -137,6 +140,11 @@ numbers saved with that buyer. Nothing new is stored.
      not move it;
    - a save whose completed record carries a different `customerId` still returns
      the stored record (the merge rule is unchanged).
+
+   The load→save round trip and the setter are inside `webapp/index.html`'s
+   script, which has no module boundary to import, so those two are source
+   checks in `tests/hard-c-quotation.test.mjs` rather than behavioural tests.
+   `lib/shop-model.mjs` and the view snapshot are tested by calling them.
 
 ## Slice 3 — grouping helper and read model
 
