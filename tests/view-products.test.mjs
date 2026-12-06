@@ -103,6 +103,37 @@ test("search miss is no-match", () => {
   assert.equal(snap.empty?.kind, "no-match");
 });
 
+test("the category overview counts every product, never the filtered list", () => {
+  const products = [
+    sampleProduct({ id: "p1", name: "Case", category: "Planters" }),
+    sampleProduct({ id: "p2", name: "Vase", category: "Home" }),
+    sampleProduct({ id: "p3", name: "Tray", category: "  Planters " }),
+    sampleProduct({ id: "p4", name: "Coin", category: "" }),
+  ];
+  const ui = createUi();
+  ui.productCategory = "Planters";
+  const snap = productsView(sampleState(products), ui, { rates: deriveRates({}) });
+
+  /* A chip's own count must survive being picked, so counts come from `products`
+     and the cards from the filtered list. */
+  assert.deepEqual(snap.categories, [
+    { name: "Home", count: 1 },
+    { name: "Planters", count: 2 },
+  ]);
+  assert.equal(snap.categoryFilter, "Planters");
+  assert.deepEqual(snap.cards.map((c) => c.id), ["p1", "p3"]);
+  assert.equal(snap.cards[0].category, "Planters");
+});
+
+test("a category that holds nothing is no-match, not an empty catalog", () => {
+  const ui = createUi();
+  ui.productCategory = "Garden";
+  const snap = productsView(sampleState(), ui, { rates: deriveRates({}) });
+  assert.equal(snap.cards.length, 0);
+  assert.equal(snap.empty?.kind, "no-match");
+  assert.equal(snap.categoryFilter, "Garden", "the panel can name the empty category");
+});
+
 test("cards carry meta labels and open state", () => {
   const ui = createUi();
   ui.open.p1 = true;

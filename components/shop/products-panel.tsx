@@ -33,6 +33,7 @@ type ProductCard = {
   id: string;
   open: boolean;
   name: string;
+  category: string;
   nameDuplicate: boolean;
   showInOrderForm: boolean;
   roundPrice: boolean;
@@ -70,6 +71,8 @@ type ProductCard = {
 export type ProductsSnapshot = {
   search: string;
   sortAz: boolean;
+  categoryFilter: string;
+  categories: { name: string; count: number }[];
   expandAll: boolean;
   foldDisabled: boolean;
   empty: null | { kind: "none" | "no-match" };
@@ -197,6 +200,19 @@ function ProductEditor({ card }: { card: ProductCard }) {
           {card.nameDuplicate ? (
             <p className="mt-1 text-xs text-destructive">Another product already uses this name.</p>
           ) : null}
+          <div className="mt-3">
+            <label className="mb-1 block text-xs font-medium" htmlFor={"pc-" + pid}>
+              Category
+            </label>
+            <LiveField
+              id={"pc-" + pid}
+              label="Category"
+              value={card.category}
+              className={fieldClass}
+              placeholder="Not filed"
+              onValue={(v) => products?.setField("product:" + pid + ":category", v)}
+            />
+          </div>
         </div>
         <div className="flex flex-col gap-2">
           <label className="inline-flex items-center gap-2 text-sm">
@@ -780,10 +796,48 @@ export function ProductsPanel() {
         </div>
       </div>
 
+      {/* The overview above the list: each chip's figure is its product count, and
+          pressing it narrows the list to those products. Counts come from every
+          product, so a picked chip still shows how many it holds. */}
+      {snap.categories.length > 0 ? (
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          role="group"
+          aria-label="Filter by category"
+        >
+          <span className="text-xs text-muted-foreground">Categories</span>
+          {snap.categories.map((cat) => (
+            <button
+              key={cat.name}
+              type="button"
+              aria-pressed={snap.categoryFilter === cat.name}
+              className={cn(
+                "rounded-full border border-border px-2.5 py-0.5 text-xs",
+                snap.categoryFilter === cat.name
+                  ? "bg-secondary text-secondary-foreground"
+                  : "text-muted-foreground hover:bg-muted/60",
+              )}
+              title={
+                snap.categoryFilter === cat.name
+                  ? "Show every product again"
+                  : `Show only the ${cat.name} products`
+              }
+              onClick={() =>
+                products?.filterCategory(snap.categoryFilter === cat.name ? "" : cat.name)
+              }
+            >
+              {cat.name} <span className="tabular-nums">{cat.count}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+
       {snap.empty ? (
         <p className="text-sm text-muted-foreground">
           {snap.empty.kind === "no-match"
-            ? "No products match this view."
+            ? snap.categoryFilter
+              ? `No products in ${snap.categoryFilter} match this view.`
+              : "No products match this view."
             : "No products yet. Add a product to start the catalog."}
         </p>
       ) : (

@@ -4125,6 +4125,8 @@
     return {
       id: typeof p.id === "string" && p.id ? p.id : uid("p"),
       name: typeof p.name === "string" && p.name.trim() ? p.name : "Untitled product",
+      /* A filing label, not a cost: it rides along so the overview survives a reload. */
+      category: normalizeCategory(p.category),
       laborCost: labor.cost,
       laborBasis: labor.basis,
       batchQuantity: batchPlan(p).planned,
@@ -7273,6 +7275,12 @@
         var search = document.getElementById("search");
         if (search && search.value !== ui.search) search.value = ui.search;
         renderProducts(tabRates());
+      },
+      /* The category chips above the list. Presentation state only: no save, no
+         commit — a filter is where you are looking, not what the shop keeps. */
+      filterCategory: function (name) {
+        ui.productCategory = normalizeCategory(name);
+        buildProductsShopView();
       },
       toggleSort: function () {
         ui.productSort = ui.productSort === "za" ? "az" : "za";
@@ -10440,7 +10448,7 @@
 
   function addProductFromUi() {
     var p = {
-      id: uid("p"), name: "_New product",
+      id: uid("p"), name: "_New product", category: "",
       laborCost: DEFAULT_NEW_PRODUCT_LABOR, laborBasis: "per_unit", roundPrice: true,
       showInOrderForm: false,
       printerId: resolvePrinterId("", printersFromInputs(state.inputs)),
@@ -10502,6 +10510,13 @@
         rateMarkEdited();
         commit();
         renderProducts(tabRates());
+        return;
+      }
+      /* A category is a label, not a cost: no rateMarkEdited, nothing recalced. */
+      if (bits[2] === "category") {
+        prod.category = normalizeCategory(value);
+        commit();
+        buildProductsShopView();
         return;
       }
       if (bits[2] === "showInOrderForm") {

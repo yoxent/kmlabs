@@ -76,6 +76,33 @@ test("filterSortProducts filters by search and honors za", () => {
   assert.deepEqual(out.map((p) => p.id), ["b"]);
 });
 
+test("the category chip narrows the list and reaches the signature", () => {
+  const products = [
+    { id: "a", name: "Alpha Case", category: "Planters" },
+    { id: "b", name: "Beta Lid", category: "Home" },
+    { id: "c", name: "Gamma Tray", category: "" },
+  ];
+  const ui = createUi();
+  assert.equal(ui.productCategory, "", "every product shows until a chip is picked");
+
+  ui.productCategory = "Planters";
+  assert.deepEqual(filterSortProducts(products, ui).map((p) => p.id), ["a"]);
+
+  /* Same label matching the model's rule: a stray space is the same category. */
+  ui.productCategory = "  Planters ";
+  assert.deepEqual(filterSortProducts(products, ui).map((p) => p.id), ["a"]);
+
+  ui.productCategory = "Garden";
+  assert.deepEqual(filterSortProducts(products, ui).map((p) => p.id), []);
+
+  ui.productCategory = "Planters";
+  assert.notEqual(
+    productViewSignature(ui, products, [], [], () => ""),
+    productViewSignature(createUi(), products, [], [], () => ""),
+    "picking a category redraws the list",
+  );
+});
+
 test("productViewSignature ignores typed field values (anti-flicker)", () => {
   const ui = createUi();
   ui.search = "case";

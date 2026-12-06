@@ -26,6 +26,26 @@ test("KmlabsShopBridge types include products actions", async () => {
   assert.match(src, /toggleFoldAll/);
   assert.match(src, /setTextsOpen/);
   assert.match(src, /clearSelectName/);
+  assert.match(src, /filterCategory/);
+});
+
+test("the panel renders a chip per category and files the label in the card", async () => {
+  const src = await readFile(new URL("../components/shop/products-panel.tsx", import.meta.url), "utf8");
+  assert.match(src, /snap\.categories\.map/);
+  assert.match(src, /products\?\.filterCategory\(/);
+  assert.match(src, /product:" \+ pid \+ ":category"/);
+});
+
+test("the blob keeps the category label and the filter", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.match(html, /bits\[2\] === "category"/);
+  assert.match(html, /prod\.category = normalizeCategory\(value\)/);
+  assert.match(html, /filterCategory: function \(name\)/);
+  assert.match(html, /ui\.productCategory = normalizeCategory\(name\)/);
+  assert.match(html, /name: "_New product", category: ""/);
+  /* The whitelist normalizer drops anything it does not name, so a category that
+     is not listed here disappears on the next load. */
+  assert.match(html, /category: normalizeCategory\(p\.category\)/);
 });
 
 test("ShopShell mounts ProductsPanel when products section", async () => {

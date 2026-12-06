@@ -176,6 +176,8 @@ import {
   dayMinutesLeft,
   pullIsSafe,
   mergeProducts,
+  normalizeCategory,
+  productCategories,
   mergeTombstones,
   marginToMarkupPct,
   markupToMarginPct,
@@ -5419,4 +5421,29 @@ test("quoteProfitSummary drops a test quote even when handed raw quotes", () => 
   assert.equal(raw.value, 200);
   assert.equal(raw.cost, 0);
   assert.equal(quoteProfitSummary([practice], () => null, RATES2).value, 0);
+});
+
+/* ---------------- product categories ---------------- */
+
+test("a category label is trimmed and its runs collapsed, blank stays unfiled", () => {
+  assert.equal(normalizeCategory("  Planters  "), "Planters");
+  assert.equal(normalizeCategory("Home   Decor"), "Home Decor");
+  assert.equal(normalizeCategory(""), "");
+  assert.equal(normalizeCategory(null), "");
+  /* A pasted paragraph must not become a filter chip. */
+  assert.equal(normalizeCategory("x".repeat(60)).length, 40);
+});
+
+test("productCategories counts every product once per label, sorted", () => {
+  assert.deepEqual(
+    productCategories([
+      { id: "p1", category: "Planters" },
+      { id: "p2", category: "  Planters " },
+      { id: "p3", category: "Home" },
+      { id: "p4", category: "" },
+      { id: "p5" },
+    ]),
+    [{ name: "Home", count: 1 }, { name: "Planters", count: 2 }],
+  );
+  assert.deepEqual(productCategories(null), []);
 });
