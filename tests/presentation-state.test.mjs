@@ -76,30 +76,43 @@ test("filterSortProducts filters by search and honors za", () => {
   assert.deepEqual(out.map((p) => p.id), ["b"]);
 });
 
-test("the category chip narrows the list and reaches the signature", () => {
+test("the category chip narrows the list by id and reaches the signature", () => {
+  const planters = "cat0000abcd";
+  const home = "cat0000beef";
   const products = [
-    { id: "a", name: "Alpha Case", category: "Planters" },
-    { id: "b", name: "Beta Lid", category: "Home" },
-    { id: "c", name: "Gamma Tray", category: "" },
+    { id: "a", name: "Alpha Case", categoryId: planters },
+    { id: "b", name: "Beta Lid", categoryId: home },
+    { id: "c", name: "Gamma Tray", categoryId: "" },
   ];
   const ui = createUi();
   assert.equal(ui.productCategory, "", "every product shows until a chip is picked");
 
-  ui.productCategory = "Planters";
+  ui.productCategory = planters;
   assert.deepEqual(filterSortProducts(products, ui).map((p) => p.id), ["a"]);
 
-  /* Same label matching the model's rule: a stray space is the same category. */
-  ui.productCategory = "  Planters ";
+  /* A stray space around an id is still the same id once it is trimmed. */
+  ui.productCategory = "  " + planters + " ";
   assert.deepEqual(filterSortProducts(products, ui).map((p) => p.id), ["a"]);
 
-  ui.productCategory = "Garden";
+  ui.productCategory = "cat0000dead";
   assert.deepEqual(filterSortProducts(products, ui).map((p) => p.id), []);
 
-  ui.productCategory = "Planters";
+  ui.productCategory = planters;
   assert.notEqual(
     productViewSignature(ui, products, [], [], () => ""),
     productViewSignature(createUi(), products, [], [], () => ""),
     "picking a category redraws the list",
+  );
+  assert.notEqual(
+    productViewSignature(createUi(), [products[0]], [], [], () => ""),
+    productViewSignature(
+      createUi(),
+      [{ id: "a", name: "Alpha Case", categoryId: "" }],
+      [],
+      [],
+      () => "",
+    ),
+    "refiling a product redraws it, because its name comes from the list",
   );
 });
 

@@ -177,7 +177,11 @@ import {
   pullIsSafe,
   mergeProducts,
   normalizeCategory,
-  productCategories,
+  normalizeCategories,
+  mergeCategories,
+  categoryChips,
+  newCategoryId,
+  isCategoryId,
   mergeTombstones,
   marginToMarkupPct,
   markupToMarginPct,
@@ -5434,16 +5438,66 @@ test("a category label is trimmed and its runs collapsed, blank stays unfiled", 
   assert.equal(normalizeCategory("x".repeat(60)).length, 40);
 });
 
-test("productCategories counts every product once per label, sorted", () => {
+test("a category id is minted in one shape and nothing else is a category", () => {
+  const a = newCategoryId();
+  const b = newCategoryId();
+  assert.match(a, /^cat[0-9a-f]{8}$/);
+  assert.notEqual(a, b, "two mints must not collide on one list");
+  assert.equal(isCategoryId(a), true);
+  assert.equal(isCategoryId("cat123"), false);
+  assert.equal(isCategoryId("c-12345678"), false, "a customer id is not a category id");
+  assert.equal(isCategoryId(""), false);
+});
+
+test("the stored list drops nameless and repeated rows and keeps its order", () => {
+  const a = newCategoryId();
+  const b = newCategoryId();
+  const list = normalizeCategories([
+    { id: a, name: "  Planters  " },
+    { id: b, name: "Home   Decor" },
+    { id: a, name: "Planters again" },
+    { id: b, name: "   " },
+    { id: "nope", name: "Bad id" },
+    { id: newCategoryId(), name: "x".repeat(60) },
+    null,
+  ]);
+  assert.equal(list.length, 3, "one row per id, no nameless row, no foreign id");
+  assert.deepEqual(list[0], { id: a, name: "Planters" });
+  assert.deepEqual(list[1], { id: b, name: "Home Decor" });
+  assert.equal(list[2].name.length, 40, "a pasted paragraph is capped like any label");
+  assert.deepEqual(normalizeCategories(null), []);
+});
+
+test("a list the save sends wins, and a page that sends none keeps the stored one", () => {
+  const a = newCategoryId();
+  const b = newCategoryId();
+  const stored = [{ id: a, name: "Planters" }, { id: b, name: "Home" }];
+  assert.deepEqual(mergeCategories(stored, undefined), stored, "an older page cannot erase the list");
+  assert.deepEqual(mergeCategories(stored, []), [], "removing the last category sticks");
   assert.deepEqual(
-    productCategories([
-      { id: "p1", category: "Planters" },
-      { id: "p2", category: "  Planters " },
-      { id: "p3", category: "Home" },
-      { id: "p4", category: "" },
-      { id: "p5" },
-    ]),
-    [{ name: "Home", count: 1 }, { name: "Planters", count: 2 }],
+    mergeCategories(stored, [{ id: b, name: "Home Decor" }]),
+    [{ id: b, name: "Home Decor" }],
+    "a rename arrives as the same id, and the rest goes"
   );
-  assert.deepEqual(productCategories(null), []);
+});
+
+test("chips count every product, keep empty categories, and ignore lost ids", () => {
+  const a = newCategoryId();
+  const b = newCategoryId();
+  const ghost = newCategoryId();
+  const chips = categoryChips(
+    [{ id: a, name: "Planters" }, { id: b, name: "Home" }],
+    [
+      { id: "p1", categoryId: a },
+      { id: "p2", categoryId: a },
+      { id: "p3", categoryId: "" },
+      { id: "p4" },
+      { id: "p5", categoryId: ghost },
+    ],
+  );
+  assert.deepEqual(chips, [
+    { id: a, name: "Planters", count: 2 },
+    { id: b, name: "Home", count: 0 },
+  ]);
+  assert.deepEqual(categoryChips(null, null), []);
 });

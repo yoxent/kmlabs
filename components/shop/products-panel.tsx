@@ -34,6 +34,7 @@ type ProductCard = {
   open: boolean;
   name: string;
   category: string;
+  categoryId: string;
   nameDuplicate: boolean;
   showInOrderForm: boolean;
   roundPrice: boolean;
@@ -72,7 +73,8 @@ export type ProductsSnapshot = {
   search: string;
   sortAz: boolean;
   categoryFilter: string;
-  categories: { name: string; count: number }[];
+  categoryFilterName: string;
+  categories: { id: string; name: string; count: number }[];
   expandAll: boolean;
   foldDisabled: boolean;
   empty: null | { kind: "none" | "no-match" };
@@ -178,7 +180,13 @@ function Tip({ label, tip }: { label: string; tip: string }) {
   );
 }
 
-function ProductEditor({ card }: { card: ProductCard }) {
+function ProductEditor({
+  card,
+  categories,
+}: {
+  card: ProductCard;
+  categories: { id: string; name: string }[];
+}) {
   const products = getKmlabsShop()?.products;
   const pid = card.id;
 
@@ -204,14 +212,24 @@ function ProductEditor({ card }: { card: ProductCard }) {
             <label className="mb-1 block text-xs font-medium" htmlFor={"pc-" + pid}>
               Category
             </label>
-            <LiveField
+            {/* A pick from the shop's own list, so a product cannot be filed under
+                a spelling the chips do not know. Empty is a real choice: unfiled. */}
+            <select
               id={"pc-" + pid}
-              label="Category"
-              value={card.category}
-              className={fieldClass}
-              placeholder="Not filed"
-              onValue={(v) => products?.setField("product:" + pid + ":category", v)}
-            />
+              aria-label="Category"
+              className={cn(fieldClass, "h-8")}
+              value={card.categoryId}
+              onChange={(e) =>
+                products?.setField("product:" + pid + ":categoryId", e.target.value)
+              }
+            >
+              <option value="">Not filed</option>
+              {categories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.name}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
         <div className="flex flex-col gap-2">
@@ -732,8 +750,112 @@ function ProductEditor({ card }: { card: ProductCard }) {
 }
 
 /** Presentational Products tab; snapshot and intents come from the shop bridge. */
+/* The list the shop manages: rename in place, add at the bottom, delete after a
+   second press. Deleting leaves its products in the catalog, unfiled. */
+function CategoryManager({
+  categories,
+}: {
+  categories: { id: string; name: string; count: number }[];
+}) {
+  const products = getKmlabsShop()?.products;
+  const [draft, setDraft] = React.useState("");
+  const [pending, setPending] = React.useState("");
+
+  const add = () => {
+    if (!draft.trim()) return;
+    if (products?.addCategory(draft)) setDraft("");
+  };
+
+  return (
+    <div className="rounded-xl border border-border bg-card p-3" data-category-manager>
+      {categories.length === 0 ? (
+        <p className="text-xs text-muted-foreground">
+          No categories yet. Add one here, then file products under it.
+        </p>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {categories.map((cat) => (
+            <li key={cat.id} className="flex flex-wrap items-center gap-2" data-category-row={cat.id}>
+              <Input
+                defaultValue={cat.name}
+                aria-label="Category name"
+                className="h-8 w-full max-w-xs"
+                onBlur={(e) => {
+                  if (!products?.renameCategory(cat.id, e.target.value)) e.target.value = cat.name;
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") e.currentTarget.blur();
+                  if (e.key === "Escape") {
+                    e.currentTarget.value = cat.name;
+                    e.currentTarget.blur();
+                  }
+                }}
+              />
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {cat.count === 1 ? "1 product" : cat.count + " products"}
+              </span>
+              {pending === cat.id ? (
+                <span className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => {
+                      products?.removeCategory(cat.id);
+                      setPending("");
+                    }}
+                  >
+                    Delete
+                  </Button>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setPending("")}>
+                    Keep
+                  </Button>
+                </span>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPending(cat.id)}
+                  title={
+                    cat.count > 0
+                      ? `Delete ${cat.name}; its ${cat.count} product${cat.count === 1 ? " becomes" : "s become"} unfiled`
+                      : `Delete ${cat.name}`
+                  }
+                >
+                  Delete
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <Input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") add();
+          }}
+          placeholder="New category"
+          aria-label="New category"
+          className="h-8 w-full max-w-xs"
+        />
+        <Button type="button" variant="outline" size="sm" onClick={add} disabled={!draft.trim()}>
+          Add
+        </Button>
+      </div>
+      <p className="mt-2 text-xs text-muted-foreground">
+        Renaming keeps every product filed. Deleting a category unfiles its products; it
+        never deletes them.
+      </p>
+    </div>
+  );
+}
+
 export function ProductsPanel() {
   const snap = useProductsSnapshot();
+  const [manage, setManage] = React.useState(false);
 
   React.useEffect(() => {
     if (!snap?.selectNameId) return;
@@ -796,47 +918,58 @@ export function ProductsPanel() {
         </div>
       </div>
 
-      {/* The overview above the list: each chip's figure is its product count, and
-          pressing it narrows the list to those products. Counts come from every
-          product, so a picked chip still shows how many it holds. */}
-      {snap.categories.length > 0 ? (
-        <div
-          className="flex flex-wrap items-center gap-1.5"
-          role="group"
-          aria-label="Filter by category"
+      {/* The overview above the list: one chip per category the shop keeps, with
+          its product count, and pressing one narrows the list to those products.
+          Counts come from every product, so a picked chip still shows how many it
+          holds; a category with nothing filed yet still gets a chip. */}
+      <div
+        className="flex flex-wrap items-center gap-1.5"
+        role="group"
+        aria-label="Filter by category"
+      >
+        <span className="text-xs text-muted-foreground">Categories</span>
+        {snap.categories.map((cat) => (
+          <button
+            key={cat.id}
+            type="button"
+            aria-pressed={snap.categoryFilter === cat.id}
+            className={cn(
+              "rounded-full border border-border px-2.5 py-0.5 text-xs",
+              snap.categoryFilter === cat.id
+                ? "bg-secondary text-secondary-foreground"
+                : "text-muted-foreground hover:bg-muted/60",
+            )}
+            title={
+              snap.categoryFilter === cat.id
+                ? "Show every product again"
+                : `Show only the ${cat.name} products`
+            }
+            onClick={() =>
+              products?.filterCategory(snap.categoryFilter === cat.id ? "" : cat.id)
+            }
+          >
+            {cat.name} <span className="tabular-nums">{cat.count}</span>
+          </button>
+        ))}
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="ml-auto text-xs text-muted-foreground"
+          aria-expanded={manage}
+          onClick={() => setManage(!manage)}
         >
-          <span className="text-xs text-muted-foreground">Categories</span>
-          {snap.categories.map((cat) => (
-            <button
-              key={cat.name}
-              type="button"
-              aria-pressed={snap.categoryFilter === cat.name}
-              className={cn(
-                "rounded-full border border-border px-2.5 py-0.5 text-xs",
-                snap.categoryFilter === cat.name
-                  ? "bg-secondary text-secondary-foreground"
-                  : "text-muted-foreground hover:bg-muted/60",
-              )}
-              title={
-                snap.categoryFilter === cat.name
-                  ? "Show every product again"
-                  : `Show only the ${cat.name} products`
-              }
-              onClick={() =>
-                products?.filterCategory(snap.categoryFilter === cat.name ? "" : cat.name)
-              }
-            >
-              {cat.name} <span className="tabular-nums">{cat.count}</span>
-            </button>
-          ))}
-        </div>
-      ) : null}
+          {manage ? "Done" : "Manage categories"}
+        </Button>
+      </div>
+
+      {manage ? <CategoryManager categories={snap.categories} /> : null}
 
       {snap.empty ? (
         <p className="text-sm text-muted-foreground">
           {snap.empty.kind === "no-match"
             ? snap.categoryFilter
-              ? `No products in ${snap.categoryFilter} match this view.`
+              ? `No products in ${snap.categoryFilterName || "that category"} match this view.`
               : "No products match this view."
             : "No products yet. Add a product to start the catalog."}
         </p>
@@ -876,7 +1009,9 @@ export function ProductsPanel() {
                   </span>
                 </span>
               </button>
-              {card.open ? <ProductEditor card={card} /> : null}
+              {card.open ? (
+                <ProductEditor card={card} categories={snap.categories} />
+              ) : null}
             </article>
           ))}
         </div>

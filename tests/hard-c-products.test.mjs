@@ -27,25 +27,45 @@ test("KmlabsShopBridge types include products actions", async () => {
   assert.match(src, /setTextsOpen/);
   assert.match(src, /clearSelectName/);
   assert.match(src, /filterCategory/);
+  assert.match(src, /addCategory:/);
+  assert.match(src, /renameCategory:/);
+  assert.match(src, /removeCategory:/);
 });
 
-test("the panel renders a chip per category and files the label in the card", async () => {
+test("the panel chips every category, files products by id, and manages the list", async () => {
   const src = await readFile(new URL("../components/shop/products-panel.tsx", import.meta.url), "utf8");
   assert.match(src, /snap\.categories\.map/);
   assert.match(src, /products\?\.filterCategory\(/);
-  assert.match(src, /product:" \+ pid \+ ":category"/);
+  /* A pick from the shop's list, never a typed label. */
+  assert.match(src, /<select/);
+  assert.match(src, /product:" \+ pid \+ ":categoryId"/);
+  /* The list itself: add, rename on blur, delete after a second press. */
+  assert.match(src, /data-category-manager/);
+  assert.match(src, /products\?\.addCategory\(/);
+  assert.match(src, /products\?\.renameCategory\(/);
+  assert.match(src, /products\?\.removeCategory\(/);
 });
 
-test("the blob keeps the category label and the filter", async () => {
+test("the blob stores the category list and files products by id", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
-  assert.match(html, /bits\[2\] === "category"/);
-  assert.match(html, /prod\.category = normalizeCategory\(value\)/);
-  assert.match(html, /filterCategory: function \(name\)/);
-  assert.match(html, /ui\.productCategory = normalizeCategory\(name\)/);
-  assert.match(html, /name: "_New product", category: ""/);
-  /* The whitelist normalizer drops anything it does not name, so a category that
-     is not listed here disappears on the next load. */
-  assert.match(html, /category: normalizeCategory\(p\.category\)/);
+  /* The list is state, not derived: a save carries it, or a reload loses it.
+     Both whitelists have to name it — the product normalizer for the filing, and
+     normalizeState, because it rebuilds the state every later write sends. */
+  assert.match(html, /categories: \[\],/);
+  assert.match(html, /var categories = normalizeCategories\(raw\.categories\)/);
+  assert.match(html, /rateSets: rateSets, texts: texts,\s*categories: categories/);
+  assert.match(html, /function addCategoryFromUi/);
+  assert.match(html, /function renameCategoryFromUi/);
+  assert.match(html, /function removeCategoryFromUi/);
+  /* Deleting a category unfiles its products in the same write. */
+  assert.match(html, /if \(p && p\.categoryId === id\) p\.categoryId = ""/);
+  assert.match(html, /bits\[2\] === "categoryId"/);
+  assert.match(html, /filterCategory: function \(id\)/);
+  assert.match(html, /ui\.productCategory = isCategoryId\(id\)/);
+  assert.match(html, /name: "_New product", categoryId: ""/);
+  /* The whitelist normalizer drops anything it does not name, so the filing link
+     disappears on the next load unless it is listed here. */
+  assert.match(html, /categoryId: isCategoryId\(p\.categoryId\)/);
 });
 
 test("ShopShell mounts ProductsPanel when products section", async () => {

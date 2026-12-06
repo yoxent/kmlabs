@@ -60,7 +60,10 @@ export type KmlabsShopBridge = {
   };
   products: {
     setSearch: (text: string) => void;
-    filterCategory: (name: string) => void;
+    filterCategory: (id: string) => void;
+    addCategory: (name: string) => boolean;
+    renameCategory: (id: string, name: string) => boolean;
+    removeCategory: (id: string) => boolean;
     toggleSort: () => void;
     toggleFoldAll: () => void;
     setOpen: (id: string, open: boolean) => void;

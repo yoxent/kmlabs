@@ -135,4 +135,5 @@ test("the preset text library is protected inside writeState, not by one route",
   const src = await readFile("lib/state.ts", "utf8");
   const write = src.slice(src.indexOf("export async function writeState"));
   assert.match(write, /mergeTextPresets/, "writeState must keep a library it was not sent");
+  assert.match(write, /mergeCategories/, "writeState must keep the category list a page never sent");
 });

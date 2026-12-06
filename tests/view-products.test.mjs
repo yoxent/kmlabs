@@ -54,9 +54,10 @@ function sampleProduct(overrides) {
   };
 }
 
-function sampleState(products) {
+function sampleState(products, categories) {
   return {
     products: products || [sampleProduct()],
+    categories: categories || [],
     texts: [{ id: "tx1", text: "Hello" }],
     inputs: {
       filaments: [{ id: "pla", name: "PLA", spoolPrice: 1000, netGrams: 1000, colors: [] }],
@@ -104,34 +105,70 @@ test("search miss is no-match", () => {
 });
 
 test("the category overview counts every product, never the filtered list", () => {
+  const planters = "cat0000abcd";
+  const home = "cat0000beef";
+  const garden = "cat0000cafe";
   const products = [
-    sampleProduct({ id: "p1", name: "Case", category: "Planters" }),
-    sampleProduct({ id: "p2", name: "Vase", category: "Home" }),
-    sampleProduct({ id: "p3", name: "Tray", category: "  Planters " }),
-    sampleProduct({ id: "p4", name: "Coin", category: "" }),
+    sampleProduct({ id: "p1", name: "Case", categoryId: planters }),
+    sampleProduct({ id: "p2", name: "Vase", categoryId: home }),
+    sampleProduct({ id: "p3", name: "Tray", categoryId: planters }),
+    sampleProduct({ id: "p4", name: "Coin", categoryId: "" }),
+    sampleProduct({ id: "p5", name: "Stray", categoryId: "cat0000dead" }),
   ];
   const ui = createUi();
-  ui.productCategory = "Planters";
-  const snap = productsView(sampleState(products), ui, { rates: deriveRates({}) });
+  ui.productCategory = planters;
+  const snap = productsView(
+    sampleState(products, [
+      { id: planters, name: "Planters" },
+      { id: home, name: "Home" },
+      { id: garden, name: "Garden" },
+    ]),
+    ui,
+    { rates: deriveRates({}) },
+  );
 
-  /* A chip's own count must survive being picked, so counts come from `products`
-     and the cards from the filtered list. */
+  /* A chip's own count must survive being picked, a category with nothing filed
+     keeps its chip, and an id the list no longer holds reads as unfiled. */
   assert.deepEqual(snap.categories, [
-    { name: "Home", count: 1 },
-    { name: "Planters", count: 2 },
+    { id: planters, name: "Planters", count: 2 },
+    { id: home, name: "Home", count: 1 },
+    { id: garden, name: "Garden", count: 0 },
   ]);
-  assert.equal(snap.categoryFilter, "Planters");
+  assert.equal(snap.categoryFilter, planters);
+  assert.equal(snap.categoryFilterName, "Planters");
   assert.deepEqual(snap.cards.map((c) => c.id), ["p1", "p3"]);
   assert.equal(snap.cards[0].category, "Planters");
+  assert.equal(snap.cards[0].categoryId, planters);
 });
 
 test("a category that holds nothing is no-match, not an empty catalog", () => {
+  const garden = "cat0000cafe";
   const ui = createUi();
-  ui.productCategory = "Garden";
-  const snap = productsView(sampleState(), ui, { rates: deriveRates({}) });
+  ui.productCategory = garden;
+  const snap = productsView(
+    sampleState([sampleProduct({ categoryId: "cat0000abcd" })], [{ id: garden, name: "Garden" }]),
+    ui,
+    { rates: deriveRates({}) },
+  );
   assert.equal(snap.cards.length, 0);
   assert.equal(snap.empty?.kind, "no-match");
-  assert.equal(snap.categoryFilter, "Garden", "the panel can name the empty category");
+  assert.equal(snap.categoryFilter, garden);
+  assert.equal(snap.categoryFilterName, "Garden", "the panel can name the empty category");
+});
+
+test("a product filed under an id the list dropped reads as unfiled", () => {
+  const planters = "cat0000abcd";
+  const snap = productsView(
+    sampleState(
+      [sampleProduct({ categoryId: "cat0000dead" })],
+      [{ id: planters, name: "Planters" }],
+    ),
+    createUi(),
+    { rates: deriveRates({}) },
+  );
+  assert.equal(snap.cards[0].category, "");
+  assert.equal(snap.cards[0].categoryId, "", "the picker must not hold a ghost id");
+  assert.deepEqual(snap.categories, [{ id: planters, name: "Planters", count: 0 }]);
 });
 
 test("cards carry meta labels and open state", () => {

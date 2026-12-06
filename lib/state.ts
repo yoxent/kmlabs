@@ -1,5 +1,5 @@
 import { sql, transaction } from "./db";
-import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteCostSnapshots, mergeQuotePayments, mergeQuoteRecords, mergeRateSets, mergeSharedAssembly, mergeShowInOrderForm, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeStatusDates, mergeTextPresets, mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";import { isCompleted, type QuoteRecord } from "./record";
+import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteCostSnapshots, mergeQuotePayments, mergeQuoteRecords, mergeRateSets, mergeSharedAssembly, mergeShowInOrderForm, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeStatusDates,     mergeCategories, mergeTextPresets, mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";import { isCompleted, type QuoteRecord } from "./record";
 
 export const ROW_ID = "shared";
 
@@ -30,6 +30,12 @@ export type AppState = {
   /* Shop-wide preset printed texts ({ id, text }). A page that has never heard
      of the key sends none, and the merge keeps what is stored. */
   texts?: unknown[];
+  /* The shop's own category list ({ id, name }), and the only place a product's
+     filing comes from: a product holds a `categoryId`, so a rename costs one
+     write here. Same rule as `texts` — a list this write sends wins outright
+     (removing a category has to stick), and a page that sends no key keeps the
+     stored list. */
+  categories?: unknown[];
   [key: string]: unknown;
 };
 
@@ -239,6 +245,10 @@ export async function writeState(
     merged.texts = mergeTextPresets(
       current?.state.texts,
       (clean as Record<string, unknown>).texts,
+    );
+    merged.categories = mergeCategories(
+      current?.state.categories,
+      (clean as Record<string, unknown>).categories,
     );
     /* `current` is each device's own draft, so it is not part of the shared
        dataset and must never be stored where another device could adopt it. */
