@@ -516,6 +516,13 @@ export function OrdersPanel() {
       {mode === "customers" ? (
         customerRows.length > 0 ? (
           <div className="flex flex-col gap-2">
+            {/* The cards and the month preview count the whole quote book; this
+                table is one row per buyer. Say so, so a directory row's value is
+                not read as part of the figures above. */}
+            <p className="text-xs text-muted-foreground">
+              The cards and month preview above are the whole quote book, not this
+              table.
+            </p>
             <div className="overflow-x-auto rounded-xl border border-border">
               <table className="w-full min-w-[40rem] border-collapse text-sm [&_th]:px-2.5 [&_td]:px-2.5">
                 <thead>
