@@ -1,7 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
 import { PREBUILD_INPUTS, PREBUILD_MODULES } from "../scripts/prebuild.mjs";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /* Prebuild reads a set of modules and writes each one into `public/`. Two watch
    lists — `scripts/dev.mjs` and `scripts/pglite-dev.mjs` — used to repeat that set
@@ -81,4 +86,43 @@ test("every module source exists", async () => {
       module + " is listed as a module but does not exist",
     );
   }
+});
+
+/* The four database/code variables are scoped to Production in Vercel, so a
+   Preview has none of them. Its build has to pass anyway; a Production deploy
+   must still refuse to ship without them, which is the whole point of the guard. */
+function deployEnv(extra) {
+  const env = { ...process.env };
+  for (const name of [
+    "POSTGRES_URL",
+    "POSTGRES_PRISMA_URL",
+    "DATABASE_URL",
+    "POSTGRES_URL_NON_POOLING",
+    "KMLABS_ACCESS_CODE",
+    "EDDYB_ACCESS_CODE",
+  ]) {
+    delete env[name];
+  }
+  return { ...env, VERCEL: "1", ...extra };
+}
+
+function runPrebuild(env) {
+  return spawnSync(process.execPath, ["scripts/prebuild.mjs"], {
+    cwd: root,
+    encoding: "utf8",
+    env,
+  });
+}
+
+test("a Preview build needs no database, a Production build still does", () => {
+  const preview = runPrebuild(deployEnv({ VERCEL_ENV: "preview" }));
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.doesNotMatch(preview.stderr, /POSTGRES_URL is required/);
+
+  const production = runPrebuild(deployEnv({ VERCEL_ENV: "production" }));
+  assert.notEqual(production.status, 0, "a Production deploy with no database must fail");
+  assert.match(production.stderr, /POSTGRES_URL is required on Vercel/);
+
+  const older = runPrebuild(deployEnv({ VERCEL_ENV: "" }));
+  assert.notEqual(older.status, 0, "an unset VERCEL_ENV is a Production build, so the guard stays");
 });

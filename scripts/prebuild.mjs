@@ -14,10 +14,14 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { resolveDatabaseUrl } from "../lib/database-url.mjs";
 
-/* Only a deploy has to prove the database and the access code are configured.
-   A local copy has neither and must not be held to it. */
+/* Only a PRODUCTION deploy has to prove the database and the access code are
+   configured. A local copy has neither and must not be held to it, and a Preview
+   is deliberately both: its four database/code variables are scoped to Production
+   in Vercel, so it builds with no database and the gate then refuses every code.
+   An unset VERCEL_ENV is read as production, so an older `vercel build` keeps the
+   guard it had. */
 function assertDeployConfigured() {
-if (process.env.VERCEL === "1") {
+if (process.env.VERCEL === "1" && (process.env.VERCEL_ENV || "production") === "production") {
   if (resolveDatabaseUrl() === "") {
     console.error(
       "prebuild: POSTGRES_URL is required on Vercel. In-memory PGlite does not persist on serverless.",
