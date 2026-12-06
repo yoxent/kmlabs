@@ -280,10 +280,122 @@ quote list unchanged. `npm test` green.
   design of its own.
 - Merging two ids into one person.
 
+## Slice 5 — file a whole buyer name under one customer (planned, not built)
+
+**Status:** planned only. This is the action the trigger above names, now visible
+in the directory as one person reading as an id row plus a name row.
+
+**Not true on today's seed.** The directory reads 18 rows for 18 buyers and one
+id row (`c-21733446`), so no name holds two quotes and the action has nothing to
+do on `pg:dev` until a second quote is saved for an existing buyer. The
+acceptance step below creates that case first; the wiring is cheap either way.
+
+### The action
+
+One per fallback row (`customerId === ""`), and only while that row has an open
+quote. "File under…" lists every customer the book already has
+(`customerOptions`); choosing one asks once, then files every **open, id-less,
+non-test quote whose buyer name normalizes to the row's name** under that id.
+Completed quotes are never in that set, and could not keep an id if they were:
+`mergeQuoteRecords` re-imposes the stored record.
+
+No money moves. The same quotes keep the same totals and one commit is written;
+only grouping changes — the fallback row disappears and the target customer's row
+counts those quotes.
+
+### Model (`lib/shop-model.mjs`)
+
+1. Export `quoteIsCompleted` (private at `:4021` today; `view-orders` keeps a
+   local copy, which is why the merge and the view must not drift). One exported
+   rule, so the action, the view and the merge judge "completed" the same way.
+2. `openQuotesForBuyerName(quotes, buyerName)` — the set to file:
+   no `customerId`, not `isTest`, not completed, and
+   `normalizeBuyerName(q.buyer) === normalizeBuyerName(buyerName)` with a
+   non-empty key. Returns the quote objects (the bridge mutates them in place).
+   It mints nothing: this action files under an id that already exists.
+
+### View (`lib/view-orders.mjs`)
+
+`customers.rows[]` gains `openQuotes` (that group's non-completed quotes), and
+the customers block gains `options: customerOptions(state.quotes)` — the same
+sorted `{ id, name }` list the Buyer card uses, so the menu cannot invent a name.
+`quoteCount` stays the whole row; `openQuotes` is what the confirmation counts.
+Rows still carry no quote `id`.
+
+### Bridge (`webapp/index.html`, `components/shop/kmlabs-shop.ts`)
+
+`orders.fileCustomer({ buyer, customerId })`:
+
+- refuses anything but a minted id (`isCustomerId`) and returns `{ filed: 0 }`
+  without writing;
+- builds the targets with `openQuotesForBuyerName(state.quotes, buyer)`;
+- sets `customerId` on each target **and on `state.current` when the open draft
+  is one of them** — the draft is a copy, so without this the next Update quote
+  writes `""` and silently un-files that quote. This is the one trap in the
+  slice;
+- `commit()` once, then `renderOrders()` (and `renderQuote()` when the draft was
+  touched), and toasts the count with the customer's name;
+- returns `{ filed: n }`, so the panel can say "nothing left to file" instead of
+  claiming success after a concurrent rename.
+
+`KmlabsShopBridge` gains `orders.fileCustomer`, and `openConfirm` (which the
+quotation panel reaches through a local cast today) moves into the type.
+
+### Panel (`components/shop/orders-panel.tsx`)
+
+Fallback rows with `openQuotes > 0` get a right-aligned Actions cell holding the
+same `…` `DropdownMenu` the quote table uses; its items are `customers.options`.
+Choosing one opens the shared dialog through `openConfirm`:
+
+- title "File these quotes under one customer?";
+- body names the count, the row's buyer and the target customer, and says
+  completed quotes keep their own record;
+- confirm "File them", then `orders.fileCustomer`.
+
+Rows with no open quotes, and every id row, have no action. The `by name` tag
+stays.
+
+### Tests
+
+- `tests/shop-model.test.mjs`: normalization (`Lance` / `  lance `), completed
+  excluded, already-filed excluded, test quote excluded, blank name returns none.
+- `tests/view-orders.test.mjs`: `openQuotes` on a name row with one open and one
+  completed quote; `options` in the customers block; rows still have no `id`.
+- `tests/hard-c-orders.test.mjs` / bridge checks: the action exists in the type
+  and the blob, calls the helper and `isCustomerId`, commits once, updates
+  `state.current` when it is a target; the panel offers the action only for
+  fallback rows with open quotes and asks through `openConfirm` before writing.
+- `e2e/customer-bulk.spec.mjs` (new, one spec for this seam): two drafts with one
+  buyer name → mint on one → the directory shows an id row and a name row → run
+  the action → one row with `quoteCount 2`, both records carry the id after a
+  reload, and the quote list itself is unchanged.
+
+### Acceptance on `pg:dev`
+
+Save a second open quote for an existing buyer (Save as new, same name), mint on
+one of the two, then Orders → Customers reads an id row plus a name row. File
+under the id: the directory drops to 17 rows for the same 18 buyers, the id row
+reads `2 quotes`, the Orders total is unchanged, and no completed row appears.
+Then complete one of the two and repeat: the completed quote keeps its record
+and the confirmation says it was left alone.
+
+### Risks and limits
+
+- The fallback is a heuristic: this files "Lance" and "LANCE", never "Lance" and
+  "Lance Cruz". A misspelling still needs the picker on that quote.
+- A tab that has not pulled a rename files the stored names, because the selector
+  runs against `state.quotes` at click time. It cannot file a draft nobody saved.
+- One commit writes every target. A `409` retry re-runs the merge, which keeps
+  completed records and takes the payload's `customerId` for open ones — the same
+  rule every other open-quote write already relies on.
+- No "mint and file": that is a second decision (which name the new id takes),
+  and **New customer** already covers it on one quote.
+
 ## Out of scope
 
-- Directory write features: `note`, `isActive`, merging, and any per-row action.
-  The read-only screen is slice 4 above.
+- Directory write features: `note`, `isActive`, merging, and any per-row action —
+  with one exception, slice 5 above (file a name under an existing customer). The
+  read-only screen is slice 4; no load, delete or edit row action follows it.
 - Merging two existing customers (two ids, one person): the shop picks one id on
   future quotes; open quotes can be edited, completed ones cannot.
 - Any `migrations/*.sql`, `scripts/migrate-seed.mjs` or live `npm run migrate`
