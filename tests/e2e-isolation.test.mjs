@@ -1,6 +1,7 @@
 ﻿import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { resolveSeed, SEED_COPY, SEED_ENV, SEED_FIXTURE } from "../e2e/seed.mjs";
 
 /* The e2e suite drives a real browser against a real server, so the one thing
    that must never be wrong is *which* server. `AGENTS.md` is explicit: never test
@@ -51,5 +52,43 @@ test("the renderer is the shop's own Chrome, not a downloaded one", async () => 
      different build's font metrics answers a question nobody asked, and it avoids a
      ~300 MB download on every machine. */
   assert.match(code, /channel:\s*"chrome"/);
+});
+
+/* The seed order is the difference between "ran against the fixture" and "ran
+   against the copy someone happened to have". Pinned by calling the resolver with a stubbed disk
+   rather than by grepping the config, so a reorder fails here instead of in a
+   green run that tested nothing. */
+test("the e2e seed order is env, then the copy, then the committed fixture", async () => {
+  const at = (...present) => (file) => present.includes(file);
+
+  assert.equal(resolveSeed({ [SEED_ENV]: "elsewhere.json" }, at()), "elsewhere.json");
+  /* A named file wins even when it is absent: the server then says "seed file
+     not found" instead of quietly seeding a different shop. */
+  assert.equal(resolveSeed({ [SEED_ENV]: "typo.json" }, at(SEED_COPY, SEED_FIXTURE)), "typo.json");
+  assert.equal(resolveSeed({}, at(SEED_COPY, SEED_FIXTURE)), SEED_COPY);
+  assert.equal(resolveSeed({}, at(SEED_FIXTURE)), SEED_FIXTURE);
+  assert.equal(resolveSeed({}, at()), "", "nothing to seed from is an empty shop, not an error here");
+});
+
+test("the config takes its seed from that one resolver", async () => {
+  assert.match(code, /resolveSeed\(\)/, "playwright.config.mjs resolves the seed itself");
+  assert.doesNotMatch(
+    code,
+    /"test-data\/shop-copy\.json"/,
+    "a second hardcoded copy path would drift from the one resolver",
+  );
+});
+
+test("the committed fixture has something to quote from", async () => {
+  const seed = JSON.parse(await readFile(SEED_FIXTURE, "utf8"));
+  assert.ok(seed.payload.products.length > 0, "every spec quotes products[0]");
+  assert.ok(seed.payload.rateSets.length > 0, "a new draft costs at the newest rate slot");
+  /* The delivered-order lock specs find their record through `KM.orders.records()`
+     and skip when there is none, so removing this order would turn four assertions
+     into four skips that still exit 0. */
+  assert.ok(
+    seed.payload.quotes.some((q) => q && q.deliveryStatus === "Delivered" && q.id),
+    "the delivered-order lock specs need one delivered record",
+  );
 });
 

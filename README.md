@@ -449,7 +449,7 @@ same session exchange the unlock form makes.
 ```powershell
 npm run e2e            # every spec, headless
 npm run e2e:ui         # the interactive runner, for writing a new one
-npm run e2e:quotation  # the five quotation/payment specs, about a minute
+npm run e2e:quotation  # the five quotation/payment specs; seeds from the copy or the committed fixture
 npx playwright test layout.spec.mjs -g "text origin"   # one test
 ```
 
@@ -584,6 +584,13 @@ npm run hooks:install   # make it run automatically before every commit
 The same gate runs on every push and pull request as the GitHub Actions check
 **`verify`** (workflow + job name). Put that exact name in a branch ruleset required
 status check.
+
+A second job, **`e2e-quotation`**, runs the five quotation/payment browser specs
+against the committed synthetic catalogue — a runner has no
+`test-data/shop-copy.json`, so that is what the seed resolution falls to. It is deliberately
+not a required check yet: it reports its own status, so a red run is visible on the
+pull request without blocking a merge until it has been green on a few pushes. Add
+`e2e-quotation` to the ruleset to promote it.
 
 `verify` runs the four things that can be checked mechanically, cheapest first, and
 stops at the first failure so the output stays short:

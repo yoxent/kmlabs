@@ -7,17 +7,19 @@
    The reload test is the one that matters: it proves the refusal reached the
    server and not merely the screen. */
 
-import { test, expect, expectOrdersSection } from "./fixtures.mjs";
-import { readFileSync } from "node:fs";
+import { test, expect, openOrders, expectOrdersSection } from "./fixtures.mjs";
 
-/* A delivered order from the copy, so the test starts from a real record. The
-   copy is the raw `app_state` row, so the quotes sit under `payload`. */
-function pickDeliveredId() {
-  const copy = JSON.parse(readFileSync("test-data/shop-copy.json", "utf8"));
-  const quotes = (copy.payload && copy.payload.quotes) || [];
-  const done = quotes.find((q) => q && q.deliveryStatus === "Delivered" && q.id);
-  if (!done) throw new Error("the shop copy has no delivered order to check");
-  return done.id;
+/* A delivered order from the record the server is serving, so the test starts
+   from a real record: the copy of the live book on a working machine, the
+   committed catalogue in CI. Reading `test-data/shop-copy.json` instead named
+   an order the table never painted, and threw on a checkout with no copy. A
+   record with none of them skips — there is nothing to lock. */
+async function pickDeliveredId(page) {
+  await openOrders(page);
+  return page.evaluate(() => {
+    const done = window.KM.orders.records().find((q) => q && q.deliveryStatus === "Delivered" && q.id);
+    return done ? done.id : "";
+  });
 }
 
 async function ready(page) {
@@ -38,12 +40,15 @@ async function loadDeliveredOrder(page, id) {
 }
 
 test("a completed order offers Duplicate quote, not Update", async ({ page }) => {
-  await loadDeliveredOrder(page, pickDeliveredId());
+  const id = await pickDeliveredId(page);
+  test.skip(!id, "this record has no delivered order to lock");
+  await loadDeliveredOrder(page, id);
   await expect(page.locator("#btnSaveQuote")).toHaveText("Duplicate quote");
 });
 
 test("a status date cannot be changed on a completed order", async ({ page }) => {
-  const id = pickDeliveredId();
+  const id = await pickDeliveredId(page);
+  test.skip(!id, "this record has no delivered order to lock");
   await loadDeliveredOrder(page, id);
 
   /* The Quotation editor is React now, so the refusal is on screen as four locked
@@ -77,7 +82,8 @@ test("a status date cannot be changed on a completed order", async ({ page }) =>
 });
 
 test("a status dropdown cannot be changed on a completed order", async ({ page }) => {
-  const id = pickDeliveredId();
+  const id = await pickDeliveredId(page);
+  test.skip(!id, "this record has no delivered order to lock");
   await loadDeliveredOrder(page, id);
 
   const before = await page.evaluate(
@@ -105,7 +111,8 @@ test("a status dropdown cannot be changed on a completed order", async ({ page }
 });
 
 test("the refusal survives a reload, so nothing reached the server", async ({ page }) => {
-  const id = pickDeliveredId();
+  const id = await pickDeliveredId(page);
+  test.skip(!id, "this record has no delivered order to lock");
   await loadDeliveredOrder(page, id);
 
   const before = await page.evaluate((rid) => {

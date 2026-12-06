@@ -18,8 +18,7 @@
       browser download is needed. */
 
 import { defineConfig, devices } from "@playwright/test";
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { resolveSeed } from "./e2e/seed.mjs";
 
 /* A port of its own so a `pg:dev` someone is already using on 3999 is not
    disturbed, and so this suite cannot attach itself to the wrong server. */
@@ -27,13 +26,12 @@ const PORT = Number(process.env.KMLABS_E2E_PORT || 3998);
 const BASE_URL = `http://localhost:${PORT}`;
 const COPY_DIR = ".pglite-e2e";
 
-/* Seeding is optional: with a copy, the checks run against real orders; without
-   one they run against an empty shop, where a card shows ₱0.00 and a "is it
-   aligned" check would pass for the wrong reason. So the copy is required when
-   the tests that need figures are going to run, and its absence is reported
-   loudly rather than silently producing a green run. */
-const SEED = "test-data/shop-copy.json";
-const seedArgs = existsSync(resolve(SEED)) ? ` --seed ${SEED}` : "";
+/* Which record the copy is seeded from: a file named by KMLABS_E2E_SEED, else
+   the copy of the real book, else the committed synthetic catalogue, else
+   nothing. The order and its reasons live in `e2e/seed.mjs`, so this file and
+   the guard test read one rule rather than keeping a second opinion. */
+const SEED = resolveSeed();
+const seedArgs = SEED ? ` --seed ${SEED}` : "";
 
 export default defineConfig({
   testDir: "./e2e",

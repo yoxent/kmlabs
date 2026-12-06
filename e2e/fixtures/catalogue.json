@@ -1,0 +1,206 @@
+{
+  "payload": {
+    "version": 4,
+    "tab": "quotation",
+    "texts": [],
+    "quotes": [
+      {
+        "id": "qe2e0delivered0001",
+        "number": "KM00001",
+        "date": "2026-01-02",
+        "buyer": "E2E Delivered Buyer",
+        "contact": "0917 000 0000",
+        "address": "E2E Street, Metro Manila",
+        "isTest": false,
+        "isDraft": false,
+        "lines": [
+          {
+            "id": "le2e0delivered0001",
+            "qty": 2,
+            "name": "E2E Test Part - Body",
+            "notes": "",
+            "colors": [],
+            "colorways": [],
+            "productId": "p-e2e-part",
+            "unitPrice": 250,
+            "printTexts": [],
+            "production": "Body PLA 40g · 60min",
+            "costHistory": [],
+            "discountPct": 0,
+            "materialIds": ["fil-e2e"],
+            "discountMode": "amount",
+            "colorsCleared": false,
+            "discountScope": "piece",
+            "discountAmount": 0
+          }
+        ],
+        "notes": "",
+        "packing": 0,
+        "rushFee": 0,
+        "shipping": 0,
+        "savedAt": "2026-01-04T08:00:00.000Z",
+        "payments": [
+          { "id": "paye2e0delivered001", "date": "2026-01-02", "amount": 300 },
+          { "id": "paye2e0delivered002", "date": "2026-01-03", "amount": 200 }
+        ],
+        "payStatus": "Fully Paid",
+        "orderStatus": "Quote Sent",
+        "deliveryStatus": "Delivered",
+        "productionStatus": "Done",
+        "statusDates": {
+          "order": { "Quote Sent": "2026-01-02" },
+          "payment": { "DP paid": "2026-01-02", "Fully Paid": "2026-01-03" },
+          "delivery": { "Booking": "2026-01-03", "In transit": "2026-01-03", "Delivered": "2026-01-04" },
+          "production": { "Started": "2026-01-03", "Done": "2026-01-03" }
+        },
+        "deliveryDate": "2026-01-04",
+        "deliveryMode": "Pickup",
+        "downPaymentDue": 250,
+        "showNotes": true,
+        "showPrint": true,
+        "showColors": true,
+        "showNumber": true,
+        "showDiscount": true,
+        "showPayments": true,
+        "showProduction": false,
+        "showSpecialRequest": true,
+        "specialRequests": [],
+        "socials": [],
+        "socialHandle": "",
+        "production": [],
+        "completedPrints": []
+      }
+    ],
+    "deletedProductIds": [],
+    "deletedRateSetIds": [],
+    "inputs": {
+      "kwh": 12,
+      "watts": 120,
+      "taxPct": 0,
+      "promoPct": 0,
+      "wastePct": 5,
+      "failurePct": 2,
+      "lifeHours": 4000,
+      "maintPerHour": 5,
+      "printerPrice": 20000,
+      "platformFeePct": 0,
+      "platformFixedFee": 0,
+      "targetMarginPct": 55,
+      "targetMarkupPct": 120,
+      "productionSoonDays": 3,
+      "capacityHoursPerDay": 8,
+      "wholesaleDiscountPct": 0,
+      "printers": [
+        {
+          "id": "p-e2e-printer",
+          "name": "E2E Printer",
+          "watts": 120,
+          "lifeHours": 4000,
+          "maintPerHour": 5,
+          "purchasePrice": 20000
+        }
+      ],
+      "filaments": [
+        {
+          "id": "fil-e2e",
+          "name": "E2E PLA",
+          "netGrams": 1000,
+          "spoolPrice": 500,
+          "colors": [
+            { "id": "col-e2e-grey", "name": "Grey", "hex": "#808080", "inStock": true }
+          ]
+        }
+      ]
+    },
+    "rateSets": [
+      {
+        "at": "2026-01-01T00:00:00.000Z",
+        "id": "rs-e2e",
+        "name": "E2E rates",
+        "inputs": {
+          "kwh": 12,
+          "watts": 120,
+          "taxPct": 0,
+          "promoPct": 0,
+          "wastePct": 5,
+          "failurePct": 2,
+          "lifeHours": 4000,
+          "maintPerHour": 5,
+          "printerPrice": 20000,
+          "platformFeePct": 0,
+          "platformFixedFee": 0,
+          "targetMarginPct": 55,
+          "targetMarkupPct": 120,
+          "productionSoonDays": 3,
+          "capacityHoursPerDay": 8,
+          "wholesaleDiscountPct": 0,
+          "printers": [
+            {
+              "id": "p-e2e-printer",
+              "name": "E2E Printer",
+              "watts": 120,
+              "lifeHours": 4000,
+              "maintPerHour": 5,
+              "purchasePrice": 20000
+            }
+          ],
+          "filaments": [
+            {
+              "id": "fil-e2e",
+              "name": "E2E PLA",
+              "netGrams": 1000,
+              "spoolPrice": 500,
+              "colors": [
+                { "id": "col-e2e-grey", "name": "Grey", "hex": "#808080", "inStock": true }
+              ]
+            }
+          ]
+        },
+        "products": []
+      }
+    ],
+    "products": [
+      {
+        "id": "p-e2e-part",
+        "name": "E2E Test Part",
+        "other": 0,
+        "parts": [
+          {
+            "id": "t-e2e-body",
+            "name": "Body",
+            "grams": 0,
+            "minutes": 30,
+            "materialId": "fil-e2e",
+            "assemblyMin": 0,
+            "isPrintText": false,
+            "assemblyBasis": "per_unit",
+            "durationBasis": "per_unit"
+          }
+        ],
+        "design": 0,
+        "hardware": 0,
+        "finishing": 0,
+        "laborCost": 20,
+        "packaging": 0,
+        "printerId": "p-e2e-printer",
+        "laborBasis": "per_unit",
+        "otherCosts": [{ "id": "o-e2e", "name": "", "amount": 0 }],
+        "roundPrice": true,
+        "batchQuantity": 1,
+        "otherCostNames": { "o-e2e": "" },
+        "showInOrderForm": true,
+        "successfulQuantity": 1,
+        "materialRequirements": [
+          {
+            "id": "m-e2e-body",
+            "grams": 20,
+            "label": "Body",
+            "materialId": "fil-e2e",
+            "measurementBasis": "per_unit"
+          }
+        ]
+      }
+    ]
+  },
+  "revision": 0
+}

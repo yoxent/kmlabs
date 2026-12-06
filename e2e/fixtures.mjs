@@ -123,9 +123,13 @@ export async function expectProductionSection(page) {
   await expect(page.getByRole("searchbox", { name: "Search production orders" })).toBeVisible();
 }
 
-/* Open a tab and wait for the figure on it to be real. An empty record shows
-   ₱0.00 for a long time, and treating that as "loaded" is how a measurement
-   reports zeros as geometry. */
+/* Open a tab and wait until the figures on it came from the server.
+
+   The peso figure cannot be the signal. A book with no costed quotes reads
+   ₱0.00 and always will, so "wait for not ₱0.00" hangs on exactly the record
+   the suite seeds in CI — it is a real figure, not a slow page. A completed
+   pull is the fact that matters: the panel painted a record adopted from the
+   server rather than the client's own starter state, whatever the money says. */
 export async function openOrders(page) {
   await page.evaluate(() => window.KM.setTab("orders"));
   await expectOrdersSection(page);
@@ -133,12 +137,13 @@ export async function openOrders(page) {
     .poll(
       async () =>
         page.evaluate(() => {
+          const status = window.KM.sync.status();
           const snap = window.__kmlabsShop?.getView?.("orders");
-          return snap?.summary?.costLabel?.trim() ?? "";
+          return !!(status.lastSyncAt && !status.error && snap && snap.summary);
         }),
       { timeout: 20_000 },
     )
-    .not.toBe("₱0.00");
+    .toBe(true);
 }
 
 export async function openQuotation(page) {
