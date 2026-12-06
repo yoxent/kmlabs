@@ -65,19 +65,22 @@ test("the directory says the cards above it count the whole book", async () => {
     /The cards and month preview above are the whole quote book, not this table\./
   );
   const captionAt = src.indexOf("The cards and month preview above are the whole quote book");
-  const tableAt = src.indexOf("<table");
+  assert.ok(captionAt > 0, "the table carries the caption");
+  /* Search from the caption, so an earlier table in the file cannot pass for this one. */
+  const tableAt = src.indexOf("<table", captionAt);
   assert.ok(tableAt > captionAt, "the caption precedes the table it qualifies");
 
   /* The cards are read before the caption, so the scope has to sit above them
      too, and only in Customers mode — in Orders mode the table is the book. */
   const qualifierAt = flat.indexOf("Whole quote book — every saved quote, not only the buyers below");
-  const cardsAt = flat.indexOf("<MetricCard");
   assert.ok(qualifierAt > 0, "the cards carry a whole-book qualifier");
+  const cardsAt = flat.indexOf("<MetricCard");
   assert.ok(cardsAt > qualifierAt, "the qualifier sits above the cards");
-  assert.match(
-    flat,
-    /mode === "customers" \? \( <p className="text-xs font-medium text-muted-foreground"> Whole quote book/
-  );
+  /* The mode test it sits inside is a short distance back, not somewhere earlier
+     in the file: a window, because an unconditional sentence further down would
+     still pass a whole-file search. */
+  const beforeQualifier = flat.slice(Math.max(0, qualifierAt - 120), qualifierAt);
+  assert.match(beforeQualifier, /mode === "customers"/);
 });
 
 test("orders vanilla surface wrapper and react peel CSS", async () => {
