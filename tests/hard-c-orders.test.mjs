@@ -55,6 +55,23 @@ test("a name-fallback customer row is tagged, and the copy says how to file it",
   assert.match(src, /Pick the customer on a quote to file a .{1,3}by name.{1,3} row\./);
 });
 
+test("the directory says the cards above it count the whole book", async () => {
+  const src = await readFile(new URL("../components/shop/orders-panel.tsx", import.meta.url), "utf8");
+
+  /* The money cards and the month preview count every quote in the book, while the
+     table below counts one row per buyer. The caption is what stops a directory
+     row's value being read as part of those figures, so pin the sentence and that
+     it sits above the table it qualifies. */
+  const flat = src.replace(/\s+/g, " ");
+  assert.match(
+    flat,
+    /The cards and month preview above are the whole quote book, not this table\./
+  );
+  const captionAt = src.indexOf("The cards and month preview above are the whole quote book");
+  const tableAt = src.indexOf("<table");
+  assert.ok(tableAt > captionAt, "the caption precedes the table it qualifies");
+});
+
 test("orders vanilla surface wrapper and react peel CSS", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   assert.match(html, /id="ordersVanillaSurface"/);
