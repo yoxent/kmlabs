@@ -280,15 +280,25 @@ quote list unchanged. `npm test` green.
   design of its own.
 - Merging two ids into one person.
 
-## Slice 5 — file a whole buyer name under one customer (planned, not built)
+## Slice 5 — file a whole buyer name under one customer (awaiting data, not built)
 
-**Status:** planned only. This is the action the trigger above names, now visible
-in the directory as one person reading as an id row plus a name row.
+**Status:** awaiting data. The design below is settled and unchanged; what is
+missing is evidence that the shop needs it, so it is not built and not scheduled.
 
-**Not true on today's seed.** The directory reads 18 rows for 18 buyers and one
-id row (`c-21733446`), so no name holds two quotes and the action has nothing to
-do on `pg:dev` until a second quote is saved for an existing buyer. The
-acceptance step below creates that case first; the wiring is cheap either way.
+**Entry condition — build it only when the book shows one of these:**
+
+- a name-only row with **two or more open quotes** — a buyer the shop already does
+  repeat business with, still filed by name; or
+- a customer id landing on a **second quote** — the picker is in use and the same
+  person keeps coming back under one id.
+
+**A case made on `pg:dev` is a fixture, not evidence.** Saving a second quote for
+an existing buyer, or renaming one to match, shows the wiring works; it does not
+show the shop needs the action. The condition is about the shop's own book, and
+that book has neither: its copy holds 19 quotes (18 real, 1 test), none of them
+carries a `customerId`, and no buyer name repeats — so neither condition holds and
+nothing here is scheduled. The `c-21733446` id row an earlier draft of this
+section cited was a case made on the dev copy, not a row the book contains.
 
 ### The action
 
@@ -383,15 +393,16 @@ have no action. The `by name` tag stays.
   the action → one row with `quoteCount 2`, both records carry the id after a
   reload, and the quote list itself is unchanged.
 
-### Acceptance on `pg:dev`
+### Acceptance (only once the entry condition holds)
 
-Save a second open quote for an existing buyer (Save as new, same name), mint on
-one of the two, then Orders → Customers reads an id row plus a name row. The name
-row's menu offers that one customer and nothing else; a name row whose buyer
-matches no customer shows no action at all. File under the id: the directory drops to 17 rows for the same 18 buyers, the id row
+When a real book row satisfies it, copy that book to the sandbox (`npm run db:copy`)
+and check there: the name row's menu offers that one customer and nothing else,
+and a name row whose buyer matches no customer shows no action at all. File under
+the id: the directory loses that one row for the same buyer count, the id row
 reads `2 quotes`, the Orders total is unchanged, and no completed row appears.
-Then complete one of the two and repeat: the completed quote keeps its record
-and the confirmation says it was left alone.
+Then complete one of the two and repeat: the completed quote keeps its record and
+the confirmation says it was left alone. A two-quote case built by hand runs the
+same path, but it is how the slice would be tested — not why it ships.
 
 ### Risks and limits
 
@@ -413,8 +424,9 @@ and the confirmation says it was left alone.
 ## Out of scope
 
 - Directory write features: `note`, `isActive`, merging, and any per-row action —
-  with one exception, slice 5 above (file a name under an existing customer). The
-  read-only screen is slice 4; no load, delete or edit row action follows it.
+  with one exception, the awaiting-data slice above (file a name under an existing
+  customer), which stays unbuilt until its entry condition holds. The read-only
+  screen is slice 4; no load, delete or edit row action follows it.
 - Merging two existing customers (two ids, one person): the shop picks one id on
   future quotes; open quotes can be edited, completed ones cannot.
 - Any `migrations/*.sql`, `scripts/migrate-seed.mjs` or live `npm run migrate`
@@ -455,3 +467,6 @@ Slice 1 → 2 → 3, each green before the next.
   reads 18 quotes / ₱50,469.00 (the test quote never appears), because grouping
   pays nothing into the totals.
 - Slice 3 is model-only: the unit tests above are the evidence.
+- Slice 5 is parked on its entry condition (above). Do not schedule it from a
+  case hand-made on `pg:dev`; wait for the shop's own book to show a repeated
+  buyer or a second quote under one id.
