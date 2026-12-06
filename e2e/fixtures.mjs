@@ -146,4 +146,41 @@ export async function openQuotation(page) {
   await expect(page.locator("#panel-quotation")).toBeVisible();
 }
 
+/* A draft with one line; a quote with nothing on it is not saveable.
+
+   The setup is the draft, never the save: a spec that saves reads the button it
+   is testing. Returns false when the copy has no products, so a test skips
+   rather than trying to save an empty quote. */
+export async function newDraftWithLine(page) {
+  return page.evaluate(() => {
+    const products = window.KM.state().products;
+    if (!products.length) return false;
+    window.KM.quotation.newQuote();
+    window.KM.quotation.addLine(products[0].id, 1);
+    return (window.KM.quotation.current().lines || []).length > 0;
+  });
+}
+
+/* A reload that waits for the shop to mount again.
+
+   The wait is the point. A read taken between `reload()` and the script mounting
+   sees the markup before any panel is painted, and a test that then asserts an
+   empty table is asserting the gap, not the record. `KM` appearing is the same
+   "it is running" signal the page fixture waits for on the first load. */
+export async function reloadShop(page) {
+  await page.reload();
+  await page.waitForFunction(() => typeof window.KM === "object" && window.KM !== null, null, {
+    timeout: 30_000,
+  });
+}
+
+/* The stored quote for a buyer, read raw from the server rather than from the
+   model. Buyer names carry a timestamp so a test can find the one record it just
+   made in a copy that already holds quotes. */
+export async function storedQuoteByBuyer(page, buyer) {
+  const reply = await page.request.get("/api/state");
+  const { state } = await reply.json();
+  return (state?.quotes || []).find((q) => q.buyer === buyer) || null;
+}
+
 export { expect };

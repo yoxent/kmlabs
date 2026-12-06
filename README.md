@@ -449,6 +449,7 @@ same session exchange the unlock form makes.
 ```powershell
 npm run e2e            # every spec, headless
 npm run e2e:ui         # the interactive runner, for writing a new one
+npm run e2e:quotation  # the five quotation/payment specs, about a minute
 npx playwright test layout.spec.mjs -g "text origin"   # one test
 ```
 

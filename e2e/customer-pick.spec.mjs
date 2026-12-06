@@ -17,18 +17,7 @@
    The test mints its own customers on fresh drafts and asserts nothing about
    counts: the copy is a real `app_state`, and the other specs add quotes to it. */
 
-import { test, expect, openQuotation } from "./fixtures.mjs";
-
-/* A draft with one line, because a quote with nothing on it is not saveable. */
-async function newDraftWithLine(page) {
-  return page.evaluate(() => {
-    const products = window.KM.state().products;
-    if (!products.length) return 0;
-    window.KM.quotation.newQuote();
-    window.KM.quotation.addLine(products[0].id, 1);
-    return window.KM.quotation.current().lines.length;
-  });
-}
+import { test, expect, newDraftWithLine, openQuotation } from "./fixtures.mjs";
 
 /* Type a buyer and press New customer. The mint reads the draft, not the input
    box, so wait for the draft rather than sleeping a fixed time. */
