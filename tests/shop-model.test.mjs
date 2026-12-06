@@ -23,6 +23,9 @@ import {
   missingPrintTextLabels,
   alignLineColorParts,
   quoteIssues,
+  quoteColorGaps,
+  filamentHasPickableColor,
+  filamentColorsAllOut,
   absorbRemainderIntoLastWay,
   colorwayIsComplete,
   colorwayColorText,
@@ -5267,6 +5270,203 @@ test("a colour with an unreadable hex counts as missing", () => {
   assert.deepEqual(missingPartLabels(way, [{ key: "case", label: "Case" }]), ["Case"]);
   /* And a part whose key does not appear at all is uncoloured too. */
   assert.deepEqual(missingPartLabels(way, SINGLE), ["Body"]);
+});
+
+/* ---------------- the colours a quote cannot be saved without ---------------- */
+
+const GAP_FIL = "fil-gap";
+const BODY_PART = [{ key: "body", label: "Body", materialId: GAP_FIL }];
+const PAIR_PARTS = [
+  { key: "case", label: "Case", materialId: "fil-a" },
+  { key: "curve", label: "Curve", materialId: "fil-b" },
+];
+
+test("a fully coloured quote has no colour gaps", () => {
+  const q = {
+    lines: [{ id: "l1", name: "Case", qty: 5, colors: [colored("case", "Black", "#1b1b1d"), colored("curve", "Gold", "#d4af37")] }],
+  };
+  assert.deepEqual(quoteColorGaps(q, () => PAIR_PARTS), []);
+});
+
+test("a one-part line with no colour is a gap that names its line", () => {
+  const q = { lines: [{ id: "l1", name: "Keychain", qty: 3, colors: [] }] };
+  const gaps = quoteColorGaps(q, () => BODY_PART);
+  assert.equal(gaps.length, 1);
+  assert.equal(gaps[0].lineId, "l1");
+  assert.equal(gaps[0].kind, "color");
+  assert.match(gaps[0].text, /Keychain/);
+  assert.match(gaps[0].text, /Body/);
+});
+
+test("the one uncoloured part is named, not the whole line", () => {
+  const q = { lines: [{ id: "l1", name: "Case", qty: 5, colors: [colored("case", "Black", "#1b1b1d")] }] };
+  const gaps = quoteColorGaps(q, () => PAIR_PARTS);
+  assert.equal(gaps.length, 1);
+  assert.match(gaps[0].text, /Curve/);
+  assert.doesNotMatch(gaps[0].text, /Case: no color for Case/);
+});
+
+test("a colour with an unreadable hex is still a gap", () => {
+  const q = { lines: [{ id: "l1", name: "Keychain", qty: 3, colors: [{ part: "body", name: "Red", hex: "nope" }] }] };
+  assert.equal(quoteColorGaps(q, () => BODY_PART).length, 1);
+});
+
+test("each set that makes pieces is checked and named by its number", () => {
+  const full = [colored("case", "B", "#111111"), colored("curve", "G", "#222222")];
+  const q = {
+    lines: [{
+      id: "l1", name: "Case", qty: 10,
+      colorways: [
+        { id: "a", qty: 5, colors: full },
+        { id: "b", qty: 5, colors: [colored("case", "B", "#111111")] },
+      ],
+    }],
+  };
+  const gaps = quoteColorGaps(q, () => PAIR_PARTS);
+  assert.equal(gaps.length, 1);
+  assert.equal(gaps[0].kind, "color");
+  assert.match(gaps[0].text, /set 2/);
+  assert.match(gaps[0].text, /Curve/);
+});
+
+test("a set that makes no pieces cannot block a save", () => {
+  const full = [colored("case", "B", "#111111"), colored("curve", "G", "#222222")];
+  const q = {
+    lines: [{
+      id: "l1", name: "Case", qty: 7,
+      colorways: [
+        { id: "a", qty: 7, colors: full },
+        { id: "b", qty: 0, colors: [] },
+      ],
+    }],
+  };
+  assert.deepEqual(quoteColorGaps(q, () => PAIR_PARTS), []);
+});
+
+test("pieces that no colour set claims are a gap, because they have no colour", () => {
+  const full = [colored("case", "B", "#111111"), colored("curve", "G", "#222222")];
+  const q = {
+    lines: [{
+      id: "l1", name: "Case", qty: 10,
+      colorways: [
+        { id: "a", qty: 4, colors: full },
+        { id: "b", qty: 0, colors: full },
+      ],
+    }],
+  };
+  const gaps = quoteColorGaps(q, () => PAIR_PARTS);
+  assert.equal(gaps.length, 1);
+  assert.equal(gaps[0].kind, "short");
+  assert.match(gaps[0].text, /6 of 10/);
+});
+
+test("only colour gaps are reported, not the other things quoteIssues warns about", () => {
+  /* No delivery date, a claim of too many pieces, and print text left blank are
+     all real warnings. None of them is a missing colour, so none blocks a save. */
+  const full = [colored("case", "B", "#111111"), colored("curve", "G", "#222222")];
+  const q = {
+    deliveryDate: "",
+    lines: [{
+      id: "l1", name: "Case", qty: 5,
+      colorways: [{ id: "a", qty: 4, colors: full }, { id: "b", qty: 6, colors: full }],
+    }],
+  };
+  assert.deepEqual(quoteColorGaps(q, () => PAIR_PARTS), []);
+  assert.ok(quoteIssues(q, () => PAIR_PARTS).length > 0);
+});
+
+test("a zero-quantity line and a custom line have no colour gap", () => {
+  const q = {
+    lines: [
+      { id: "l1", name: "Case", qty: 0, colors: [] },
+      { id: "l2", name: "Hand made", qty: 1, colors: [] },
+    ],
+  };
+  assert.deepEqual(quoteColorGaps(q, (line) => (line.id === "l1" ? BODY_PART : [])), []);
+});
+
+test("a part whose material has no colours to pick never blocks a save", () => {
+  /* The picker says "No colors on this material" and offers nothing to choose.
+     Blocking on it would make the quote impossible to save. */
+  const q = { lines: [{ id: "l1", name: "Keychain", qty: 3, colors: [] }] };
+  assert.deepEqual(quoteColorGaps(q, () => BODY_PART, (materialId) => materialId !== GAP_FIL), []);
+  assert.equal(quoteColorGaps(q, () => BODY_PART, (materialId) => materialId === GAP_FIL).length, 1);
+});
+
+test("only the line with the gap is named on a multi-line quote", () => {
+  const q = {
+    lines: [
+      { id: "l1", name: "Keychain", qty: 2, colors: [colored("body", "B", "#111111")] },
+      { id: "l2", name: "Grip", qty: 3, colors: [] },
+    ],
+  };
+  const gaps = quoteColorGaps(q, () => BODY_PART);
+  assert.equal(gaps.length, 1);
+  assert.equal(gaps[0].lineId, "l2");
+  assert.match(gaps[0].text, /Grip/);
+});
+
+test("looking for colour gaps changes nothing on the quote", () => {
+  const q = { lines: [{ id: "l1", name: "Case", qty: 5, colors: [colored("case", "Black", "#1b1b1d")] }] };
+  const before = JSON.stringify(q);
+  quoteColorGaps(q, () => PAIR_PARTS);
+  assert.equal(JSON.stringify(q), before);
+});
+
+test("a quote with no lines has no colour gap to report", () => {
+  assert.deepEqual(quoteColorGaps({ lines: [] }, () => PAIR_PARTS), []);
+  assert.deepEqual(quoteColorGaps(null, () => PAIR_PARTS), []);
+});
+
+/* ---- a colour the picker cannot offer is not a colour to demand ---- */
+
+const IN = { id: "c1", name: "Black", hex: "#111111", inStock: true };
+const OUT = { id: "c2", name: "Red", hex: "#cc2222", inStock: false };
+
+test("a spool is pickable when it lists any colour that is not out of stock", () => {
+  assert.equal(filamentHasPickableColor({ colors: [IN] }), true);
+  /* inStock is only ever false when the shop unticked it; absent means in stock. */
+  assert.equal(filamentHasPickableColor({ colors: [{ id: "c3", name: "Grey", hex: "#808080" }] }), true);
+  assert.equal(filamentHasPickableColor({ colors: [OUT, IN] }), true);
+});
+
+test("a spool whose every colour is out of stock is not pickable, and says so", () => {
+  const allOut = { colors: [OUT, { ...OUT, id: "c4" }] };
+  assert.equal(filamentHasPickableColor(allOut), false);
+  assert.equal(filamentColorsAllOut(allOut), true);
+});
+
+test("no colours at all is not the same as every colour out of stock", () => {
+  for (const fil of [null, undefined, {}, { colors: [] }, { colors: "x" }]) {
+    assert.equal(filamentHasPickableColor(fil), false, JSON.stringify(fil));
+    assert.equal(filamentColorsAllOut(fil), false, JSON.stringify(fil));
+  }
+  assert.equal(filamentColorsAllOut({ colors: [IN] }), false);
+});
+
+test("a part whose colours are all out of stock never blocks a save", () => {
+  /* The page answers hasPalette from filamentHasPickableColor, so an all-out spool
+     reads as "nothing to pick", the same as a spool with no palette. */
+  const fils = { out: { colors: [OUT] }, ok: { colors: [IN] } };
+  const hasPalette = (materialId) => filamentHasPickableColor(fils[materialId]);
+  const parts = [
+    { key: "a", label: "Case", materialId: "out" },
+    { key: "b", label: "Flat", materialId: "ok" },
+  ];
+  const q = { lines: [{ id: "l1", name: "Pair", qty: 2, colors: [] }] };
+  const gaps = quoteColorGaps(q, () => parts, hasPalette);
+  assert.equal(gaps.length, 1, "only the part that can be picked is demanded");
+  assert.match(gaps[0].text, /Flat/);
+  assert.doesNotMatch(gaps[0].text, /Case/);
+});
+
+test("once every colour of a spool is back in stock the part blocks again", () => {
+  const fil = { colors: [OUT] };
+  const parts = [{ key: "a", label: "Case", materialId: "m" }];
+  const q = { lines: [{ id: "l1", name: "Case", qty: 1, colors: [] }] };
+  assert.equal(quoteColorGaps(q, () => parts, () => filamentHasPickableColor(fil)).length, 0);
+  fil.colors = [{ ...OUT, inStock: true }];
+  assert.equal(quoteColorGaps(q, () => parts, () => filamentHasPickableColor(fil)).length, 1);
 });
 
 /* ---------------- a refused quantity is reported, not tosed away ---------------- */

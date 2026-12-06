@@ -18,6 +18,9 @@ type ColorPick = {
   colorId: string;
   swatch: string;
   name: string;
+  /** Every color of this material is out of stock, so there is nothing to pick.
+   *  Optional: a snapshot built by an older blob does not carry it. */
+  noneInStock?: boolean;
 };
 
 type ColorWay = {
@@ -260,6 +263,9 @@ const shopThTd =
 /** Card heads match the shop's `.card-h h2` face: `--text-sm`, 650, uppercase,
  *  muted, slightly tracked. The peel builds its own header row instead of
  *  using `.card-h`, so the token pair is applied here rather than duplicated. */
+/** Tooltip on a color button whose material has no color left in stock. */
+const NONE_IN_STOCK_HINT =
+  "Every color for this material is marked out of stock in Materials, so there is nothing to pick. Saving is not blocked.";
 const cardHeadClass =
   "m-0 text-sm font-[650] tracking-[.02em] uppercase text-muted-foreground";
 /** Field label, one size everywhere. `.field label` sets `--text-sm` at weight
@@ -1198,7 +1204,9 @@ export function QuotationPanel() {
                                         <b>{way.qty}</b>
                                       </span>
                                     )}
-                                    {way.picks.map((pick) => (
+                                    {way.picks.map((pick) => {
+                                      const unavailable = !pick.swatch && !!pick.noneInStock;
+                                      return (
                                       <span
                                         key={pick.partKey + ":" + (way.id || "")}
                                         className="colorway-part min-w-0 flex-1 basis-0"
@@ -1206,9 +1214,14 @@ export function QuotationPanel() {
                                         <span className="colorway-part-lab">{pick.partLabel}</span>
                                         <button
                                           type="button"
-                                          className={cn("line-color-pick", !pick.swatch && "is-empty")}
+                                          className={cn(
+                                            "line-color-pick",
+                                            !pick.swatch && "is-empty",
+                                            unavailable && "is-unavailable",
+                                          )}
                                           disabled={snap.completedLocked}
-                                          aria-label={pick.name || "Choose color"}
+                                          title={unavailable ? NONE_IN_STOCK_HINT : undefined}
+                                          aria-label={unavailable ? "None in stock. " + NONE_IN_STOCK_HINT : pick.name || "Choose color"}
                                           onClick={(e) =>
                                             q?.openLineColor(
                                               line.id,
@@ -1223,11 +1236,12 @@ export function QuotationPanel() {
                                             style={pick.swatch ? { background: pick.swatch } : undefined}
                                             aria-hidden
                                           />
-                                          <span className="line-color-pick-txt">{pick.name || "Choose color"}</span>
+                                          <span className="line-color-pick-txt">{unavailable ? "None in stock" : pick.name || "Choose color"}</span>
                                           <span className="caret" aria-hidden="true" />
                                         </button>
                                       </span>
-                                    ))}
+                                      );
+                                    })}
                                     {line.colors!.grouped ? (
                                       <Button
                                         type="button"

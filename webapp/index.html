@@ -1966,6 +1966,7 @@
   }
   .line-color-pick-txt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .line-color-pick.is-empty .line-color-pick-txt{color:var(--km-muted)}
+  .line-color-pick.is-unavailable .line-color-pick-txt{color:var(--amber)}
   .line-color-pick .caret{margin:0;transform:rotate(90deg)}
   .color-empty-sm{font-size:var(--text-xs);color:var(--km-muted);font-style:italic}
   /* ---------- colorways ---------- */
@@ -6655,6 +6656,7 @@
             colorId: c && c.colorId ? String(c.colorId) : "",
             swatch: swatch,
             name: name,
+            noneInStock: !swatch && filamentColorsAllOut(findFilament(part.materialId)),
           };
         });
         return {
@@ -6672,14 +6674,19 @@
       var only = parts[0];
       var chosenOne = lineColorFor(line, only.key);
       var fil = findFilament(only.materialId);
+      /* A one-part line says nothing while it is being built. Only after a save
+         was refused does it name the part, the way a colour set always has. */
+      var onlyUnpicked = colorGapAttempted(ensureCurrentQuote())
+        && materialHasColors(only.materialId)
+        && !(chosenOne && chosenOne.hex);
       waysSnap = [{
         id: "",
         index: 1,
         qty: Math.max(0, Math.round(num(line.qty, 0))),
         qtyEditable: false,
         qtyMax: Math.max(0, Math.round(num(line.qty, 0))),
-        incomplete: false,
-        missingLabel: "",
+        incomplete: onlyUnpicked,
+        missingLabel: onlyUnpicked ? ("Choose a color for " + only.label + ".") : "",
         picks: [{
           partKey: only.key,
           partLabel: only.label,
@@ -6689,6 +6696,7 @@
           name: chosenOne && chosenOne.hex
             ? String(chosenOne.name || "Chosen")
             : (fil ? String(fil.name || "No material") : "Choose color"),
+          noneInStock: !(chosenOne && chosenOne.hex) && filamentColorsAllOut(fil),
         }],
       }];
     }
@@ -13055,6 +13063,51 @@
     return true;
   }
 
+  /* A quote with a line that still has no color cannot be saved: production and
+     stock both work per color, so a blank one is a piece nobody can make.
+     `quoteColorGaps` (shop-model) decides what is missing. This is what the page
+     does with it: a refused save opens each offending line and its Colors panel,
+     names what is missing, and from then until the quote saves the panels keep
+     naming what is still unpicked. The mark is a reading aid for this device, so
+     it is not stored on the quote.
+
+     Only the Save / Update / Duplicate button asks. The `KM` test hooks call
+     saveQuote directly and are not people. */
+  var COLOR_GAP_ATTEMPT = "";
+  /* A colour the picker can offer. One that is out of stock is disabled there, so
+     a part whose spool lists only those has nothing to pick and must not block. */
+  function materialHasColors(materialId) {
+    return filamentHasPickableColor(findFilament(materialId));
+  }
+  function colorGapsFor(q) {
+    return quoteColorGaps(q, function (line) { return lineColorParts(line); }, materialHasColors);
+  }
+  function colorGapAttempted(q) {
+    return !!(q && COLOR_GAP_ATTEMPT && COLOR_GAP_ATTEMPT === q.id);
+  }
+  function requireColors(lead) {
+    var q = ensureCurrentQuote();
+    var gaps = colorGapsFor(q);
+    if (!gaps.length) { COLOR_GAP_ATTEMPT = ""; return true; }
+    COLOR_GAP_ATTEMPT = q.id;
+    gaps.forEach(function (gap) {
+      if (!gap.lineId) return;
+      setLineItemOpen(gap.lineId, true);
+      setQuoteLineColorsOpen(gap.lineId, true);
+    });
+    toast((lead || "Pick the missing colors first.") + " " + gaps[0].text
+      + (gaps.length > 1 ? " (+" + (gaps.length - 1) + " more)" : ""));
+    buildQuotationShopView();
+    var first = gaps[0].lineId;
+    if (first) {
+      window.setTimeout(function () {
+        var el = document.querySelector("[data-line-colors=\"" + first + "\"]");
+        if (el && el.scrollIntoView) el.scrollIntoView({ block: "center", behavior: "smooth" });
+      }, 60);
+    }
+    return false;
+  }
+
   function closeImagePreview() {
     var overlay = document.getElementById("imgPreview");
     if (!overlay || overlay.hidden) return;
@@ -13915,7 +13968,11 @@
 
     document.getElementById("btnSaveQuote").addEventListener("click", function () {
       if (!requireBuyer()) return;
+      /* A finished order is only copied, and the copy checks its own colors in
+         duplicateCompletedQuote. Its lines are locked, so asking here would
+         leave a reorder with nothing the person could fix. */
       if (loadedRecordIsCompleted()) { void duplicateCompletedQuote(); return; }
+      if (!requireColors()) return;
       var swap = buyerSwapOnSavedQuote();
       if (!swap) { void saveQuote(); return; }
       var num = migrateQuoteNumber(swap.existing.number);
@@ -14052,6 +14109,15 @@
     if (qEls.qDeliveryStatus) qEls.qDeliveryStatus.value = DELIVERY_STATUSES[0];
     if (qEls.qProductionStatus) qEls.qProductionStatus.value = normalizeProductionStatus("");
     syncStatusDateFields(q);
+    /* The copy is an open quote, so its colors can be fixed even though the
+       finished order they came from cannot. A copy with a gap stays on screen as
+       an unsaved quote rather than being saved with the gap. */
+    if (colorGapsFor(q).length) {
+      commit();
+      renderQuote();
+      requireColors("This copy is not saved yet. Pick the missing colors, then save it.");
+      return Promise.resolve({ record: null, created: false, blocked: true, message: "Colors are still missing" });
+    }
     return saveQuote();
   }
 

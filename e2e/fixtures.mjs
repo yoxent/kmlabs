@@ -146,4 +146,39 @@ export async function openQuotation(page) {
   await expect(page.locator("#panel-quotation")).toBeVisible();
 }
 
+/* The copy's library can arrive without colors. A fresh page starts on the app's
+   built-in library and its first write, at the current revision, replaces the
+   stored one (the server keeps a stored spool's colors only when the incoming
+   spool has no `colors` key, mergeSharedFilaments), so the seed's PLA can read
+   back with none (docs/bugs/2026-12-06-filament-library-overwrite.md). A spec
+   that depends on a color palette existing (the quote color guard only fires for
+   a part with something to pick) makes sure the spool has one through the app's
+   own Add color dialog, and that both the server and this page hold it: a page
+   whose first write has not landed yet can still wipe a palette the server
+   shows, so the server alone is not proof. A healthy copy is left alone. */
+export async function ensurePalette(page) {
+  const hasColors = (inputs) => (inputs?.filaments || []).some((f) => (f.colors || []).length);
+  await expect
+    .poll(async () => {
+      const reply = await page.request.get("/api/state");
+      const { state } = await reply.json();
+      const onPage = await page.evaluate(
+        () => (window.KM.state().inputs.filaments || []).some((f) => (f.colors || []).length),
+      );
+      if (hasColors(state?.inputs) && onPage) return true;
+      /* The server has it and the page does not: the page is about to pull it. */
+      if (hasColors(state?.inputs)) return false;
+      /* The Add color dialog, the way a person adds one. */
+      const filId = state?.inputs?.filaments?.[0]?.id;
+      await page.evaluate((id) => window.__kmlabsShop.materials.openColor(id, "", null), filId);
+      await page.locator("#colorName").fill("E2e Black");
+      await page.locator("#colorHex").fill("#111111");
+      await page.locator("#colorSave").click();
+      /* The write is debounced; polling again before it lands adds a second color. */
+      await page.waitForTimeout(2500);
+      return false;
+    }, { timeout: 30_000, message: "the spool never kept a palette on the server" })
+    .toBe(true);
+}
+
 export { expect };
