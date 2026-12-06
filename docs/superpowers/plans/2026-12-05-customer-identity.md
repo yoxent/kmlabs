@@ -293,11 +293,19 @@ acceptance step below creates that case first; the wiring is cheap either way.
 ### The action
 
 One per fallback row (`customerId === ""`), and only while that row has an open
-quote. "File under…" lists every customer the book already has
-(`customerOptions`); choosing one asks once, then files every **open, id-less,
-non-test quote whose buyer name normalizes to the row's name** under that id.
-Completed quotes are never in that set, and could not keep an id if they were:
-`mergeQuoteRecords` re-imposes the stored record.
+quote. "File under…" lists only the customers whose label equals the row's buyer
+name under `normalizeBuyerName` — `customerOptions` filtered, not the whole book —
+so the usual split, one person reading as an id row plus a name row, is one click
+instead of a menu of every customer. Choosing one asks once, then files every
+**open, id-less, non-test quote whose buyer name normalizes to the row's name**
+under that id. Completed quotes are never in that set, and could not keep an id
+if they were: `mergeQuoteRecords` re-imposes the stored record.
+
+No match, no action: when no customer label normalizes to the row's name the row
+carries no action at all rather than a menu of strangers. A misspelling or a
+renamed buyer therefore stays with the picker on each quote, the limit the Risks
+section already records — the menu is not the place to discover a mismatch it
+cannot fix.
 
 No money moves. The same quotes keep the same totals and one commit is written;
 only grouping changes — the fallback row disappears and the target customer's row
@@ -316,11 +324,13 @@ counts those quotes.
 
 ### View (`lib/view-orders.mjs`)
 
-`customers.rows[]` gains `openQuotes` (that group's non-completed quotes), and
-the customers block gains `options: customerOptions(state.quotes)` — the same
-sorted `{ id, name }` list the Buyer card uses, so the menu cannot invent a name.
-`quoteCount` stays the whole row; `openQuotes` is what the confirmation counts.
-Rows still carry no quote `id`.
+`customers.rows[]` gains `openQuotes` (that group's non-completed quotes) and
+`fileTargets`: the subset of `customerOptions(state.quotes)` whose `name`
+normalizes to the row's name, in that list's order. Filtering here rather than in
+the panel keeps the rule in the model and stops the menu inventing a customer; it
+is empty for an id row and for a name row no customer matches, which is how the
+panel knows to offer no action. `quoteCount` stays the whole row; `openQuotes` is
+what the confirmation counts. Rows still carry no quote `id`.
 
 ### Bridge (`webapp/index.html`, `components/shop/kmlabs-shop.ts`)
 
@@ -344,27 +354,30 @@ quotation panel reaches through a local cast today) moves into the type.
 ### Panel (`components/shop/orders-panel.tsx`)
 
 Fallback rows with `openQuotes > 0` get a right-aligned Actions cell holding the
-same `…` `DropdownMenu` the quote table uses; its items are `customers.options`.
-Choosing one opens the shared dialog through `openConfirm`:
+same `…` `DropdownMenu` the quote table uses; its items are the row's
+`fileTargets`, so the list is one entry in the usual split. Choosing one opens the
+shared dialog through `openConfirm`:
 
 - title "File these quotes under one customer?";
 - body names the count, the row's buyer and the target customer, and says
   completed quotes keep their own record;
 - confirm "File them", then `orders.fileCustomer`.
 
-Rows with no open quotes, and every id row, have no action. The `by name` tag
-stays.
+Rows with no open quotes, every id row, and a name row with empty `fileTargets`
+have no action. The `by name` tag stays.
 
 ### Tests
 
 - `tests/shop-model.test.mjs`: normalization (`Lance` / `  lance `), completed
   excluded, already-filed excluded, test quote excluded, blank name returns none.
 - `tests/view-orders.test.mjs`: `openQuotes` on a name row with one open and one
-  completed quote; `options` in the customers block; rows still have no `id`.
+  completed quote; `fileTargets` naming the one customer whose label matches the
+  row and staying empty when none does; rows still have no `id`.
 - `tests/hard-c-orders.test.mjs` / bridge checks: the action exists in the type
   and the blob, calls the helper and `isCustomerId`, commits once, updates
   `state.current` when it is a target; the panel offers the action only for
-  fallback rows with open quotes and asks through `openConfirm` before writing.
+  fallback rows with open quotes and a non-empty `fileTargets`, and asks through
+  `openConfirm` before writing.
 - `e2e/customer-bulk.spec.mjs` (new, one spec for this seam): two drafts with one
   buyer name → mint on one → the directory shows an id row and a name row → run
   the action → one row with `quoteCount 2`, both records carry the id after a
@@ -373,8 +386,9 @@ stays.
 ### Acceptance on `pg:dev`
 
 Save a second open quote for an existing buyer (Save as new, same name), mint on
-one of the two, then Orders → Customers reads an id row plus a name row. File
-under the id: the directory drops to 17 rows for the same 18 buyers, the id row
+one of the two, then Orders → Customers reads an id row plus a name row. The name
+row's menu offers that one customer and nothing else; a name row whose buyer
+matches no customer shows no action at all. File under the id: the directory drops to 17 rows for the same 18 buyers, the id row
 reads `2 quotes`, the Orders total is unchanged, and no completed row appears.
 Then complete one of the two and repeat: the completed quote keeps its record
 and the confirmation says it was left alone.
@@ -390,6 +404,11 @@ and the confirmation says it was left alone.
   rule every other open-quote write already relies on.
 - No "mint and file": that is a second decision (which name the new id takes),
   and **New customer** already covers it on one quote.
+- Matching runs against the label, and `customerOptions` labels a customer with
+  its newest buyer name. Renaming a filed buyer therefore leaves older name rows
+  with no action even though the person is the same. If the shop hits that, the
+  narrow fix is to match every buyer name saved under an id rather than its label
+  alone — a one-line change in the same view filter, not a new menu.
 
 ## Out of scope
 
