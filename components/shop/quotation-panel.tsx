@@ -843,7 +843,7 @@ export function QuotationPanel() {
                     variant="outline"
                     size="sm"
                     className="shrink-0"
-                    disabled={snap.completedLocked}
+                    disabled={snap.completedLocked || !!snap.customerId}
                     onClick={() => q?.newCustomer()}
                   >
                     New customer
@@ -851,7 +851,7 @@ export function QuotationPanel() {
                 </div>
                 <p className="m-0 text-xs text-muted-foreground">
                   {snap.customerId
-                    ? "Filed under this customer. Changing the name above leaves it as is."
+                    ? "Filed under this customer. Changing the name above leaves it as is; set Customer to Not picked to start a new one."
                     : "Pick the customer this quote belongs to, or start a new one."}
                 </p>
               </div>

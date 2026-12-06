@@ -7480,8 +7480,12 @@
       },
       setField: function (key, raw) { quotationSetField(String(key || ""), raw); },
       /* Mints an id for a customer the shop is starting here. The typed buyer
-         name is not touched, because the pick only files the quote. */
+         name is not touched, because the pick only files the quote. A quote
+         that already has an id keeps it: minting another would move it to a
+         new customer, so the picker is set back to Not picked first. */
       newCustomer: function () {
+        var q = ensureCurrentQuote();
+        if (q.customerId) return q.customerId;
         var id = newCustomerId();
         quotationSetField("customerId", id);
         return id;
