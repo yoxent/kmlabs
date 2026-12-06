@@ -139,12 +139,6 @@ test.describe("orders summary", () => {
       .locator("[data-orders-panel] .lg\\:grid-cols-2 > .grid-cols-2 > .rounded-xl")
       .nth(2);
     const note = costCard.locator("p.whitespace-pre-line");
-    /* A book with no costed order paints no note at all, which is the same case
-       as an empty one: `textContent()` on a locator that matches nothing waits
-       for the full test timeout, so absence has to be read as absence. */
-    if ((await note.count()) === 0) {
-      test.skip(true, "this record has no cost note, so there is nothing to fit");
-    }
     const text = (await note.textContent()) ?? "";
     test.skip(text.trim() === "", "this record's cost note is empty, so there is nothing to fit");
 
