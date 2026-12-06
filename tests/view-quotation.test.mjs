@@ -274,14 +274,29 @@ test("the snapshot carries the picked customer and the picker's options", () => 
   ]);
 
   // a pick made in this draft has no saved quote behind it yet, but the select
-  // still has to show the value it holds
+  // still has to show the value it holds — under the name typed above it, not a
+  // generic label that would hide who the quote is filed to
   const fresh = quotationView(
-    { ...state, current: sampleQuote({ customerId: "c-00000009" }) },
+    { ...state, current: sampleQuote({ buyer: "  Mellie Cruz  ", customerId: "c-00000009" }) },
     opts,
   );
   assert.equal(fresh.customerId, "c-00000009");
   assert.equal(fresh.customerOptions[0].id, "c-00000009");
-  assert.equal(fresh.customerOptions[0].name, "New customer");
+  assert.equal(fresh.customerOptions[0].name, "Mellie Cruz");
+
+  // with no name typed there is nothing to show but the generic label
+  const nameless = quotationView(
+    { ...state, current: sampleQuote({ buyer: "   ", customerId: "c-00000009" }) },
+    opts,
+  );
+  assert.equal(nameless.customerOptions[0].name, "New customer");
+
+  // once the quote is saved, the book's name wins over whatever the box holds
+  const saved = quotationView(
+    { ...state, current: sampleQuote({ buyer: "Mellie", customerId: "c-00000001" }) },
+    opts,
+  );
+  assert.equal(saved.customerOptions.find((o) => o.id === "c-00000001").name, "Lance Cruz");
 });
 
 test("an id-less quote preselects nothing in the picker", () => {
