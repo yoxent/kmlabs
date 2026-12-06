@@ -157,12 +157,20 @@ the `customerId` field.
      space, collapse spaces, trim. Used only as a fallback key.
    - `customerKeyOf(q)` — `q.customerId` when non-empty, else
      `"name:" + normalizeBuyerName(q.buyer)`.
-   - `customerGroups(quotes)` — one entry per key: `{ key, customerId,
-     displayName, contacts: [], socials: [], address, quotes: [] }`, sorted with
-     `compareCustomers`. `displayName`, `socials` and `address` are read from the
-     newest quote in the group, never stored: a customer row is a view of the
-     quotes, so there is no second copy to drift. `note` and `isActive` are
-     deferred with the directory screen that would edit them.
+   -    `customerGroups(quotes)` — one entry per key: `{ key, customerId,
+     displayName, contacts: [], socials: [], address, quotes: [] }`.
+     `displayName`, `socials` and `address` are read from the newest quote in the
+     group that actually carries the field, never stored: a customer row is a
+     view of the quotes, so there is no second copy to drift. `note` and
+     `isActive` are deferred with the directory screen that would edit them.
+
+     Two corrections made while building it (2026-12-06): the list is sorted by
+     `displayName` with the same base-sensitive compare `customerOptions` uses,
+     not with `compareCustomers` — that helper orders quote rows by a chosen mode
+     and lives in `presentation-state.mjs`, which already imports this module,
+     so calling it here would be a circular import. And a field comes from the
+     newest quote that has one, not simply the newest quote: a save with a blank
+     address must not blank the row.
 2. Tests in `tests/shop-model.test.mjs`: same id groups across different buyer
    spellings; two names with one id stay one customer; id-less quotes group by
    normalized name; a mixed group (one quote with an id, one without, same name)

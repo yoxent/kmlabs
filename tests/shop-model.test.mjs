@@ -178,6 +178,9 @@ import {
   mergeTombstones,
   marginToMarkupPct,
   markupToMarginPct,
+  normalizeBuyerName,
+  customerKeyOf,
+  customerGroups,
   normalizePricingInputs,
   priceFromUnit,
   titleCaseName,
@@ -4399,6 +4402,108 @@ test("a newer quote with a blank buyer does not erase the customer's name", () =
     { id: "q2", customerId: "c-00000001", buyer: "   ", savedAt: "2026-12-05" },
   ]);
   assert.deepEqual(list, [{ id: "c-00000001", name: "Lance Cruz" }]);
+});
+
+/* ---------------- customer rows (slice 3) ---------------- */
+
+test("a buyer name normalizes to one fallback key", () => {
+  assert.equal(normalizeBuyerName("  Kristelle   SUMBILON "), "kristelle sumbilon");
+  assert.equal(normalizeBuyerName("Kristelle-Sumbilon"), "kristelle sumbilon");
+  assert.equal(normalizeBuyerName("José D'Angelo-Reyes"), "jose d angelo reyes");
+  assert.equal(normalizeBuyerName("———"), "");
+  assert.equal(normalizeBuyerName(null), "");
+});
+
+test("a quote keys by its customer id, else by its buyer's name", () => {
+  assert.equal(customerKeyOf({ customerId: "c-00000001", buyer: "Lance" }), "c-00000001");
+  assert.equal(customerKeyOf({ customerId: "   ", buyer: "Lance Cruz" }), "name:lance cruz");
+  assert.equal(customerKeyOf({}), "name:");
+});
+
+test("one id is one customer however the buyer is spelled", () => {
+  const groups = customerGroups([
+    { id: "q1", customerId: "c-00000001", buyer: "Lance", savedAt: "2026-12-01" },
+    { id: "q2", customerId: "c-00000001", buyer: "LANCE CRUZ", savedAt: "2026-12-05" },
+    { id: "q3", customerId: "c-00000002", buyer: "Ada Lovelace", savedAt: "2026-12-03" },
+  ]);
+  assert.deepEqual(groups.map((g) => g.key), ["c-00000002", "c-00000001"], "sorted by name");
+  const lance = groups[1];
+  assert.equal(lance.customerId, "c-00000001");
+  assert.equal(lance.displayName, "LANCE CRUZ", "the newest quote names the customer");
+  assert.deepEqual(lance.quotes.map((q) => q.id), ["q1", "q2"]);
+});
+
+test("id-less quotes group by their normalized buyer name", () => {
+  const groups = customerGroups([
+    { id: "q1", buyer: "José  Cruz", savedAt: "2026-12-01" },
+    { id: "q2", buyer: "jose cruz", savedAt: "2026-12-02" },
+    { id: "q3", buyer: "Jose Cruze", savedAt: "2026-12-03" },
+  ]);
+  assert.deepEqual(groups.map((g) => g.key), ["name:jose cruz", "name:jose cruze"]);
+  assert.equal(groups[0].customerId, "");
+  assert.deepEqual(groups[0].quotes.map((q) => q.id), ["q1", "q2"]);
+  assert.equal(groups[0].displayName, "jose cruz");
+});
+
+test("an id and a matching name stay two customers until the shop assigns one", () => {
+  /* The fallback is a grouping heuristic, not a merge: only a pick can join them. */
+  const groups = customerGroups([
+    { id: "q1", customerId: "c-00000001", buyer: "Lance Cruz" },
+    { id: "q2", buyer: "Lance Cruz" },
+  ]);
+  assert.deepEqual(groups.map((g) => g.key).sort(), ["c-00000001", "name:lance cruz"]);
+  assert.equal(groups.length, 2);
+});
+
+test("a customer row takes its fields from the newest quote without erasing older ones", () => {
+  const groups = customerGroups([
+    {
+      id: "q1",
+      customerId: "c-00000001",
+      buyer: "Lance",
+      contact: "09171112222",
+      address: "12 Old Street",
+      socials: [{ platform: "Facebook", handle: "lance" }],
+      savedAt: "2026-12-01",
+    },
+    {
+      id: "q2",
+      customerId: "c-00000001",
+      buyer: "   ",
+      contact: "09171112222 ",
+      address: "",
+      socials: [],
+      savedAt: "2026-12-05",
+    },
+    {
+      id: "q3",
+      customerId: "c-00000001",
+      buyer: "Lance Cruz",
+      contact: "09998887777",
+      address: "34 New Road",
+      socials: [{ platform: "Instagram", handle: "lance.cruz" }],
+      savedAt: "2026-12-03",
+    },
+  ]);
+  assert.equal(groups.length, 1);
+  const row = groups[0];
+  assert.equal(row.displayName, "Lance Cruz", "a blank newest name does not erase the name");
+  assert.equal(row.address, "34 New Road", "the newest quote that has an address supplies it");
+  assert.deepEqual(row.contacts, ["09171112222", "09998887777"], "numbers dedupe and keep every one");
+  assert.deepEqual(row.socials, [{ platform: "Instagram", handle: "lance.cruz" }], "blank rows never replace handles");
+  assert.equal("nameAt" in row, false, "the sort bookkeeping does not leak into the row");
+});
+
+test("a legacy single social handle still reaches a customer row", () => {
+  const groups = customerGroups([
+    { id: "q1", buyer: "Lance", socialHandle: "lance.old", savedAt: "2026-12-01" },
+  ]);
+  assert.deepEqual(groups[0].socials, [{ platform: "Facebook", handle: "lance.old" }]);
+});
+
+test("a practice quote is not a customer", () => {
+  assert.deepEqual(customerGroups([{ id: "q1", isTest: true, buyer: "Xent Testing" }]), []);
+  assert.deepEqual(customerGroups(null), []);
 });
 
 /* ---------------- saved quotes listed by number ---------------- */
