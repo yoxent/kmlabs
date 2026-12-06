@@ -11948,7 +11948,9 @@
     if (!line) return;
     var picked = colorId ? resolveLineColor(materialId, colorId) : null;
     if (colorId && !picked) return;
-    if (!setLineColor(line, partKey, picked).ok) return;
+    /* A one-part line from the public form also holds this color as its one
+       stored set, which Production and the save guard read. */
+    if (!setOnlyPartColor(line, partKey, picked, lineColorParts(line)).ok) return;
     commit();
     if (quotationReactPeelActive()) {
       buildQuotationShopView();
