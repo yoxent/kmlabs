@@ -108,3 +108,8 @@ run-local-command
 
 # continual-learning cadence + transcript index (local runtime only)
 .cursor/hooks/state/
+
+# Impeccable: the runtime files stay local, but config.json carries the
+# project-wide build-path preference and is shared
+/.impeccable/*
+!/.impeccable/config.json
