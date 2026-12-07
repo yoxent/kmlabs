@@ -246,3 +246,56 @@ test("a 409 keeps this page's edits and takes the reply's untouched products and
   assert.equal(retry.inputs.kwh, 2, "an input typed here survives");
   assert.equal(retry.inputs.wastePct, 7, "an input this page never touched is the reply's");
 });
+
+/* The 409 merge is only as good as the draft on screen. A retry that does not land
+   (offline, a 500) stores nothing, but the adopt inside the 409 branch has already
+   put the reply's older record back as `current` while `quotes` holds this page's
+   newer one. The next `Update quote` builds its record from `current` and stamps
+   it, so the copy that lost the race goes in wearing a fresh time and the newer
+   one is written over. */
+test("a 409 whose retry fails leaves the editor on this page's newer draft", async () => {
+  const deps = baseDeps();
+  /* The real host finds the record it was asked about, which is why the 409 branch's
+     "keep the draft on our own record" guard does not fire on its own. */
+  deps.findRecord = (id) => deps.getState().quotes.find((q) => q && q.id === id) || null;
+  const sync = createSync(deps);
+  const older = { id: "q1", number: "KM-1", buyer: "Ana", savedAt: "2026-01-01T00:00:00.000Z" };
+  const newer = { id: "q1", number: "KM-1", buyer: "Ana", notes: "typed here", savedAt: "2026-01-01T00:01:00.000Z" };
+
+  sync.adoptServerState({ quotes: [older], products: [], inputs: {}, current: null, tab: "quotes" });
+  sync.SYNC.revision = 4;
+
+  /* What a save leaves behind: the record in the book and the open draft are one. */
+  const page = deps.getState();
+  page.quotes = [newer];
+  page.current = newer;
+
+  const realFetch = globalThis.fetch;
+  const posts = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith("/api/state/write")) {
+      posts.push(JSON.parse(init.body));
+      /* Refused once, and then the retry does not reach the shop. */
+      return posts.length === 1
+        ? { status: 409, ok: false, json: async () => ({}) }
+        : { status: 500, ok: false, json: async () => ({}) };
+    }
+    return {
+      status: 200,
+      ok: true,
+      json: async () => ({ state: { quotes: [older], products: [], inputs: {} }, revision: 5 }),
+    };
+  };
+  try {
+    await sync.sendState(false);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+
+  assert.equal(posts.length, 2, "the refused write was re-sent once");
+  const state = deps.getState();
+  assert.equal(state.current.notes, "typed here", "the editor is still on this page's draft");
+  const inBook = state.quotes.find((q) => q.id === "q1");
+  assert.equal(inBook.notes, "typed here", "the book still holds the newer record");
+  assert.equal(state.current.savedAt, inBook.savedAt, "the draft and its record agree on the save");
+});
