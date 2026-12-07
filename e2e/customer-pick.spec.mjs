@@ -42,14 +42,35 @@ async function colorTheLine(page) {
   if (!(await toggle.count())) return;
   const empty = page.locator(`${host} .line-color-pick.is-empty`);
   if (!(await empty.count())) await toggle.click();
+  /* What each pass saw, so a modal left open says why instead of timing out on a
+     later click that it happens to cover. Observation only: it changes nothing the
+     loop clicks. */
+  const trail = [];
   /* A line has at most a few parts; the bound only stops a stuck loop. */
   for (let i = 0; i < 8 && (await empty.count()); i++) {
+    trail.push(`pass ${i}: ${await empty.count()} empty pick(s)`);
     await empty.first().click();
     const options = page.locator(".line-color-opt");
+    const offered = await page
+      .locator("#lineColorOpts .line-color-opt")
+      .evaluateAll((els) => els.map((el) => `${el.textContent.trim()}${el.disabled ? " [disabled]" : ""}`));
+    trail.push(`modal offers ${JSON.stringify(offered)}`);
     if (!(await options.count())) break;
     await options.first().click();
     const done = page.locator("#lineColorDone");
     if (await done.isVisible()) await done.click();
+  }
+  if (await page.locator("#lineColorOverlay").isVisible()) {
+    const toast = ((await page.locator("#toast").textContent().catch(() => "")) || "").trim();
+    const line = await page.evaluate(() => {
+      const l = (window.KM.quotation.current().lines || [])[0] || {};
+      return { colors: l.colors || [], colorways: (l.colorways || []).length };
+    });
+    throw new Error(
+      "colorTheLine left the Colors modal open. " + trail.join(" | ")
+        + ` | still empty: ${await empty.count()} | toast: ${JSON.stringify(toast)}`
+        + ` | line: ${JSON.stringify(line)}`,
+    );
   }
 }
 
