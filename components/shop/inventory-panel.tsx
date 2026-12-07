@@ -312,6 +312,7 @@ function OverviewBody({ view }: { view: OverviewSnapshot }) {
 
   const tiles = view.tiles ?? [];
   const rows = view.rows ?? [];
+  const notDeductedRows = view.notDeductedRows ?? [];
   const statuses = view.statuses ?? [];
   const spools = view.receive?.spools ?? [];
 
@@ -341,16 +342,30 @@ function OverviewBody({ view }: { view: OverviewSnapshot }) {
       </div>
 
       {view.notDeducted > 0 ? (
-        <p
+        <div
           className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-400"
           data-inventory-not-deducted
         >
-          {view.notDeducted === 1
-            ? "1 ticked piece could not be deducted"
-            : `${view.notDeducted} ticked pieces could not be deducted`}{" "}
-          (its product was deleted, or its color has not been received here). Unticking
-          the piece clears it.
-        </p>
+          <p>
+            {view.notDeducted === 1
+              ? "1 ticked piece could not be deducted"
+              : `${view.notDeducted} ticked pieces could not be deducted`}{" "}
+            (its product was deleted, or its color has not been received here). Unticking
+            the piece clears it.
+          </p>
+          {notDeductedRows.length > 0 ? (
+            <ul className="mt-1.5 flex list-disc flex-col gap-0.5 pl-4">
+              {notDeductedRows.map((row) => (
+                <li key={row.id} data-inventory-not-deducted-row>
+                  <span className="font-medium">{row.order || "Order no longer saved"}</span>
+                  {" \u00b7 "}
+                  <span>{row.piece || "Piece not named"}</span>
+                  {row.count > 1 ? ` \u00d7${row.count}` : ""}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">

@@ -19,6 +19,12 @@
         dropped as typed); the preview names the change, and the row reads 880 g.
      6. History, reached through the sidebar, lists the four movements newest first
         with the right signs, and the Kind filter narrows them.
+     7. A second order is colored with a library color that was never received, so
+        its tick can take no weight. Overview counts it as "1 ticked piece could not
+        be deducted" and lists one row naming that order and that color; the server
+        holds a `skip` and no `consume`. Unticking clears the count and the row, and
+        the server holds the `unskip` beside the `skip` (the clear is the pairing, not
+        a deleted entry).
 
    The order is seeded the way one-part-color-sync.spec.mjs does it: the real
    `buildPublicOrder` in Node, written through the state API with `baseRevision`,
@@ -28,10 +34,20 @@
      npm run e2e -- e2e/inventory.spec.mjs
    Red looks like: a weight that did not move after the tick (the stock hook is not
    wired), a weight that moved by a different amount (grams or rounding changed), a
-   status that flipped while typing (the threshold applies on input), or a ledger
-   with a missing or mis-signed row. */
+   status that flipped while typing (the threshold applies on input), a ledger
+   with a missing or mis-signed row, a not-deducted count with no row under it (the
+   snapshot's `notDeductedRows` is not reaching the panel), a row that names the
+   wrong order or piece (the print key or the quote lookup), or a count that stays
+   after the untick (the `unskip` is not paired). */
 
-import { test, expect, ensurePalette, expectInventorySection, expectProductionSection } from "./fixtures.mjs";
+import {
+  test,
+  expect,
+  ensurePalette,
+  expectInventorySection,
+  expectMaterialsSection,
+  expectProductionSection,
+} from "./fixtures.mjs";
 import { buildPublicOrder, manilaToday } from "../lib/public-order.mjs";
 import { measurementBasis, productionPieceShare } from "../lib/shop-model.mjs";
 
@@ -72,7 +88,7 @@ function findProduct(state) {
   return null;
 }
 
-async function seedOrder(page, buyer) {
+async function seedOrder(page, buyer, opts = {}) {
   for (let attempt = 0; attempt < 6; attempt++) {
     const { state, revision } = await readServer(page);
     const found = findProduct(state);
@@ -80,7 +96,10 @@ async function seedOrder(page, buyer) {
       found,
       "the copy has no one-part product with a palette, no print text and a 1-700 g use for 3 pieces",
     ).not.toBeNull();
-    const { product, palette, spool, color, used } = found;
+    const { product, palette, spool, color: foundColor, used } = found;
+    /* `opts.colorId` strains the line with a color the deduct rule has never seen:
+       the skip case is the pair, not the product. */
+    const color = opts.colorId ? { id: opts.colorId, name: opts.colorName || "" } : foundColor;
     const shop = JSON.parse(JSON.stringify(state));
     shop.products.find((p) => p.id === product.id).showInOrderForm = true;
     shop.rateSets = [];
@@ -115,6 +134,34 @@ async function seedOrder(page, buyer) {
     return { id: built.quote.id, buyer, spool, color, used };
   }
   throw new Error("could not seed the order: the revision kept moving");
+}
+
+/* One more library color on this spool, never received, added through the app's own
+   Add color dialog. Receive is the only thing that tracks a (spool, color) pair, so a
+   color created here and never received is the sure way to make a tick that cannot
+   deduct — without depending on which colors the seed happened to carry. */
+async function addUnreceivedColor(page, spoolId) {
+  const name = uniqueName("skip");
+  await page.evaluate(() => window.KM.setTab("materials"));
+  await expectMaterialsSection(page);
+  await page.evaluate((id) => window.__kmlabsShop.materials.openColor(id, "", null), spoolId);
+  await page.locator("#colorName").fill(name);
+  await page.locator("#colorHex").fill("#2b8a3e");
+  await page.locator("#colorSave").click();
+  let id = "";
+  await expect
+    .poll(
+      async () => {
+        const { state } = await readServer(page);
+        const fil = (state?.inputs?.filaments || []).find((f) => f.id === spoolId);
+        const color = ((fil && fil.colors) || []).find((c) => c.name === name);
+        id = color ? color.id : "";
+        return !!id;
+      },
+      { timeout: 20_000, message: "the new color never reached the server" },
+    )
+    .toBe(true);
+  return { id, name };
 }
 
 /* The sidebar, as the owner uses it. The parent opens Overview (and the submenu);
@@ -196,6 +243,10 @@ test("receive, tick, count and the ledger agree, and the server keeps them", asy
   await expect(row).toHaveCount(1);
   await expect(row).toContainText(grams(RECEIVED));
   await expect(row).toContainText("In stock");
+  await expect(
+    page.locator("[data-inventory-not-deducted]"),
+    "nothing has been ticked yet, so nothing is undeducted",
+  ).toHaveCount(0);
 
   /* 2. A tick on the Production board takes weight off, and the server keeps it. */
   const check = await productionCheck(page, seeded);
@@ -278,4 +329,64 @@ test("receive, tick, count and the ledger agree, and the server keeps them", asy
   /* Back to Overview through the sidebar: the weight is the counted one. */
   await goInventory(page, "overview");
   await expect(rowFor(page, seeded)).toContainText(grams(counted));
+
+  /* 7. A tick whose color was never received: listed, and cleared by the untick. */
+  const spare = await addUnreceivedColor(page, seeded.spool.id);
+  const skippedOrder = await seedOrder(page, uniqueName("skip"), { colorId: spare.id, colorName: spare.name });
+  const skipCheck = await productionCheck(page, skippedOrder);
+  await skipCheck.check();
+  /* The skip is the tick's whole record: no consume, because there is no tracked
+     pair to take the weight from. */
+  await expect
+    .poll(
+      async () => {
+        const { state } = await readServer(page);
+        const skipped = state?.inventory?.skipped || [];
+        const consumed = (state?.inventory?.movements || []).filter(
+          (m) => m.kind === "consume" && m.quoteId === skippedOrder.id,
+        );
+        return {
+          skips: skipped.filter((s) => s.indexOf("skip:" + skippedOrder.id + ":") === 0).length,
+          consumes: consumed.length,
+        };
+      },
+      { timeout: 20_000, message: "the tick never reached the server as a skip with no weight taken" },
+    )
+    .toEqual({ skips: 1, consumes: 0 });
+
+  await goInventory(page, "overview");
+  const block = page.locator("[data-inventory-not-deducted]");
+  await expect(block).toContainText("1 ticked piece could not be deducted");
+  const undeducted = page.locator("[data-inventory-not-deducted-row]");
+  await expect(undeducted, "the count has exactly one row behind it").toHaveCount(1);
+  await expect(undeducted.first(), "the row names the order").toContainText(skippedOrder.buyer, {
+    ignoreCase: true,
+  });
+  await expect(undeducted.first(), "the row names the piece's color").toContainText(spare.name, {
+    ignoreCase: true,
+  });
+
+  /* Untick: the count and its row go, and the ledger keeps both halves of the pair. */
+  const unskipCheck = await productionCheck(page, skippedOrder);
+  await expect(unskipCheck).toBeChecked();
+  await unskipCheck.uncheck();
+  await expect
+    .poll(
+      async () => {
+        const { state } = await readServer(page);
+        const skipped = state?.inventory?.skipped || [];
+        return {
+          skips: skipped.filter((s) => s.indexOf("skip:" + skippedOrder.id + ":") === 0).length,
+          unskips: skipped.filter((s) => s.indexOf("unskip:" + skippedOrder.id + ":") === 0).length,
+        };
+      },
+      { timeout: 20_000, message: "the untick never wrote the unskip for that skip" },
+    )
+    .toEqual({ skips: 1, unskips: 1 });
+  await goInventory(page, "overview");
+  await expect(block, "the count clears when the tick goes").toHaveCount(0);
+  await expect(undeducted, "and its row goes with it").toHaveCount(0);
+  /* The skip was not a deduction, so nothing was given back either. */
+  const after = await movementsFor(page, { spool: seeded.spool, color: spare });
+  expect(after, "an undeducted tick writes no movement at all").toEqual([]);
 });

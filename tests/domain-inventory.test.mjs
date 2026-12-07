@@ -11,6 +11,7 @@ import {
   receiveMovement,
   adjustMovement,
   evaluateGramsSum,
+  activeSkipped,
   activeSkippedCount,
   newMovementId,
 } from "../lib/domain-inventory.mjs";
@@ -445,6 +446,11 @@ test("a key containing ':' and digits is not confused with a shorter key", () =>
   const out = consumeMovements(empty, Object.assign({ items: [], unmatched: [{ key: "a:0" }] }, CTX));
   assert.deepEqual(out.skipped, ["skip:q1:a:0:0"]);
   assert.equal(activeSkippedCount(["skip:q1:a:0", "skip:q1:a:0:0", "unskip:q1:a:0:0"]), 1);
+  assert.deepEqual(
+    activeSkipped(["skip:q1:a:0", "skip:q1:a:0:0", "unskip:q1:a:0:0"]).map((r) => [r.base, r.count]),
+    [["q1:a", 1]],
+    "the two keys are counted apart, and the cancelled one is not listed",
+  );
 });
 
 /* ---------- receive / adjust ---------- */

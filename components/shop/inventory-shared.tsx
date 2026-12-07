@@ -34,10 +34,21 @@ export type ReceiveSpool = {
   noColors: boolean;
 };
 
+/* One ticked piece the ledger could not deduct. `order` and `piece` are already
+   formatted; either is empty when the record or the key cannot name it. */
+export type NotDeductedRow = {
+  id: string;
+  quoteId: string;
+  order: string;
+  piece: string;
+  count: number;
+};
+
 export type OverviewSnapshot = {
   warnGrams: number;
   tiles: InventoryTile[];
   notDeducted: number;
+  notDeductedRows?: NotDeductedRow[];
   search: string;
   status: string;
   statuses: { value: string; label: string }[];

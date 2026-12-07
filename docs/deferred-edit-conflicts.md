@@ -117,7 +117,10 @@ click, never a movement):
   record itself is still chosen by `savedAt`, and a Production tick or untick does
   not stamp it (only **Save** / **Update quote** and the public order form do), so
   every conflicted retry loses that tie: the other device's record stands and this
-  click is dropped with no warning, the adopt repainting it undone. The ledger
+  click is dropped — the adopt repaints it undone, and the retry toasts which click
+  was not kept (a consume the record does not show, a reverse whose tick it still
+  shows), so the loss is announced instead of looking like a stray repaint. What is
+  still lost is the click itself, not the knowledge of it. The ledger
   follows whatever record wins, so nothing is left saying two things: the reverse
   rides only while that record no longer shows the key ticked, the consume only
   while it does, and a reverse whose record kept the tick is dropped with the click.

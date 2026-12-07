@@ -140,10 +140,23 @@ test("Overview: a removed library color keeps its row, named from the movement, 
   assert.equal(row.hex, "#eeeeee");
 });
 
-test("Overview: notDeducted counts only ticks still skipped", () => {
-  const st = stateWith([], {});
-  st.inventory.skipped = ["skip:q1:k:0", "skip:q2:k:0", "unskip:q2:k:0"];
-  assert.equal(overview(st).notDeducted, 1);
+test("Overview: notDeducted counts only ticks still skipped, and lists each one's order and piece", () => {
+  const key = ["line1", "way1", "Case", "#ff0000", "Red", "s1", "Hi"].join("\u001f");
+  const st = stateWith([], { quotes: [{ id: "q1", number: "KM00001", buyer: "Ana" }] });
+  st.inventory.skipped = ["skip:q1:" + key + ":0", "skip:q2:k:0", "unskip:q2:k:0"];
+  const o = overview(st);
+  assert.equal(o.notDeducted, 1);
+  assert.deepEqual(
+    o.notDeductedRows.map((r) => [r.quoteId, r.order, r.piece]),
+    [["q1", "KM00001 \u00b7 Ana", "Case \u00b7 Red \u00b7 PLA"]],
+    "the count has a row behind it: the live order and the key's own part and color",
+  );
+  /* The unskip clears the row with the count; a quote this page no longer holds has
+     nothing stored to name it by, so the row survives as an unnamed one. */
+  st.inventory.skipped = ["skip:q1:" + key + ":0", "unskip:q1:" + key + ":0", "skip:gone:k:0"];
+  const after = overview(st);
+  assert.equal(after.notDeducted, 1);
+  assert.deepEqual(after.notDeductedRows.map((r) => [r.quoteId, r.order, r.piece]), [["gone", "", ""]]);
 });
 
 test("Overview: the Receive dialog lists spools, library colors with an id, and the net grams prefill", () => {

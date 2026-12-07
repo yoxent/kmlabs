@@ -12,7 +12,10 @@
    - A `skip` rides with a tick that record shows; an `unskip` only with the `skip`
      it undoes, since alone it would cancel the next tick's skip.
    These drive `createSync` with a stubbed `fetch` and read the body of the retried
-   write, which is what the server would merge. */
+   write, which is what the server would merge. A movement the record wins against is
+   dropped from that body and reported back (`lost`), so the page can toast the click
+   it could not keep — the toast is read here too, because a silent drop is the same
+   failure as an unpaired movement, one the books cannot show. */
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -21,7 +24,7 @@ import { buildInventoryView } from "../lib/view-inventory.mjs";
 
 const noop = () => {};
 
-function makeSync(initial) {
+function makeSync(initial, toasts = []) {
   let state = initial;
   const deps = {
     getState: () => state,
@@ -50,7 +53,7 @@ function makeSync(initial) {
     renderQuote: noop,
     renderOrders: noop,
     render: noop,
-    toast: noop,
+    toast: (msg) => toasts.push(msg),
     gateError: noop,
     gateShow: noop,
     refreshStop: noop,
@@ -98,9 +101,10 @@ function shopState({ quotes = [], inventory }) {
 }
 
 /* One conflict. This page pulled `pulled`, now holds `mine`; the server has moved
-   on to `server`. Returns the write the retry sent. */
+   on to `server`. Returns the write the retry sent, with the toasts it raised. */
 async function conflictBody({ pulled, mine, server, dirty = false }) {
-  const { sync, read } = makeSync(shopState({}));
+  const toasts = [];
+  const { sync, read } = makeSync(shopState({}), toasts);
   sync.adoptServerState(shopState(pulled || {}));
   Object.assign(read(), JSON.parse(JSON.stringify(shopState(mine))));
 
@@ -125,7 +129,7 @@ async function conflictBody({ pulled, mine, server, dirty = false }) {
     globalThis.fetch = realFetch;
   }
   assert.equal(writes.length, 2, "the 409 must be retried once");
-  return writes[1];
+  return Object.assign({}, writes[1], { toasts });
 }
 
 /* The same conflict, for the specs that only read the ledger back. */
@@ -217,6 +221,64 @@ for (const dirty of [false, true]) {
       ["consume:q-old:k|red|0:0"],
       "no reverse, so the weight stays taken with the tick",
     );
+  });
+
+  test(`(${when}) the untick that tie drops is reported, not just repainted away`, async () => {
+    /* The same conflict as above, read for what the page says. The click cannot be
+       kept, but the owner is entitled to know it was their click that lost. */
+    const body = await conflictBody({
+      dirty,
+      mine: {
+        quotes: [ticked("q-old", [], "2026-12-07T01:00:00.000Z")],
+        inventory: {
+          movements: [
+            consumeFor("consume:q-old:k|red|0:0", "q-old"),
+            reverseFor("q-old", "k|red|0"),
+          ],
+        },
+      },
+      server: {
+        quotes: [ticked("q-old", ["k|red|0"], "2026-12-07T01:00:00.000Z")],
+        inventory: { movements: [consumeFor("consume:q-old:k|red|0:0", "q-old")] },
+      },
+    });
+    assert.deepEqual(body.toasts, [
+      "Another device changed this print first, so your untick was not kept.",
+    ]);
+  });
+
+  test(`(${when}) a tick the record wins against is reported too`, async () => {
+    const body = await conflictBody({
+      dirty,
+      mine: { quotes: [quote("q-old")], inventory: { movements: [consumeFor("consume:q-old:k:0", "q-old")] } },
+      server: { quotes: [quote("q-old")], inventory: { movements: [] } },
+    });
+    assert.deepEqual(idsOf(body.inventory), []);
+    assert.deepEqual(body.toasts, [
+      "Another device changed this print first, so your tick was not kept.",
+    ]);
+  });
+
+  test(`(${when}) a click the record follows raises no warning`, async () => {
+    const body = await conflictBody({
+      dirty,
+      pulled: { quotes: [ticked("q-old", ["k|red|0"], "2026-12-07T01:00:00.000Z")] },
+      mine: {
+        quotes: [ticked("q-old", [], "2026-12-07T02:00:00.000Z")],
+        inventory: {
+          movements: [
+            consumeFor("consume:q-old:k|red|0:0", "q-old"),
+            reverseFor("q-old", "k|red|0"),
+          ],
+        },
+      },
+      server: {
+        quotes: [ticked("q-old", ["k|red|0"], "2026-12-07T01:30:00.000Z")],
+        inventory: { movements: [consumeFor("consume:q-old:k|red|0:0", "q-old")] },
+      },
+    });
+    assert.deepEqual(idsOf(body.inventory), ["consume:q-old:k|red|0:0", "reverse:q-old:k|red|0:0"]);
+    assert.deepEqual(body.toasts, [], "nothing was lost, so nothing is said");
   });
 
   test(`(${when}) a skip for a quote this page re-adds is carried with it`, async () => {
