@@ -173,3 +173,76 @@ test("every deps.* the controller calls is one the host supplies", async () => {
   const missing = [...used].filter((key) => !supplied.has(key) && !optional.has(key)).sort();
   assert.deepEqual(missing, [], "sync.mjs asks for deps the blob does not pass");
 });
+
+/* A 409 means another device wrote, and its write is in the reply. A page that is
+   behind never pulls while it holds unsaved work, so its product and input copies
+   are older than the reply by definition: restoring them wholesale is how a save
+   that only meant to record a quote put the other device's edit back.
+
+   The two directions are one rule: an entry this page changed since it last took
+   the server's copy is this page's, everything else is the reply's. */
+test("a 409 keeps this page's edits and takes the reply's untouched products and inputs", async () => {
+  const deps = baseDeps();
+  const sync = createSync(deps);
+
+  /* What this page last took from the server, and the revision it wrote against. */
+  sync.adoptServerState({
+    quotes: [],
+    products: [
+      { id: "p1", name: "Vase" },
+      { id: "p2", name: "Bowl" },
+    ],
+    inputs: { kwh: 1, wastePct: 5 },
+    current: null,
+    tab: "products",
+  });
+  sync.SYNC.revision = 4;
+
+  const pageState = deps.getState();
+  /* p1 is untouched; p2 was edited here; p3 was made here. Of the inputs, only
+     `kwh` was typed. */
+  pageState.products = [
+    { id: "p1", name: "Vase" },
+    { id: "p2", name: "Bowl, edited here" },
+    { id: "p3", name: "Made here" },
+  ];
+  pageState.inputs = { kwh: 2, wastePct: 5 };
+
+  const posted = [];
+  const reply = {
+    state: {
+      quotes: [],
+      products: [
+        { id: "p1", name: "Vase, edited next door" },
+        { id: "p2", name: "Bowl" },
+      ],
+      inputs: { kwh: 9, wastePct: 7 },
+      current: null,
+      tab: "products",
+    },
+    revision: 5,
+  };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith("/api/state/write")) {
+      posted.push(JSON.parse(init.body));
+      if (posted.length === 1) return { status: 409, ok: false, json: async () => ({}) };
+      return { status: 200, ok: true, json: async () => ({ state: reply.state, revision: 6 }) };
+    }
+    return { status: 200, ok: true, json: async () => reply };
+  };
+  try {
+    await sync.sendState(false);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+
+  assert.equal(posted.length, 2, "the refused write was re-sent once");
+  const retry = posted[1];
+  const byId = Object.fromEntries((retry.products || []).map((p) => [p.id, p]));
+  assert.equal(byId.p1.name, "Vase, edited next door", "the other device's product edit survives");
+  assert.equal(byId.p2.name, "Bowl, edited here", "this page's product edit survives");
+  assert.ok(byId.p3, "a product this page made survives");
+  assert.equal(retry.inputs.kwh, 2, "an input typed here survives");
+  assert.equal(retry.inputs.wastePct, 7, "an input this page never touched is the reply's");
+});

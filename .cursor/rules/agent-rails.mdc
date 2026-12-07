@@ -33,6 +33,6 @@ Do not treat every ticket identically. Do not invent a ticket→CI→ship factor
 | Shop read/write / UI verify | Always `pg:dev` `:3999`, unlock `test`. Never live `.env.local` |
 | Parallel / destructive branch | Git worktree — never junction `node_modules` into it, and unlink before any recursive delete |
 | Everyday chore in-tree | OK — sandbox is `pg:dev`, not a clone per task |
-| Browser (e2e) spec | **Hand the owner `npm run e2e:copy -- e2e/<spec>.spec.mjs [--port N]`; do not run it.** It gives each run its own port (`3980`–`3997`) and directory (`.pglite-e2e-<port>`) and deletes the copy after; never `:3999`, never a shared `:3998` (sessions run in parallel; `reuseExistingServer` would attach to another session's data). Rules: AGENTS.md "Never test against the live shop". |
+| Browser (e2e) spec | **Hand the owner `npm run e2e -- <spec-name>` (one spec per command); do not run it.** The runner seeds the throwaway catalogue, picks a free port from 4010 and restores the seed after; never `:3999`, never a shared `:3998` (sessions run in parallel; `reuseExistingServer` would attach to another session's data). Rules: AGENTS.md "Never test against the live shop". |
 
 `guard-live-db` + PGlite are the backbone; agents must not bypass them.

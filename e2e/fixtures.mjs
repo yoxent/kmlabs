@@ -209,17 +209,21 @@ export async function storedQuoteByBuyer(page, buyer) {
    and the page takes its own 409 path. The rival's status is returned rather
    than asserted in here — a throw inside a route handler is an unhandled route
    error, not a test failure. Release it when the conflict is over. */
-export async function holdNextWrite(page, { holdMs = 0 } = {}) {
+export async function holdNextWrite(page, { holdMs = 0, rival = null, edit = null } = {}) {
   let committed = false;
   let status = 0;
   await page.route("**/api/state/write", async (route) => {
     if (committed) return route.continue();
     committed = true;
-    const current = await page.request.get("/api/state").then((reply) => reply.json());
-    const rival = await page.request.post("/api/state/write", {
-      data: { ...current.state, baseRevision: current.revision },
+    /* `rival` is the request context the other write goes out on — a second
+       device's, when the test has one, so its cookie and revision are its own. */
+    const other = rival || page.request;
+    const current = await other.get("/api/state").then((reply) => reply.json());
+    const body = edit ? edit(current.state) : current.state;
+    const wrote = await other.post("/api/state/write", {
+      data: { ...body, baseRevision: current.revision },
     });
-    status = rival.status();
+    status = wrote.status();
     /* A hold is for a test that has to move focus (or type) while the write
        is on the wire; without one the refusal lands as soon as it can. */
     if (holdMs) await page.waitForTimeout(holdMs);
@@ -262,6 +266,22 @@ export async function ensurePalette(page) {
       return false;
     }, { timeout: 30_000, message: "the spool never kept a palette on the server" })
     .toBe(true);
+}
+
+/* A second browser context, unlocked on its own cookie: two devices on one book.
+   Its own context is what makes it a device rather than another request from this
+   page, and the unlock is the same header the page fixture uses. */
+export async function openSecondDevice(browser, baseURL) {
+  const context = await browser.newContext({ baseURL });
+  const page = await context.newPage();
+  const unlock = await page.request.post("/api/session", {
+    headers: { "x-kmlabs-code": CODE, "content-type": "application/json" },
+    data: { trust: false },
+  });
+  if (!unlock.ok()) {
+    throw new Error(`could not unlock the second device with code "${CODE}" (HTTP ${unlock.status()})`);
+  }
+  return { context, page };
 }
 
 export { expect };
