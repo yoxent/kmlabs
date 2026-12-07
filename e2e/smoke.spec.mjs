@@ -181,7 +181,9 @@ test.describe("orders", () => {
     expect(cards.value).not.toBeNull();
     expect(cards.cost).not.toBeNull();
     expect(cards.profit).not.toBeNull();
-    /* Rounded to centavos independently, so allow a cent of drift. */
-    expect(Math.abs(cards.value - cards.cost - cards.profit)).toBeLessThanOrEqual(0.01);
+    /* Rounded to centavos independently, so allow a cent of drift. Compared in
+       whole centavos: in pesos a one-cent drift subtracts to 0.010000000005675247. */
+    const centavos = (pesos) => Math.round(pesos * 100);
+    expect(Math.abs(centavos(cards.value) - centavos(cards.cost) - centavos(cards.profit))).toBeLessThanOrEqual(1);
   });
 });
