@@ -1440,12 +1440,16 @@ export function QuotationPanel() {
                   <div key={key}>
                     <label className="mb-1 block text-xs capitalize text-muted-foreground">{key === "rushFee" ? "Rush fee" : key}</label>
                     <MoneyField>
+                      {/* The visible label is capitalised by CSS, not by its
+                          text, so the name a screen reader gets is spelled
+                          out here instead of being read as "shipping". */}
                       <input
                         type="number"
                         min={0}
                         className={moneyFieldClass}
                         value={snap[key]}
                         disabled={snap.completedLocked}
+                        aria-label={key === "rushFee" ? "Rush fee" : key.charAt(0).toUpperCase() + key.slice(1)}
                         onChange={(e) => q?.setField(key, e.target.value)}
                       />
                     </MoneyField>
