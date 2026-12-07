@@ -50,6 +50,11 @@ async function colorTheLine(page) {
   for (let i = 0; i < 8 && (await empty.count()); i++) {
     trail.push(`pass ${i}: ${await empty.count()} empty pick(s)`);
     await empty.first().click();
+    /* The options render after the pick is clicked, so wait for the first one
+       rather than counting at once: a count taken before the render found none,
+       stopped the loop, and left the modal open. A modal that never offers any
+       still falls through to the diagnostic below. */
+    await page.locator("#lineColorOpts .line-color-opt").first().waitFor({ state: "attached", timeout: 5_000 }).catch(() => {});
     const options = page.locator(".line-color-opt");
     const offered = await page
       .locator("#lineColorOpts .line-color-opt")
