@@ -188,7 +188,7 @@ for (const dirty of [false, true]) {
     );
   });
 
-  test(`(${when}) skip entries follow their quote, not the page`, async () => {
+  test(`(${when}) a skip for a quote this page re-adds is carried with it`, async () => {
     const sent = await conflict({
       dirty,
       mine: {
@@ -198,6 +198,47 @@ for (const dirty of [false, true]) {
       server: { quotes: [quote("q-old")], inventory: { skipped: [] } },
     });
     assert.deepEqual(sent.skipped, ["skip:q-new:k:0"]);
+  });
+
+  test(`(${when}) a skip rides with a tick the resend still shows`, async () => {
+    const body = await conflictBody({
+      dirty,
+      mine: {
+        quotes: [ticked("q-old", ["k|red|0"], "2026-12-07T02:00:00.000Z")],
+        inventory: { skipped: ["skip:q-old:k|red|0:0"] },
+      },
+      server: { quotes: [ticked("q-old", [], "2026-12-07T01:30:00.000Z")], inventory: { skipped: [] } },
+    });
+    assert.deepEqual(
+      body.inventory.skipped,
+      ["skip:q-old:k|red|0:0"],
+      "the record claims the piece is made, so the count saying it took no weight has to travel too",
+    );
+  });
+
+  test(`(${when}) an untick trades the skip for its unskip`, async () => {
+    const body = await conflictBody({
+      dirty,
+      mine: {
+        quotes: [ticked("q-old", [], "2026-12-07T02:00:00.000Z")],
+        inventory: {
+          movements: [reverseFor("q-old", "k|red|0")],
+          skipped: ["skip:q-old:k|red|0:0", "unskip:q-old:k|red|0:0"],
+        },
+      },
+      server: {
+        quotes: [ticked("q-old", ["k|red|0"], "2026-12-07T01:30:00.000Z")],
+        inventory: { skipped: ["skip:q-old:k|red|0:0"] },
+      },
+    });
+    assert.deepEqual(body.quotes[0].completedPrints, [], "this page unticked it");
+    /* The stored skip is kept by the union; what clears the count is the unskip
+       going with it, because a key is skipped only while skips outnumber unskips. */
+    assert.deepEqual(
+      body.inventory.skipped,
+      ["skip:q-old:k|red|0:0", "unskip:q-old:k|red|0:0"],
+      "the unskip follows the tick off the record",
+    );
   });
 
   test(`(${when}) what the server already stored is never dropped by the retry`, async () => {

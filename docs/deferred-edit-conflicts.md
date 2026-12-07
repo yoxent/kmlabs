@@ -84,8 +84,9 @@ because an intent wrote it. A 409 retry carries the page's own Receive and Adjus
 always, and for a quote the server already holds it pairs the record with the
 ledger: a tick the resend still shows carries its consume, an untick carries its
 reverse, each only when the stored ledger does not already hold that id
-(`carryUnsentInventory`). Consume and skip for a quote the page re-adds go back
-with it.
+(`carryUnsentInventory`). Skip entries pair with the record the same way — a `skip`
+rides with a tick the resend still shows, an `unskip` with one it no longer does.
+Consume, reverse and skip for a quote the page re-adds go back whole with it.
 Pinned in `tests/inventory-merge.test.mjs`, `tests/inventory-409.test.mjs`, and the
 browser walk in `e2e/inventory.spec.mjs` (run green by the owner on the e2e copy).
 
@@ -114,9 +115,9 @@ What is **not** covered (known, accepted for v1; none has been seen to lose data
   tick this page added in a refused save stored with its consume dropped) is
   closed the same way: a tick the resend still shows carries its consume. Pinned
   in `tests/inventory-409.test.mjs`, both directions, each shown red with its rule
-  removed. A `skip` entry (a tick that could not be deducted) still travels only
-  with a quote the page re-adds; losing one costs the not-deducted count, not
-  weight. The `saveQuote` diff was
+  removed. The not-deducted entries follow the same pairing (a `skip` with a tick the resend
+  still shows, an `unskip` with one it no longer does), so the count cannot
+  describe a tick the record does not claim. The `saveQuote` diff was
   never the cause: it compares the page's own copy, which had no tick either.
 - **Unbounded growth.** Every movement is kept in the one JSONB row, which every
   save rewrites. At shop volume (a handful per order) that is small; if it grows,
