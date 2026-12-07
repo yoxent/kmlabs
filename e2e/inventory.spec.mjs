@@ -45,7 +45,6 @@ import {
   expect,
   ensurePalette,
   expectInventorySection,
-  expectMaterialsSection,
   expectProductionSection,
 } from "./fixtures.mjs";
 import { buildPublicOrder, manilaToday } from "../lib/public-order.mjs";
@@ -67,12 +66,16 @@ const grams = (n) => `${Math.abs(n).toLocaleString("en-US")} g`;
 /* A product with exactly one part that can take a color and no print text, whose
    QTY pieces weigh between 1 g and 700 g, so 1,000 g received leaves more than the
    250 g default limit. Found from the copy rather than named. The weight is the
-   model's own per-piece figure (a batch part is shared across the batch). */
-function findProduct(state) {
+   model's own per-piece figure (a batch part is shared across the batch).
+   `onlyProductId` makes the second order reuse the product the first one used: the
+   skip case needs a color on the spool that product's part is made from, and two
+   independent searches could pick different products if the copy changes. */
+function findProduct(state, onlyProductId) {
   const palette = new Map(
     (state.inputs.filaments || []).filter((f) => (f.colors || []).length).map((f) => [f.id, f]),
   );
   for (const p of state.products || []) {
+    if (onlyProductId && p.id !== onlyProductId) continue;
     const reqs = (p.materialRequirements || []).filter((r) => palette.has(r.materialId));
     const hasText = (p.parts || []).some((part) => part.isPrintText === true);
     if (reqs.length !== 1 || hasText) continue;
@@ -91,7 +94,7 @@ function findProduct(state) {
 async function seedOrder(page, buyer, opts = {}) {
   for (let attempt = 0; attempt < 6; attempt++) {
     const { state, revision } = await readServer(page);
-    const found = findProduct(state);
+    const found = findProduct(state, opts.productId);
     expect(
       found,
       "the copy has no one-part product with a palette, no print text and a 1-700 g use for 3 pieces",
@@ -131,7 +134,7 @@ async function seedOrder(page, buyer, opts = {}) {
     });
     if (reply.status() === 409) continue;
     expect(reply.ok(), "writing the seeded order failed: " + reply.status()).toBe(true);
-    return { id: built.quote.id, buyer, spool, color, used };
+    return { id: built.quote.id, buyer, spool, color, used, productId: product.id };
   }
   throw new Error("could not seed the order: the revision kept moving");
 }
@@ -139,11 +142,14 @@ async function seedOrder(page, buyer, opts = {}) {
 /* One more library color on this spool, never received, added through the app's own
    Add color dialog. Receive is the only thing that tracks a (spool, color) pair, so a
    color created here and never received is the sure way to make a tick that cannot
-   deduct — without depending on which colors the seed happened to carry. */
+   deduct — without depending on which colors the seed happened to carry.
+
+   No tab switch: `materials.openColor` is a blob action on the dialog, which lives at
+   the top of the page outside every panel, and reads the spool from client state. The
+   shipped specs call it from whatever tab is open (see one-part-color-sync.spec.mjs),
+   so the Materials tab does not have to be mounted for this. */
 async function addUnreceivedColor(page, spoolId) {
   const name = uniqueName("skip");
-  await page.evaluate(() => window.KM.setTab("materials"));
-  await expectMaterialsSection(page);
   await page.evaluate((id) => window.__kmlabsShop.materials.openColor(id, "", null), spoolId);
   await page.locator("#colorName").fill(name);
   await page.locator("#colorHex").fill("#2b8a3e");
@@ -154,11 +160,13 @@ async function addUnreceivedColor(page, spoolId) {
       async () => {
         const { state } = await readServer(page);
         const fil = (state?.inputs?.filaments || []).find((f) => f.id === spoolId);
-        const color = ((fil && fil.colors) || []).find((c) => c.name === name);
+        /* Pickable, which is what the public order builder will demand: the dialog
+           defaults a new color to in stock. */
+        const color = ((fil && fil.colors) || []).find((c) => c.name === name && c.inStock !== false);
         id = color ? color.id : "";
         return !!id;
       },
-      { timeout: 20_000, message: "the new color never reached the server" },
+      { timeout: 20_000, message: "the new color never reached the server as a pickable one" },
     )
     .toBe(true);
   return { id, name };
@@ -332,7 +340,11 @@ test("receive, tick, count and the ledger agree, and the server keeps them", asy
 
   /* 7. A tick whose color was never received: listed, and cleared by the untick. */
   const spare = await addUnreceivedColor(page, seeded.spool.id);
-  const skippedOrder = await seedOrder(page, uniqueName("skip"), { colorId: spare.id, colorName: spare.name });
+  const skippedOrder = await seedOrder(page, uniqueName("skip"), {
+    colorId: spare.id,
+    colorName: spare.name,
+    productId: seeded.productId,
+  });
   const skipCheck = await productionCheck(page, skippedOrder);
   await skipCheck.check();
   /* The skip is the tick's whole record: no consume, because there is no tracked
