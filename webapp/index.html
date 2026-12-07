@@ -17492,7 +17492,7 @@
       } else if (term) {
         cEls.custEmpty.innerHTML = "<div class=\"big\">No matching orders</div>"
           + "<div class=\"sub2\">No open order matches that search."
-          + (hiddenCount ? " " + hiddenCount + " finished " + (hiddenCount === 1 ? "order is" : "orders are") + " hidden as well." : " Clear it to see all " + state.quotes.length + ".")
+          + (hiddenCount ? " " + hiddenCount + " finished " + (hiddenCount === 1 ? "order is" : "orders are") + " hidden as well." : " Clear it to see all " + listedQuotes.length + ".")
           + "</div>";
       } else {
         cEls.custEmpty.innerHTML = "<div class=\"big\">No customer orders yet</div>"

@@ -409,7 +409,8 @@ test("a filtered no-match counts only that customer's finished orders", () => {
   const ui = createUi();
   const quotes = [
     customerQuote("q-lance", "Lance", { customerId: "c-55555555" }),
-    customerQuote("q-lance-done", "Lance", { ...completedQuote("q-x", "Lance"), customerId: "c-55555555" }),
+    /* `extra` is spread last, so this id is the one the quote carries. */
+    { ...completedQuote("q-lance-done", "Lance"), customerId: "c-55555555" },
     completedQuote("q-ada-done", "Ada Lovelace"),
     completedQuote("q-ada-done-2", "Ada Lovelace"),
   ];
@@ -428,13 +429,23 @@ test("a filtered no-match counts only that customer's finished orders", () => {
   ui.custKey = "";
   assert.equal(ordersView(state, ui, baseOpts()).hiddenCompletedCount, 3);
 
-  /* A finished order under the filter's customer is a hidden match, not a dead end. */
+  /* "Clear it to see all N" is a promise about what clearing the search shows,
+     so N is the filtered list's size: the whole book's four would still leave
+     three rows missing. Show completed keeps the promise branch off by keeping
+     hiddenCount at zero. */
   ui.custKey = "c-55555555";
-  ui.custSearch = "lance";
+  ui.custShowCompleted = true;
+  assert.equal(ordersView(state, ui, baseOpts()).empty.totalQuotes, 2, "this customer's open and finished rows");
+  ui.custKey = "";
+  assert.equal(ordersView(state, ui, baseOpts()).empty.totalQuotes, 4);
+  ui.custShowCompleted = false;
+
+  /* The other direction: a search that only finds a finished order under the
+     filter's customer is a hidden match, and it counts that customer's alone. */
+  ui.custKey = "name:ada lovelace";
+  ui.custSearch = "ada";
   const hidden = ordersView(state, ui, baseOpts());
-  assert.equal(hidden.rows.length, 1);
-  assert.equal(hidden.empty, null);
-  ui.custSearch = "zzz";
-  const doneSearch = ordersView(state, ui, baseOpts());
-  assert.equal(doneSearch.empty.kind, "no-match");
+  assert.equal(hidden.rows.length, 0);
+  assert.equal(hidden.empty.kind, "hidden-match");
+  assert.equal(hidden.empty.hiddenMatch, 2);
 });
