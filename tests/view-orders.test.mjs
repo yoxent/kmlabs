@@ -374,3 +374,67 @@ test("a test quote never enters the Orders book totals", () => {
   assert.equal(testRow.isTest, true);
   assert.equal(testRow.totalLabel, "\u20b12,079,060.00");
 });
+
+/* The row is a view of the quotes under it, so the list it opens must be the same
+   set: the directory never counted a test quote, and a list opened from a row
+   claiming one quote cannot show two. */
+test("a filtered list never shows a test quote the directory row did not count", () => {
+  const ui = createUi();
+  const quotes = [
+    customerQuote("q-real", "Ada Lovelace", { customerId: "c-44444444" }),
+    customerQuote("q-practice", "Ada Lovelace", {
+      customerId: "c-44444444",
+      isTest: true,
+      number: "KT00001",
+    }),
+  ];
+  const state = { quotes, current: null, inputs: { filaments: [PLA] } };
+
+  ui.custKey = "c-44444444";
+  const snap = ordersView(state, ui, baseOpts());
+  assert.deepEqual(snap.rows.map((r) => r.id), ["q-real"]);
+  assert.equal(snap.customerFilter.key, "c-44444444");
+  assert.equal(snap.customers.rows[0].quoteCount, 1);
+
+  /* The book's own list still lists it: the exclusion belongs to the filter. */
+  ui.custKey = "";
+  assert.deepEqual(ordersView(state, ui, baseOpts()).rows.map((r) => r.id).sort(), ["q-practice", "q-real"]);
+});
+
+/* A filtered list's empty state is a way back into that list, so its count is the
+   customer's finished orders — another buyer's finished order cannot be revealed
+   by pressing Show completed, and the old number proved it by emptying the table
+   again. */
+test("a filtered no-match counts only that customer's finished orders", () => {
+  const ui = createUi();
+  const quotes = [
+    customerQuote("q-lance", "Lance", { customerId: "c-55555555" }),
+    customerQuote("q-lance-done", "Lance", { ...completedQuote("q-x", "Lance"), customerId: "c-55555555" }),
+    completedQuote("q-ada-done", "Ada Lovelace"),
+    completedQuote("q-ada-done-2", "Ada Lovelace"),
+  ];
+  const state = { quotes, current: null, inputs: { filaments: [PLA] } };
+
+  ui.custKey = "c-55555555";
+  ui.custShowCompleted = false;
+  ui.custSearch = "zzz";
+  const miss = ordersView(state, ui, baseOpts());
+  assert.equal(miss.rows.length, 0);
+  assert.equal(miss.empty.kind, "no-match");
+  assert.equal(miss.empty.hiddenCount, 1, "the one finished order under this customer");
+  assert.equal(miss.hiddenCompletedCount, 1);
+
+  /* The whole book still counts every finished order, as before the filter. */
+  ui.custKey = "";
+  assert.equal(ordersView(state, ui, baseOpts()).hiddenCompletedCount, 3);
+
+  /* A finished order under the filter's customer is a hidden match, not a dead end. */
+  ui.custKey = "c-55555555";
+  ui.custSearch = "lance";
+  const hidden = ordersView(state, ui, baseOpts());
+  assert.equal(hidden.rows.length, 1);
+  assert.equal(hidden.empty, null);
+  ui.custSearch = "zzz";
+  const doneSearch = ordersView(state, ui, baseOpts());
+  assert.equal(doneSearch.empty.kind, "no-match");
+});
