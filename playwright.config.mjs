@@ -31,7 +31,10 @@ const COPY_DIR = ".pglite-e2e";
    nothing. The order and its reasons live in `e2e/seed.mjs`, so this file and
    the guard test read one rule rather than keeping a second opinion. */
 const SEED = resolveSeed();
-const seedArgs = SEED ? ` --seed ${SEED}` : "";
+/* Quoted: KMLABS_E2E_SEED may name a path with a space (a Windows user
+   folder, a checkout under My Projects), which the shell would otherwise split
+   into two arguments and the server would report the truncated first half. */
+const seedArgs = SEED ? ` --seed "${SEED}"` : "";
 
 export default defineConfig({
   testDir: "./e2e",

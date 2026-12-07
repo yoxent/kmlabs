@@ -18,7 +18,7 @@ jobs:
       - run: npm ci
       - run: npm run verify
 
-  # The five quotation/payment specs in a real browser, on the committed synthetic
+  # The ten shop browser specs in a real browser, on the
   # catalogue: a runner has no `test-data/shop-copy.json`, so `resolveSeed()` in
   # `e2e/seed.mjs` falls through to the fixture by itself. No seed is named here,
   # so the path has one owner and CI exercises the fallback in use.

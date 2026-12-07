@@ -474,11 +474,23 @@ same session exchange the unlock form makes.
 ## Browser tests
 
 ```powershell
-npm run e2e            # every spec, headless
-npm run e2e:ui         # the interactive runner, for writing a new one
-npm run e2e:quotation  # the five quotation/payment specs; seeds from the copy or the committed fixture
-npx playwright test layout.spec.mjs -g "text origin"   # one test
+npm run e2e                                 # every spec, headless, on a free port
+npm run e2e -- 4011                         # on port 4011
+npm run e2e -- payments-ledger              # one spec (any e2e/<name>.spec.mjs)
+npm run e2e -- 4011 layout -g "text origin" # one test; flags and their values go last
+npm run e2e -- --dry                        # print the command the wrapper would run
+npm run e2e:ui                              # the interactive runner, for writing a new one
+npm run e2e:quotation                       # the ten shop browser specs (the CI job)
 ```
+
+`scripts/e2e.mjs` is what `npm run e2e` runs. It picks a free port from 4010 when
+none is given and refuses one something is already listening on (Playwright reuses
+an existing server, so a run would otherwise test whatever that server compiled),
+seeds from `e2e/fixtures/catalogue.json` unless `KMLABS_E2E_SEED` says otherwise,
+and after the run restores the copy's seed and removes `test-results/` and
+`playwright-report/`. Two runs in
+one checkout cannot overlap: `.pglite-e2e/` is one directory (`COPY_DIR` in
+`playwright.config.mjs`), so a second session needs its own worktree.
 
 **Playwright, pointed at the Chrome already installed** (`channel: "chrome"`). It
 does not download its own browser: a different build's font metrics would answer a

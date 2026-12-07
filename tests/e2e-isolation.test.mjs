@@ -86,9 +86,14 @@ test("the committed fixture has something to quote from", async () => {
   /* The delivered-order lock specs find their record through `KM.orders.records()`
      and skip when there is none, so removing this order would turn four assertions
      into four skips that still exit 0. */
+  const delivered = seed.payload.quotes.find((q) => q && q.deliveryStatus === "Delivered" && q.id);
+  assert.ok(delivered, "the delivered-order lock specs need one delivered record");
+  /* A quote records what it cost when it is first saved and keeps that figure,
+     so a completed record whose line carries no capture is live-costing work
+     that was finished months ago, and nothing exercises the captured path. */
   assert.ok(
-    seed.payload.quotes.some((q) => q && q.deliveryStatus === "Delivered" && q.id),
-    "the delivered-order lock specs need one delivered record",
+    delivered.lines.some((l) => l && l.costSnapshot && l.costSnapshot.productId === l.productId),
+    "the delivered line records the cost it was saved at",
   );
 });
 

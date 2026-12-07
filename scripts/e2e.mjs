@@ -1,0 +1,178 @@
+/* Run the browser suite on the throwaway copy, on a port of its own.
+
+   `npm run e2e` used to hand Playwright whatever was in the shell: port 3998, the
+   real book's copy if it existed, and a dev server left running afterwards. Two
+   sessions in one checkout then fight over `.pglite-e2e` (which is a fixed
+   directory in `playwright.config.mjs`, not an env var), and a second run can
+   attach to the first one's server, because `reuseExistingServer` is on outside
+   CI. This wrapper removes the assembly:
+
+     npm run e2e                              # every spec
+     npm run e2e -- 4011                      # on port 4011
+     npm run e2e -- payments-ledger           # one spec, on a free port
+     npm run e2e -- 4011 payments-ledger category-chips
+     npm run e2e -- 4011 layout -g "text origin"  # flags and their values go last
+     npm run e2e -- --dry                     # print the command, run nothing
+
+   A numeric argument is the port. A word matching `e2e/<word>.spec.mjs` (with or
+   without the `.spec.mjs`) is a spec. Anything else is passed to Playwright, so
+   `--grep`, `--headed` and friends still work.
+
+   The port is checked before Playwright starts: a run that attaches to a server
+   somebody else left behind tests the code that server compiled, not this tree.
+   With no port given, the first free one from 4010 is used.
+
+   After the run — pass or fail — the copy's seed is put back and `test-results/`
+   and `playwright-report/` are removed, which is the state the e2e instructions
+   ask for. The dev server is
+   killed by Playwright itself only on some hosts, so a leftover one still has to
+   be picked up by the next run's port check; that is what it is for.
+
+   A concurrent run in this checkout shares `.pglite-e2e/` and will collide on the
+   Next dev lock whatever port it takes: give the second one its own worktree. */
+
+import { spawn } from "node:child_process";
+import { copyFileSync, existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const COPY_DIR = ".pglite-e2e";
+const SEED = "e2e/fixtures/catalogue.json";
+const PORT_START = 4010;
+
+function fail(message) {
+  console.error(`e2e: ${message}`);
+  process.exit(2);
+}
+
+/* Probed on the loopback address the preview uses, not on every interface: a
+   bind on `0.0.0.0` is what makes Windows raise its firewall prompt. */
+function freePort(port) {
+  return new Promise((resolve) => {
+    const probe = createServer();
+    probe.once("error", () => resolve(false));
+    probe.once("listening", () => probe.close(() => resolve(true)));
+    probe.listen(port, "127.0.0.1");
+  });
+}
+
+async function pickPort() {
+  for (let port = PORT_START; port < PORT_START + 40; port++) {
+    if (await freePort(port)) return port;
+  }
+  return 0;
+}
+
+function specFiles() {
+  const dir = path.join(ROOT, "e2e");
+  return readdirSync(dir)
+    .filter((name) => name.endsWith(".spec.mjs"))
+    .map((name) => path.posix.join("e2e", name));
+}
+
+const argv = process.argv.slice(2);
+let port = 0;
+const specs = [];
+const passthrough = [];
+let dry = false;
+/* From the first flag on everything is Playwright's, so a flag's value
+   (`-g "text origin"`) is not mistaken for a spec name. */
+let tail = false;
+
+for (const arg of argv) {
+  if (arg === "--dry") {
+    dry = true;
+    continue;
+  }
+  if (arg === "--help" || arg === "-h") {
+    const header = readFileSync(fileURLToPath(import.meta.url), "utf8").match(/\/\*([\s\S]*?)\*\//);
+    console.log((header ? header[1] : "").replace(/^\s{3}/gm, ""));
+    process.exit(0);
+  }
+  if (tail) {
+    passthrough.push(arg);
+    continue;
+  }
+  if (arg.startsWith("-")) {
+    tail = true;
+    passthrough.push(arg);
+    continue;
+  }
+  if (/^\d+$/.test(arg)) {
+    port = Number(arg);
+    continue;
+  }
+  const match = specFiles().find(
+    (file) => path.basename(file) === arg || path.basename(file) === `${arg}.spec.mjs`,
+  );
+  if (!match) fail(`no spec named "${arg}" (try a file name from e2e/ or run with --help)`);
+  specs.push(match);
+}
+
+if (!port) {
+  port = await pickPort();
+  if (!port) fail(`no free port in ${PORT_START}-${PORT_START + 39}`);
+} else if (!(await freePort(port))) {
+  fail(
+    `port ${port} is in use — something is already listening there, and Playwright would reuse it. ` +
+      `Pick another port (npm run e2e -- 4011) or stop that server first (netstat -ano | grep ":"${port})`,
+  );
+}
+
+const args = ["test", ...specs, "--project=desktop", "--reporter=list", ...passthrough];
+const env = {
+  ...process.env,
+  KMLABS_E2E_PORT: String(port),
+  KMLABS_E2E_SEED: process.env.KMLABS_E2E_SEED || SEED,
+};
+
+/* Playwright's own CLI, run by this node: no `npx`, no shell, so an argument with
+   a space (`-g "text origin"`) reaches it as one argument and the line printed
+   below can be pasted into bash unchanged. */
+const cli = path.join(ROOT, "node_modules", "playwright", "cli.js");
+const command = existsSync(cli)
+  ? [process.execPath, cli, ...args]
+  : ["npx", "playwright", ...args];
+/* The line printed is the bare command, quoted for a shell: a human pasting it
+   gets the same run this wrapper is about to make. */
+const shellQuote = (value) => (/^[\w@%+=:,./-]+$/.test(value) ? value : `"${value.replace(/"/g, '\\"')}"`);
+const printable =
+  `KMLABS_E2E_SEED="${env.KMLABS_E2E_SEED}" KMLABS_E2E_PORT=${port} ` +
+  `npx playwright ${args.map(shellQuote).join(" ")}`;
+console.log(`e2e: ${specs.length ? specs.join(" ") : "every spec"} on port ${port}`);
+if (dry) {
+  console.log(printable);
+  process.exit(0);
+}
+
+function restoreCopy() {
+  const from = path.join(ROOT, "test-data", "shop-copy.json");
+  const to = path.join(ROOT, COPY_DIR, "test-data", "shop-copy.json");
+  if (existsSync(from) && existsSync(path.join(ROOT, COPY_DIR))) {
+    try {
+      copyFileSync(from, to);
+    } catch {
+      /* A copy that never got that far has nothing to restore. */
+    }
+  }
+  /* `test-results/` holds a failed run's traces; `playwright-report/` is written
+     when CI is set. Either one left behind reads like the run that just finished,
+     so both go. */
+  for (const dir of ["test-results", "playwright-report"]) {
+    rmSync(path.join(ROOT, dir), { recursive: true, force: true });
+  }
+}
+
+const child = spawn(command[0], command.slice(1), {
+  cwd: ROOT,
+  env,
+  stdio: "inherit",
+});
+
+child.on("exit", (code, signal) => {
+  restoreCopy();
+  if (signal) process.kill(process.pid, signal);
+  else process.exit(code ?? 1);
+});

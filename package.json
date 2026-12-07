@@ -15,7 +15,7 @@
     "db:copy": "node --env-file=.env.local scripts/make-test-db.mjs test-data/shop-copy.json",
     "inspect": "node scripts/inspect.mjs",
     "measure": "node scripts/measure.mjs",
-    "e2e": "playwright test",
+    "e2e": "node scripts/e2e.mjs",
     "e2e:ui": "playwright test --ui",
     "e2e:quotation": "playwright test e2e/payments-ledger.spec.mjs e2e/line-edit.spec.mjs e2e/toolbar-save.spec.mjs e2e/customers-mode.spec.mjs e2e/saved-picker.spec.mjs --project=desktop",
     "pg:dev": "node scripts/pg-dev.mjs",
