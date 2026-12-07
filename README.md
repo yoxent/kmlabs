@@ -480,7 +480,7 @@ npm run e2e -- payments-ledger              # one spec (any e2e/<name>.spec.mjs)
 npm run e2e -- 4011 layout -g "text origin" # one test; flags and their values go last
 npm run e2e -- --dry                        # print the command the wrapper would run
 npm run e2e:ui                              # the interactive runner, for writing a new one
-npm run e2e:quotation                       # the ten shop browser specs (the CI job)
+npm run e2e:quotation                       # the five shop browser specs (the CI job)
 ```
 
 `scripts/e2e.mjs` is what `npm run e2e` runs. It picks a free port from 4010 when
