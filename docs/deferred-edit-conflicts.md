@@ -16,8 +16,10 @@ Two mechanisms, neither of which is a lock and neither of which is a CRDT:
 it read. If the stored revision moved, the write is refused with `409`, the
 client re-fetches, merges its own records into the reply, and retries once. This
 is in `lib/state.ts` (`writeState`) and `lib/sync.mjs` (`sendState`). The refused
-write stays this device's: its products and inputs are put back over the reply's,
-and a quote the reply also holds keeps whichever copy has the later `savedAt`.
+write stays this device's: the products and inputs it changed, measured against
+the copy this page last pulled, are put back over the reply's (everything else is
+the reply's, because a page with unsaved work does not pull and so is behind), and
+a quote the reply also holds keeps whichever copy has the later `savedAt`.
 Both used to re-send the reply's copy when nothing had been typed since the
 request left, which dropped a payment row and a product filing that only the
 refused write carried (fixed 2026-12-07, proved by the conflict tests in
