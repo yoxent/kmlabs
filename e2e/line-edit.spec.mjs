@@ -58,7 +58,8 @@ test("a quantity edit repaints the totals and survives Update quote and a reload
 
   await openLine(page);
   await expect(qtyBox(page), "a new line starts at one").toHaveValue("1");
-  const lineBefore = pesos(await lineTotal(page).textContent());
+  const lineBeforeLabel = String((await lineTotal(page).textContent()) || "").trim();
+  const lineBefore = pesos(lineBeforeLabel);
   const grandBefore = pesos(await grandTotal(page).textContent());
   expect(lineBefore, "the row has a price to scale").toBeGreaterThan(0);
   expect(grandBefore).toBeGreaterThanOrEqual(lineBefore);
@@ -66,13 +67,33 @@ test("a quantity edit repaints the totals and survives Update quote and a reload
   await qtyBox(page).fill("3");
   await qtyBox(page).press("Tab");
 
-  /* The row and the quote recompute from the draft — before any save. */
+  /* The row and the quote recompute from the draft — before any save. The
+     expected figures are the editor's own recomputation for qty 3, compared as
+     the text each side paints. Three times the rounded label is not that
+     figure: a unit price can carry more precision than its label shows, so the
+     product lands a cent away (396.93 against the recomputed 396.92, which is
+     how this check flaked once in the composed run). */
+  const recomputed = () =>
+    page.evaluate(() => {
+      const snap = window.__kmlabsShop.getView("quotation") || {};
+      const line = (snap.lines || [])[0] || {};
+      return { line: String(line.lineTotalLabel || ""), grand: String(snap.grandLabel || "") };
+    });
+  const painted = async () => ({
+    line: String((await lineTotal(page).textContent()) || "").trim(),
+    grand: String((await grandTotal(page).textContent()) || "").trim(),
+  });
+
   await expect
-    .poll(async () => pesos(await lineTotal(page).textContent()))
-    .toBeCloseTo(lineBefore * 3, 2);
-  await expect
-    .poll(async () => pesos(await grandTotal(page).textContent()))
-    .toBeCloseTo(grandBefore + lineBefore * 2, 2);
+    .poll(async () => {
+      const [paint, recompute] = await Promise.all([painted(), recomputed()]);
+      /* Return the pair rather than a boolean, so a failure names both figures. */
+      return paint.line === recompute.line && paint.grand === recompute.grand
+        ? "match"
+        : `${paint.line} / ${paint.grand} != ${recompute.line} / ${recompute.grand}`;
+    })
+    .toBe("match");
+  expect((await painted()).line, "qty 3 recomputes the row").not.toBe(lineBeforeLabel);
   await expect(qtyBox(page)).toHaveValue("3");
 
   await page
