@@ -75,7 +75,7 @@ components:
     rounded: "{rounded.md}"
     padding: "8px 10px"
   chip:
-    backgroundColor: "{colors.paper}"
+    backgroundColor: "{colors.accent-soft}"
     textColor: "{colors.accent-ink}"
     rounded: "{rounded.pill}"
     padding: "5px 10px"
