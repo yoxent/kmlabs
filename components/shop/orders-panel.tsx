@@ -85,6 +85,9 @@ export type OrdersSnapshot = {
     profitIsLoss: boolean;
   };
   mode?: "quotes" | "customers";
+  /* Absent on a snapshot built by an older blob, like `customers`. The grouping
+     key a directory row opened, plus the name to say it by. */
+  customerFilter?: { key: string; name: string; isName: boolean } | null;
   toolbar: {
     search: string;
     showCompleted: boolean;
@@ -350,6 +353,7 @@ export function OrdersPanel() {
 
   const showTable = snap.rows.length > 0;
   const customers = snap.customers ?? null;
+  const customerFilter = snap.customerFilter ?? null;
   const mode = customers && snap.mode === "customers" ? "customers" : "quotes";
   const customerRows = customers?.rows ?? [];
 
@@ -520,6 +524,33 @@ export function OrdersPanel() {
         </div>
       </div>
 
+      {/* A row click leaves the quote list filtered by one customer, so the filter
+          has to be visible: a shorter list with nothing explaining it reads as
+          missing data. */}
+      {mode === "quotes" && customerFilter ? (
+        <div
+          className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted/30 px-3 py-2 text-xs"
+          data-customer-filter={customerFilter.key}
+        >
+          <span className="text-muted-foreground">Quotes for</span>
+          <span className="font-medium">{customerFilter.name}</span>
+          {customerFilter.isName ? (
+            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+              by name
+            </span>
+          ) : null}
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            className="ml-auto"
+            onClick={() => orders?.clearCustomerFilter()}
+          >
+            Show all quotes
+          </Button>
+        </div>
+      ) : null}
+
       {mode === "customers" ? (
         customerRows.length > 0 ? (
           <div className="flex flex-col gap-2">
@@ -553,10 +584,20 @@ export function OrdersPanel() {
                     <tr
                       key={row.key}
                       data-customer={row.key}
-                      className="border-b border-border/70 last:border-b-0"
+                      className="cursor-pointer border-b border-border/70 last:border-b-0 hover:bg-muted/40"
+                      onClick={() => orders?.showCustomer(row.key)}
                     >
                       <td className="py-2">
-                        <span className="font-medium">{row.name}</span>
+                        {/* The row opens the buyer's quotes; this button is the
+                            same intent with a focus stop, so its click bubbles to
+                            the row's one handler. */}
+                        <button
+                          type="button"
+                          className="text-left font-medium hover:underline"
+                          aria-label={`Show quotes for ${row.name}`}
+                        >
+                          {row.name}
+                        </button>
                         {/* No id means a saved name, not a customer the shop filed;
                             the tip says what fixes it. */}
                         <span
@@ -737,6 +778,24 @@ export function OrdersPanel() {
               ))}
             </tbody>
           </table>
+        </div>
+      ) : customerFilter && !snap.toolbar.search.trim() ? (
+        /* Every open quote under the filter is finished, so the way back is the
+           Completed filter. A search that missed instead falls through to
+           `snap.empty`, which already says the search was the reason. */
+        <div className="rounded-xl border border-dashed border-border bg-muted/30 px-6 py-12 text-center" data-customer-filter-empty>
+          <div className="text-lg font-semibold">No open quotes for {customerFilter.name}</div>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Every quote here is finished. Show completed brings them back.
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            className="mt-4"
+            onClick={() => orders?.setShowCompleted(true)}
+          >
+            Show completed
+          </Button>
         </div>
       ) : snap.empty ? (
         <EmptyState

@@ -19,6 +19,8 @@ test("blob bridge exposes orders actions", async () => {
   assert.match(html, /setShowCompleted:/);
   assert.match(html, /setMonth:/);
   assert.match(html, /setMode:/);
+  assert.match(html, /showCustomer:/);
+  assert.match(html, /clearCustomerFilter:/);
   assert.match(html, /openDemand:/);
   assert.match(html, /openCost:/);
 });
@@ -30,6 +32,21 @@ test("KmlabsShopBridge types include orders view channel", async () => {
   assert.match(src, /orders:\s*\{/);
   assert.match(src, /setSearch/);
   assert.match(src, /setMode/);
+  assert.match(src, /showCustomer/);
+  assert.match(src, /clearCustomerFilter/);
+});
+
+test("a directory row opens that buyer's quotes, filtered and explained", async () => {
+  const src = await readFile(new URL("../components/shop/orders-panel.tsx", import.meta.url), "utf8");
+
+  /* The row and its name button are one intent, reached both ways. */
+  assert.match(src, /orders\?\.showCustomer\(row\.key\)/);
+  assert.match(src, /aria-label=\{`Show quotes for \$\{row\.name\}`\}/);
+
+  /* The filter is visible while it is on, and clears from the same strip. */
+  assert.match(src, /data-customer-filter=/);
+  assert.match(src, /orders\?\.clearCustomerFilter\(\)/);
+  assert.match(src, /Show all quotes/);
 });
 
 test("the panel paints the read-only customer directory", async () => {

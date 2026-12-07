@@ -271,13 +271,54 @@ is the only one with an id, search `lance` narrows to one row, the Show/Hide
 completed pair is absent in that mode, and switching back restores the 13-row
 quote list unchanged. `npm test` green.
 
+### Row click — opens that buyer's quotes (added 2026-12-06)
+
+This revises the "Deferred" line below that left opening a customer's quotes
+unbuilt: a directory row now opens the quote list for that buyer.
+
+- `ui.custKey` (presentation state, default `""`) holds the grouping key a row
+  was opened from. It is a key, not a query: `customerKeyOf` decides it, so a
+  filed row opens by its id and a name row by `name:` plus the normalized buyer,
+  and there is no second matching rule.
+- `orders.showCustomer(key)` (`webapp/index.html`) sets `custKey`, clears
+  `custSearch` (the row is the query) and returns to Quotes mode; the blob's own
+  `visibleRecords` applies the same key to its table and to its `search`/`sort`
+  hooks (`KM.orders.records()` stays the whole book).
+  `orders.clearCustomerFilter()` drops it, and switching to Customers
+  mode does too, because a directory is a book of buyers.
+- The snapshot carries `customerFilter: { key, name, isName } | null`, resolved
+  from the one `customerGroups` call `ordersView` already makes. A key no saved
+  customer quote holds is stale and reports `null`, and `visibleRecords` filters
+  by the resolved key rather than `ui.custKey`, so a deleted quote's key cannot
+  empty the list behind a filter nobody can see. The blob's copy scopes its
+  staleness check to the same book, so the two never disagree about a test quote.
+- The panel paints a `data-customer-filter` strip naming the customer (with the
+  same `by name` tag a row wears) and a **Show all quotes** button — an empty
+  quote list under a filter otherwise reads as lost data. When every quote under
+  the filter is finished, an empty state names the customer and offers Show
+  completed; a search that misses instead falls through to the ordinary
+  `no-match` state, which already says the search was the reason. The row is the
+  click target and the name inside it is a button (a focus stop), whose click
+  bubbles to the row rather than a second handler.
+- `e2e/customers-filter-empty.spec.mjs` is the check that renders that empty
+  state: it walks the directory to a buyer whose quotes are all finished (the
+  committed fixture's delivered quote in CI), reads the strip and the named
+  empty state, and presses its **Show completed** to watch the finished record
+  come back under the same filter. A book with no such buyer skips.
+
+Tests: `tests/view-orders.test.mjs` (id key and name key, case and spacing under
+one name key, search narrowing inside the filter, a stale key filtering nothing),
+`tests/presentation-state.test.mjs` (the default), `tests/hard-c-orders.test.mjs`
+(bridge and panel source), and the last third of `e2e/customers-mode.spec.mjs`
+(row click → the two records and the strip; Show all quotes → both records).
+
 ### Deferred (not this slice)
 
 - Editing a customer (`note`, `isActive`) — the stored shape stays absent, so
   there is nothing to write to.
 - Sorting headers, per-customer value totals in the summary cards, export.
-- Opening a customer's quotes, or loading one — that is a row action with intent
-  design of its own.
+- Loading one — a row click opens the buyer's quotes (above); opening a quote is
+  a different action with intent design of its own.
 - Merging two ids into one person.
 
 ## Slice 5 — file a whole buyer name under one customer (awaiting data, not built)
@@ -426,7 +467,8 @@ same path, but it is how the slice would be tested — not why it ships.
 - Directory write features: `note`, `isActive`, merging, and any per-row action —
   with one exception, the awaiting-data slice above (file a name under an existing
   customer), which stays unbuilt until its entry condition holds. The read-only
-  screen is slice 4; no load, delete or edit row action follows it.
+  screen is slice 4; its only row action is opening that buyer's quotes (added
+  2026-12-06), and no load, delete or edit row action follows it.
 - Merging two existing customers (two ids, one person): the shop picks one id on
   future quotes; open quotes can be edited, completed ones cannot.
 - Any `migrations/*.sql`, `scripts/migrate-seed.mjs` or live `npm run migrate`

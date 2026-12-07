@@ -137,10 +137,21 @@ test("the Customers segment swaps the table and groups quotes filed under one id
   await expect(row).toContainText(secondName);
   await expect(row).not.toContainText(firstName);
 
-  /* Both saved quotes are still there to be listed again — the directory did not
-     consume them. */
-  await segment(page, "Orders").click();
+  /* A directory row opens that buyer's quotes: the two records and nothing else,
+     with the filter said out loud. */
+  await row.getByRole("button", { name: `Show quotes for ${secondName}` }).click();
   await expect(panel(page)).toHaveAttribute("data-orders-mode", "quotes");
+  const filter = panel(page).locator(`[data-customer-filter="${customerId}"]`);
+  await expect(filter).toBeVisible();
+  await expect(filter).toContainText(secondName);
+  await expect(panel(page).locator("tr[data-record]")).toHaveCount(2);
+  await expect(panel(page).locator(`tr[data-record="${first.id}"]`)).toHaveCount(1);
+  await expect(panel(page).locator(`tr[data-record="${second.id}"]`)).toHaveCount(1);
+
+  /* And the way back out: the same two records, no filter, the workflow controls
+     back in place. */
+  await filter.getByRole("button", { name: "Show all quotes" }).click();
+  await expect(panel(page).locator("[data-customer-filter]")).toHaveCount(0);
   await expect(page.getByRole("group", { name: "Completed quotes" })).toBeVisible();
   await expect(panel(page).locator(`tr[data-record="${first.id}"]`)).toHaveCount(1);
   await expect(panel(page).locator(`tr[data-record="${second.id}"]`)).toHaveCount(1);

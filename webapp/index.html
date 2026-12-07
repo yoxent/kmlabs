@@ -7122,6 +7122,9 @@
          reads the same quotes, so nothing is stored for it. */
       setMode: function (mode) {
         ui.custMode = mode === "customers" ? "customers" : "quotes";
+        /* The directory is a book of buyers, not a filtered quote list: opening it
+           drops the row filter so its rows are the whole book again. */
+        if (ui.custMode === "customers") ui.custKey = "";
         renderOrders();
       },
       setSearch: function (text) {
@@ -7139,6 +7142,22 @@
       },
       setMonth: function (key) {
         ui.custDpMonthKey = String(key || "");
+        renderOrders();
+      },
+      /* A directory row opens that buyer's quotes: back to the quote list, filtered
+         by the grouping key the row was built from (the id when the shop filed it,
+         the saved name when it did not), with the search cleared because the row is
+         the query. Nothing is stored; the filter is presentation state. */
+      showCustomer: function (key) {
+        var next = String(key || "");
+        if (!next) return;
+        ui.custKey = next;
+        ui.custSearch = "";
+        ui.custMode = "quotes";
+        renderOrders();
+      },
+      clearCustomerFilter: function () {
+        ui.custKey = "";
         renderOrders();
       },
       refresh: function () { void manualRefresh(); },
@@ -14408,8 +14427,14 @@
      left", and can point at Show completed when the search only found history. */
   function visibleRecords() {
     var term = String(ui.custSearch || "").trim().toLowerCase();
+    var key = String(ui.custKey || "");
+    /* A key no saved customer quote holds is a stale pick (the quote behind it was
+       deleted), so it filters nothing: an empty list behind an invisible filter
+       reads as lost data. Test quotes sit outside the book, as in the directory. */
+    if (key && !quotesForCustomerBook(state.quotes).some(function (q) { return customerKeyOf(q) === key; })) key = "";
     var list = state.quotes.filter(function (q) {
       if (ui.custShowCompleted !== true && custIsCompleted(q)) return false;
+      if (key && customerKeyOf(q) !== key) return false;
       return customerMatchesSearch(q, term);
     });
     list.sort(function (a, b) { return compareCustomers(a, b, ui.custSort || "date-asc"); });

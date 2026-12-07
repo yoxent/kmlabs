@@ -270,6 +270,73 @@ test("the snapshot reports the mode the shop picked", () => {
   assert.equal(ordersView(state, ui, baseOpts()).mode, "quotes");
 });
 
+test("a directory row opens that buyer's quotes by its grouping key", () => {
+  const ui = createUi();
+  const quotes = [
+    customerQuote("q-id-1", "Ada Lovelace", { customerId: "c-33333333", savedAt: "2025-12-01T00:00:00Z" }),
+    customerQuote("q-id-2", "ADA LOVELACE", {
+      customerId: "c-33333333",
+      date: "2025-12-02",
+      savedAt: "2025-12-02T00:00:00Z",
+    }),
+    /* No id: the same spelling groups under the name key and stays a second
+       directory row until the shop files it, which is why the id filter must not
+       pull this quote in. */
+    customerQuote("q-name", "Ada Lovelace"),
+    customerQuote("q-lance-1", "Lance"),
+    customerQuote("q-lance-2", "  LANCE "),
+  ];
+  const state = { quotes, current: null, inputs: { filaments: [PLA] } };
+
+  /* Filed row: the id key. */
+  ui.custKey = "c-33333333";
+  const byId = ordersView(state, ui, baseOpts());
+  assert.deepEqual(byId.rows.map((r) => r.id), ["q-id-1", "q-id-2"]);
+  assert.deepEqual(byId.customerFilter, { key: "c-33333333", name: "ADA LOVELACE", isName: false });
+  /* The directory itself is not filtered by the row that opened it. */
+  assert.equal(byId.customers.rows.length, 3);
+
+  /* Name row: case and spacing reach one key, so one click shows both quotes. */
+  ui.custKey = "name:lance";
+  const byName = ordersView(state, ui, baseOpts());
+  assert.deepEqual(byName.rows.map((r) => r.id).sort(), ["q-lance-1", "q-lance-2"]);
+  assert.equal(byName.customerFilter.isName, true);
+  assert.equal(byName.customerFilter.name, "LANCE");
+
+  /* The search still narrows inside the filter, and the filter still explains
+     the empty list rather than vanishing with it. */
+  ui.custSearch = "nobody";
+  const miss = ordersView(state, ui, baseOpts());
+  assert.equal(miss.rows.length, 0);
+  assert.equal(miss.customerFilter.key, "name:lance");
+  ui.custSearch = "";
+
+  /* A finished order under another customer, matching the same search, is not
+     offered as this customer's way back: the offer counts only what the filter
+     can show. */
+  ui.custKey = "name:lance";
+  ui.custSearch = "ada";
+  const scoped = ordersView(
+    {
+      quotes: [customerQuote("q-lance-3", "Lance"), completedQuote("q-ada-done", "Ada Lovelace")],
+      current: null,
+      inputs: { filaments: [PLA] },
+    },
+    ui,
+    baseOpts(),
+  );
+  assert.equal(scoped.rows.length, 0);
+  assert.equal(scoped.empty.kind, "no-match");
+  ui.custSearch = "";
+
+  /* A stale key (its quote was deleted) filters nothing instead of emptying the
+     book behind a filter nobody can see. */
+  ui.custKey = "c-deadbeef";
+  const stale = ordersView(state, ui, baseOpts());
+  assert.equal(stale.customerFilter, null);
+  assert.equal(stale.rows.length, 5);
+});
+
 test("view-orders takes its status tone from status-tone", async () => {
   const src = await readFile(new URL("../lib/view-orders.mjs", import.meta.url), "utf8");
   assert.match(src, /from "\.\/status-tone\.mjs"/);

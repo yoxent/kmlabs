@@ -18,6 +18,8 @@ export type KmlabsShopBridge = {
   subscribeView: (sectionId: string, listener: (snap: unknown) => void) => () => void;
   orders: {
     setMode: (mode: "quotes" | "customers") => void;
+    showCustomer: (key: string) => void;
+    clearCustomerFilter: () => void;
     setSearch: (text: string) => void;
     setSort: (key: string) => void;
     setShowCompleted: (on: boolean) => void;
