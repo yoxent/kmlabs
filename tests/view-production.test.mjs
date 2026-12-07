@@ -16,6 +16,23 @@ test("view-production takes its status tone from status-tone", async () => {
   assert.doesNotMatch(src, /function statusTone\(/);
 });
 
+test("the board carries on-hand weight per spool colour", () => {
+  const state = {
+    quotes: [],
+    inputs: {},
+    inventory: {
+      warnGrams: 250,
+      movements: [
+        { id: "mv-1", kind: "receive", materialId: "fA", colorId: "c1", materialName: "PLA+", colorName: "Black", hex: "#111111", deltaGrams: 1000, role: "kmlabs", at: "2025-12-01T00:00:00.000Z" },
+        { id: "mv-2", kind: "consume", quoteId: "q1", printKey: "k1", materialId: "fA", colorId: "c1", materialName: "PLA+", colorName: "Black", hex: "#111111", deltaGrams: -250, role: "kmlabs", at: "2025-12-01T00:00:00.000Z" },
+      ],
+      skipped: [],
+    },
+  };
+  const view = productionView(state, createUi(), baseOpts());
+  assert.deepEqual(view.stock.onHand, { ["fA\u001f#111111"]: 750 });
+});
+
 function baseOpts(overrides) {
   return {
     findProduct: () => null,

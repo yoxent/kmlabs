@@ -20,7 +20,7 @@ const clientHtml = await readFile(new URL("../webapp/index.html", import.meta.ur
 const quoteNormalizer = (() => {
   const start = clientHtml.indexOf("var out = {", clientHtml.indexOf("function normalizeQuote(q)"));
   assert.ok(start > 0, "normalizeQuote still builds the stored shape explicitly");
-  return clientHtml.slice(start, start + 4000);
+  return clientHtml.slice(start, start + 6000);
 })();
 
 test("normalizeQuote keeps a picked customer", () => {
@@ -28,6 +28,24 @@ test("normalizeQuote keeps a picked customer", () => {
     quoteNormalizer,
     /customerId: typeof q\.customerId === "string" \? q\.customerId\.trim\(\) : ""/,
     "an id written by any route must survive load and save",
+  );
+});
+
+test("normalizeQuote keeps each tick's own time", () => {
+  assert.match(
+    quoteNormalizer,
+    /printsAt: normalizePrintStamps\(q\.printsAt, q\.completedPrints\)/,
+    "a stamp the stock writer wrote must survive load and save, or the audit goes blind",
+  );
+});
+
+test("a duplicated order starts with no tick stamps", () => {
+  const at = clientHtml.indexOf("q.completedPrints = [];");
+  assert.ok(at > 0, "the duplicate path still clears the ticked prints");
+  assert.match(
+    clientHtml.slice(at, at + 160),
+    /printsAt = \{\};/,
+    "a copied order is not the one that was ticked, so it inherits no stamp",
   );
 });
 

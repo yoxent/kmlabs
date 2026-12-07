@@ -71,6 +71,18 @@ test("the stock context uses the board's builder, the live catalog, the library 
   assert.match(src, /role:\s*shopAccessRole/);
 });
 
+test("a short shelf warns on a tick instead of refusing it", () => {
+  const tick = body("setProductionPrints");
+  const warn = tick.indexOf("if (checked) warnShortStock(owners);");
+  const write = tick.indexOf("applyProductionPrints(");
+  assert.ok(warn > 0, "the page warns when the tick is checked in");
+  assert.ok(write > warn, "the warning comes first, and the write still happens");
+  assert.doesNotMatch(tick.slice(warn, write), /return/, "nothing between the warning and the write can skip it");
+  const warner = body("warnShortStock");
+  assert.match(warner, /stockShortfalls\(/, "the figures come from the one domain rule");
+  assert.doesNotMatch(warner, /return false|toast\(.*and abort/, "a shortage never blocks the tick");
+});
+
 test("the Quotation editor's Done only ticks the draft; stock waits for the save", () => {
   // These two paths set Done on the on-screen draft. They must not touch the ledger:
   // the draft may never be saved, and the save is what diffs it.

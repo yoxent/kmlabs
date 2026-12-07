@@ -4484,6 +4484,10 @@
          one part of one colour with one text. By Color, By Customer, By Product,
          and the calendar all read and write this list. Absent means none done. */
       completedPrints: normalizeCompletedPrints(q.completedPrints),
+      /* When each ticked print was ticked, keyed by a `completedPrints` entry. The
+         stock writer stamps it and deletes it on untick; the ledger audit is the only
+         reader, and a key the record does not tick keeps no stamp. */
+      printsAt: normalizePrintStamps(q.printsAt, q.completedPrints),
       /* marks a draft that has not been recorded yet, so its number is derived
          at display time rather than fixed at creation */
       isDraft: q.isDraft === true,
@@ -14325,6 +14329,7 @@
     q.productionStatus = normalizeProductionStatus("");
     q.statusDates = {};
     q.completedPrints = [];
+    q.printsAt = {};
     q.payments = [];
     delete q.downPaymentDue;
     /* A new order is costed fresh at its own first save; the previous order's
@@ -16113,7 +16118,10 @@
     if (state.current && state.current.id === q.id && state.current !== q) {
       state.current.productionStatus = q.productionStatus;
       state.current.statusDates = normalizeStatusDates(q.statusDates);
-      if (next === "Done") state.current.completedPrints = normalizeCompletedPrints(q.completedPrints).slice();
+      if (next === "Done") {
+        state.current.completedPrints = normalizeCompletedPrints(q.completedPrints).slice();
+        state.current.printsAt = normalizePrintStamps(q.printsAt, q.completedPrints);
+      }
     }
     commit();
     renderProduction();
@@ -16184,6 +16192,32 @@
       at: new Date().toISOString()
     };
   }
+  /* A tick records work that is already physical, so a shelf that cannot cover it
+     is a warning, never a refusal: the write below still happens and the piece is
+     still deducted (G2/G3). One toast names the first short colour with both
+     figures; the rest are counted. A test quote takes no weight, so it is silent. */
+  function warnShortStock(list) {
+    var stock = stockContext();
+    var rows = [];
+    (list || []).forEach(function (owner) {
+      var q = findRecord(owner.quoteId);
+      if (!q || q.isTest === true || quoteIsCompleted(q)) return;
+      (q.lines || []).forEach(function (line) {
+        var pieces = stock.piecesOf(line);
+        var mine = (owner.keys || []).filter(function (key) {
+          return pieces.some(function (p) { return p.key === key && Number(p.qty) > 0; });
+        });
+        if (!mine.length) return;
+        stockShortfalls(pieces, mine, stock.productOf(line), stock.filaments, state.inventory)
+          .forEach(function (row) { rows.push(row); });
+      });
+    });
+    if (!rows.length) return;
+    var first = rows[0];
+    var name = first.colorName || first.materialName || "That colour";
+    var more = rows.length > 1 ? " (+" + (rows.length - 1) + " more short)" : "";
+    toast(name + ": this takes " + first.needGrams + " g and the shelf has " + first.onHandGrams + " g" + more);
+  }
   function setProductionPrints(keys, ownerIds, checked) {
     var list = (keys || []).filter(Boolean);
     if (!list.length) return;
@@ -16208,6 +16242,7 @@
       });
     });
     if (!owners.length) return;
+    if (checked) warnShortStock(owners);
     /* The tick and its stock movements are written together, so one commit()
        carries both. A completed order is skipped inside, untouched. */
     applyProductionPrints(state, { checked: !!checked, today: today, owners: owners, stock: stockContext() });

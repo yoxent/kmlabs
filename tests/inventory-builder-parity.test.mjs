@@ -399,11 +399,59 @@ const consumeOf = (quoteId, key, grams = -30) =>
 const reverseOf = (quoteId, key, grams = 30) =>
   ledgerMove("reverse:" + quoteId + ":" + key + ":0", "reverse", quoteId, key, grams);
 const inventoryOf = (moves, skipped) => ({ warnGrams: 250, movements: moves || [], skipped: skipped || [] });
-const auditQuote = (id, prints) => ({ id, number: id, buyer: "Ana", lines: [], completedPrints: prints || [] });
+const auditQuote = (id, prints, printsAt) => ({
+  id,
+  number: id,
+  buyer: "Ana",
+  lines: [],
+  completedPrints: prints || [],
+  printsAt: printsAt || {},
+});
+const STAMP = "2026-12-07T01:00:00.000Z";
 
 test("ledger audit: a tick and its consume agree", () => {
-  const audit = ledgerDisagreements([auditQuote("q1", [AUDIT_A])], inventoryOf([consumeOf("q1", AUDIT_A)]));
-  assert.deepEqual(audit, { consumedWithoutTick: [], reversedWithoutConsume: [] });
+  const audit = ledgerDisagreements(
+    [auditQuote("q1", [AUDIT_A], { [AUDIT_A]: STAMP })],
+    inventoryOf([consumeOf("q1", AUDIT_A)]),
+  );
+  assert.deepEqual(audit, {
+    consumedWithoutTick: [],
+    reversedWithoutConsume: [],
+    tickedWithoutConsume: [],
+    unstamped: 0,
+  });
+});
+
+test("ledger audit: a stamped tick with no consume is the mirror fault", () => {
+  const audit = ledgerDisagreements([auditQuote("q1", [AUDIT_A], { [AUDIT_A]: STAMP })], inventoryOf([]));
+  assert.deepEqual(
+    audit.tickedWithoutConsume.map((r) => [r.quoteId, r.printKey, r.number, r.at]),
+    [["q1", AUDIT_A, "q1", STAMP]],
+    "a piece finished while its grams stayed on the shelf, dated by its own stamp",
+  );
+  assert.equal(audit.unstamped, 0);
+});
+
+test("ledger audit: a tick with no stamp is counted as pre-feature, not flagged", () => {
+  const audit = ledgerDisagreements([auditQuote("q1", [AUDIT_A, AUDIT_B])], inventoryOf([]));
+  assert.deepEqual(audit.tickedWithoutConsume, [], "a tick with no time of its own is not evidence");
+  assert.equal(audit.unstamped, 2, "both are counted, so the silence is visible rather than assumed");
+});
+
+test("ledger audit: a skipped stamped tick is the one explained silence", () => {
+  const audit = ledgerDisagreements(
+    [auditQuote("q1", [AUDIT_A], { [AUDIT_A]: STAMP })],
+    inventoryOf([], ["skip:q1:" + AUDIT_A + ":0"]),
+  );
+  assert.deepEqual(audit.tickedWithoutConsume, [], "a skipped piece could not be deducted on purpose");
+  assert.equal(audit.unstamped, 0);
+
+  /* The skip is undone: the same ticked, stamped key is a fault again. */
+  const unskipped = ledgerDisagreements(
+    [auditQuote("q1", [AUDIT_A], { [AUDIT_A]: STAMP })],
+    inventoryOf([], ["skip:q1:" + AUDIT_A + ":0", "unskip:q1:" + AUDIT_A + ":0"]),
+  );
+  assert.equal(unskipped.tickedWithoutConsume.length, 1);
 });
 
 test("ledger audit: a consume the record does not tick is a fault", () => {
@@ -440,7 +488,12 @@ test("ledger audit: a reverse with no consume is a fault, and a matched pair net
       ledgerMove("consume:q1:" + AUDIT_A + ":1", "consume", "q1", AUDIT_A, -30),
     ]),
   );
-  assert.deepEqual(reticked, { consumedWithoutTick: [], reversedWithoutConsume: [] }, "untick then re-tick nets one consume");
+  assert.deepEqual(
+    reticked.consumedWithoutTick.concat(reticked.reversedWithoutConsume),
+    [],
+    "untick then re-tick nets one consume",
+  );
+  assert.deepEqual(reticked.tickedWithoutConsume, [], "and the re-tick is explained by that consume");
 });
 
 test("ledger audit: a deleted order and the record side are not checked", () => {
@@ -462,7 +515,8 @@ test("ledger audit: a deleted order and the record side are not checked", () => 
   /* G6: an order ticked before Inventory shipped has no ledger trace, and a tick carries
      no time of its own, so a silent tick is not evidence of anything. */
   const before = ledgerDisagreements([auditQuote("q2", [AUDIT_B])], inventoryOf([]));
-  assert.deepEqual(before, { consumedWithoutTick: [], reversedWithoutConsume: [] }, "no consume, so nothing is off the shelf");
+  assert.deepEqual(before.tickedWithoutConsume, [], "no consume, so no stamped tick to flag");
+  assert.equal(before.unstamped, 1, "and the tick carries no time to compare");
 });
 
 test("ledger audit: reading the record and the ledger changes neither", () => {
@@ -485,9 +539,21 @@ test(
     console.log(
       "ledger audit over copy: " + quotes.length + " quotes, " + ticks + " ticked keys, " +
         (inventory.movements || []).length + " movements, " + (inventory.skipped || []).length +
-        " skip entries; consumes without a tick: " + audit.consumedWithoutTick.length,
+        " skip entries; consumes without a tick: " + audit.consumedWithoutTick.length +
+        ", reverses without a consume: " + audit.reversedWithoutConsume.length +
+        ", stamped ticks without a consume: " + audit.tickedWithoutConsume.length +
+        " (unstamped ticks: " + audit.unstamped + ")",
     );
     assert.deepEqual(audit.consumedWithoutTick, [], "no weight taken that the record does not tick");
+    assert.deepEqual(audit.reversedWithoutConsume, [], "no weight given back that was never taken");
+    assert.deepEqual(audit.tickedWithoutConsume, [], "no dated tick with its weight still on the shelf");
+    assert.ok(
+      audit.unstamped <= ticks,
+      "the unstamped count is a subset of the record's ticks, never an invention",
+    );
+    if (audit.unstamped === ticks) {
+      console.log("ledger audit: no tick in this copy carries a stamp yet, so the count is the whole record");
+    }
 
     /* The control: the copy has no ledger of its own yet, so the sweep has nothing to
        catch. Take a real order, strip a real ticked key from the record and write that

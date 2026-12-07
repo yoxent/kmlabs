@@ -6,6 +6,7 @@ import {
   trackedInventoryRows,
   matchLibraryColor,
   piecesForKeys,
+  stockShortfalls,
   consumeMovements,
   reverseMovements,
   receiveMovement,
@@ -102,6 +103,32 @@ function item(over) {
     over,
   );
 }
+
+/* ---------- stockShortfalls: the warning, never the rule ---------- */
+
+test("stockShortfalls names the colour and both figures when the shelf cannot cover the piece", () => {
+  const rows = stockShortfalls([piece()], ["k1"], product(), FILAMENTS, inv([mv({ deltaGrams: 40 })]));
+  assert.deepEqual(rows, [
+    { materialName: "PLA+", colorName: "Black", needGrams: 60, onHandGrams: 40 },
+  ]);
+});
+
+test("stockShortfalls is silent when the shelf covers it exactly, and about an untracked colour", () => {
+  assert.deepEqual(stockShortfalls([piece()], ["k1"], product(), FILAMENTS, inv([mv({ deltaGrams: 60 })])), []);
+  assert.deepEqual(
+    stockShortfalls([piece()], ["k1"], product(), FILAMENTS, inv([])),
+    [],
+    "a colour nobody received is a skip (G2), not a shortage to report",
+  );
+});
+
+test("stockShortfalls adds up the keys that share a colour", () => {
+  const pieces = [piece(), piece({ key: "k2" })];
+  const rows = stockShortfalls(pieces, ["k1", "k2"], product(), FILAMENTS, inv([mv({ deltaGrams: 100 })]));
+  assert.deepEqual(rows, [
+    { materialName: "PLA+", colorName: "Black", needGrams: 120, onHandGrams: 100 },
+  ]);
+});
 
 /* ---------- onHandGrams / inventoryStatus ---------- */
 

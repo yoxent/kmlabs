@@ -13,6 +13,7 @@ import {
   applyStockChange,
   applyStockForSave,
   completeAllPrintsWithStock,
+  normalizePrintStamps,
 } from "../lib/domain-production-prints.mjs";
 import { onHandGrams, activeSkippedCount } from "../lib/domain-inventory.mjs";
 import { stockPiecesForLine } from "../lib/view-production.mjs";
@@ -151,6 +152,46 @@ function tick(state, keys, checked, extra) {
     ...extra,
   });
 }
+
+/* ---------- the tick's own time ---------- */
+
+test("a tick stamps its key with the write's time, and an untick deletes the stamp", () => {
+  const q = quote();
+  const state = shop(q);
+  tick(state, [CASE_KEY], true);
+  assert.deepEqual(q.printsAt, { [CASE_KEY]: AT }, "the stamp is what makes a silent tick decidable");
+  tick(state, [CASE_KEY], false);
+  assert.deepEqual(q.printsAt, {}, "a key the record no longer ticks keeps no stamp");
+
+  const later = "2026-12-09T07:00:00.000Z";
+  tick(state, [CASE_KEY], true, { stock: stock({ at: later }) });
+  assert.deepEqual(q.printsAt, { [CASE_KEY]: later }, "a re-tick is a new tick, not the old one");
+});
+
+test("a skipped tick keeps its stamp, because the stamp describes the tick, not the weight", () => {
+  const q = quote();
+  const state = shop(q);
+  tick(state, [CASE_KEY], true, { stock: stock({ productOf: () => null }) });
+  assert.equal(activeSkippedCount(state.inventory.skipped), 1);
+  assert.deepEqual(q.printsAt, { [CASE_KEY]: AT });
+});
+
+test("a test quote's practice tick takes no stamp, because it writes no weight", () => {
+  const q = quote({ isTest: true });
+  const state = shop(q);
+  tick(state, [CASE_KEY], true);
+  assert.deepEqual(q.completedPrints, [CASE_KEY]);
+  assert.deepEqual(q.printsAt, {});
+});
+
+test("normalizePrintStamps keeps only stamps for keys the record ticks", () => {
+  assert.deepEqual(
+    normalizePrintStamps({ [CASE_KEY]: AT, [LID_KEY]: AT, gone: AT, empty: "" }, [CASE_KEY]),
+    { [CASE_KEY]: AT },
+    "a leftover stamp for an unticked key and a blank value are both dropped",
+  );
+  assert.deepEqual(normalizePrintStamps(null, [CASE_KEY]), {});
+});
 
 /* ---------- the pieces themselves ---------- */
 

@@ -11,7 +11,9 @@
         spool's net weight from Materials; the row reads "1,000 g" and "In stock".
      2. Tick that color set on the Production board; the server holds one `consume`
         of exactly the grams the model gives (rounded), and Inventory, after a
-        reload, reads 1,000 minus that.
+        reload, reads 1,000 minus that. The tick's own time is stored with it
+        (`printsAt`) and is still on the record after that reload — the stamp the
+        ledger audit reads.
      3. Typing in the low-weight box changes nothing; pressing Set does (the weight
         equal to the limit reads Low: the limit is inclusive).
      4. Untick; the weight comes back and the ledger holds a `reverse`.
@@ -37,8 +39,11 @@
    status that flipped while typing (the threshold applies on input), a ledger
    with a missing or mis-signed row, a not-deducted count with no row under it (the
    snapshot's `notDeductedRows` is not reaching the panel), a row that names the
-   wrong order or piece (the print key or the quote lookup), or a count that stays
-   after the untick (the `unskip` is not paired). */
+   wrong order or piece (the print key or the quote lookup), a count that stays
+   after the untick (the `unskip` is not paired), or a tick with no `printsAt` stamp
+   after the reload / a stamp naming a key the record does not tick (the save's
+   normalizer drops the field, and the audit goes blind exactly where it should
+   speak). */
 
 import {
   test,
@@ -271,6 +276,21 @@ test("receive, tick, count and the ledger agree, and the server keeps them", asy
   await goInventory(page, "overview");
   await expect(rowFor(page, seeded)).toContainText(grams(left));
 
+  /* 2b. The tick's own time survived a real save and a reload. The audit's stamp
+     rule rests on this: if `printsAt` were dropped by the normalizer or by the
+     save's diff, every tick would read as pre-feature and the audit would go quiet
+     where it should speak. Both halves are asserted — the stamp covers exactly the
+     keys the record ticks, and it is the write's ISO time. */
+  const { state: afterTick } = await readServer(page);
+  const tickedQuote = (afterTick.quotes || []).find((q) => q.id === seeded.id);
+  const tickedKeys = (tickedQuote?.completedPrints || []);
+  const stamps = tickedQuote?.printsAt || {};
+  expect(tickedKeys.length, "the tick should still be on the record").toBe(1);
+  expect(Object.keys(stamps), "the stamp names exactly the key the record ticks").toEqual(tickedKeys);
+  expect(stamps[tickedKeys[0]], "a stamp is the write's own ISO time").toMatch(
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/,
+  );
+
   /* 3. Typing changes nothing; Set does. */
   await page.locator("#invWarnGrams").fill(String(left));
   await expect(page.getByRole("button", { name: "Set", exact: true })).toBeEnabled();
@@ -290,6 +310,10 @@ test("receive, tick, count and the ledger agree, and the server keeps them", asy
       message: "the untick never reached the server as a reverse",
     })
     .toEqual([seeded.used]);
+  /* The untick's save deletes the stamp as well: a stamp left behind would let the
+     audit believe an unticked key was ticked, and it would never clear. */
+  const afterUntick = (await readServer(page)).state.quotes.find((q) => q.id === seeded.id);
+  expect(afterUntick?.printsAt || {}, "an untick takes its stamp with it").toEqual({});
   await goInventory(page, "overview");
   await expect(rowFor(page, seeded)).toContainText(grams(RECEIVED));
 
