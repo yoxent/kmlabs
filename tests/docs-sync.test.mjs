@@ -15,12 +15,14 @@ import { readFile } from "node:fs/promises";
      - every `npm run <script>` named in a doc exists in package.json
      - a doc does not state a test count, because that changes on every commit
      - the browser-spec count a doc states is the number `e2e:quotation` runs
+     - the specs AGENTS.md lists are the ones `e2e:quotation` runs
 
    The second is a rule rather than a check on a number: a count that is not written
    down cannot be wrong. Where the number matters, point at `npm test`, which prints
    it. */
 
 const readme = await readFile("README.md", "utf8");
+const agents = await readFile("AGENTS.md", "utf8");
 const pkg = JSON.parse(await readFile("package.json", "utf8"));
 const scripts = new Set(Object.keys(pkg.scripts));
 
@@ -60,11 +62,12 @@ test("the documented workflow order is the one that works", () => {
   assert.ok(copyAt < devAt, "db:copy is documented before pg:dev, which is the order that works");
 });
 
-/* The browser specs are counted in prose twice outside package.json: the README's
-   `e2e:quotation` line and the workflow's job comment. Both read "ten" while the
-   script ran five, and nothing looked at either one. The script is the owner — it
-   is the only one of the three that runs — so the prose has to state the number of
-   specs it names, and the two claims are checked against it rather than each other. */
+/* The browser specs are counted in prose away from package.json: the README's
+   `e2e:quotation` line, its description of the `e2e-quotation` job, the workflow's
+   job comment and two counts on one AGENTS.md line. The first two read "ten" while
+   the script ran five, and nothing looked at any of them. The script is the owner —
+   it is the only one that runs — so every claim states the number of specs it names
+   and is checked against the script rather than against another doc. */
 
 const SPEC_FILE = /e2e\/[\w-]+\.spec\.mjs/g;
 
@@ -75,24 +78,34 @@ const COUNT_WORDS = new Map([
 
 /* Reads "five" or "5" out of one line. A count written some other way fails
    loudly rather than being skipped, because a skipped claim is exactly the drift
-   this test exists to catch. */
-function statedSpecs(where, text, pattern) {
+   this test exists to catch.
+
+   `where` names the claim; `file` and the match offset make the failure print
+   `README.md:627`, the shape `docs-identifiers.test.mjs` already uses, so a red
+   run jumps to the sentence. The label stays because two AGENTS.md claims share
+   one line. */
+function statedSpecs(where, file, text, pattern) {
   const found = text.match(pattern);
-  assert.ok(found, `${where} no longer states its browser-spec count in a form this check reads`);
+  assert.ok(found, `${file} no longer states ${where} in a form this check reads`);
+  const line = text.slice(0, found.index).split("\n").length;
   const raw = found[1].toLowerCase();
   const count = /^\d+$/.test(raw) ? Number(raw) : COUNT_WORDS.get(raw);
-  assert.ok(count, `${where} says "${found[1]}", which is not a number this check reads`);
-  return { where, count };
+  assert.ok(count, `${file}:${line} says "${found[1]}", which is not a number this check reads`);
+  return { at: `${file}:${line}`, where, count };
 }
 
-test("the docs count the browser specs that e2e:quotation runs", async () => {
+test("the docs count and name the browser specs that e2e:quotation runs", async () => {
   const verify = await readFile(".github/workflows/verify.yml", "utf8");
   const script = pkg.scripts["e2e:quotation"] || "";
-  const specCount = new Set(script.match(SPEC_FILE) || []).size;
+  const specNames = new Set(script.match(SPEC_FILE) || []);
+  const specCount = specNames.size;
 
   const claims = [
-    statedSpecs("the README's e2e:quotation line", readme, /# the (\w+) shop browser specs/),
-    statedSpecs("the verify.yml e2e job comment", verify, /# The (\w+) shop browser specs/),
+    statedSpecs("the e2e:quotation npm line", "README.md", readme, /# the (\w+) shop browser specs/),
+    statedSpecs("the e2e-quotation job description", "README.md", readme, /runs (\w+) browser specs/),
+    statedSpecs("the e2e job comment", ".github/workflows/verify.yml", verify, /# The (\w+) shop browser specs/),
+    statedSpecs("the shop-specs line", "AGENTS.md", agents, /The (\w+) shop browser specs are outside/),
+    statedSpecs("the e2e:quotation sentence", "AGENTS.md", agents, /`npm run e2e:quotation` runs all (\w+) \(/),
   ];
   const wrong = claims.filter((claim) => claim.count !== specCount);
 
@@ -100,10 +113,35 @@ test("the docs count the browser specs that e2e:quotation runs", async () => {
     wrong,
     [],
     "the docs state a browser-spec count the CI script does not run:\n"
-      + wrong.map((c) => `  ${c.where} says ${c.count}; package.json names ${specCount}`).join("\n")
+      + wrong.map((c) => `  ${c.at}  ${c.where} says ${c.count}; package.json names ${specCount}`).join("\n")
       + "\nCount the `e2e/*.spec.mjs` entries in `e2e:quotation` and say that number.",
   );
   /* Guards the guard: an empty script makes every count look wrong, and a pattern
      that stopped matching makes every count look right. */
   assert.ok(specCount > 0, "the e2e:quotation script names at least one spec");
+
+  /* The AGENTS.md line also spells the specs out by name, which is where a rename
+     goes stale while the count stays right. The slice runs between the two anchors
+     the count claims read, so a spec named earlier in that bullet — customer-pick,
+     in the seam sentence — never reaches this comparison. */
+  const listed = agents.match(/The \w+ shop browser specs are outside[\s\S]*?runs all \w+ \(/);
+  assert.ok(listed, "AGENTS.md still lists its shop browser specs in a form this check reads");
+  const listedNames = new Set(listed[0].match(SPEC_FILE) || []);
+
+  const drift = [
+    ...[...specNames]
+      .filter((name) => !listedNames.has(name))
+      .map((name) => `  e2e:quotation runs ${name}; AGENTS.md does not list it`),
+    ...[...listedNames]
+      .filter((name) => !specNames.has(name))
+      .map((name) => `  AGENTS.md lists ${name}; e2e:quotation does not run it`),
+  ];
+
+  assert.deepEqual(
+    drift,
+    [],
+    "AGENTS.md's spec list and e2e:quotation disagree:\n"
+      + drift.join("\n")
+      + "\nList exactly the `e2e/*.spec.mjs` files `e2e:quotation` runs.",
+  );
 });
