@@ -284,7 +284,10 @@ resolves against whatever directory the agent is in. Each guard exports
 is what lets the adapter call the four rules instead of starting them; Cursor still
 starts the four files on its own. It calls them inside a worker
 (`.cursor/hooks/guard-runner.mjs`), because a judge that never returns cannot be timed
-out from the thread it blocks — a `setTimeout` there never fires. `timeout` is 20
+out from the thread it blocks — a `setTimeout` there never fires. Each judge gets its own
+deadline, armed when the worker says which judge it is on; the worker's boot is covered by a
+separate startup budget (`STARTUP_MS`, 5 s), so a slow start cannot be logged as a judge
+timing out. `timeout` is 20
 rather than Cursor's 10 because one command runs four guards plus a `git status`, about
 93 ms measured here on a quiet machine (307 ms while they were spawned one after
 another, 160 ms when spawned at once, 74 ms with the worker start taken out);

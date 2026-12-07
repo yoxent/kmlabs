@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
+import { join } from "node:path";
 import { PREBUILD_INPUTS, PREBUILD_MODULES, deployConfigErrors } from "../scripts/prebuild.mjs";
+import { runPrebuild, tempBuildTree } from "./prebuild-fixture.mjs";
 
 /* Prebuild reads a set of modules and writes each one into `public/`. Two watch
    lists — `scripts/dev.mjs` and `scripts/pglite-dev.mjs` — used to repeat that set
@@ -32,10 +34,18 @@ test("every module prebuild writes is also watched", () => {
   );
 });
 
-test("the client imports no module that prebuild does not serve", async () => {
+test("the client imports no module that prebuild does not serve", async (t) => {
   /* The precise shape of the break: `kmlabs.js` was written with an import of
-     `/domain-status.mjs`, and `public/domain-status.mjs` was never created. */
-  const client = await readFile("public/kmlabs.js", "utf8");
+     `/domain-status.mjs`, and `public/domain-status.mjs` was never created.
+
+     Built in a throwaway tree rather than read out of `public/`: the generated
+     files are gitignored, so reading them made this test depend on `npm test`
+     having prebuilt first, and a bare `npm run test:unit` on a fresh clone
+     failed on a file only the gate creates. */
+  const tree = tempBuildTree(t);
+  const run = runPrebuild(tree);
+  assert.equal(run.status, 0, run.stderr || run.stdout);
+  const client = await readFile(join(tree, "public/kmlabs.js"), "utf8");
   const imported = [...client.matchAll(/from\s+"\/([\w.-]+\.mjs)/g)].map((m) => m[1]);
   assert.ok(imported.length > 0, "the client imports at least one module");
 

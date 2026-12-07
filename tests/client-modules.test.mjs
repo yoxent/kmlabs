@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, access } from "node:fs/promises";
-import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { runPrebuild, tempBuildTree } from "./prebuild-fixture.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -66,74 +67,84 @@ test("AppScript loads the shop client as an ES module", async () => {
   assert.match(src, /script\.type\s*=\s*["']module["']/);
 });
 
-test("prebuild copies modules and emits named imports into kmlabs.js", async () => {
-  const run = spawnSync(process.execPath, ["scripts/prebuild.mjs"], {
-    cwd: root,
-    encoding: "utf8",
-    env: { ...process.env, VERCEL: "" },
-  });
-  assert.equal(run.status, 0, run.stderr || run.stdout);
+test("prebuild copies modules and emits named imports into kmlabs.js", async (t) => {
+  /* A throwaway tree: the suite must not mutate what it is verifying. */
+  const built = tempBuildTree(t);
+  /* What a killed build leaves behind: a temp file it never renamed. The build
+     empties `.prebuild-tmp/` as it starts, and never writes one inside public/. */
+  mkdirSync(join(built, ".prebuild-tmp"), { recursive: true });
+  writeFileSync(join(built, ".prebuild-tmp/stale.prebuild-tmp"), "stale", "utf8");
 
-  await access(join(root, "public/shop-model.mjs"));
-  await access(join(root, "public/dom.mjs"));
-  await access(join(root, "public/section-path.mjs"));
-  await access(join(root, "public/calculator-access.mjs"));
-  await access(join(root, "public/presentation-state.mjs"));
-  await access(join(root, "public/domain-schedule.mjs"));
-  await access(join(root, "public/domain-rate-slots.mjs"));
-  await access(join(root, "public/domain-production-prints.mjs"));
-  await access(join(root, "public/domain-quote-lines.mjs"));
-  await access(join(root, "public/domain-colorways.mjs"));
-  await access(join(root, "public/domain-products.mjs"));
-  await access(join(root, "public/domain-status.mjs"));
-  await access(join(root, "public/domain-line-fields.mjs"));
-  await access(join(root, "public/sync.mjs"));
-  await access(join(root, "public/view-rate-slots.mjs"));
-  await access(join(root, "public/view-orders.mjs"));
-  await access(join(root, "public/view-production.mjs"));
-  await access(join(root, "public/view-materials.mjs"));
-  await access(join(root, "public/view-products.mjs"));
-  await access(join(root, "public/view-calculator.mjs"));
-  await access(join(root, "public/view-calendar.mjs"));
-  await access(join(root, "public/view-quotation.mjs"));
-  await access(join(root, "public/quote-renderer.mjs"));
-  await access(join(root, "public/kmlabs.js"));
+  const run = runPrebuild(built);
+  assert.equal(run.status, 0, run.stderr || run.stdout);
+  assert.equal(existsSync(join(built, ".prebuild-tmp/stale.prebuild-tmp")), false,
+    "the build clears a temp file a killed build left behind");
+  assert.deepEqual(
+    readdirSync(join(built, "public")).filter((name) => name.includes("prebuild-tmp")),
+    [],
+    "no temp file is ever left inside public/, where it would be served and deployed",
+  );
+
+  await access(join(built, "public/shop-model.mjs"));
+  await access(join(built, "public/dom.mjs"));
+  await access(join(built, "public/section-path.mjs"));
+  await access(join(built, "public/calculator-access.mjs"));
+  await access(join(built, "public/presentation-state.mjs"));
+  await access(join(built, "public/domain-schedule.mjs"));
+  await access(join(built, "public/domain-rate-slots.mjs"));
+  await access(join(built, "public/domain-production-prints.mjs"));
+  await access(join(built, "public/domain-quote-lines.mjs"));
+  await access(join(built, "public/domain-colorways.mjs"));
+  await access(join(built, "public/domain-products.mjs"));
+  await access(join(built, "public/domain-status.mjs"));
+  await access(join(built, "public/domain-line-fields.mjs"));
+  await access(join(built, "public/sync.mjs"));
+  await access(join(built, "public/view-rate-slots.mjs"));
+  await access(join(built, "public/view-orders.mjs"));
+  await access(join(built, "public/view-production.mjs"));
+  await access(join(built, "public/view-materials.mjs"));
+  await access(join(built, "public/view-products.mjs"));
+  await access(join(built, "public/view-calculator.mjs"));
+  await access(join(built, "public/view-calendar.mjs"));
+  await access(join(built, "public/view-quotation.mjs"));
+  await access(join(built, "public/quote-renderer.mjs"));
+  await access(join(built, "public/kmlabs.js"));
 
   const modelSrc = await readFile(join(root, "lib/shop-model.mjs"), "utf8");
   const domSrc = await readFile(join(root, "lib/dom.mjs"), "utf8");
   const sectionPathSrc = await readFile(join(root, "lib/section-path.mjs"), "utf8");
   const presentationSrc = await readFile(join(root, "lib/presentation-state.mjs"), "utf8");
-  const publicModel = await readFile(join(root, "public/shop-model.mjs"), "utf8");
-  const publicDom = await readFile(join(root, "public/dom.mjs"), "utf8");
-  const publicSectionPath = await readFile(join(root, "public/section-path.mjs"), "utf8");
-  const publicPresentation = await readFile(join(root, "public/presentation-state.mjs"), "utf8");
-  const publicDomainSchedule = await readFile(join(root, "public/domain-schedule.mjs"), "utf8");
-  const publicDomainRateSlots = await readFile(join(root, "public/domain-rate-slots.mjs"), "utf8");
+  const publicModel = await readFile(join(built, "public/shop-model.mjs"), "utf8");
+  const publicDom = await readFile(join(built, "public/dom.mjs"), "utf8");
+  const publicSectionPath = await readFile(join(built, "public/section-path.mjs"), "utf8");
+  const publicPresentation = await readFile(join(built, "public/presentation-state.mjs"), "utf8");
+  const publicDomainSchedule = await readFile(join(built, "public/domain-schedule.mjs"), "utf8");
+  const publicDomainRateSlots = await readFile(join(built, "public/domain-rate-slots.mjs"), "utf8");
   const publicDomainProductionPrints = await readFile(
-    join(root, "public/domain-production-prints.mjs"),
+    join(built, "public/domain-production-prints.mjs"),
     "utf8",
   );
   const publicDomainQuoteLines = await readFile(
-    join(root, "public/domain-quote-lines.mjs"),
+    join(built, "public/domain-quote-lines.mjs"),
     "utf8",
   );
   const publicDomainColorways = await readFile(
-    join(root, "public/domain-colorways.mjs"),
+    join(built, "public/domain-colorways.mjs"),
     "utf8",
   );
   const publicDomainProducts = await readFile(
-    join(root, "public/domain-products.mjs"),
+    join(built, "public/domain-products.mjs"),
     "utf8",
   );
   const domainQuoteLinesSrc = await readFile(join(root, "lib/domain-quote-lines.mjs"), "utf8");
   const domainProductsSrc = await readFile(join(root, "lib/domain-products.mjs"), "utf8");
-  const publicDomainStatus = await readFile(join(root, "public/domain-status.mjs"), "utf8");
+  const publicDomainStatus = await readFile(join(built, "public/domain-status.mjs"), "utf8");
   const publicDomainLineFields = await readFile(
-    join(root, "public/domain-line-fields.mjs"),
+    join(built, "public/domain-line-fields.mjs"),
     "utf8",
   );
-  const publicSync = await readFile(join(root, "public/sync.mjs"), "utf8");
-  const publicViewRateSlots = await readFile(join(root, "public/view-rate-slots.mjs"), "utf8");
+  const publicSync = await readFile(join(built, "public/sync.mjs"), "utf8");
+  const publicViewRateSlots = await readFile(join(built, "public/view-rate-slots.mjs"), "utf8");
   assert.equal(publicModel, modelSrc);
   assert.equal(publicDom, domSrc);
   assert.equal(publicSectionPath, sectionPathSrc);
@@ -165,7 +176,7 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
   assert.doesNotMatch(publicViewRateSlots, /from\s+["']\.\/dom\.mjs["']/);
   assert.match(publicModel, /^export function /m);
 
-  const client = await readFile(join(root, "public/kmlabs.js"), "utf8");
+  const client = await readFile(join(built, "public/kmlabs.js"), "utf8");
   assert.match(client, /^import \{/m);
   assert.match(client, /from\s+["']\/shop-model\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/dom\.mjs\?v=[a-f0-9]+["']/);

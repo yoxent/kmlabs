@@ -8,6 +8,9 @@ node_modules/
 !.yarn/releases
 !.yarn/versions
 
+# the build's temp files, renamed into place (scripts/prebuild.mjs)
+/.prebuild-tmp/
+
 # next.js
 .next/
 out/

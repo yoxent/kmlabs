@@ -26,7 +26,7 @@ Read that hub before changing costing, products, or quotations. Child pages sepa
 
 Destructive work (merge rules, save paths, migrations) on a copy: `npm run db:copy` then `npm run pg:dev` (PGlite :3999, code `test`). PGlite starts at revision 0 with no orders — **real orders mean it found `.env.local` (production).**
 
-`.cursor/hooks/` holds four shell guards (live DB, file rewrite, destructive git, junction delete). Cursor runs them through one `.cursor/hooks.json` entry, `cursor-guards.mjs`; `freebuff-guards.mjs` serves agents that never read that file; both import the same list from `guard-host.mjs`, which asks the judges in `guard-runner.mjs` under a per-judge deadline. `npm run guard:test` covers eight test files. Detail in `README.md`.
+`.cursor/hooks/` holds four shell guards (live DB, file rewrite, destructive git, junction delete). Cursor runs them through one `.cursor/hooks.json` entry, `cursor-guards.mjs`; `freebuff-guards.mjs` serves agents that never read that file; both import the same list from `guard-host.mjs`, which asks the judges in `guard-runner.mjs` under a per-judge deadline, with a separate startup budget so a slow worker boot is never blamed on the first judge. `npm run guard:test` covers eight test files. Detail in `README.md`.
 
 ## Verify, do not recall
 

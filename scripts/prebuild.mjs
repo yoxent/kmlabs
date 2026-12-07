@@ -9,7 +9,39 @@
 // webapp/index.html, and the source tree's own pair may be older than its HTML.
 // Regenerating in the copy is what keeps a served page matching its source.
 import { createHash } from "node:crypto";
-import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+
+/* Written through a temp file and renamed into place, because this build runs while
+   something else may be reading what it writes: `scripts/pglite-dev.mjs` rebuilds
+   the copy while `next dev` serves that copy out of its `public/`. A plain write
+   truncates the file first, so a reader in that window gets "" — measured
+   2026-12-07, a suite run failed reading a generated module as an empty string.
+   A rename is atomic, so a reader sees the old contents or the new ones, never a
+   half-written file.
+
+   The temp path has to be on the same filesystem as its target (a rename cannot
+   cross one) but must NOT be inside `public/` or `app/`: a build killed between the
+   write and the rename would leave a file there to be served and deployed. It lives
+   in `.prebuild-tmp/` at the root being built, emptied as the build starts, and the
+   name is flattened and carries the pid, so no two targets — and no two builds —
+   can share a temp file. */
+const TEMP_DIR = ".prebuild-tmp";
+
+function tempFor(file) {
+  return resolve(TEMP_DIR, file.replace(/[\\/]/g, "__") + "." + process.pid);
+}
+
+async function writeAtomic(file, contents) {
+  const tmp = tempFor(file);
+  await writeFile(tmp, contents);
+  await rename(tmp, file);
+}
+
+async function copyAtomic(from, to) {
+  const tmp = tempFor(to);
+  await copyFile(from, tmp);
+  await rename(tmp, to);
+}
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { resolveDatabaseUrl } from "../lib/database-url.mjs";
@@ -319,11 +351,15 @@ const imports =
 const clientJs = js.replace("/* %%MODULE_IMPORTS%% */", imports);
 const version = createHash("sha256").update(clientJs).digest("hex").slice(0, 12);
 
+/* A killed build leaves temp files behind; they are outside the served tree, and
+   this clears them so they cannot accumulate or be mistaken for output. */
+await rm(TEMP_DIR, { recursive: true, force: true });
+await mkdir(TEMP_DIR, { recursive: true });
 await mkdir("app/generated", { recursive: true });
 await mkdir("public", { recursive: true });
-await copyFile("assets/images/logo.png", "public/logo.png");
-await writeFile("public/shop-model.mjs", modelSource);
-await writeFile("public/dom.mjs", domSource);
+await copyAtomic("assets/images/logo.png", "public/logo.png");
+await writeAtomic("public/shop-model.mjs", modelSource);
+await writeAtomic("public/dom.mjs", domSource);
 const displayFormatPublic = displayFormatSource.replace(
   /from\s+["']\.\/dom\.mjs["']/,
   `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
@@ -332,7 +368,7 @@ if (!displayFormatPublic.includes("dom.mjs?v=")) {
   console.error("prebuild: display-format.mjs must import ./dom.mjs");
   process.exit(1);
 }
-await writeFile("public/display-format.mjs", displayFormatPublic);
+await writeAtomic("public/display-format.mjs", displayFormatPublic);
 const viewProductBreakdownPublic = viewProductBreakdownSource.replace(
   /from\s+["']\.\/display-format\.mjs["']/,
   `from ${JSON.stringify("./display-format.mjs?v=" + displayFormatHash)}`,
@@ -341,10 +377,10 @@ if (!viewProductBreakdownPublic.includes("display-format.mjs?v=")) {
   console.error("prebuild: view-product-breakdown.mjs must import ./display-format.mjs");
   process.exit(1);
 }
-await writeFile("public/view-product-breakdown.mjs", viewProductBreakdownPublic);
-await writeFile("public/status-tone.mjs", statusToneSource);
-await writeFile("public/section-path.mjs", sectionPathSource);
-await writeFile("public/calculator-access.mjs", calculatorAccessSource);
+await writeAtomic("public/view-product-breakdown.mjs", viewProductBreakdownPublic);
+await writeAtomic("public/status-tone.mjs", statusToneSource);
+await writeAtomic("public/section-path.mjs", sectionPathSource);
+await writeAtomic("public/calculator-access.mjs", calculatorAccessSource);
 function rewriteShopModelImport(source, label) {
   const next = source.replace(
     /from\s+["']\.\/shop-model\.mjs["']/,
@@ -357,12 +393,12 @@ function rewriteShopModelImport(source, label) {
   return next;
 }
 const presentationPublic = rewriteShopModelImport(presentationSource, "presentation-state.mjs");
-await writeFile("public/presentation-state.mjs", presentationPublic);
-await writeFile(
+await writeAtomic("public/presentation-state.mjs", presentationPublic);
+await writeAtomic(
   "public/domain-schedule.mjs",
   rewriteShopModelImport(domainScheduleSource, "domain-schedule.mjs"),
 );
-await writeFile(
+await writeAtomic(
   "public/domain-rate-slots.mjs",
   rewriteShopModelImport(domainRateSlotsSource, "domain-rate-slots.mjs"),
 );
@@ -386,16 +422,16 @@ if (!domainProductionPrintsPublic.includes("domain-status.mjs?v=")) {
   console.error("prebuild: domain-production-prints.mjs must import ./domain-status.mjs");
   process.exit(1);
 }
-await writeFile("public/domain-production-prints.mjs", domainProductionPrintsPublic);
+await writeAtomic("public/domain-production-prints.mjs", domainProductionPrintsPublic);
 /* No shop-model import: client precomputes catalog fields. */
-await writeFile("public/domain-quote-lines.mjs", domainQuoteLinesSource);
-await writeFile(
+await writeAtomic("public/domain-quote-lines.mjs", domainQuoteLinesSource);
+await writeAtomic(
   "public/domain-colorways.mjs",
   rewriteShopModelImport(domainColorwaysSource, "domain-colorways.mjs"),
 );
 /* No shop-model import: catalog list mutators are self-contained. */
-await writeFile("public/domain-products.mjs", domainProductsSource);
-await writeFile(
+await writeAtomic("public/domain-products.mjs", domainProductsSource);
+await writeAtomic(
   "public/domain-status.mjs",
   rewriteShopModelImport(domainStatusSource, "domain-status.mjs"),
 );
@@ -410,7 +446,7 @@ if (!domainLineFieldsPublic.includes("domain-colorways.mjs?v=")) {
   console.error("prebuild: domain-line-fields.mjs must import ./domain-colorways.mjs");
   process.exit(1);
 }
-await writeFile("public/domain-line-fields.mjs", domainLineFieldsPublic);
+await writeAtomic("public/domain-line-fields.mjs", domainLineFieldsPublic);
 const syncPublic = rewriteShopModelImport(syncSource, "sync.mjs").replace(
   /from\s+["']\.\/dom\.mjs["']/,
   `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
@@ -419,7 +455,7 @@ if (!syncPublic.includes("dom.mjs?v=")) {
   console.error("prebuild: sync.mjs must import ./dom.mjs");
   process.exit(1);
 }
-await writeFile("public/sync.mjs", syncPublic);
+await writeAtomic("public/sync.mjs", syncPublic);
 const viewRateSlotsPublic = rewriteShopModelImport(viewRateSlotsSource, "view-rate-slots.mjs").replace(
   /from\s+["']\.\/dom\.mjs["']/,
   `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
@@ -432,7 +468,7 @@ if (!viewRateSlotsPublic.includes("dom.mjs?v=")) {
   console.error("prebuild: view-rate-slots.mjs must import ./dom.mjs");
   process.exit(1);
 }
-await writeFile("public/view-rate-slots.mjs", viewRateSlotsPublic);
+await writeAtomic("public/view-rate-slots.mjs", viewRateSlotsPublic);
 const viewOrdersPublic = rewriteShopModelImport(viewOrdersSource, "view-orders.mjs")
   .replace(
     /from\s+["']\.\/dom\.mjs["']/,
@@ -472,7 +508,7 @@ if (!viewOrdersPublic.includes("quotation-social.mjs?v=")) {
   console.error("prebuild: view-orders.mjs must import ./quotation-social.mjs");
   process.exit(1);
 }
-await writeFile("public/view-orders.mjs", viewOrdersPublic);
+await writeAtomic("public/view-orders.mjs", viewOrdersPublic);
 const viewProductionPublic = rewriteShopModelImport(viewProductionSource, "view-production.mjs")
   .replace(
     /from\s+["']\.\/dom\.mjs["']/,
@@ -512,7 +548,7 @@ if (!viewProductionPublic.includes("presentation-state.mjs?v=")) {
   console.error("prebuild: view-production.mjs must import ./presentation-state.mjs");
   process.exit(1);
 }
-await writeFile("public/view-production.mjs", viewProductionPublic);
+await writeAtomic("public/view-production.mjs", viewProductionPublic);
 const viewMaterialsPublic = rewriteShopModelImport(viewMaterialsSource, "view-materials.mjs")
   .replace(
     /from\s+["']\.\/dom\.mjs["']/,
@@ -536,7 +572,7 @@ if (!viewMaterialsPublic.includes("presentation-state.mjs?v=")) {
   console.error("prebuild: view-materials.mjs must import ./presentation-state.mjs");
   process.exit(1);
 }
-await writeFile("public/view-materials.mjs", viewMaterialsPublic);
+await writeAtomic("public/view-materials.mjs", viewMaterialsPublic);
 const viewProductsPublic = rewriteShopModelImport(viewProductsSource, "view-products.mjs")
   .replace(
     /from\s+["']\.\/dom\.mjs["']/,
@@ -582,7 +618,7 @@ if (!viewProductsPublic.includes("domain-products.mjs?v=")) {
   console.error("prebuild: view-products.mjs must import ./domain-products.mjs");
   process.exit(1);
 }
-await writeFile("public/view-products.mjs", viewProductsPublic);
+await writeAtomic("public/view-products.mjs", viewProductsPublic);
 const viewCalculatorPublic = rewriteShopModelImport(viewCalculatorSource, "view-calculator.mjs").replace(
   /from\s+["']\.\/dom\.mjs["']/,
   `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
@@ -595,7 +631,7 @@ if (!viewCalculatorPublic.includes("dom.mjs?v=")) {
   console.error("prebuild: view-calculator.mjs must import ./dom.mjs");
   process.exit(1);
 }
-await writeFile("public/view-calculator.mjs", viewCalculatorPublic);
+await writeAtomic("public/view-calculator.mjs", viewCalculatorPublic);
 const viewCalendarPublic = rewriteShopModelImport(viewCalendarSource, "view-calendar.mjs").replace(
   /from\s+["']\.\/dom\.mjs["']/,
   `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
@@ -608,7 +644,7 @@ if (!viewCalendarPublic.includes("dom.mjs?v=")) {
   console.error("prebuild: view-calendar.mjs must import ./dom.mjs");
   process.exit(1);
 }
-await writeFile("public/view-calendar.mjs", viewCalendarPublic);
+await writeAtomic("public/view-calendar.mjs", viewCalendarPublic);
 const viewQuotationPublic = rewriteShopModelImport(viewQuotationSource, "view-quotation.mjs")
   .replace(
     /from\s+["']\.\/dom\.mjs["']/,
@@ -630,7 +666,7 @@ if (!viewQuotationPublic.includes("quotation-social.mjs?v=")) {
   console.error("prebuild: view-quotation.mjs must import ./quotation-social.mjs");
   process.exit(1);
 }
-await writeFile("public/view-quotation.mjs", viewQuotationPublic);
+await writeAtomic("public/view-quotation.mjs", viewQuotationPublic);
 const quoteRendererPublic = rewriteShopModelImport(quoteRendererSource, "quote-renderer.mjs")
   .replace(
     /from\s+["']\.\/dom\.mjs["']/,
@@ -660,7 +696,7 @@ if (!quoteRendererPublic.includes("domain-colorways.mjs?v=")) {
   console.error("prebuild: quote-renderer.mjs must import ./domain-colorways.mjs");
   process.exit(1);
 }
-await writeFile("public/quote-renderer.mjs", quoteRendererPublic);
+await writeAtomic("public/quote-renderer.mjs", quoteRendererPublic);
 const quotationSocialPublic = quotationSocialSource.replace(
   /from\s+["']\.\/dom\.mjs["']/,
   `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
@@ -669,10 +705,10 @@ if (!quotationSocialPublic.includes("dom.mjs?v=")) {
   console.error("prebuild: quotation-social.mjs must import ./dom.mjs");
   process.exit(1);
 }
-await writeFile("public/quotation-social.mjs", quotationSocialPublic);
-await writeFile("app/globals.css", css);
-await writeFile("public/kmlabs.js", clientJs);
-await writeFile(
+await writeAtomic("public/quotation-social.mjs", quotationSocialPublic);
+await writeAtomic("app/globals.css", css);
+await writeAtomic("public/kmlabs.js", clientJs);
+await writeAtomic(
   "app/generated/markup.ts",
   "// Generated from webapp/index.html by scripts/prebuild.mjs. Do not edit.\n" +
     `export const appMarkup = ${JSON.stringify(body)};\n` +
