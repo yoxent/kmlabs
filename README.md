@@ -480,7 +480,7 @@ npm run e2e -- payments-ledger              # one spec (any e2e/<name>.spec.mjs)
 npm run e2e -- 4011 layout -g "text origin" # one test; flags and their values go last
 npm run e2e -- --dry                        # print the command the wrapper would run
 npm run e2e:ui                              # the interactive runner, for writing a new one
-npm run e2e:quotation                       # the eleven shop browser specs (the CI job)
+npm run e2e:quotation                       # the thirteen shop browser specs (the CI job)
 ```
 
 `scripts/e2e.mjs` is what `npm run e2e` runs. It picks a free port from 4010 when
@@ -629,7 +629,7 @@ The same gate runs on every push and pull request as the GitHub Actions check
 **`verify`** (workflow + job name). Put that exact name in a branch ruleset required
 status check.
 
-A second job, **`e2e-quotation`**, runs eleven browser specs (quotation, payments, customers, the completed-order lock, and the three conflict specs — a refused product filing, a refused shared calculator input and a behind page's product edit)
+A second job, **`e2e-quotation`**, runs thirteen browser specs (quotation, payments, customers, the completed-order lock, the three conflict specs — a refused product filing, a refused shared calculator input and a behind page's product edit — inventory stock, and the quote color guard)
 against the committed synthetic catalogue — a runner has no
 `test-data/shop-copy.json`, so that is what the seed resolution falls to. It is deliberately
 not a required check yet: it reports its own status, so a red run is visible on the

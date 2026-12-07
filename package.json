@@ -17,7 +17,7 @@
     "measure": "node scripts/measure.mjs",
     "e2e": "node scripts/e2e.mjs",
     "e2e:ui": "playwright test --ui",
-    "e2e:quotation": "playwright test e2e/payments-ledger.spec.mjs e2e/line-edit.spec.mjs e2e/toolbar-save.spec.mjs e2e/customers-mode.spec.mjs e2e/customers-filter-empty.spec.mjs e2e/customer-pick.spec.mjs e2e/saved-picker.spec.mjs e2e/delivered-status-correction.spec.mjs e2e/category-chips.spec.mjs e2e/calculator-input-conflict.spec.mjs e2e/stale-page-conflict.spec.mjs --project=desktop",
+    "e2e:quotation": "playwright test e2e/payments-ledger.spec.mjs e2e/line-edit.spec.mjs e2e/toolbar-save.spec.mjs e2e/customers-mode.spec.mjs e2e/customers-filter-empty.spec.mjs e2e/customer-pick.spec.mjs e2e/saved-picker.spec.mjs e2e/delivered-status-correction.spec.mjs e2e/category-chips.spec.mjs e2e/calculator-input-conflict.spec.mjs e2e/stale-page-conflict.spec.mjs e2e/inventory.spec.mjs e2e/quote-color-guard.spec.mjs --project=desktop",
     "pg:dev": "node scripts/pg-dev.mjs",
     "pg:sync": "node scripts/pglite-dev.mjs --sync --port 3999",
     "pg:fresh": "node scripts/pglite-dev.mjs --port 3999 --seed test-data/shop-copy.json --fresh",
