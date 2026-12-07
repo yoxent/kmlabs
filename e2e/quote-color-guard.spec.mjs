@@ -25,7 +25,7 @@
    The copy is a real `app_state` and the other specs add quotes to it, so nothing
    here asserts a total: each test compares the stored count with itself. */
 
-import { test, expect, openQuotation, ensurePalette } from "./fixtures.mjs";
+import { test, expect, openQuotation, ensurePalette, reloadShop } from "./fixtures.mjs";
 
 const HOST = "#quotationReactHost";
 
@@ -33,7 +33,8 @@ const HOST = "#quotationReactHost";
    one: the first one-part product with a palette, cloned with a second part. It
    is added through the state API with `baseRevision` and retried on a 409, the way
    the inventory spec seeds its order. A copy that already has a two-part product
-   with a palette is left exactly as it is, so a real shop copy is never padded. */
+   with a palette is left exactly as it is, so a real shop copy is never padded.
+   Returns true when it wrote one. */
 async function ensureTwoPartProduct(page) {
   for (let attempt = 0; attempt < 6; attempt++) {
     const reply = await page.request.get("/api/state");
@@ -43,7 +44,7 @@ async function ensureTwoPartProduct(page) {
     );
     const colorable = (p) => (p.materialRequirements || []).filter((r) => withPalette.has(r.materialId));
     const products = state.products || [];
-    if (products.some((p) => colorable(p).length === 2)) return;
+    if (products.some((p) => colorable(p).length === 2)) return false;
     const template = products.find((p) => colorable(p).length === 1);
     expect(template, "no one-part product with a palette to build a two-part one from").toBeTruthy();
 
@@ -68,7 +69,7 @@ async function ensureTwoPartProduct(page) {
     });
     if (write.status() === 409) continue;
     expect(write.ok(), "writing the two-part product failed: " + write.status()).toBe(true);
-    return;
+    return true;
   }
   throw new Error("could not add the two-part product: the revision kept moving");
 }
@@ -78,7 +79,14 @@ async function ensureTwoPartProduct(page) {
    cannot be picked, so it never counts. */
 async function findProducts(page) {
   await ensurePalette(page);
-  await ensureTwoPartProduct(page);
+  /* The page only learns of a write made beside it through its poll, and the poll
+     skips the pull while the page holds unsaved work; late in a full run that kept
+     the new product off the page for the whole wait. A reload reads it, the way the
+     inventory spec reads the order it seeds. */
+  if (await ensureTwoPartProduct(page)) {
+    await reloadShop(page);
+    await openQuotation(page);
+  }
   const look = () => page.evaluate(() => {
     const s = window.KM.state();
     const withPalette = new Set(
