@@ -41,31 +41,43 @@ async function colorTheLine(page) {
   const toggle = page.locator(`${host} .line-colors-toggle`).first();
   if (!(await toggle.count())) return;
   const empty = page.locator(`${host} .line-color-pick.is-empty`);
-  if (!(await empty.count())) await toggle.click();
-  /* What each pass saw, so a modal left open says why instead of timing out on a
-     later click that it happens to cover. Observation only: it changes nothing the
-     loop clicks. */
-  const trail = [];
-  /* A line has at most a few parts; the bound only stops a stuck loop. */
-  for (let i = 0; i < 8 && (await empty.count()); i++) {
-    trail.push(`pass ${i}: ${await empty.count()} empty pick(s)`);
-    await empty.first().click();
-    /* The options render after the pick is clicked, so wait for the first one
-       rather than counting at once: a count taken before the render found none,
-       stopped the loop, and left the modal open. A modal that never offers any
-       still falls through to the diagnostic below. */
-    await page.locator("#lineColorOpts .line-color-opt").first().waitFor({ state: "attached", timeout: 5_000 }).catch(() => {});
-    const options = page.locator(".line-color-opt");
-    const offered = await page
-      .locator("#lineColorOpts .line-color-opt")
-      .evaluateAll((els) => els.map((el) => `${el.textContent.trim()}${el.disabled ? " [disabled]" : ""}`));
-    trail.push(`modal offers ${JSON.stringify(offered)}`);
-    if (!(await options.count())) break;
-    await options.first().click();
-    const done = page.locator("#lineColorDone");
-    if (await done.isVisible()) await done.click();
+  if (!(await empty.count())) {
+    await toggle.click();
+    /* The fold paints after the click; counting at once would see no pick. */
+    await empty.first().waitFor({ state: "attached", timeout: 3_000 }).catch(() => {});
   }
-  if (await page.locator("#lineColorOverlay").isVisible()) {
+  const overlay = page.locator("#lineColorOverlay");
+  const enabledOptions = page.locator("#lineColorOpts .line-color-opt:not([disabled])");
+  const done = page.locator("#lineColorDone");
+  /* What each pass saw, so a modal left open says why instead of timing out on a
+     later click that it happens to cover. */
+  const trail = [];
+  /* A pick whose material has no color to offer (no palette, or every color out
+     of stock) is closed and left empty, the way the guard leaves it: it asks
+     nothing of a part that cannot take a color. `skipped` is how many sit at the
+     front of the empty picks, so the next pass opens the one after them. */
+  let skipped = 0;
+  /* A line has at most a few parts; the bound only stops a stuck loop. */
+  for (let i = 0; i < 8 && (await empty.count()) > skipped; i++) {
+    await empty.nth(skipped).click();
+    /* The options are painted before the overlay is shown, so a visible overlay
+       is the signal that they are there: reading them right after the click found
+       none and left the modal open. */
+    await expect(overlay, "the Colors modal opens when a pick is pressed").toBeVisible();
+    const offered = await enabledOptions.count();
+    trail.push(`pass ${i}: ${await empty.count()} empty, ${skipped} skipped, ${offered} pickable`);
+    if (!offered) {
+      await done.click();
+      await expect(overlay).toBeHidden();
+      skipped += 1;
+      continue;
+    }
+    await enabledOptions.first().click();
+    /* Choosing closes the modal; the Close button is only for one that stayed. */
+    if (await overlay.isVisible()) await done.click();
+    await expect(overlay).toBeHidden();
+  }
+  if (await overlay.isVisible()) {
     const toast = ((await page.locator("#toast").textContent().catch(() => "")) || "").trim();
     const line = await page.evaluate(() => {
       const l = (window.KM.quotation.current().lines || [])[0] || {};
