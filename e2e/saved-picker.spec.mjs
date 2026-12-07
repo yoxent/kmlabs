@@ -11,7 +11,7 @@
    without, and the picker is used to swap between them. The copy is the e2e one,
    so nothing here touches a real book. */
 
-import { test, expect, newDraftWithLine, openQuotation, storedQuoteByBuyer } from "./fixtures.mjs";
+import { test, expect, colorTheLine, newDraftWithLine, openQuotation, storedQuoteByBuyer } from "./fixtures.mjs";
 
 const toolbar = (page, name) =>
   page.locator("[data-quotation-toolbar]").getByRole("button", { name, exact: true });
@@ -82,6 +82,7 @@ test("picking a saved quote repaints the editor and its payments", async ({ page
     const products = window.KM.state().products;
     window.KM.quotation.addLine(products[0].id, 1);
   });
+  await colorTheLine(page);
   await page.locator("#qBuyerReact").fill(emptyBuyer);
   await expect.poll(() => page.evaluate(() => window.KM.quotation.current().buyer)).toBe(emptyBuyer);
   await toolbar(page, "Save quote").click();

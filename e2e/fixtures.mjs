@@ -171,15 +171,88 @@ export async function openQuotation(page) {
 
    The setup is the draft, never the save: a spec that saves reads the button it
    is testing. Returns false when the copy has no products, so a test skips
-   rather than trying to save an empty quote. */
+   rather than trying to save an empty quote.
+
+   The line is colored too: Save and Update refuse a line whose part can take a
+   color and has none (the color guard), and the seed's spool has one. The pick
+   commits, so this waits for that write to land; a spec that holds the next
+   write would otherwise catch the pick instead of the save it means to refuse. */
 export async function newDraftWithLine(page) {
-  return page.evaluate(() => {
+  const added = await page.evaluate(() => {
     const products = window.KM.state().products;
     if (!products.length) return false;
     window.KM.quotation.newQuote();
     window.KM.quotation.addLine(products[0].id, 1);
     return (window.KM.quotation.current().lines || []).length > 0;
   });
+  if (!added) return false;
+  await colorTheLine(page);
+  await expect
+    .poll(() => page.evaluate(() => window.KM.sync.dirty().flag), {
+      timeout: 20_000,
+      message: "the color pick's write never landed",
+    })
+    .toBe(false);
+  return true;
+}
+
+/* Picks a color for every empty part on the draft's line through the real
+   Colors modal, the way a person does before the button will save. A line with
+   nothing to color has no Colors fold, and a spool with no palette has nothing to
+   pick, so both fall straight through. */
+export async function colorTheLine(page) {
+  const host = "#quotationReactHost";
+  const toggle = page.locator(`${host} .line-colors-toggle`).first();
+  if (!(await toggle.count())) return;
+  const empty = page.locator(`${host} .line-color-pick.is-empty`);
+  if (!(await empty.count())) {
+    await toggle.click();
+    /* The fold paints after the click; counting at once would see no pick. */
+    await empty.first().waitFor({ state: "attached", timeout: 3_000 }).catch(() => {});
+  }
+  const overlay = page.locator("#lineColorOverlay");
+  const enabledOptions = page.locator("#lineColorOpts .line-color-opt:not([disabled])");
+  const done = page.locator("#lineColorDone");
+  /* What each pass saw, so a modal left open says why instead of timing out on a
+     later click that it happens to cover. */
+  const trail = [];
+  /* A pick whose material has no color to offer (no palette, or every color out
+     of stock) is closed and left empty, the way the guard leaves it: it asks
+     nothing of a part that cannot take a color. `skipped` is how many sit at the
+     front of the empty picks, so the next pass opens the one after them. */
+  let skipped = 0;
+  /* A line has at most a few parts; the bound only stops a stuck loop. */
+  for (let i = 0; i < 8 && (await empty.count()) > skipped; i++) {
+    await empty.nth(skipped).click();
+    /* The options are painted before the overlay is shown, so a visible overlay
+       is the signal that they are there: reading them right after the click found
+       none and left the modal open. */
+    await expect(overlay, "the Colors modal opens when a pick is pressed").toBeVisible();
+    const offered = await enabledOptions.count();
+    trail.push(`pass ${i}: ${await empty.count()} empty, ${skipped} skipped, ${offered} pickable`);
+    if (!offered) {
+      await done.click();
+      await expect(overlay).toBeHidden();
+      skipped += 1;
+      continue;
+    }
+    await enabledOptions.first().click();
+    /* Choosing closes the modal; the Close button is only for one that stayed. */
+    if (await overlay.isVisible()) await done.click();
+    await expect(overlay).toBeHidden();
+  }
+  if (await overlay.isVisible()) {
+    const toast = ((await page.locator("#toast").textContent().catch(() => "")) || "").trim();
+    const line = await page.evaluate(() => {
+      const l = (window.KM.quotation.current().lines || [])[0] || {};
+      return { colors: l.colors || [], colorways: (l.colorways || []).length };
+    });
+    throw new Error(
+      "colorTheLine left the Colors modal open. " + trail.join(" | ")
+        + ` | still empty: ${await empty.count()} | toast: ${JSON.stringify(toast)}`
+        + ` | line: ${JSON.stringify(line)}`,
+    );
+  }
 }
 
 /* A reload that waits for the shop to mount again.
