@@ -6951,6 +6951,20 @@
     if (kind === "colorProduct") return PROD_COLOR_PRODUCT_CLOSED;
     return null;
   }
+  /* A fold is open unless the map holds an entry for it. Every fold mounts open and
+     a <details> fires a toggle event when it is created open, so the panel reports
+     one per fold each time the tab opens. A report that matches what the map already
+     holds changes nothing and must not rebuild the board (one rebuild per fold was
+     seconds of frozen page on a real book). */
+  function setProductionFold(kind, key, open) {
+    var map = prodFoldMap(kind);
+    if (!map || key == null || key === "") return;
+    var id = String(key);
+    if (!!map[id] === !open) return;
+    if (open) delete map[id];
+    else map[id] = true;
+    renderProduction();
+  }
   function buildProductionShopView() {
     var snap = productionView(state, ui, {
       folds: {
@@ -6998,6 +7012,12 @@
     var n = Number(text);
     return isFinite(n) && n >= min && n <= 1000000000 ? n : null;
   }
+  /* A count may be typed as a sum ("500-25"); the result must be a whole number in
+     range. Only Adjust uses this: Receive and the limit stay plain digits. */
+  function inventoryGramsSum(raw, min) {
+    var n = evaluateGramsSum(raw);
+    return n !== null && n >= min && n <= 1000000000 ? n : null;
+  }
   function inventoryReceive(materialId, colorId, raw) {
     var grams = inventoryWholeGrams(raw, 1);
     if (grams === null) return { ok: false, message: "Enter whole grams, 1 or more." };
@@ -7016,9 +7036,14 @@
     toast(grams.toLocaleString("en-US") + " g received");
     return { ok: true };
   }
+  /* What the Adjust box would save for this text, or null where the save refuses.
+     The panel's live preview asks this so it can never disagree with the save. */
+  function inventoryPreviewGrams(raw) {
+    return inventoryGramsSum(raw, 0);
+  }
   function inventoryAdjust(materialId, colorId, raw) {
-    var next = inventoryWholeGrams(raw, 0);
-    if (next === null) return { ok: false, message: "Enter whole grams, 0 or more." };
+    var next = inventoryGramsSum(raw, 0);
+    if (next === null) return { ok: false, message: "Enter whole grams, 0 or more. You can add and subtract, like 500-25." };
     var inv = ensureInventory();
     var move = adjustMovement({
       inventory: inv,
@@ -7340,14 +7365,7 @@
         }
         renderProduction();
       },
-      setFold: function (kind, key, open) {
-        var map = prodFoldMap(kind);
-        if (!map || key == null || key === "") return;
-        var id = String(key);
-        if (open) delete map[id];
-        else map[id] = true;
-        renderProduction();
-      },
+      setFold: function (kind, key, open) { setProductionFold(kind, key, open); },
       setPrints: function (printKeys, ownerIds, checked) {
         setProductionPrints(printKeys, ownerIds, checked);
       },
@@ -7417,6 +7435,15 @@
       openColor: function (materialId, colorId, trigger) {
         openColorModal(materialId, colorId || null, trigger || null);
       },
+      /* e2e seam: one write sets every color of a spool, instead of one color
+         dialog round trip per color. The UI path stays the same for real use. */
+      setColorsInStock: function (materialId, inStock) {
+        var fil = findFilament(materialId);
+        if (!fil || !Array.isArray(fil.colors)) return;
+        fil.colors.forEach(function (c) { c.inStock = !!inStock; });
+        commit();
+        render();
+      },
       removeColor: function (materialId, colorId) { removeMaterialColor(materialId, colorId); },
       clearSelectName: function () {
         if (!materialSelectNameId) return;
@@ -7468,6 +7495,7 @@
       },
       receive: function (materialId, colorId, grams) { return inventoryReceive(materialId, colorId, grams); },
       adjust: function (materialId, colorId, nextGrams) { return inventoryAdjust(materialId, colorId, nextGrams); },
+      previewGrams: function (raw) { return inventoryPreviewGrams(raw); },
       setWarnGrams: function (raw) { return inventorySetWarnGrams(raw); }
     },
     products: {

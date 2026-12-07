@@ -15,8 +15,8 @@
      3. Typing in the low-weight box changes nothing; pressing Set does (the weight
         equal to the limit reads Low: the limit is inclusive).
      4. Untick; the weight comes back and the ledger holds a `reverse`.
-     5. Count the spool on the scale (880 g); the preview names the change, and the
-        row reads 880 g.
+     5. Count the spool on the scale, typed as a sum (900-20, with stray letters
+        dropped as typed); the preview names the change, and the row reads 880 g.
      6. History, reached through the sidebar, lists the four movements newest first
         with the right signs, and the Kind filter narrows them.
 
@@ -238,7 +238,10 @@ test("receive, tick, count and the ledger agree, and the server keeps them", asy
   const counted = 880;
   await page.getByRole("button", { name: `Adjust ${seeded.color.name} ${seeded.spool.name}`, exact: true }).click();
   const input = page.getByLabel("Weight on the scale (g)");
-  await input.fill(String(counted));
+  /* The box takes digits, + and - only (the letters here are dropped as typed) and
+     the sum is the count: 900-20 is 880. */
+  await input.fill("9a0b0-2c0");
+  await expect(input).toHaveValue("900-20");
   await expect(page.getByText(`-${RECEIVED - counted} g · new weight ${grams(counted)}`)).toBeVisible();
   await page.getByRole("button", { name: "Save count", exact: true }).click();
   await expect(rowFor(page, seeded)).toContainText(grams(counted));

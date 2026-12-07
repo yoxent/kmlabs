@@ -10,6 +10,7 @@ import {
   reverseMovements,
   receiveMovement,
   adjustMovement,
+  evaluateGramsSum,
   activeSkippedCount,
   newMovementId,
 } from "../lib/domain-inventory.mjs";
@@ -496,6 +497,29 @@ test("adjustMovement: whole grams from 0 up, and the pair must be known", () => 
   const removed = adjustMovement({ ...base, filaments: [], nextGrams: 400 });
   assert.equal(removed.deltaGrams, -600);
   assert.equal(removed.colorName, "Black");
+});
+
+test("evaluateGramsSum: digits joined by + and - only, evaluated left to right", () => {
+  assert.equal(evaluateGramsSum("500-25"), 475);
+  assert.equal(evaluateGramsSum("1+1+1-2"), 1);
+  assert.equal(evaluateGramsSum("880"), 880, "a plain number is a sum of one term");
+  assert.equal(evaluateGramsSum(" 900 - 20 "), 880, "spaces around the operators are fine");
+  assert.equal(evaluateGramsSum("5-10+20"), 15, "an intermediate negative is fine, only the result counts");
+  assert.equal(evaluateGramsSum("5-10"), -5, "a negative result is reported; the caller refuses it");
+  assert.equal(evaluateGramsSum("0"), 0);
+});
+
+test("evaluateGramsSum: anything else is null, never a guess", () => {
+  for (const bad of [
+    "", "   ", "+", "-", "+5", "-5", "5+", "5-", "5++5", "5--5", "5+-5",
+    "1.5", "1.5+1", "1,000", "1e3", "5*2", "5/2", "(5)", "5 5", "5 +", "abc", "5+a",
+  ]) {
+    assert.equal(evaluateGramsSum(bad), null, JSON.stringify(bad));
+  }
+  assert.equal(evaluateGramsSum(null), null);
+  assert.equal(evaluateGramsSum(undefined), null);
+  assert.equal(evaluateGramsSum(880), 880, "a number that was already a number still works");
+  assert.equal(evaluateGramsSum("99999999999"), null, "a term past a billion grams is refused");
 });
 
 test("newMovementId looks like mv- plus twelve hex characters and varies", () => {

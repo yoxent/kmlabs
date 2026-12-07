@@ -346,6 +346,7 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async () 
     "reverseMovements",
     "receiveMovement",
     "adjustMovement",
+    "evaluateGramsSum",
     "activeSkippedCount",
   ]) {
     assert.ok(inventoryImportNames.includes(name), name + " must be imported");

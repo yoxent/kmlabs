@@ -84,7 +84,7 @@ state.inventory = {
 
 - **Tracked rows:** distinct `(materialId, colorId)` pairs that have at least one `receive` or `adjust` movement. Live `materialName`, `colorName`, and `hex` come from `inputs.filaments` when still present, else from the newest movement for that pair (flagged `removedColor: true`).
 - **Status per tracked row:** `Out` when `onHandGrams <= 0` (`tone: "off"`); `Low` when `0 < onHandGrams <= warnGrams` (`tone: "mid"`); `In stock` when `onHandGrams > warnGrams` (`tone: "on"`).
-- **Units:** integer grams everywhere. Rounding happens **once per `printKey`**: sum the unrounded grams of every piece sharing the key, then `Math.round` that total (never round per piece or per part). Whole numbers `>= 1` on Receive and threshold; whole numbers `>= 0` on Adjust target weight.
+- **Units:** integer grams everywhere. Rounding happens **once per `printKey`**: sum the unrounded grams of every piece sharing the key, then `Math.round` that total (never round per piece or per part). Whole numbers `>= 1` on Receive and threshold; whole numbers `>= 0` on Adjust target weight. The Adjust box takes digits, `+` and `-` only and evaluates the sum left to right (`500-25` is 475, `1+1+1-2` is 1, via `evaluateGramsSum`); a sum that lands below zero is refused, and no sign, decimal or other operator is accepted. Receive and the threshold stay plain digits.
 - **`warnGrams`:** last-write-wins scalar; a payload omitting `inventory` or `warnGrams` keeps the stored value; absent everywhere defaults to `250`. **Set** is disabled while the draft is empty, not a whole number `>= 1`, or equal to the saved value.
 - **Atomicity:** every tick, `Done` status change, or Quotation `Done` save writes its movements in the **same `commit()`** as the quote change.
 

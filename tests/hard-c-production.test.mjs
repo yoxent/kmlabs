@@ -102,3 +102,91 @@ test("calendar See Production uses focus channel not board scroll", async () => 
   assert.doesNotMatch(body, /scrollIntoView/);
   assert.doesNotMatch(body, /markProdSeg/);
 });
+
+/* ---------- fold toggles ---------- */
+
+/* Every Production fold mounts open, and a <details> fires a toggle event when it
+   is created open. The panel reports each one to setFold, so a fold that did not
+   change must not rebuild the whole board: on a real book that was one full
+   rebuild per fold (162 folds, seconds of frozen page) every time the tab opened. */
+function cutBlobFunction(source, name) {
+  const at = source.indexOf("function " + name + "(");
+  assert.ok(at >= 0, "blob has no function " + name);
+  const open = source.indexOf("{", source.indexOf(")", at));
+  let depth = 0;
+  for (let i = open; i < source.length; i++) {
+    if (source[i] === "{") depth += 1;
+    if (source[i] === "}") {
+      depth -= 1;
+      if (depth === 0) return source.slice(at, i + 1);
+    }
+  }
+  throw new Error("unbalanced braces in " + name);
+}
+
+async function foldHarness() {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  const body = cutBlobFunction(html, "prodFoldMap") + "\n" + cutBlobFunction(html, "setProductionFold");
+  const calls = { renders: 0 };
+  const maps = {
+    PROD_CARD_CLOSED: {},
+    PROD_MAT_CLOSED: {},
+    PROD_PRODUCT_CLOSED: {},
+    PROD_COLOR_CLOSED: {},
+    PROD_COLOR_PANEL_CLOSED: {},
+    PROD_COLOR_PRODUCT_CLOSED: {},
+  };
+  const make = new Function(
+    "maps",
+    "calls",
+    `
+    var PROD_CARD_CLOSED = maps.PROD_CARD_CLOSED, PROD_MAT_CLOSED = maps.PROD_MAT_CLOSED,
+      PROD_PRODUCT_CLOSED = maps.PROD_PRODUCT_CLOSED, PROD_COLOR_CLOSED = maps.PROD_COLOR_CLOSED,
+      PROD_COLOR_PANEL_CLOSED = maps.PROD_COLOR_PANEL_CLOSED, PROD_COLOR_PRODUCT_CLOSED = maps.PROD_COLOR_PRODUCT_CLOSED;
+    function renderProduction() { calls.renders += 1; }
+    ${body}
+    return setProductionFold;`,
+  );
+  return { html, setFold: make(maps, calls), calls, maps };
+}
+
+test("setFold: a toggle that reports the state the fold already has rebuilds nothing", async () => {
+  const { setFold, calls, maps } = await foldHarness();
+  /* the mount-time toggles: every fold is open and says so */
+  for (let i = 0; i < 50; i++) setFold("colors", "key-" + i, true);
+  setFold("card", "q1", true);
+  assert.equal(calls.renders, 0, "50 open-on-mount toggles must not rebuild the board");
+  assert.deepEqual(maps.PROD_COLOR_CLOSED, {});
+  /* closing an already closed fold is also nothing */
+  setFold("card", "q1", false);
+  assert.equal(calls.renders, 1);
+  setFold("card", "q1", false);
+  assert.equal(calls.renders, 1, "closing a fold that is already closed rebuilds nothing");
+});
+
+test("setFold: a real change still rebuilds once and is remembered", async () => {
+  const { setFold, calls, maps } = await foldHarness();
+  setFold("colors", "k", false);
+  assert.equal(calls.renders, 1);
+  assert.equal(maps.PROD_COLOR_CLOSED.k, true, "a closed fold is stored");
+  setFold("colors", "k", true);
+  assert.equal(calls.renders, 2);
+  assert.equal(Object.prototype.hasOwnProperty.call(maps.PROD_COLOR_CLOSED, "k"), false, "an open fold has no entry");
+  setFold("product", 7, false);
+  assert.equal(maps.PROD_PRODUCT_CLOSED["7"], true, "a numeric key is stored as text");
+});
+
+test("setFold: an unknown kind or an empty key does nothing", async () => {
+  const { setFold, calls } = await foldHarness();
+  setFold("nope", "k", false);
+  setFold("colors", "", false);
+  setFold("colors", null, false);
+  assert.equal(calls.renders, 0);
+});
+
+test("the production bridge's setFold goes through setProductionFold", async () => {
+  const { html } = await foldHarness();
+  const at = html.indexOf("setFold: function (kind, key, open)");
+  assert.ok(at >= 0);
+  assert.match(html.slice(at, at + 200), /setProductionFold\(kind, key, open\)/);
+});

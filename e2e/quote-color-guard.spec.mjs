@@ -223,11 +223,10 @@ async function setSpoolStock(page, materialId, inStock) {
     (id) => (window.KM.state().inputs.filaments.find((f) => f.id === id)?.colors || []).map((c) => c.id),
     materialId,
   );
-  for (const colorId of colorIds) {
-    await page.evaluate(([m, c]) => window.__kmlabsShop.materials.openColor(m, c, null), [materialId, colorId]);
-    const box = page.locator("#colorInStock");
-    if ((await box.isChecked()) !== inStock) await box.setChecked(inStock);
-    await page.locator("#colorSave").click();
+  /* One write for the whole spool: a per-color dialog round trip took ~1 s each,
+     which pushed this test past its 30 s budget before its assertion ran. */
+  if (colorIds.length) {
+    await page.evaluate(([m, v]) => window.__kmlabsShop.materials.setColorsInStock(m, v), [materialId, inStock]);
   }
   await expect
     .poll(() =>

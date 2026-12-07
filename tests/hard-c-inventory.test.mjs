@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import {
   normalizeInventory,
 } from "../lib/shop-model.mjs";
-import { receiveMovement, adjustMovement } from "../lib/domain-inventory.mjs";
+import { receiveMovement, adjustMovement, evaluateGramsSum } from "../lib/domain-inventory.mjs";
 import { buildInventoryView } from "../lib/view-inventory.mjs";
 import { createUi } from "../lib/presentation-state.mjs";
 import {
@@ -191,9 +191,11 @@ function harness(overrides) {
   const names = [
     "ensureInventory",
     "inventoryWholeGrams",
+    "inventoryGramsSum",
     "buildInventoryShopView",
     "inventoryReceive",
     "inventoryAdjust",
+    "inventoryPreviewGrams",
     "inventorySetWarnGrams",
     "adoptInventoryViewFromPath",
     "requestInventoryView",
@@ -204,6 +206,7 @@ function harness(overrides) {
     "normalizeInventory",
     "receiveMovement",
     "adjustMovement",
+    "evaluateGramsSum",
     "buildInventoryView",
     "inventoryViewFromPathname",
     "isInventoryView",
@@ -228,7 +231,7 @@ function harness(overrides) {
     function guardRateDraft(t, go) { ctx.calls.views.push("guard"); go(); }
     ${body}
     return {
-      receive: inventoryReceive, adjust: inventoryAdjust, warn: inventorySetWarnGrams,
+      receive: inventoryReceive, adjust: inventoryAdjust, preview: inventoryPreviewGrams, warn: inventorySetWarnGrams,
       adopt: adoptInventoryViewFromPath, request: requestInventoryView,
       view: function () { return inventoryViewMode; },
       snap: function () { return shopViews.inventory; }, ui: ui
@@ -239,6 +242,7 @@ function harness(overrides) {
     normalizeInventory,
     receiveMovement,
     adjustMovement,
+    evaluateGramsSum,
     buildInventoryView,
     inventoryViewFromPathname,
     isInventoryView,
@@ -303,6 +307,46 @@ test("Adjust: records the difference from the ledger, a zero difference too, and
   assert.equal(h.calls.commit, commits, "refused counts write nothing");
   assert.equal(h.state.inventory.movements.length, 3);
   assert.equal(h.api.adjust("s1", "ghost", "5").ok, false, "a pair neither in the library nor the ledger");
+});
+
+test("Adjust: a sum of whole numbers is evaluated, and the count is the result", () => {
+  const h = harness();
+  h.api.receive("s1", "c1", "1000");
+  assert.deepEqual(h.api.adjust("s1", "c1", "500-25"), { ok: true });
+  assert.equal(h.state.inventory.movements[1].deltaGrams, -525, "the movement is the difference to 475");
+  assert.equal(h.api.snap().overview.rows[0].weightLabel, "475 g");
+  assert.deepEqual(h.calls.toast[h.calls.toast.length - 1], "Count saved: 475 g");
+  assert.deepEqual(h.api.adjust("s1", "c1", "1+1+1-2"), { ok: true });
+  assert.equal(h.api.snap().overview.rows[0].weightLabel, "1 g");
+});
+
+test("Adjust: a sum that lands below zero or past the limit is refused and writes nothing", () => {
+  const h = harness();
+  h.api.receive("s1", "c1", "1000");
+  const commits = h.calls.commit;
+  for (const bad of ["5-10", "0-1", "1000000000+1", "5+", "+5", "1.5+1", "5*2"]) {
+    const res = h.api.adjust("s1", "c1", bad);
+    assert.equal(res.ok, false, JSON.stringify(bad));
+    assert.match(res.message, /whole grams, 0 or more/);
+  }
+  assert.equal(h.calls.commit, commits);
+  assert.equal(h.state.inventory.movements.length, 1);
+});
+
+test("Adjust preview gives the same answer the save would, and null where the save refuses", () => {
+  const h = harness();
+  assert.equal(h.api.preview("500-25"), 475);
+  assert.equal(h.api.preview("880"), 880);
+  assert.equal(h.api.preview("5-10"), null);
+  assert.equal(h.api.preview(""), null);
+  assert.equal(h.api.preview("1.5"), null);
+});
+
+test("Receive and the low-weight limit still take digits only, not sums", () => {
+  const h = harness();
+  assert.equal(h.api.receive("s1", "c1", "500+500").ok, false);
+  assert.equal(h.api.warn("100+150").ok, false);
+  assert.equal(h.state.inventory, undefined, "a refused write does not create the ledger");
 });
 
 test("Threshold: a whole number of at least 1 is stored and flips the status; anything else is refused", () => {

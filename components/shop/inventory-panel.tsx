@@ -242,8 +242,11 @@ function AdjustRow({ row, onClose }: { row: InventoryRow; onClose: () => void })
   const [draft, setDraft] = React.useState(String(row.onHandGrams > 0 ? row.onHandGrams : 0));
   const [error, setError] = React.useState("");
   const text = draft.trim();
-  const valid = WHOLE.test(text);
-  const next = valid ? Number(text) : null;
+  /* The blob owns the arithmetic ("500-25" is 475) so the preview and the save
+     cannot disagree; a blob older than this panel only knows plain digits. */
+  const preview = getKmlabsShop()?.inventory.previewGrams;
+  const next = preview ? preview(text) : WHOLE.test(text) ? Number(text) : null;
+  const valid = next !== null;
   const delta = next === null ? null : next - row.onHandGrams;
 
   return (
@@ -266,12 +269,14 @@ function AdjustRow({ row, onClose }: { row: InventoryRow; onClose: () => void })
             </label>
             <Input
               id={"invAdjust-" + row.id}
-              inputMode="numeric"
-              className="w-32"
+              inputMode="text"
+              autoComplete="off"
+              className="w-44"
               autoFocus
               value={draft}
               onChange={(e) => {
-                setDraft(e.target.value);
+                /* Digits, + and - only: anything else typed or pasted is dropped. */
+                setDraft(e.target.value.replace(/[^0-9+-]/g, ""));
                 setError("");
               }}
             />
@@ -279,7 +284,7 @@ function AdjustRow({ row, onClose }: { row: InventoryRow; onClose: () => void })
           <p className="min-w-[12rem] pb-2 text-sm text-muted-foreground" aria-live="polite">
             {next !== null && delta !== null
               ? `${signedText(delta)} · new weight ${gramsText(next)}`
-              : "Enter whole grams, 0 or more."}
+              : "Whole grams, 0 or more. You can add and subtract, like 500-25."}
           </p>
           <div className="flex gap-2 pb-0.5">
             <Button type="submit" disabled={!valid}>
