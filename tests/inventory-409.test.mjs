@@ -2,19 +2,22 @@
    docs/superpowers/plans/2026-12-07-inventory.md).
 
    A rejected write is lost whole: the page re-reads the server and re-sends. Quotes
-   this page made and the server never saw go back (`mine`). Stock movements follow
-   the same rule, split by who owns them:
+   this page made and the server never saw go back (`mine`), and their ledger rides
+   with them whatever it says. Everything else goes back only when the record the
+   retry sends agrees with it:
    - Receive / Adjust always go back: the owner's own weighing, nothing else rides
      with them.
-   - A consume / reverse goes back only with a quote this page puts back itself. For
-     a quote the server already holds, the server's ticks replace this page's, so the
-     deduction must not outlive the tick it belonged to.
+   - A consume rides with a tick that record still shows; a reverse only with a tick
+     it no longer shows.
+   - A `skip` rides with a tick that record shows; an `unskip` only with the `skip`
+     it undoes, since alone it would cancel the next tick's skip.
    These drive `createSync` with a stubbed `fetch` and read the body of the retried
    write, which is what the server would merge. */
 
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createSync } from "../lib/sync.mjs";
+import { buildInventoryView } from "../lib/view-inventory.mjs";
 
 const noop = () => {};
 
@@ -188,6 +191,34 @@ for (const dirty of [false, true]) {
     );
   });
 
+  test(`(${when}) an untick whose record loses the tie keeps the tick and the weight`, async () => {
+    /* A Production tick does not stamp `savedAt`, so this page's untick cannot win
+       the record: the reply keeps the tick. Its reverse must go with it, or the
+       piece would read made with the weight already back. */
+    const body = await conflictBody({
+      dirty,
+      mine: {
+        quotes: [ticked("q-old", [], "2026-12-07T01:00:00.000Z")],
+        inventory: {
+          movements: [
+            consumeFor("consume:q-old:k|red|0:0", "q-old"),
+            reverseFor("q-old", "k|red|0"),
+          ],
+        },
+      },
+      server: {
+        quotes: [ticked("q-old", ["k|red|0"], "2026-12-07T01:00:00.000Z")],
+        inventory: { movements: [consumeFor("consume:q-old:k|red|0:0", "q-old")] },
+      },
+    });
+    assert.deepEqual(body.quotes[0].completedPrints, ["k|red|0"], "the reply's record stands on the tie");
+    assert.deepEqual(
+      idsOf(body.inventory),
+      ["consume:q-old:k|red|0:0"],
+      "no reverse, so the weight stays taken with the tick",
+    );
+  });
+
   test(`(${when}) a skip for a quote this page re-adds is carried with it`, async () => {
     const sent = await conflict({
       dirty,
@@ -238,6 +269,36 @@ for (const dirty of [false, true]) {
       body.inventory.skipped,
       ["skip:q-old:k|red|0:0", "unskip:q-old:k|red|0:0"],
       "the unskip follows the tick off the record",
+    );
+    /* Read through the view the Overview paints from, so this is the shipping rule
+       and not a re-derivation of it. The pair below is what makes the check mean
+       something: an unpaired skip still counts, so the zero is the cancellation. */
+    assert.equal(
+      buildInventoryView({ inventory: body.inventory }, {}, {}).overview.notDeducted,
+      0,
+      "the skipped tick is cancelled on the active rule, not merely absent",
+    );
+    assert.equal(
+      buildInventoryView({ inventory: { skipped: ["skip:q-old:k|red|0:0"] } }, {}, {}).overview.notDeducted,
+      1,
+      "one skip with no unskip still reads not deducted",
+    );
+  });
+
+  test(`(${when}) a tick and its untick in one refused save carry no skip at all`, async () => {
+    const body = await conflictBody({
+      dirty,
+      mine: {
+        quotes: [ticked("q-old", [], "2026-12-07T02:00:00.000Z")],
+        inventory: { skipped: ["skip:q-old:k|red|0:0", "unskip:q-old:k|red|0:0"] },
+      },
+      server: { quotes: [ticked("q-old", [], "2026-12-07T01:30:00.000Z")], inventory: { skipped: [] } },
+    });
+    assert.deepEqual(body.quotes[0].completedPrints, [], "the resend's record shows no tick");
+    assert.deepEqual(
+      body.inventory.skipped,
+      [],
+      "a piece nobody ticked in the end was not left undeducted, so the count has nothing to follow",
     );
   });
 
