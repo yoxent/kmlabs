@@ -35,6 +35,7 @@ import { colorwaySetsFor, findColorwayColor, lineColorFor } from "../lib/domain-
 import { findCatalogProduct } from "../lib/domain-products.mjs";
 import { stockPiecesForLine } from "../lib/view-production.mjs";
 import { piecesForKeys } from "../lib/domain-inventory.mjs";
+import { ledgerDisagreements } from "../lib/domain-production-prints.mjs";
 
 const COPY = "test-data/shop-copy.json";
 const haveCopy = existsSync(COPY);
@@ -267,7 +268,12 @@ function loadCopy() {
   const raw = JSON.parse(readFileSyncUtf8(COPY));
   const state = raw.payload || raw;
   const filaments = filamentsFromInputs(state.inputs || {});
-  return { quotes: state.quotes || [], products: state.products || [], filaments };
+  return {
+    quotes: state.quotes || [],
+    products: state.products || [],
+    filaments,
+    inventory: state.inventory || { warnGrams: 250, movements: [], skipped: [] },
+  };
 }
 import { readFileSync } from "node:fs";
 function readFileSyncUtf8(path) {
@@ -359,5 +365,156 @@ test(
     assert.ok(resolvedLines > 0, "at least one real line resolves end to end, or this proves nothing");
     assert.deepEqual(mismatches, [], "grams handed out must equal the independent recount");
     assert.ok(onCatalog > 0, "the copy has catalog lines to reconcile");
+  },
+);
+
+/* ---------- the ledger audit ----------
+   `ledgerDisagreements` is the read-only cross-check for the paths no save gate
+   covers (the public order form, an old blob, a save path added later). These run it
+   on synthetic states where each outcome is known, then over the copy: a sweep whose
+   reach grows with real use, with a control that proves it can still fail. */
+
+const AUDIT_A = ["line1", "way1", "Case", "#111111", "Black", "fA", ""].join(SEP);
+const AUDIT_B = ["line1", "way1", "Lid", "#111111", "Black", "fA", ""].join(SEP);
+
+function ledgerMove(id, kind, quoteId, printKey, deltaGrams) {
+  return {
+    id,
+    kind,
+    quoteId,
+    printKey,
+    materialId: "fA",
+    colorId: "c1",
+    materialName: "PLA+",
+    colorName: "Black",
+    hex: "#111111",
+    deltaGrams,
+    role: "kmlabs",
+    at: "2026-12-07T01:00:00.000Z",
+  };
+}
+
+const consumeOf = (quoteId, key, grams = -30) =>
+  ledgerMove("consume:" + quoteId + ":" + key + ":0", "consume", quoteId, key, grams);
+const reverseOf = (quoteId, key, grams = 30) =>
+  ledgerMove("reverse:" + quoteId + ":" + key + ":0", "reverse", quoteId, key, grams);
+const inventoryOf = (moves, skipped) => ({ warnGrams: 250, movements: moves || [], skipped: skipped || [] });
+const auditQuote = (id, prints) => ({ id, number: id, buyer: "Ana", lines: [], completedPrints: prints || [] });
+
+test("ledger audit: a tick and its consume agree", () => {
+  const audit = ledgerDisagreements([auditQuote("q1", [AUDIT_A])], inventoryOf([consumeOf("q1", AUDIT_A)]));
+  assert.deepEqual(audit, { consumedWithoutTick: [], reversedWithoutConsume: [] });
+});
+
+test("ledger audit: a consume the record does not tick is a fault", () => {
+  const live = ledgerDisagreements([auditQuote("q1", [])], inventoryOf([consumeOf("q1", AUDIT_A)]));
+  assert.deepEqual(
+    live.consumedWithoutTick.map((r) => [r.quoteId, r.printKey, r.number]),
+    [["q1", AUDIT_A, "q1"]],
+    "weight taken with nothing on the record to explain it",
+  );
+  assert.deepEqual(live.reversedWithoutConsume, []);
+});
+
+test("ledger audit: a reverse with no consume is a fault, and a matched pair nets away", () => {
+  const orphan = ledgerDisagreements([auditQuote("q1", [])], inventoryOf([reverseOf("q1", AUDIT_A)]));
+  assert.deepEqual(
+    orphan.reversedWithoutConsume.map((r) => [r.quoteId, r.printKey, r.number]),
+    [["q1", AUDIT_A, "q1"]],
+    "weight given back that was never taken",
+  );
+  assert.deepEqual(orphan.consumedWithoutTick, []);
+
+  const pair = ledgerDisagreements(
+    [auditQuote("q1", [])],
+    inventoryOf([consumeOf("q1", AUDIT_A), reverseOf("q1", AUDIT_A)]),
+  );
+  assert.deepEqual(pair.consumedWithoutTick, [], "a reverse gives the weight back, so none is off the shelf");
+  assert.deepEqual(pair.reversedWithoutConsume, [], "the consume it reverses is on the ledger too");
+
+  const reticked = ledgerDisagreements(
+    [auditQuote("q1", [AUDIT_A])],
+    inventoryOf([
+      consumeOf("q1", AUDIT_A),
+      reverseOf("q1", AUDIT_A),
+      ledgerMove("consume:q1:" + AUDIT_A + ":1", "consume", "q1", AUDIT_A, -30),
+    ]),
+  );
+  assert.deepEqual(reticked, { consumedWithoutTick: [], reversedWithoutConsume: [] }, "untick then re-tick nets one consume");
+});
+
+test("ledger audit: a deleted order and the record side are not checked", () => {
+  const deleted = ledgerDisagreements([], inventoryOf([consumeOf("q-gone", AUDIT_A), reverseOf("q-gone", AUDIT_B)]));
+  assert.deepEqual(deleted.consumedWithoutTick, [], "no record left to contradict");
+  assert.deepEqual(deleted.reversedWithoutConsume, [], "and no record left to be owed weight");
+
+  /* A ticked order does not excuse a consume on another key of it. */
+  const otherKey = ledgerDisagreements(
+    [auditQuote("q2", [AUDIT_B])],
+    inventoryOf([consumeOf("q2", AUDIT_A)]),
+  );
+  assert.deepEqual(
+    otherKey.consumedWithoutTick.map((r) => r.printKey),
+    [AUDIT_A],
+    "the audit pairs per key, not per order",
+  );
+
+  /* G6: an order ticked before Inventory shipped has no ledger trace, and a tick carries
+     no time of its own, so a silent tick is not evidence of anything. */
+  const before = ledgerDisagreements([auditQuote("q2", [AUDIT_B])], inventoryOf([]));
+  assert.deepEqual(before, { consumedWithoutTick: [], reversedWithoutConsume: [] }, "no consume, so nothing is off the shelf");
+});
+
+test("ledger audit: reading the record and the ledger changes neither", () => {
+  const quotes = [auditQuote("q1", [AUDIT_A]), auditQuote("q2", [])];
+  const inventory = inventoryOf([consumeOf("q1", AUDIT_A), consumeOf("q2", AUDIT_B)], ["skip:q2:" + AUDIT_B + ":0"]);
+  const quotesBefore = JSON.stringify(quotes);
+  const inventoryBefore = JSON.stringify(inventory);
+  ledgerDisagreements(quotes, inventory);
+  assert.equal(JSON.stringify(quotes), quotesBefore);
+  assert.equal(JSON.stringify(inventory), inventoryBefore);
+});
+
+test(
+  "ledger audit over the shop copy: no weight is off the shelf without a tick",
+  { skip: haveCopy ? false : "test-data/shop-copy.json is absent (gitignored); run npm run db:copy" },
+  () => {
+    const { quotes, inventory } = loadCopy();
+    const audit = ledgerDisagreements(quotes, inventory);
+    const ticks = quotes.reduce((n, q) => n + (Array.isArray(q.completedPrints) ? q.completedPrints.length : 0), 0);
+    console.log(
+      "ledger audit over copy: " + quotes.length + " quotes, " + ticks + " ticked keys, " +
+        (inventory.movements || []).length + " movements, " + (inventory.skipped || []).length +
+        " skip entries; consumes without a tick: " + audit.consumedWithoutTick.length,
+    );
+    assert.deepEqual(audit.consumedWithoutTick, [], "no weight taken that the record does not tick");
+
+    /* The control: the copy has no ledger of its own yet, so the sweep has nothing to
+       catch. Take a real order, strip a real ticked key from the record and write that
+       key's consume: the sweep must name the order and the piece. */
+    const seeded = quotes.find((q) => Array.isArray(q.completedPrints) && q.completedPrints.length > 0);
+    if (!seeded) {
+      console.log("ledger audit control skipped: no order in the copy ticks a piece");
+      return;
+    }
+    const key = seeded.completedPrints[0];
+    const stripped = quotes.map((q) =>
+      q === seeded ? Object.assign({}, q, { completedPrints: q.completedPrints.filter((k) => k !== key) }) : q,
+    );
+    const flagged = ledgerDisagreements(stripped, inventoryOf([consumeOf(seeded.id, key)])).consumedWithoutTick;
+    assert.deepEqual(
+      flagged.map((r) => [r.quoteId, r.printKey, r.number]),
+      [[seeded.id, key, seeded.number || ""]],
+      "an order whose record drops a ticked piece while the ledger keeps its consume must be named",
+    );
+
+    /* The other rule's control, on the same real key: weight given back that the ledger
+       never took. */
+    const orphaned = ledgerDisagreements(quotes, inventoryOf([reverseOf(seeded.id, key)])).reversedWithoutConsume;
+    assert.deepEqual(
+      orphaned.map((r) => [r.quoteId, r.printKey, r.number]),
+      [[seeded.id, key, seeded.number || ""]],
+      "a reverse with no consume behind it must be named",
+    );
   },
 );
