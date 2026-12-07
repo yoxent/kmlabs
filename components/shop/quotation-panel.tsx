@@ -266,13 +266,13 @@ const shopThTd =
 /** Tooltip on a color button whose material has no color left in stock. */
 const NONE_IN_STOCK_HINT =
   "Every color for this material is marked out of stock in Materials, so there is nothing to pick. Saving is not blocked.";
-const cardHeadClass =
+export const cardHeadClass =
   "m-0 text-sm font-[650] tracking-[.02em] uppercase text-muted-foreground";
 /** Field label, one size everywhere. `.field label` sets `--text-sm` at weight
  *  500; pass this instead of mixing label sizes per card. Dense panels that
  *  deliberately go smaller (quote lines, product extras) are handled by the
  *  utilities-layer overrides in `styles/shadcn.css`, not here. */
-const fieldLabelClass = "mb-1 block text-sm font-medium text-muted-foreground";
+export const fieldLabelClass = "mb-1 block text-sm font-medium text-muted-foreground";
 
 function MoneyField({
   children,

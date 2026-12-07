@@ -37,6 +37,8 @@ test("the e2e server is its own copy on its own port", async () => {
   /* A port of its own, so a copy someone is already using is not disturbed and
      the suite cannot attach to the wrong server. */
   assert.match(code, /KMLABS_E2E_PORT|3998/);
+  /* Concurrent sessions each need a directory of their own, not just a port. */
+  assert.match(code, /KMLABS_E2E_DIR/, "the copy directory is overridable per run");
   assert.doesNotMatch(code, /--port\s+3999/, "3999 is the port a person uses by hand");
 });
 

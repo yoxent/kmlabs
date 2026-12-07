@@ -29,6 +29,8 @@ type StatusNode = {
   value: string;
   options: string[];
   scope?: string;
+  /* A completed order is closed; absent on a snapshot from an older blob. */
+  disabled?: boolean;
 };
 
 type CheckNode = {
@@ -38,6 +40,7 @@ type CheckNode = {
   checked: boolean;
   partial: boolean;
   label: string;
+  disabled?: boolean;
 };
 
 type SetDateNode = {
@@ -229,11 +232,13 @@ function PartialCheck({
   checked,
   partial,
   label,
+  disabled,
   onChange,
 }: {
   checked: boolean;
   partial: boolean;
   label: string;
+  disabled?: boolean;
   onChange: (next: boolean) => void;
 }) {
   const ref = React.useRef<HTMLInputElement>(null);
@@ -247,6 +252,8 @@ function PartialCheck({
         type="checkbox"
         className="size-4 accent-primary"
         checked={checked}
+        disabled={!!disabled}
+        title={disabled ? "Completed orders cannot be changed" : undefined}
         aria-label={label || "Mark print complete"}
         onChange={(e) => onChange(e.target.checked)}
       />
@@ -301,6 +308,8 @@ function StatusSelect({ node }: { node: StatusNode }) {
         className="h-8 max-w-full rounded-lg border border-input bg-input/30 px-2 text-sm"
         aria-label="Production status"
         value={node.value}
+        disabled={!!node.disabled}
+        title={node.disabled ? "Completed orders cannot be changed" : undefined}
         onChange={(e) => production?.setProdStatus(node.quoteId, e.target.value)}
       >
         {(node.options || []).map((opt) => (
@@ -506,6 +515,7 @@ function ProdNodeView({ node }: { node: ProdNode }) {
         checked={!!check.checked}
         partial={!!check.partial}
         label={check.label || ""}
+        disabled={!!check.disabled}
         onChange={(next) =>
           production?.setPrints(check.printKeys || [], check.ownerIds || [], next)
         }

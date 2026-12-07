@@ -123,6 +123,15 @@ export async function expectProductionSection(page) {
   await expect(page.getByRole("searchbox", { name: "Search production orders" })).toBeVisible();
 }
 
+/** Inventory is nested like the Calculator: `/inventory` (Overview) and `/inventory/history`. */
+export async function expectInventorySection(page, view = "overview") {
+  const history = view === "history";
+  await expect(page.locator("body")).toHaveAttribute("data-tab", "inventory");
+  await expect.poll(() => new URL(page.url()).pathname).toBe(history ? "/inventory/history" : "/inventory");
+  await expect(page.locator("html")).toHaveAttribute("data-inventory-react", "1");
+  await expect(page.locator(history ? "[data-inventory-history-panel]" : "[data-inventory-panel]")).toBeVisible();
+}
+
 /* Open a tab and wait for the figure on it to be real. An empty record shows
    ₱0.00 for a long time, and treating that as "loaded" is how a measurement
    reports zeros as geometry. */

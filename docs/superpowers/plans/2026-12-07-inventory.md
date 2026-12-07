@@ -1,181 +1,141 @@
 # Inventory (weight on hand) Implementation Plan
 
-> **Status:** plan only. No code. D1, D2, D3 and D12 answered by the owner 2026-12-07 (below). Nothing blocks a go.
+> **Status:** built, Tasks 0–6 done 2026-12-07 on `feat/inventory` (`npm run verify` green, 1312 tests; `e2e/inventory.spec.mjs` green on the owner's e2e copy); not merged. All owner questions settled, including that the "not deducted" count clears only by unticking (audit trail, no Dismiss, no auto-clear). D1–D3, D12, `Done` dropdown and `isTest` quotes are settled. Revision 5 (gap-check) folded in 2026-12-07; the Task 0 reconcile figure is to be re-proven by Task 1's committed test.
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans or subagent-driven-development. Steps use `- [ ]`.
 
-**Goal:** A new `Inventory` shop section: grams on hand per spool color, deducted when a Production print piece is ticked, restored when it is unticked, with receive and count (Adjust) and one shop-wide low-weight threshold.
+**Goal:** A new nested `Inventory` shop section (`Overview` at `/inventory`, `History` at `/inventory/history`): integer grams on hand per tracked spool color, deducted when Production pieces are ticked (or marked `Done`), restored from the active deduction when unticked, with Receive, Adjust (count), and one shop-wide low-weight threshold.
 
-**Spec:** `docs/superpowers/specs/2026-12-06-inventory-design.md` (owner decisions 1-5 stay as written).
-**Counterpart project:** `E:\Projects\Web\orbynadmin`, shape only (`src/app/(app)/inventory/page.tsx`). No mock `@/data`, no toast-only Import/Export, no id-hash reorder point.
+**Spec:** `docs/superpowers/specs/2026-12-06-inventory-design.md` (Revision 5).
+**Counterpart project:** `E:\Projects\Web\orbynadmin`, shape only (`src/app/(app)/inventory/page.tsx`, `src/app/(app)/activity/page.tsx`, `src/config/nav.ts`). No mock `@/data`, no toast-only Import/Export, no id-hash reorder point.
 **Branch / worktree:** `feat/inventory`, `e:\Projects\Web\kmlabs-inventory`. Never `.env.local`; verify on `pg:dev` / the e2e copy. Do not push `main`.
 
-## 1. What reading the code settled (the spec's "to confirm in the build")
+## 1. Settled findings (code audit + Task 0 runtime probes, 2026-12-07)
 
-| # | Spec item | Finding | Where |
+| # | Item | Verified finding | Where |
 |---|---|---|---|
-| F1 | Requirement join | A Production piece's part key **is** the requirement id: the blob's `lineColorParts` sets `key: req.id \|\| part.id \|\| "p"+i`. Grams = `materialRequirementsFor(product).find(r => r.id === partKey).grams`. Legacy products (no explicit list) get ids from `materialRequirementsFor`, so the same lookup works. | `webapp/index.html` ~11465, `lib/shop-model.mjs` 940 |
-| F2 | `colorId` on line-level colors | Yes. `setLineColor` writes `{ part, materialId, colorId, name, hex }`, colorway colors keep `colorId` (`normalizeColorwayColors`), and a public order writes `colorId: chosen.id`. Only the **piece builder drops it**: `one()` returns `hex` and `name` only. | `lib/domain-colorways.mjs` 224-234, `lib/shop-model.mjs` 308, `lib/public-order.mjs` 234, `lib/view-production.mjs` 154 |
-| F3 | Print-text pieces | No extra grams exist anywhere: `pieceCost` sums requirements only. A text piece deducts its part's grams, nothing more. | `lib/shop-model.mjs` 2065 |
-| F4 | "This batch" grams | A `per_batch` requirement is the slicer total for the run. Production already turns a per-batch figure into a per-piece one with `productionPieceShare(product)` (successful pieces, else planned) for **minutes**. Grams use the same helper: per-piece grams = `per_unit ? g : g / productionPieceShare(product)`. | `lib/shop-model.mjs` 4219, `view-production.mjs` 141 |
-| F5 | Piece keys must not change | `piecePrintKey` joins `lineId, wayId, part, hex, color name, materialId, text`. Adding `colorId` to the key would change every stored `completedPrints` key and un-tick finished work. **`colorId` and `partKey` go on the piece, not into the key.** | `lib/view-production.mjs` 204 |
-| F6 | Duplicate keys | `linePrintKeys` dedupes pieces that share a key (two parts with the same label, color, material). One tick, so the resolver must **sum grams over every piece that shares the key**, or the second part is never deducted. | `lib/view-production.mjs` 217 |
-| F7 | One caller | `applyProductionPrints(state, { checked, today, owners })` is called only from the blob's `setProductionPrints` (~15916), which already computes each owner's `allKeys` and `minutes`. It receives keys only, never grams. | `webapp/index.html` 15916-15940 |
-| F8 | No-parts fallback | A line with no product parts (deleted product, custom) yields pieces with `materialId` only: no color, no grams. Those can never be matched (spec G2). | `lib/view-production.mjs` 188 |
-| F9 | A conflict replaces a tick | On a 409 the page adopts the server copy; only quotes the server lacks are re-pushed, and only `products`, `inputs` and `current` are re-imposed when dirty. So a tick on a saved record is dropped by adoption. If movements live in the same `state`, they are dropped **by the same adoption**, so tick and movement fall together. Read, not yet run: step 0 probes it. | `lib/sync.mjs` sendState |
-| F10 | Completed quotes | `mergeQuoteRecords` re-imposes a completed quote's stored ticks. A global movement list would **keep** a reverse movement the quote record then refuses: stock restored, tick still there. Needs a rule (D6). | spec section 2, `lib/shop-model.mjs` `mergeQuoteRecords` |
+| F1 | Requirement join | Piece `partKey` is `req.id \|\| part.id \|\| "p"+i`. Reconcile probe across all `19` quotes / `80` lines in `test-data/shop-copy.json`: `missingReqIds: 0` and `0` mismatches with a `brokenMultiplier = 2` control catching `77 / 80`. **Not trusted yet:** that probe quoted `75` catalog lines; a 2026-12-07 re-count gives `18` real quotes / `76` lines (`73` catalog + `3` deleted-product) plus test quote `KT00001` (`4` lines). Task 1 re-proves it as a committed test. | `webapp/index.html` ~11465, `lib/shop-model.mjs` 940 |
+| F2 | `colorId` on pieces | Stored on line colors, colorway colors, and public orders; `199` pieces in `shop-copy.json` matched by `colorId`, `0` needed hex fallback, `1` pre-guard piece had no color. `one()` in `lib/view-production.mjs` adds `partKey` and `colorId`. | `lib/domain-colorways.mjs` 224, `lib/view-production.mjs` 154 |
+| F3 | Print-text pieces | No extra grams beyond the part requirement (`pieceCost` sums requirements only). | `lib/shop-model.mjs` 2065 |
+| F4 | `per_batch` grams | `measurementBasis(req) === "per_batch"` divides `req.grams` by `productionPieceShare(product)` before multiplying by `piece.qty` (rounded to integer grams at movement creation). | `lib/shop-model.mjs` 4219 |
+| F5 | Print keys unchanged | `piecePrintKey` stays `[lineId, wayId, part, hex, colorName, materialId \|\| "unlisted", text].join("\u001f")`. `partKey` and `colorId` stay off the key so finished work never unticks. | `lib/view-production.mjs` 204 |
+| F6 | Duplicate keys & rounding | `piecesForKeys` sums unrounded grams across every piece matching a `printKey`, then rounds **once per key** (`Math.round`); a `0 g` result writes no movement and no `skip`. Key lookups already exist at `linePrintKeys` / `colorSetPrintKeys` in `lib/view-production.mjs` (217, 525). | `lib/view-production.mjs` 217 |
+| F12 | Three piece builders | `lib/view-production.mjs` `one()`, the blob's `lineColorPieces` (~14942) / `piecePrintKey` (~15874), and `lib/view-calendar.mjs`'s own `piecePrintKey` (~102). The tick, `Done` and `saveQuote` paths run on the blob's builder. These names are **private in all three and must stay unexported**: the blob already declares them and prebuild auto-imports exports by exact name. | `webapp/index.html`, `lib/view-production.mjs`, `lib/view-calendar.mjs` |
+| F13 | Hand-wired prebuild | `PREBUILD_MODULES` is not enough: `buildApp` in `scripts/prebuild.mjs` needs a source read, a hash, a `moduleImportBlock`, `rewriteShopModelImport` plus `?v=` rewrites and `process.exit(1)` guards for each sibling import, and a `writeFile("public/…")`. `tests/client-modules.test.mjs` pins each module (access + import regex). | `scripts/prebuild.mjs` ~290–500, `tests/client-modules.test.mjs` 80–260 |
+| F14 | Pinned section lists | `tests/section-path.test.mjs:16-19` pins the exact `SHOP_SECTIONS` list; `tests/soft-c-shell.test.mjs:80-87` requires each id in `shop-nav.ts`. Both change with the new section. | `tests/` |
+| F7 | Tick & `Done` entry points | Direct ticks go through `setProductionPrints` → `applyProductionPrints`. Choosing `Done` in Production (`setProductionStatus`) or Quotation (`quotationSetStatus` → committed in `saveQuote`) calls `completeAllPrints`; per owner decision (2026-12-07), newly-ticked keys on `Done` deduct through the same movement builder (`saveQuote` diffs `completedPrints` against the stored record so uncommitted Quotation drafts never write movements). | `webapp/index.html` 6808, 14270, 15851, 15916 |
+| F8 | Deleted products & untracked colors | `3` lines in `shop-copy.json` have deleted products (`no parts`). Ticking an unmatchable or untracked piece writes no movement and records deterministic `skip:{quoteId}:{printKey}:{n}` (paired with `unskip:…:{n}` on untick) in `state.inventory.skipped`, so pre-go-live `completedPrints` keep `notDeducted === 0` on day one (G6). | `lib/view-production.mjs` 188 |
+| F9 | `409` conflict behavior | Verified on `createSync.sendState` (`dirty: false` and `dirty: true`): saved-quote ticks and `consume`/`reverse`/`skipped` drop together on `adoptServerState`. Standalone `receive`/`adjust` movements have no quote tick coupled to them and are re-carried by `id` union on `409` retry in `lib/sync.mjs`. | `lib/sync.mjs` 763–828 |
+| F10 | Completed & test quotes | Probe on `KM00018` confirmed `productionView` rendered an enabled checkbox and `applyProductionPrints` mutated `completedPrints` before `mergeQuoteRecords` reverted it (`driftIfMovementWritten: true`). Refuse `quoteIsCompleted(q)` in `applyProductionPrints` / `setProductionStatus` and disable completed-order checkboxes + status select in `view-production.mjs` / `production-panel.tsx`. Skip `q.isTest === true` (`KT` codes) from writing inventory movements or `skipped` entries (owner decision, 2026-12-07). | `lib/domain-production-prints.mjs`, `lib/view-production.mjs` |
+| F11 | G1 + G3 + G6 on untick | `reverseMovements` only emits when `priorConsumes > priorReverses` for `(quoteId, printKey)`, negating the active `consume`'s stored `deltaGrams` and `(materialId, colorId)`. Unticking pre-go-live work (`priorConsumes === 0`) writes nothing; unticking after a product gram edit restores the exact grams originally deducted. **`consumeMovements` is the mirror:** it emits only when no consume is active (`consumes <= reverses`), so a stale tab that erased a tick cannot cause a second deduction on re-tick (same rule for `skip`/`unskip`). | `lib/domain-inventory.mjs` |
 
-## 2. Decisions to settle (recommendation, Orbyn counterpart, shipped kmlabs pattern)
+## 2. Settled design decisions
 
-D1-D3 and D12 change what the owner sees or what the spec says, and **all four are answered**. D4-D11 are engineering and carry my recommendation unless you object.
-
-### D1. What is a row? (changes the spec's `items` list) — **ANSWERED: tracked rows**
-- **Owner's words:** "our inventory is mostly composed of filaments, categorized by material (ex. PLA, PLA+), a color, and a weight, maybe add origin or brand (ex. polymaker, makerlab, bambulab etc)." So the table's columns are **Material** (the library spool's name), **Color** and **Weight** (grams on hand). Brand was asked for and then deferred (D12).
-- **Checked on the e2e copy:** the library has 8 spools (PLA, PLA+, PLA Matte, PLA Silk, PETG, ...) and **only PLA has colors (16)**; the other 7 have none. So a row can only exist for a color already in Materials: to track PLA+ the owner adds its colors in Materials first. Inventory never creates a library color. The receive dialog says so when a spool has none.
-- **Options considered:** (a) one row per library color, always (a derived list); (b) a row exists once the owner has received or counted it ("tracked"); (c) the spec's stored `items` list, with tombstones.
-- **Chosen: (b).** Rows = spool colors that have a `receive` or `adjust` movement. No stored `items`, no tombstones, no item merge. Receive's dialog picks from every library color (so nothing is hidden); a color the owner never counted never shows.
-  - Against (a): the library has 8 spools and 16 PLA colors alone. Every untracked color reads `Out`, so the tiles say "Out: 90" and the warning means nothing.
-  - Against (c): a second stored list to merge and tombstone for a fact the movements already hold; it is the thing G5 says to avoid.
-- **Consequence:** a tick on a color nobody tracks writes **no movement** (the same "not deducted" count as G2, label changed to "pieces not deducted"), instead of driving a row negative. A color deleted from Materials after it was counted stays as a muted `Removed color` row (label and hex come from the movement).
-- **Orbyn:** rows pre-exist (every SKU is in `initialRows`), and **Add stock** picks any row from a `Select` of all SKUs. So Orbyn's receive-from-a-full-list matches (b)'s dialog; Orbyn has nothing for "untracked".
-- **Shipped pattern:** Materials lists the library; Production's "unlisted" fallback already treats an unmatchable piece as a no-op.
-
-### D2. Units on the screen — **ANSWERED: grams**
-- **Options considered:** grams everywhere; kg for spools (like the Materials net-mass field); grams stored, kg display above 1000.
-- **Chosen: grams everywhere**, integer, thousands separator (`1,000 g`). The threshold is a gram value (owner decision 5: 250 g), consumption is tens of grams, and a count is a scale reading. One unit means no "is that 0.25 or 250?" Materials' kg entry is for the spool's net mass, a different number.
-- **Orbyn:** units are bare counts (`stock.toLocaleString()`), with "units" only in the Adjust preview text.
-
-### D3. Movement history — **ANSWERED: a separate submenu, "Inventory History"**
-- **Owner's words:** "do A but this is a separate submenu like Inventory History or something, where all the nitty gritty will be displayed. Inventory submenu will only display high level overview."
-- **So:** `Inventory` becomes a nested sidebar parent with two children, **Overview** (`/inventory`: tiles, the weight table, Receive, Adjust, the threshold) and **History** (`/inventory/history`: every movement). The overview shows no per-movement detail at all, and carries no history dialog.
-- **History page:** a table of every movement, newest first, grouped under day headings: when, spool (material + color), kind (`Receive` / `Count` / `Used` / `Restored`), the grams as a signed figure, the order it came from (buyer and quote number, read from the quote while it exists, else the stored `label`), and who (role). Filters: search, spool, kind, date range. Read-only, no write path, so it adds no merge risk; the movement already stores quote, time, role and label.
-- **Shape to copy, not invent:** the nested parent is the **Calculator nest** (`CALCULATOR_NAV_CHILDREN`, `app/(shop)/calculator/[[...kind]]/page.tsx`, `calculatorKindFromPathname` / `sectionFromPathname` in `lib/section-path.mjs`, client path state like `calculatorKind`), minus the role gate (both roles see both children).
-- **Orbyn:** two counterparts. (1) `config/nav.ts` nests entries under a parent with `items: [{ title, url }]` (Products: All Products / Storefront / Add Product), which is the sidebar shape. (2) `activity/page.tsx` is the history feed: events grouped today / yesterday / this week, a coloured category dot, icon, actor, target, relative time, plus a search box. Copy the day grouping, the dot (one tone per kind) and the search; not the mock events. Orbyn's inventory page itself has no history.
-- **Why a table, not Orbyn's card feed:** the owner asked for "the nitty gritty", which means scanning and filtering many rows by spool and kind; a feed of sentences does not filter well.
-
-### D4. Where the tick gets grams
-- **Options:** (a) `applyProductionPrints` resolves pieces itself; (b) the blob resolves and passes data in; (c) a second `applyInventory...` call beside it.
-- **Recommendation: (b), data not callbacks.** `setProductionPrints` already builds each owner; it also builds `owner.pieces = piecesForKeys(quote, keys, deps)` (pure, in `lib/domain-inventory.mjs`, deps are the existing `lineColorParts` / `findProduct`). `applyProductionPrints` then appends movements for the keys it actually adds or removes, in the same function that changes `completedPrints`, so there is one entry point and the two cannot drift on a device (spec section 4).
-  - Against (a): `domain-production-prints.mjs` has no product or color access today and should stay flat and injectable.
-  - Against (c): two calls that must stay paired is the drift the spec rules out.
-- **Orbyn:** none (no consumption). The shape to borrow is `setStock(id, next)`: one mutator every UI path goes through.
-
-### D5. Piece to spool match
-- **Recommendation:** `colorId` first (carried on the piece, F2/F5), `materialId` + `hex` second (old quotes saved before `colorId`), else unmatched. Renaming or recoloring a library color later must not unmatch it.
-- **Orbyn:** none; SKU id is the only key.
-
-### D6. Completed orders
-- **Options:** (a) apply the hook to every quote; (b) skip movements for a completed quote; (c) make Production refuse ticking a completed order.
-- **Recommendation: (b) now, probe (c) in step 0.** A completed order's ticks are frozen server-side, so its reverse movement must not exist. First prove what a tick on a completed order does today (the Delivered fixture exists, `e2e/delivered-status-correction.spec.mjs`); if Production already refuses, (b) is a guard that never fires and says so in a test.
-- **Orbyn:** none.
-
-### D7. Where movements live, and what a 409 does to them
-- **Recommendation:** movements stay in `state.inventory.movements` (spec). The 409 retry does **not** re-impose them (unlike `keepUnreadLibraryRows` for the library): adoption drops the tick and its movement together (F9), and the user sees the tick revert and re-ticks. Server merge is a union by `id`, so a behind page can never delete one.
-- **Test it, do not assume it:** tick, force a conflict, assert tick and movement are both present or both absent, never one.
-- **Orbyn:** none (client-only state).
-
-### D8. Status and tiles
-- **Recommendation:** mirror Orbyn's four tiles and three states, in kmlabs words: tiles `Tracked colors`, `In stock`, `Low`, `Out`; status `In stock` / `Low` (0 < g <= `warnGrams`) / `Out` (g <= 0). Same rule as Orbyn's `statusFor(stock, reorderPoint)` (`0` or less is Out, `<=` threshold is Low), with `warnGrams` shop-wide instead of Orbyn's per-row hash-derived reorder point. Tones follow the shop's `on` / `mid` / `off` vocabulary (In stock = on, Low = mid, Out = off), which is Orbyn's emerald / amber / rose in shop terms; do not paste Orbyn's classes. `statusTone` in `lib/status-tone.mjs` cannot be reused as is: it only knows order, payment and production words (`Paid`, `Done`, `Started`, ...) and returns `off` for anything else, so `Low` would read as `Out`. `inventoryStatus` returns its own tone.
-- **Orbyn:** `StatTile` (icon chip + label + value) and `statusStyles` in the inventory page. Not `components/stat-card.tsx`: that card is a trend card (`+3.2%`) and inventory has no trend.
-- **Shipped pattern:** `MetricCard` in `components/shop/orders-panel.tsx` (~759), the shop's own summary card. Check whether it can be shared before writing a fourth copy.
-
-### D9. Adjust (count) and Receive
-- **Recommendation:** Adjust sets an **absolute** weight (a scale reading) and shows the delta, like Orbyn: `-120 g · new weight 880 g`. Drop Orbyn's `-` / `+` steppers (a 1 g step is useless). Receive is a separate dialog: color `Select` (all library colors) + grams, **prefilled with that spool's `netGrams`** so one spool is one click; it creates the row (D1). It says so when the chosen spool has no library colors yet. Both are in-app Dialog/Popover, never `window.confirm` (user preference).
-- **Orbyn:** `AdjustStock` (Popover: name, number input, delta line, "Update stock") and the **Add stock** `Dialog` (product `Select` + quantity, Cancel / submit). Both map directly; only the steppers and the units change. Orbyn clamps to `>= 0` and floors to integer; keep both.
-
-### D10. Threshold field and Set
-- **Recommendation:** as the spec: text field "Low weight at (g)" + **Set** in the header actions; draft is local panel state; Set is the only write; disabled when empty, not a whole number >= 1, or equal to the saved value. Stored as `state.inventory.warnGrams`; a page with no key keeps the stored value; absent everywhere = 250.
-- **Orbyn:** no counterpart. The per-row `reorderPoint` column is the concept we replace with one value, and `PageHeader` children (the right-aligned action slot with `h-9` buttons) is where its Import / Export / Add stock sit. Put threshold + Set + **Receive** there; drop Import and Export.
-- **Shipped pattern:** each shop panel owns its header: an `h2 text-lg font-semibold tracking-tight` row inside the panel (`MaterialsPanel`, `OrdersPanel`), not a shared `PageHeader`. Do the same; the threshold, Set and Receive controls sit on that row.
-
-### D11. Section placement and nav (revised for D3)
-- **Recommendation:** nested sidebar parent **after Materials** (icon from the shop's Remix set, e.g. `RiStackLine`) with children Overview and History. Because of the child, `/inventory/history` cannot come from the dynamic `[section]` segment alone: add `app/(shop)/inventory/[[...view]]/page.tsx` the way `calculator/[[...kind]]` is done (one segment allowed, anything else `notFound()`, `overview` redirects to `/inventory`), extend `sectionFromPathname` with a `/inventory/history` case, and add `INVENTORY_NAV_CHILDREN` beside `CALCULATOR_NAV_CHILDREN`. Both roles, no role gate.
-- **Orbyn:** `config/nav.ts` puts `Inventory` (`IconPackages`) next to the catalog entries (Products / Categories); Materials is our catalog sibling, so adjacent matches that grouping. Nested parents there use `items: [{ title, url }]`.
-- **Risk:** the Calculator nest has its own deep-link clamp, soft-nav rule and tests (`calculator-access-nest`); inventory reuses the path helpers but not the role clamp. A test pins `/inventory`, `/inventory/history`, and that `/inventory/x` is not a section.
-
-### D12. Brand — **ANSWERED: removed for v1, revisit in a later version**
-- **Owner's words:** "Remove the brands for now. revisit in another version." (Asked for in the first message: "maybe add origin or brand (ex. polymaker, makerlab, bambulab etc)".)
-- **So:** no brand column, no brand box in Receive, no brand on a movement, no brand filter. The library has no brand field (spool keys: `id`, `name`, `colors`, `netGrams`, `spoolPrice`) and this plan adds none.
-- **Kept open for the later version:** the row key is `materialId` + `colorId` and does not mention brand, so adding it later does not rewrite a stored movement. The one real question to answer then is whether the shop holds the same material and color from two brands at once, because Production cannot tell which brand's spool was loaded: if yes, brand cannot be part of the row's identity without a rule for which row a ticked piece draws from.
-- **Orbyn:** the Inventory table has a **Category** column (plain text next to the SKU) and no brand; nothing to copy for v1.
+- **D1 (Tracked rows):** rows are distinct `(materialId, colorId)` pairs with at least one `receive` or `adjust` movement. No stored `items` array. Movements capture `{ materialName, colorName, hex }` as fallback if a library color/spool is later deleted (`Removed color` tag). Receive picks from library colors only (`7` of `8` spools on the copy have `0` colors; dialog tells the owner to add colors in Materials first).
+- **D2 (Units):** integer grams everywhere (`1,000 g`).
+- **D3 & D11 (Nested `Inventory`):** sidebar parent `Inventory` (`RiStackLine`) right after `Materials`, with children **Overview** (`/inventory`) and **History** (`/inventory/history`), modeled on the Calculator nest (`INVENTORY_VIEWS = ["overview", "history"]`, `/inventory/overview` redirects to `/inventory`, `/inventory/<other>` `notFound()`, client path state `inventoryViewMode`, both roles allowed).
+- **D4 (Data into tick hook):** blob builds piece descriptors via `piecesForKeys` and passes `{ role, tracked, pieces }` data into `applyProductionPrints` (no DOM or catalog callbacks inside `domain-production-prints.mjs`).
+- **D5 (Color match):** `colorId` first, `materialId` + case-insensitive `hex` fallback.
+- **D6 (Completed & test quotes):** completed quotes refused in `applyProductionPrints` and `setProductionStatus` and disabled in Production UI (predicate: the exported `quoteIsCompleted` from `shop-model.mjs`; the other copies are left alone). `isTest` quotes still tick in Production if clicked, but write no new `consume` or `skip`; an untick still writes the `reverse`/`unskip` for a movement that is already active.
+- **D7 (`409` retry):** `consume`/`reverse`/`skipped` adopt with `quotes`; unsent `receive`/`adjust` movements carry over by `id` union on `sendState` `409` retry.
+- **D8 (Tiles & status):** 4 tiles (`Tracked colors`, `In stock`, `Low`, `Out`); `Out` (`<= 0`, `tone: "off"`), `Low` (`1..warnGrams`, `tone: "mid"`), `In stock` (`> warnGrams`, `tone: "on"`). Check reuse of `OrdersPanel`'s summary card styling.
+- **D9 (Receive & Adjust):** Receive (a `Sheet`, built that way because the UI kit has no dialog or select) selects spool + library color, prefills spool `netGrams` (integer `>= 1`), explains empty-color spools. Adjust (an inline row editor, not a popover) takes absolute scale weight (integer `>= 0`, no `+/-` 1g steppers), previews signed delta (`-120 g · new weight 880 g`), writes `adjust` movement (`deltaGrams = next - current`).
+- **D10 (Threshold):** `"Low weight at (g)"` input + **Set** button in Overview header; local draft state; **Set** disabled when empty, not integer `>= 1`, or unchanged from `warnGrams`; default `250`.
+- **D12 (Brand):** out of v1.
 
 ## 3. Hold constants
 
-- `npm test` floor: **1169** (this branch, `c6a3017`). Re-derive; raise only with new coverage.
-- Every new test file is named in `package.json` `test:unit`.
-- New servable modules go in `PREBUILD_MODULES` only, then `npm run pg:sync` once if `pg:dev` is up. Exports are auto-imported by exact name: check collisions (candidates: `inventoryView`, `onHandGrams`, `piecesForKeys`, `consumeMovements`, `mergeInventory`).
-- **Both whitelists** must name `inventory` (`normalizeState` and the per-field normalizer), or the save reply drops it (the categories bug).
-- Peel typography: `cardHeadClass` / `fieldLabelClass` from `quotation-panel.tsx`. Panels never import costing or `commit`.
-- Test-first, each seen red: break the union, break the idempotent id, break the completed guard, watch each fail.
+- `npm test` baseline: **1169** passing when this plan began; **1312** now. Raise with new unit suites.
+- Every new `tests/*.test.mjs` file must be added to `package.json` `scripts["test:unit"]`.
+- Every new servable module (`lib/domain-inventory.mjs`, `lib/view-inventory.mjs`) is wired in **four** places: `PREBUILD_MODULES`; the hand-written block in `buildApp` (source read, hash, `moduleImportBlock`, `rewriteShopModelImport` and `?v=` rewrites with `process.exit(1)` guards for every sibling import, `writeFile("public/…")`); `.gitignore` (`/public/domain-inventory.mjs`, `/public/view-inventory.mjs`); and `tests/client-modules.test.mjs` (access check + import regex). Then `npm run pg:sync` if `pg:dev` is running. Collision check done 2026-12-07: none of the planned export names exist in `webapp/index.html`, `lib/`, `components/` or `app/` (a grep that did hit `quoteIsCompleted` proved the pattern works). The AGENTS.md line now names the hand-written `buildApp` block as well as `PREBUILD_MODULES` (done).
+- **Both whitelists** must name `inventory`: `normalizeState` in `webapp/index.html` and `writeState` / `AppState` in `lib/state.ts` (plus `validateState` coarse check).
+- Peel typography & layout: reuse `cardHeadClass` / `fieldLabelClass` from `quotation-panel.tsx`, `text-md` body copy, local table cell padding overrides, no `!` utility escapes, and default missing snapshot arrays so older blobs never crash a peel.
+- TDD discipline: every load-bearing check (union merge, idempotent movement id, active-consume reverse, completed-order refusal, `isTest` skip, browser flow) must be seen red before passing.
 
 ## 4. File map
 
 | File | Responsibility |
 |---|---|
-| `lib/domain-inventory.mjs` (new) | `onHandGrams`, `piecesForKeys`, `consumeMovements` / `reverseMovements` (deterministic ids), `inventoryStatus` (status + tone), `trackedRows`. Flat, no DOM. |
-| `lib/domain-production-prints.mjs` | `applyProductionPrints` appends movements for the keys it adds / removes; skips completed (D6). |
-| `lib/view-production.mjs` | `one()` also returns `partKey` and `colorId` (not in `piecePrintKey`). |
-| `lib/shop-model.mjs` | `mergeInventory` (union by id, `warnGrams` rule); `normalizeInventory`; whitelist in `normalizeState`. |
-| `lib/state.ts` | `writeState` composes `mergeInventory`. |
-| `lib/sync.mjs` | nothing for movements (D7). |
-| `lib/view-inventory.mjs` (new) | `inventoryView(state, ui)` snapshot for both pages: overview (tiles, rows, `notDeducted`) and history (day-grouped movements, filters). |
-| `components/shop/inventory-panel.tsx`, `inventory-history-panel.tsx` (new) | dumb UI; intents `receive`, `adjust`, `setWarn`, history filters. |
-| `app/(shop)/inventory/[[...view]]/page.tsx` (new) | the `/inventory/history` child, modeled on `calculator/[[...kind]]`. |
-| `components/shop/shop-shell.tsx`, `kmlabs-shop.ts`, `shop-nav.ts` (`INVENTORY_NAV_CHILDREN`), `app-sidebar.tsx`, `lib/section-path.mjs`, `webapp/index.html` (`TABS`, `setProductionPrints`, intents) | wiring. |
-| `scripts/prebuild.mjs`, `package.json` | `PREBUILD_MODULES`, `test:unit`. |
-| `docs/superpowers/specs/2026-12-06-inventory-design.md`, `AGENTS.md` | updated in the same commit as the behavior (D1 changes the spec's data model). |
+| `lib/domain-inventory.mjs` (new) | `onHandGrams`, `inventoryStatus`, `trackedInventoryRows`, `matchLibraryColor`, `piecesForKeys`, `consumeMovements`, `reverseMovements`, `receiveMovement`, `adjustMovement`, `activeSkippedCount`. Pure, flat, no DOM; imports `shop-model.mjs` only. Does **not** define `normalizeInventory`, `mergeInventory` or `DEFAULT_WARN_GRAMS`. |
+| `lib/shop-model.mjs` | Single owner of `DEFAULT_WARN_GRAMS`, `normalizeInventory`, `mergeInventory` (the server's `lib/state.ts` already imports from here; prebuild rejects `export { … }` re-exports; whether it also rejects a duplicate export name across modules is unverified, so keep every name unique anyway) and the newly exported `quoteIsCompleted` (was private at ~4181). |
+| `lib/domain-production-prints.mjs` | `applyProductionPrints` refuses completed quotes (`quoteIsCompleted`), updates `completedPrints`, and appends `consume`/`reverse` movements and `skip`/`unskip` entries in one call, following the G3 active-movement rules; `isTest` quotes get no new `consume`/`skip` but still reverse/unskip an active one. |
+| `lib/view-production.mjs` | `one()` carries `partKey` and `colorId` (not in `piecePrintKey`); `lineColorPieces` / `piecePrintKey` **stay private** (the blob declares both names); `buildCheck` and the status node carry `disabled: true` on completed orders. |
+| `lib/view-calendar.mjs` | No change; its `piecePrintKey` is covered by the builder-parity test. |
+| `components/shop/production-panel.tsx` | Respect `check.disabled`; add `disabled` to the status `<select>` (~line 301, which has none today) fed by the status node's new `disabled`. Default the field when an older blob's snapshot lacks it. |
+| `lib/state.ts` | `AppState.inventory`, `writeState` composes `mergeInventory`, `validateState` validates `inventory` shape. |
+| `lib/sync.mjs` | On `409` retry, carry unsent `receive` / `adjust` movements by `id` union while letting `consume` / `reverse` / `skipped` adopt with `quotes`. |
+| `lib/view-inventory.mjs` (new) | `buildInventoryView(state, ui, opts)` snapshot for `overview` (tiles, filtered rows, `warnGrams`, `notDeducted`, receive dialog spool/color options) and `history` (day-grouped movements newest first, spool/kind/date/search filters). |
+| `components/shop/inventory-panel.tsx` (new) | Overview peel (`[data-inventory-panel]`): threshold input + `Set`, `Receive` dialog, 4 stat tiles, `notDeducted` note, search + status filter, table, `Adjust` popover. |
+| `components/shop/inventory-history-panel.tsx` (new) | History peel (`[data-inventory-history-panel]`): search, spool / kind / date-range filters, day-grouped movement table. |
+| `lib/section-path.mjs`, `app/(shop)/inventory/[[...view]]/page.tsx` (new) | `SHOP_SECTIONS` += `"inventory"`, `INVENTORY_VIEWS = ["overview", "history"]`, `isInventoryView`, `pathForInventory`, `inventoryViewFromPathname`, `sectionFromPathname` support for `/inventory/history`; route page redirects `/inventory/overview` → `/inventory` and `notFound()` on invalid child. |
+| `components/shop/shop-nav.ts`, `app-sidebar.tsx`, `shop-shell.tsx`, `kmlabs-shop.ts`, `presentation-state.mjs`, `webapp/index.html` | `INVENTORY_NAV_CHILDREN`, `InventoryNavItem`, shell mount + `data-inventory-react`, bridge `inventory` actions & `inventoryViewMode` path state, `TABS`, `normalizeState` whitelist, `setProductionPrints` / `setProductionStatus` / `saveQuote` hooks. |
+| `scripts/prebuild.mjs`, `.gitignore`, `package.json`, `tests/client-modules.test.mjs`, `tests/section-path.test.mjs`, `tests/soft-c-shell.test.mjs` | `PREBUILD_MODULES` **and** the hand-wired `buildApp` block per new module; `.gitignore` generated `public/*.mjs` entries; `test:unit` list; `client-modules` gets the two new modules; `section-path` list gains `"inventory"`; `soft-c-shell` passes once `shop-nav.ts` has `id: "inventory"`. |
+| `e2e/inventory.spec.mjs` (new) | Isolated browser spec covering Receive, Production tick & untick, reload persistence, threshold `Set`, and `/inventory/history`. |
+| `AGENTS.md`, `docs/deferred-edit-conflicts.md`, `docs/superpowers/specs/2026-12-06-inventory-design.md` | Keep living docs and spec in sync in the same branch before final commit. |
 
 ## 5. Tasks (each: red test, see it fail, code, green, `npm test`)
 
-### Task 0: probes (read-only, no code)
-- [ ] On the e2e copy: tick then untick a piece on a **completed** order. Record whether Production refuses (D6).
-- [ ] On the e2e copy: tick a saved record's piece while a second device writes first. Record whether the tick survives the 409 (F9/D7).
-- [ ] Reconcile: for each quote in `test-data/shop-copy.json`, does the sum of `piecesForKeys` grams over all its keys equal the quote's own grams (`quoteGrams` source)? A mismatch is a resolver bug, found before any code writes movements. Prove the check can hit a known case first.
+### Task 0: probes (read-only, no code) — DONE 2026-12-07
+- [x] On the copy (`KM00018`): verified `productionView` rendered an enabled checkbox and `applyProductionPrints` mutated `completedPrints` before server `mergeQuoteRecords` reverted it (`driftIfMovementWritten: true`). Settled D6 refusal + disabled UI.
+- [x] On `createSync.sendState` (`dirty: false` and `dirty: true`): verified saved-quote ticks and `consume`/`reverse` movements drop together on `409`; caught standalone `receive`/`adjust` carry-over need.
+- [x] Reconciled `test-data/shop-copy.json` (`19` quotes, `80` lines): `×2` control caught `77/80`; real run gave `missingReqIds: 0` and `0` mismatches. The `75`-line count did not reproduce on a re-count (`73` catalog + `3` deleted on `18` real quotes), so Task 1 re-runs it as a committed test.
 
-### Task 1: pure rules
-- [ ] `piecesForKeys`: per-unit grams x piece qty; `per_batch` via `productionPieceShare` (F4); a color-set piece uses its set's qty; text piece = part grams (F3); duplicate keys summed (F6); no parts / no color / untracked color -> listed as not deducted, no grams (F8, D1).
-- [ ] Match `colorId` first, `materialId`+`hex` fallback (D5); renaming a library color still matches.
-- [ ] `consumeMovements` / `reverseMovements`: deterministic ids `consume:{quoteId}:{printKey}:{n}` (G8); re-save makes none; untick -> `reverse`; re-tick -> a new `consume`.
-- [ ] `onHandGrams`, `inventoryStatus` at exactly `warnGrams` (Low) and `0` (Out); a changed `warnGrams` applies to every row.
+### Task 1: pure inventory domain (`lib/domain-inventory.mjs` + `tests/domain-inventory.test.mjs`) — DONE 2026-12-07
+> Built: 34 tests, `npm test` 1207 passing (was 1169, +4 `e2e-copy`, +34 here). The tests were written after the module, not before, so red was proven by mutation instead: 11 deliberate breaks (idempotent consume, active-skip guard, active-consume guard on reverse, reverse grams read from the wrong place, per-piece rounding, `per_batch` not divided, no hex fallback, `<` for `<=` at the threshold, untracked pair becoming a row, adjust storing the target not the difference, consume slot not advancing) each turned the suite red, and the file was restored byte-identical. One mutation first stayed green (reverse hard-coded to 60 g, the same number the fixture used), so the G1 test now uses 45 g.
+> **Moved to Task 3:** the committed reconcile test over `test-data/shop-copy.json`. It needs the real piece builder, and `lineColorPieces` is private to `view-production.mjs` (and must stay unexported, F12); Task 3 is where that builder gains `partKey`/`colorId` and the parity test lands. The reconcile compares, per line, the sum of `piecesForKeys` grams (unrounded) with `line.qty` x sum of requirement grams (`per_batch` divided by `productionPieceShare`), so it checks the piece enumeration (colorway quantities, parts, requirements) independently of the per-piece formula. A `x2` control must go red first.
+- [x] Export `quoteIsCompleted` from `lib/shop-model.mjs` (the blob has no `quoteIsCompleted` binding; `npm test` and prebuild pass).
+- [x] Wire the module in all four places (F13): `PREBUILD_MODULES`, the `buildApp` block (source, hash, import block, `rewriteShopModelImport`, `writeFile`), `.gitignore`, `tests/client-modules.test.mjs` (prebuild text, `public/` access, `?v=` import regex, imported names, `.gitignore`). `package.json` `test:unit` lists `tests/domain-inventory.test.mjs`.
+- [x] Unit tests (`tests/domain-inventory.test.mjs`, wired into `package.json` `test:unit`):
+  - `trackedInventoryRows` & `onHandGrams`: untracked library colors excluded; `receive` or `adjust` (including `0 g` count) creates tracked row; live library rename/recolor updates label/hex; deleted library color stays as `removedColor: true` with movement fallback `materialName`/`colorName`/`hex`.
+  - `inventoryStatus`: `<= 0` → `Out` (`off`), `1..warnGrams` → `Low` (`mid`), `> warnGrams` → `In stock` (`on`); changing `warnGrams` updates every row.
+  - `matchLibraryColor`: `colorId` first, `materialId` + case-insensitive `hex` fallback; renamed/recolored library color still matches by `colorId`.
+  - `piecesForKeys`: `per_unit` × piece `qty`; `per_batch` ÷ `productionPieceShare` × piece `qty`; sum unrounded per key then round once (a case where per-piece rounding would differ); `0 g` result → no movement; colorway `qty`; print-text piece = part grams; duplicate keys summed; missing product / missing color / untracked color → returned as `unmatched` (no movement grams).
+  - `consumeMovements` & `reverseMovements` & `activeSkippedCount`: deterministic `consume:{quoteId}:{printKey}:{n}` and `reverse:{quoteId}:{printKey}:{n}`; idempotent on re-run; **`consume` with an active consume is a no-op** (stale tab erased the tick, then re-tick: stock deducted once; same for `skip`); `reverse` requires `priorConsumes > priorReverses` (pre-go-live untick G6 makes nothing) and negates the active `consume`'s stored `deltaGrams` (post-tick product edit G1 still restores exact deducted grams); re-tick increments `n`; `skip`/`unskip` counts post-go-live unmatched ticks and returns to `0` on untick.
+- [x] Implement `lib/domain-inventory.mjs`; exports: `newMovementId`, `onHandGrams`, `inventoryStatus`, `matchLibraryColor`, `trackedInventoryRows`, `piecesForKeys` (returns `{ items, unmatched, zero }`), `consumeMovements` / `reverseMovements` (take `(inventory, ctx)`, return `{ movements, skipped }` of new entries only), `receiveMovement`, `adjustMovement`, `activeSkippedCount`. `inventoryStatus` and `trackedInventoryRows` take the threshold as an argument; the `250` default and `DEFAULT_WARN_GRAMS` belong to Task 2.
 
-### Task 2: merge and normalize
-- [ ] `mergeInventory`: movements union by `id`; a stale payload without `inventory` keeps stored; two concurrent sets both survive; `warnGrams` last-write-wins, absent keeps stored.
-- [ ] G4: a stale `completedPrints` list from a behind page leaves on-hand unchanged.
-- [ ] `inventory` named in both whitelists; a save round-trips it.
+### Task 2: normalize, merge, server writeState & 409 sync (`lib/shop-model.mjs`, `lib/state.ts`, `lib/sync.mjs`)
+**Done** (`npm test` 1235 passing; 14 mutations of the merge, carry, sync and whitelist code each seen red, files restored). Added `DEFAULT_WARN_GRAMS`, `normalizeInventory`, `mergeInventory`, `carryUnsentInventory` to `lib/shop-model.mjs`; `writeState` composes `merged.inventory`, `validateState` shape-checks it; the 409 branch carries unsent stock work (Receive/Adjust always, consume/reverse/skip only with a quote the page re-adds itself, not gated on `dirty`); blob `normalizeState` and the seeded state name the key. Tests: `tests/inventory-merge.test.mjs`, `tests/inventory-409.test.mjs`. Notes: (1) the G4 case needs no test of its own, `mergeInventory` never reads `completedPrints`, and `writeState` does not diff ticks; a consume is written only by the intent that ticked. (2) The real `writeState` round trip is pinned statically here and exercised by Task 5's browser spec. (3) Known gaps for Task 6's docs: `warnGrams` is last-write-wins; a pending threshold change can be lost on a 409; `movements` grows without bound in one JSONB row (about 3 KB per order, estimated).
+- [x] Write failing tests in `tests/inventory-merge.test.mjs` (wired into `test:unit`):
+  - `normalizeInventory`: defaults `warnGrams: 250`, `movements: []`, `skipped: []`; drops malformed entries; preserves movement fields (`id`, `materialId`, `colorId`, `materialName`, `colorName`, `hex`, `deltaGrams`, `kind`, `quoteId`, `printKey`, `label`, `role`, `at`).
+  - `mergeInventory`: movements union by `id` (order preserved, duplicates collapsed); `skipped` union by string; stale payload omitting `inventory` keeps stored `warnGrams`, `movements`, and `skipped`; `warnGrams` last-write-wins when valid integer `>= 1`, omitted keeps stored.
+  - G4 test: behind page sending older `completedPrints` leaves `onHandGrams` untouched.
+  - `validateState` & `writeState` composition: `inventory` survives save round-trip and concurrent movement union.
+  - `createSync` `409` test (`dirty: false` and `dirty: true`): saved-quote tick + `consume` movement both drop on `409`; standalone `receive` and `adjust` movements survive the `409` retry by `id` union.
+- [ ] Implement in `lib/shop-model.mjs`, `lib/state.ts`, and `lib/sync.mjs` (plus `normalizeState` whitelist in `webapp/index.html` and client whitelist test). Deliberately break movement union once to see red, restore, pass `npm test`.
 
-### Task 3: the tick hook
-- [ ] `piece()` returns `partKey` and `colorId`; assert **no existing `piecePrintKey` changes** (golden keys from the copy).
-- [ ] `applyProductionPrints` writes movements with the `completedPrints` change in one call; completed quote -> none (D6).
-- [ ] Blob `setProductionPrints` builds `owner.pieces`; paid and unpaid orders both deduct.
-- [ ] 409 test (D7): tick and movement stay together.
+### Task 3: Production tick, `Done` status, completed lock & `isTest` skip
+**Done 2026-12-07.** Deviations: the blob's piece builder was not edited in place; a shared `stockPiecesForLine` builds the pieces for the tick, `Done` and `saveQuote` paths, with a parity test against the Production board's pieces; `view-production`'s export pin was widened to match.
+- [ ] Write failing tests in `tests/domain-production-prints.test.mjs` and `tests/view-production.test.mjs`:
+  - Golden `piecePrintKey` check on sample pieces: adding `partKey` and `colorId` to `one()` changes **zero** `piecePrintKey` strings.
+  - **Reconcile over the copy** (moved here from Task 1; skip with a clear message when `test-data/shop-copy.json` is absent): per real line, the sum of `piecesForKeys` grams (unrounded) equals `line.qty` x the line's requirement grams; a `x2` control goes red first; record the true counts it prints (spec §2 says `73` catalog + `3` deleted lines on `18` real quotes). This needs the piece builder to be reachable from the test without exporting `lineColorPieces`/`piecePrintKey`; decide how when writing it (an export under a new name from `view-production.mjs`, or the same extraction the parity test uses).
+  - **Builder parity** (`tests/inventory-builder-parity.test.mjs`, in `test:unit`): extract the blob's `lineColorPieces` / `piecePrintKey` source the way `tests/derived-unit-price.test.mjs` extracts blob functions, and assert the same key set as `view-production` (and `view-calendar`'s `piecePrintKey`) on every quote in the copy plus synthetic fixtures (one-part, multi-set, print text, unlisted material). If extraction proves infeasible, stop and move the builder into one shared module instead of shipping two copies. Break the blob copy once to see it red.
+  - `applyProductionPrints`: appends `consume` on check and `reverse` on uncheck in the same call; paid and unpaid quotes both deduct; `quoteIsCompleted(q)` is refused (`ok: false`, neither `completedPrints` nor `inventory` mutates); `q.isTest === true` updates `completedPrints` as before while writing **no new** `consume` or `skipped` entries, yet an untick still reverses a movement that was already active (quote flipped to test after ticking).
+  - Stale-tab case: a tick whose `consume` is already active writes nothing; untick then reverses once; stock ends exactly once-deducted.
+  - `Done` status path: ticking remaining unchecked keys via `Done` deducts only the previously-unchecked keys (already-ticked keys are not double-deducted), and skips completed / `isTest` quotes. `saveQuote` diffs the draft's `completedPrints` against the stored record in **both** directions (newly ticked deduct, newly removed reverse); an unsaved Quotation draft writes nothing.
+  - `productionView`: completed orders emit `disabled: true` on `check` nodes and the status node; an older snapshot without the field still renders (peel defaults it).
+- [ ] Implement in `lib/domain-production-prints.mjs`, `lib/view-production.mjs`, `components/shop/production-panel.tsx` (add `disabled` to the status select), and `webapp/index.html` (`lineColorPieces` gains `partKey`/`colorId`; `setProductionPrints`, `setProductionStatus`, `saveQuote` diff for Quotation `Done`). Keep `lineColorPieces` / `piecePrintKey` unexported. Run `npm test`.
 
-### Task 4: view-model, panel, wiring
-- [ ] `inventoryView(state, ui)` returns `{ page: "overview" | "history", overview, history }` (one export, collisions): overview = tiles, rows (Material, Color, Weight; search and status filter), `notDeducted` count; history = movements newest first with day groups and the filters from D3. Overview carries no movement detail.
-- [ ] `InventoryPanel` (overview): header row with threshold + Set + Receive; four tiles; search + status `Select`; table; Adjust popover; Receive dialog. `InventoryHistoryPanel` (history): search, spool / kind / date filters, the day-grouped table. Both tolerate a snapshot from an older blob (default new arrays).
-- [ ] Nested wiring (D11): `SHOP_SECTIONS` += `"inventory"`, `INVENTORY_NAV_CHILDREN`, `app/(shop)/inventory/[[...view]]/page.tsx`, `sectionFromPathname` for `/inventory/history`, the sidebar parent, `TABS`, shell mount, bridge; `PREBUILD_MODULES`; `pg:sync`. Test: `/inventory`, `/inventory/history` resolve; `/inventory/x` does not.
-- [ ] History tests: includes every kind (receive, count, used, restored); a deleted quote's movement still lists, labelled from the stored `label`; newest first; each filter narrows; empty state.
+### Task 4: nested routes, `lib/view-inventory.mjs`, React panels & blob wiring
+**Done 2026-12-07** (`npm test` 1312 passing; 27 mutations of the route, view, blob intents and panels each seen red and restored, plus 2 of the view hook). Measured on `pg:dev` :3999 after `pg:sync`: `/inventory` and `/inventory/history` 200; `/inventory/overview` 307 to `/inventory`; `/inventory/x` and `/inventory/history/extra` 404; Overview, the Receive sheet, the nested sidebar and History all render, and nothing was written. Deviations: (1) Receive is a Sheet (the UI kit has no dialog/select), Adjust is an inline row editor. (2) A bug found in the browser: the shell mounted before `window.__kmlabsShop` existed and its one-shot effect never subscribed, so History did not mount on a cold deep link; both the shell and the sidebar now read the view through one polling hook, `components/shop/use-inventory-view.ts`, pinned in `tests/hard-c-inventory.test.mjs`.
+- [ ] Check export names in `lib/view-inventory.mjs` and `lib/section-path.mjs` for collisions with `webapp/index.html`.
+- [ ] Write failing tests first:
+  - Update the existing pinned tests first (F14): `tests/section-path.test.mjs:16-19` list gains `"inventory"`; `tests/soft-c-shell.test.mjs:80-87` needs `id: "inventory"` in `shop-nav.ts`; `tests/client-modules.test.mjs` covers `view-inventory.mjs` (see F13).
+  - `tests/section-path.test.mjs` & `tests/section-urls-routes.test.mjs`: `/inventory` → section `"inventory"`, view `"overview"`; `/inventory/history` → section `"inventory"`, view `"history"`; `/inventory/overview` redirects to `/inventory`; `/inventory/x` and `/inventory/history/extra` → `null` / `notFound()`.
+  - `tests/view-inventory.test.mjs` (wired into `test:unit`):
+    - Overview snapshot: 4 tile counts (`Tracked colors`, `In stock`, `Low`, `Out`), formatted gram labels (`1,000 g`), status & search filtering, `notDeducted` count, `Removed color` badge fallback, Receive dialog spool/color options (including spools with `0` colors flagged clearly and `netGrams` prefill).
+    - History snapshot: movements newest-first grouped under day headings, all 4 kinds (`Receive`, `Count`, `Used`, `Restored`) with signed gram labels (`+1,000 g`, `-32 g`, `0 g`), live quote number + buyer fallback to stored `movement.label` when quote is deleted (G9), search + spool + kind + date-range filters, empty states.
+- [ ] Implement `lib/section-path.mjs`, `app/(shop)/inventory/[[...view]]/page.tsx`, `lib/view-inventory.mjs` (`buildInventoryView`; wired in all four places, F13), `lib/presentation-state.mjs`, `components/shop/inventory-panel.tsx`, `components/shop/inventory-history-panel.tsx`, `components/shop/shop-nav.ts`, `components/shop/app-sidebar.tsx`, `components/shop/shop-shell.tsx`, `components/shop/kmlabs-shop.ts`, and `webapp/index.html` (`TABS` after `materials`, `inventoryViewMode` path sync, `inventory` bridge intents `receive`, `adjust`, `setWarnGrams`, overview/history filter setters).
+- [ ] Add `tests/hard-c-inventory.test.mjs` (wired into `test:unit`) pinning shell mount, older-blob snapshot resilience, and bridge wiring. Run `npm test`.
 
-### Task 5: browser proof (`e2e/inventory.spec.mjs`, own port)
-- [ ] Receive a color, tick a color set in Production, see the on-hand drop by the piece grams, reload, still there; untick, restored; Set the threshold and see status flip. Open Inventory > History and see the `Used` then `Restored` rows for that order. Broken deliberately once to watch it fail.
-- [ ] Add to `e2e:*` notes in `AGENTS.md`; not in `npm test`.
+### Task 5: browser proof (`e2e/inventory.spec.mjs`)
+**Done 2026-12-07, green on the owner's e2e copy** (the agent does not run browser specs). The first run failed on a bad sidebar locator (the parent is a collapsible trigger, so its `data-slot` is not the menu button's); fixed to role locators inside the sidebar. One test walks Receive, a Production tick (exact server `consume`, reload), threshold typing vs **Set** (inclusive limit), untick (`reverse`), a count, and the History ledger through the sidebar. `e2e/fixtures.mjs` gained `expectInventorySection`. Checked without a browser: it lists under Playwright, and its product pick finds 2 matches in `test-data/shop-copy.json`. Run: `npm run e2e:copy -- e2e/inventory.spec.mjs [--port N]`.
+- [ ] Write `e2e/inventory.spec.mjs`. **The agent does not run it:** hand the owner `npm run e2e:copy -- e2e/inventory.spec.mjs [--port N]` (throwaway copy of its own, AGENTS.md "Never test against the live shop"), plus what each assertion proves and what red looks like. The spec covers (never `.env.local`):
+  - Open `/inventory`, Receive a PLA color (verify `netGrams` prefill and `1,000 g` `In stock` row).
+  - Create/load a real colored quote or use an open quote with that color, tick its color set in `/production`, verify `/inventory` drops by exact piece grams and persists across `page.reload()`.
+  - Untick in `/production`, verify weight restores; use `Adjust` popover and verify delta preview + updated weight; set `Low weight at (g)` via **Set** and verify status flips to `Low` (and typing without pressing **Set** does not flip).
+  - Navigate to `/inventory/history` via the nested sidebar link, verify `Receive`, `Used`, `Restored`, and `Count` rows appear for that spool/order and filter cleanly.
+  - Deliberately break one assertion/wiring seam once to watch the Playwright spec fail red, restore, and re-run green.
 
-### Task 6: docs and gap check
-- [ ] Update the spec (data model without `items`, D1; units, D2), `AGENTS.md`, `docs/deferred-edit-conflicts.md` (movements union; opposite-direction race, G8).
-- [ ] `/gap-check` before anything else starts.
-
-## 6. Risks
-
-| Risk | Handling |
-|---|---|
-| Resolver grams disagree with the quote's own grams | Task 0 reconcile before code writes movements |
-| Tick and movement drift on a conflict or a completed order | D6, D7 tests; both falls are red tests |
-| Changing a print key un-ticks finished work | F5; golden-key test |
-| Untracked color silently never deducts | `notDeducted` count in the header, named, not hidden |
-| Deleting a library color leaves an unnamed row | `Removed color` row from the movement's own label |
-| G10 (qty edited after a tick) | left to user discretion, per the spec; fix with Adjust |
-| 7 of 8 library spools have no colors, so they cannot be tracked | the Receive dialog names the reason and points to Materials; Inventory never creates a library color |
-| The nested route copies the Calculator nest and its clamp rules | reuse the path helpers only; a path test pins `/inventory`, `/inventory/history`, `/inventory/x` |
-| Brand is asked for again | deferred (D12); the row key `materialId` + `colorId` is untouched, so a later version can add it |
-
-## 7. Not in this plan
-
-Brand or origin (D12, a later version), purchase orders, supplier data, syncing Materials' per-color in-stock flag, CSV import/export, backfilling past production, a reconcile for G10, any live-shop write.
+### Task 6: living docs & `/gap-check`
+**Done 2026-12-07.** `AGENTS.md` (a Shared-data merge bullet and an Inventory fact), `docs/deferred-edit-conflicts.md` ("Inventory ledger" with the known gaps), stale spec/plan text corrected; `npm run verify` green (1312 passing). Gap pass (modes B+C, read-only): the only stock writers are the three blob paths (`setProductionPrints`, `Done`, the `saveQuote` diff), checked by grep of `completedPrints` writers; the one other writer, `duplicateCompletedQuote`, resets a new copy and needs no reverse.
+- [ ] Update `AGENTS.md` and `docs/deferred-edit-conflicts.md` (documenting `state.inventory`, `mergeInventory` union, `receive`/`adjust` `409` carry-over, G8 opposite-direction race, `Done` & `isTest` rules, nested `/inventory` + `/inventory/history`, and `e2e/inventory.spec.mjs`).
+- [ ] Run `npm run verify` (`prebuild` → `typecheck` → `test:unit` → `reconcile`, including `docs-identifiers` and `docs-sync` guards) and run `/gap-check` before finishing.

@@ -25,7 +25,11 @@ import { resolve } from "node:path";
    disturbed, and so this suite cannot attach itself to the wrong server. */
 const PORT = Number(process.env.KMLABS_E2E_PORT || 3998);
 const BASE_URL = `http://localhost:${PORT}`;
-const COPY_DIR = ".pglite-e2e";
+/* A directory of its own per run: two sessions on one tree must not share a
+   copy (Next locks `.next/dev` per directory, and the copy is that session's
+   throwaway shop). Default is the single-session directory; a second run sets
+   KMLABS_E2E_DIR next to KMLABS_E2E_PORT (README "Browser tests"). */
+const COPY_DIR = process.env.KMLABS_E2E_DIR || ".pglite-e2e";
 
 /* Seeding is optional: with a copy, the checks run against real orders; without
    one they run against an empty shop, where a card shows ₱0.00 and a "is it

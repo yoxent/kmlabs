@@ -31,10 +31,12 @@ out/
 /public/domain-products.mjs
 /public/domain-status.mjs
 /public/domain-line-fields.mjs
+/public/domain-inventory.mjs
 /public/sync.mjs
 /public/view-rate-slots.mjs
 /public/view-orders.mjs
 /public/view-materials.mjs
+/public/view-inventory.mjs
 /public/view-products.mjs
 /public/view-production.mjs
 /public/view-calculator.mjs
@@ -71,7 +73,7 @@ test-data/
 .pglite-dev/
 
 # the isolated copy the Playwright suite runs against (playwright.config.mjs)
-.pglite-e2e/
+.pglite-e2e*/
 
 # playwright artifacts
 test-results/
