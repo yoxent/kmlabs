@@ -497,8 +497,13 @@ does not download its own browser: a different build's font metrics would answer
 question nobody asked, and `e2e/layout.spec.mjs` measures exactly that. No
 `npx playwright install` is needed.
 
+**Several runs at once:** `npm run e2e` picks a free port from 4010 itself, so two
+runs do not share one server (pass a port only to pin it, as above). Playwright
+attaches to whatever already answers a port it was given, which is why a port is
+never shared between runs.
+
 **It never touches the live shop.** `playwright.config.mjs` starts its own
-`pglite-dev` copy on port 3998 in `.pglite-e2e/`, so that copy's `.env.local` has an
+`pglite-dev` copy on port 3998 in `.pglite-e2e/` (by default), so that copy's `.env.local` has an
 empty `POSTGRES_URL` and PGlite is selected. Nothing reads `.env.local` from the
 real tree. `tests/e2e-isolation.test.mjs` asserts that, because it is a property of
 the config that a later edit could quietly remove.

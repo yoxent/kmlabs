@@ -17,7 +17,7 @@
    The test mints its own customers on fresh drafts and asserts nothing about
    counts: the copy is a real `app_state`, and the other specs add quotes to it. */
 
-import { test, expect, newDraftWithLine, openQuotation } from "./fixtures.mjs";
+import { test, expect, newDraftWithLine, openQuotation, ensurePalette } from "./fixtures.mjs";
 
 /* Type a buyer and press New customer. The mint reads the draft, not the input
    box, so wait for the draft rather than sleeping a fixed time. */
@@ -28,6 +28,29 @@ async function mintCustomer(page, buyer) {
   const minted = await page.locator("#qCustomerReact").inputValue();
   expect(minted, "the picker holds the id the mint produced").not.toBe("");
   return minted;
+}
+
+/* A quote cannot be saved by the button while a part that can take a color has
+   none (the color guard, e2e/quote-color-guard.spec.mjs). The first save here
+   goes through the test hook, which skips that guard, but Update quote is the
+   real button, so the line is colored first through the real picker. A line with
+   nothing to color has no Colors fold, and a spool with no palette has nothing to
+   pick, so both fall straight through. */
+async function colorTheLine(page) {
+  const host = "#quotationReactHost";
+  const toggle = page.locator(`${host} .line-colors-toggle`).first();
+  if (!(await toggle.count())) return;
+  const empty = page.locator(`${host} .line-color-pick.is-empty`);
+  if (!(await empty.count())) await toggle.click();
+  /* A line has at most a few parts; the bound only stops a stuck loop. */
+  for (let i = 0; i < 8 && (await empty.count()); i++) {
+    await empty.first().click();
+    const options = page.locator(".line-color-opt");
+    if (!(await options.count())) break;
+    await options.first().click();
+    const done = page.locator("#lineColorDone");
+    if (await done.isVisible()) await done.click();
+  }
 }
 
 async function saveQuote(page) {
@@ -92,6 +115,10 @@ test("a renamed buyer keeps the customer it was filed under", async ({ page }) =
   await openQuotation(page);
   test.skip(!(await newDraftWithLine(page)), "the copy has no products to quote");
 
+  /* Without a palette nothing can be demanded, so the guard would never fire and
+     this test would pass for the wrong reason. Make sure there is one to pick. */
+  await ensurePalette(page);
+  await colorTheLine(page);
   const original = `E2e Filed ${Date.now()}`;
   const minted = await mintCustomer(page, original);
   const saved = await saveQuote(page);

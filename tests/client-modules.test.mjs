@@ -59,6 +59,7 @@ test("prebuild no longer defines stripExports", async () => {
   assert.match(prebuild, /domain-products\.mjs/);
   assert.match(prebuild, /domain-status\.mjs/);
   assert.match(prebuild, /domain-line-fields\.mjs/);
+  assert.match(prebuild, /domain-inventory\.mjs/);
   assert.match(prebuild, /sync\.mjs/);
 });
 
@@ -98,11 +99,13 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async (t)
   await access(join(built, "public/domain-products.mjs"));
   await access(join(built, "public/domain-status.mjs"));
   await access(join(built, "public/domain-line-fields.mjs"));
+  await access(join(built, "public/domain-inventory.mjs"));
   await access(join(built, "public/sync.mjs"));
   await access(join(built, "public/view-rate-slots.mjs"));
   await access(join(built, "public/view-orders.mjs"));
   await access(join(built, "public/view-production.mjs"));
   await access(join(built, "public/view-materials.mjs"));
+  await access(join(built, "public/view-inventory.mjs"));
   await access(join(built, "public/view-products.mjs"));
   await access(join(built, "public/view-calculator.mjs"));
   await access(join(built, "public/view-calendar.mjs"));
@@ -143,7 +146,11 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async (t)
     join(built, "public/domain-line-fields.mjs"),
     "utf8",
   );
-  const publicSync = await readFile(join(built, "public/sync.mjs"), "utf8");
+  const publicDomainInventory = await readFile(
+    join(built, "public/domain-inventory.mjs"),
+    "utf8",
+  );
+const publicSync = await readFile(join(built, "public/sync.mjs"), "utf8");
   const publicViewRateSlots = await readFile(join(built, "public/view-rate-slots.mjs"), "utf8");
   assert.equal(publicModel, modelSrc);
   assert.equal(publicDom, domSrc);
@@ -157,6 +164,8 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async (t)
   assert.match(publicDomainProductionPrints, /from\s+["']\.\/shop-model\.mjs\?v=[a-f0-9]+["']/);
   assert.match(publicDomainProductionPrints, /from\s+["']\.\/domain-schedule\.mjs\?v=[a-f0-9]+["']/);
   assert.match(publicDomainProductionPrints, /from\s+["']\.\/domain-status\.mjs\?v=[a-f0-9]+["']/);
+  assert.match(publicDomainProductionPrints, /from\s+["']\.\/domain-inventory\.mjs\?v=[a-f0-9]+["']/);
+  assert.doesNotMatch(publicDomainProductionPrints, /from\s+["']\.\/domain-inventory\.mjs["']/);
   assert.match(publicDomainColorways, /from\s+["']\.\/shop-model\.mjs\?v=[a-f0-9]+["']/);
   assert.match(publicDomainStatus, /from\s+["']\.\/shop-model\.mjs\?v=[a-f0-9]+["']/);
   assert.doesNotMatch(publicDomainStatus, /from\s+["']\.\/shop-model\.mjs["']/);
@@ -166,6 +175,8 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async (t)
     /from\s+["']\.\/domain-colorways\.mjs\?v=[a-f0-9]+["']/,
   );
   assert.doesNotMatch(publicDomainLineFields, /from\s+["']\.\/domain-colorways\.mjs["']/);
+  assert.match(publicDomainInventory, /from\s+["']\.\/shop-model\.mjs\?v=[a-f0-9]+["']/);
+  assert.doesNotMatch(publicDomainInventory, /from\s+["']\.\/shop-model\.mjs["']/);
   assert.match(publicSync, /from\s+["']\.\/shop-model\.mjs\?v=[a-f0-9]+["']/);
   assert.match(publicSync, /from\s+["']\.\/dom\.mjs\?v=[a-f0-9]+["']/);
   assert.doesNotMatch(publicSync, /from\s+["']\.\/shop-model\.mjs["']/);
@@ -191,6 +202,7 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async (t)
   assert.match(client, /from\s+["']\/domain-products\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/domain-status\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/domain-line-fields\.mjs\?v=[a-f0-9]+["']/);
+  assert.match(client, /from\s+["']\/domain-inventory\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/sync\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/view-rate-slots\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/view-quotation\.mjs\?v=[a-f0-9]+["']/);
@@ -203,6 +215,10 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async (t)
     "isShopSection",
     "DEFAULT_SECTION",
     "SHOP_SECTIONS",
+    "pathForInventory",
+    "inventoryViewFromPathname",
+    "isInventoryView",
+    "DEFAULT_INVENTORY_VIEW",
   ]) {
     assert.match(
       sectionPathImportBlock,
@@ -263,6 +279,9 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async (t)
     "completeAllPrints",
     "applyPrintCompletion",
     "applyProductionPrints",
+    "applyStockChange",
+    "completeAllPrintsWithStock",
+    "applyStockForSave",
   ]) {
     assert.ok(productionPrintsImportNames.includes(name), name + " must be imported");
   }
@@ -325,6 +344,29 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async (t)
   ]) {
     assert.ok(lineFieldsImportNames.includes(name), name + " must be imported");
   }
+  const inventoryImportNames = parseImportBindingNames(
+    importBlockForPublicModule(client, "domain-inventory.mjs"),
+  );
+  for (const name of [
+    "onHandGrams",
+    "inventoryStatus",
+    "trackedInventoryRows",
+    "matchLibraryColor",
+    "piecesForKeys",
+    "consumeMovements",
+    "reverseMovements",
+    "receiveMovement",
+    "adjustMovement",
+    "evaluateGramsSum",
+    "activeSkippedCount",
+  ]) {
+    assert.ok(inventoryImportNames.includes(name), name + " must be imported");
+  }
+  const viewInventoryImportNames = parseImportBindingNames(
+    importBlockForPublicModule(client, "view-inventory.mjs"),
+  );
+  assert.ok(viewInventoryImportNames.includes("buildInventoryView"), "buildInventoryView must be imported");
+  assert.equal(viewInventoryImportNames.length, 1, "view-inventory must export only buildInventoryView");
   const syncImportNames = parseImportBindingNames(
     importBlockForPublicModule(client, "sync.mjs"),
   );
@@ -416,7 +458,9 @@ test("generated public modules are gitignored", async () => {
   assert.match(gi, /\/public\/domain-products\.mjs/);
   assert.match(gi, /\/public\/domain-status\.mjs/);
   assert.match(gi, /\/public\/domain-line-fields\.mjs/);
+  assert.match(gi, /\/public\/domain-inventory\.mjs/);
   assert.match(gi, /\/public\/sync\.mjs/);
+  assert.match(gi, /\/public\/view-inventory\.mjs/);
   assert.match(gi, /\/public\/view-quotation\.mjs/);
   assert.match(gi, /\/public\/quote-renderer\.mjs/);
   assert.match(gi, /\/public\/quotation-social\.mjs/);

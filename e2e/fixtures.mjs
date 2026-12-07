@@ -130,6 +130,15 @@ export async function expectProductionSection(page) {
   await expect(page.getByRole("searchbox", { name: "Search production orders" })).toBeVisible();
 }
 
+/** Inventory is nested like the Calculator: `/inventory` (Overview) and `/inventory/history`. */
+export async function expectInventorySection(page, view = "overview") {
+  const history = view === "history";
+  await expect(page.locator("body")).toHaveAttribute("data-tab", "inventory");
+  await expect.poll(() => new URL(page.url()).pathname).toBe(history ? "/inventory/history" : "/inventory");
+  await expect(page.locator("html")).toHaveAttribute("data-inventory-react", "1");
+  await expect(page.locator(history ? "[data-inventory-history-panel]" : "[data-inventory-panel]")).toBeVisible();
+}
+
 /* Open a tab and wait until the figures on it came from the server.
 
    The peso figure cannot be the signal. A book with no costed quotes reads
@@ -221,4 +230,38 @@ export async function holdNextWrite(page, { holdMs = 0 } = {}) {
     release: () => page.unroute("**/api/state/write"),
   };
 }
+/* Setup for a seed whose spool has no colors. A spec that depends on a color
+   palette existing (the quote color guard only fires for a part with something to
+   pick) makes sure the spool has one through the app's own Add color dialog, and
+   that both the server and this page hold it. A healthy copy is left alone.
+
+   It used to also paper over a bug: a fresh page's first write replaced the stored
+   library and the seed's PLA could read back with no colors. That is fixed (the
+   conflict retry keeps rows it never read; docs/bugs/2026-12-06-filament-library-
+   overwrite.md), and the specs pass without this on a healthy copy. */
+export async function ensurePalette(page) {
+  const hasColors = (inputs) => (inputs?.filaments || []).some((f) => (f.colors || []).length);
+  await expect
+    .poll(async () => {
+      const reply = await page.request.get("/api/state");
+      const { state } = await reply.json();
+      const onPage = await page.evaluate(
+        () => (window.KM.state().inputs.filaments || []).some((f) => (f.colors || []).length),
+      );
+      if (hasColors(state?.inputs) && onPage) return true;
+      /* The server has it and the page does not: the page is about to pull it. */
+      if (hasColors(state?.inputs)) return false;
+      /* The Add color dialog, the way a person adds one. */
+      const filId = state?.inputs?.filaments?.[0]?.id;
+      await page.evaluate((id) => window.__kmlabsShop.materials.openColor(id, "", null), filId);
+      await page.locator("#colorName").fill("E2e Black");
+      await page.locator("#colorHex").fill("#111111");
+      await page.locator("#colorSave").click();
+      /* The write is debounced; polling again before it lands adds a second color. */
+      await page.waitForTimeout(2500);
+      return false;
+    }, { timeout: 30_000, message: "the spool never kept a palette on the server" })
+    .toBe(true);
+}
+
 export { expect };

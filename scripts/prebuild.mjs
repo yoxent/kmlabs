@@ -133,11 +133,13 @@ export const PREBUILD_MODULES = [
   "lib/domain-products.mjs",
   "lib/domain-status.mjs",
   "lib/domain-line-fields.mjs",
+  "lib/domain-inventory.mjs",
   "lib/sync.mjs",
   "lib/view-rate-slots.mjs",
   "lib/view-orders.mjs",
   "lib/view-production.mjs",
   "lib/view-materials.mjs",
+  "lib/view-inventory.mjs",
   "lib/view-products.mjs",
   "lib/view-calculator.mjs",
   "lib/view-calendar.mjs",
@@ -212,11 +214,13 @@ const domainColorwaysSource = await readFile("lib/domain-colorways.mjs", "utf8")
 const domainProductsSource = await readFile("lib/domain-products.mjs", "utf8");
 const domainStatusSource = await readFile("lib/domain-status.mjs", "utf8");
 const domainLineFieldsSource = await readFile("lib/domain-line-fields.mjs", "utf8");
+const domainInventorySource = await readFile("lib/domain-inventory.mjs", "utf8");
 const syncSource = await readFile("lib/sync.mjs", "utf8");
 const viewRateSlotsSource = await readFile("lib/view-rate-slots.mjs", "utf8");
 const viewOrdersSource = await readFile("lib/view-orders.mjs", "utf8");
 const viewProductionSource = await readFile("lib/view-production.mjs", "utf8");
 const viewMaterialsSource = await readFile("lib/view-materials.mjs", "utf8");
+const viewInventorySource = await readFile("lib/view-inventory.mjs", "utf8");
 const viewProductsSource = await readFile("lib/view-products.mjs", "utf8");
 const viewCalculatorSource = await readFile("lib/view-calculator.mjs", "utf8");
 const viewCalendarSource = await readFile("lib/view-calendar.mjs", "utf8");
@@ -266,11 +270,16 @@ const domainLineFieldsHash = createHash("sha256")
   .update(domainLineFieldsSource)
   .digest("hex")
   .slice(0, 12);
+const domainInventoryHash = createHash("sha256")
+  .update(domainInventorySource)
+  .digest("hex")
+  .slice(0, 12);
 const syncHash = createHash("sha256").update(syncSource).digest("hex").slice(0, 12);
 const viewRateSlotsHash = createHash("sha256").update(viewRateSlotsSource).digest("hex").slice(0, 12);
 const viewOrdersHash = createHash("sha256").update(viewOrdersSource).digest("hex").slice(0, 12);
 const viewProductionHash = createHash("sha256").update(viewProductionSource).digest("hex").slice(0, 12);
 const viewMaterialsHash = createHash("sha256").update(viewMaterialsSource).digest("hex").slice(0, 12);
+const viewInventoryHash = createHash("sha256").update(viewInventorySource).digest("hex").slice(0, 12);
 const viewProductsHash = createHash("sha256").update(viewProductsSource).digest("hex").slice(0, 12);
 const viewCalculatorHash = createHash("sha256").update(viewCalculatorSource).digest("hex").slice(0, 12);
 const viewCalendarHash = createHash("sha256").update(viewCalendarSource).digest("hex").slice(0, 12);
@@ -332,11 +341,17 @@ const imports =
     domainLineFieldsHash,
     exportNames(domainLineFieldsSource),
   ) +
+  moduleImportBlock(
+    "/domain-inventory.mjs",
+    domainInventoryHash,
+    exportNames(domainInventorySource),
+  ) +
   moduleImportBlock("/sync.mjs", syncHash, exportNames(syncSource)) +
   moduleImportBlock("/view-rate-slots.mjs", viewRateSlotsHash, exportNames(viewRateSlotsSource)) +
   moduleImportBlock("/view-orders.mjs", viewOrdersHash, exportNames(viewOrdersSource)) +
   moduleImportBlock("/view-production.mjs", viewProductionHash, exportNames(viewProductionSource)) +
   moduleImportBlock("/view-materials.mjs", viewMaterialsHash, exportNames(viewMaterialsSource)) +
+  moduleImportBlock("/view-inventory.mjs", viewInventoryHash, exportNames(viewInventorySource)) +
   moduleImportBlock("/view-products.mjs", viewProductsHash, exportNames(viewProductsSource)) +
   moduleImportBlock("/view-calculator.mjs", viewCalculatorHash, exportNames(viewCalculatorSource)) +
   moduleImportBlock("/view-calendar.mjs", viewCalendarHash, exportNames(viewCalendarSource)) +
@@ -413,7 +428,15 @@ const domainProductionPrintsPublic = rewriteShopModelImport(
   .replace(
     /from\s+["']\.\/domain-status\.mjs["']/,
     `from ${JSON.stringify("./domain-status.mjs?v=" + domainStatusHash)}`,
+  )
+  .replace(
+    /from\s+["']\.\/domain-inventory\.mjs["']/,
+    `from ${JSON.stringify("./domain-inventory.mjs?v=" + domainInventoryHash)}`,
   );
+if (!domainProductionPrintsPublic.includes("domain-inventory.mjs?v=")) {
+  console.error("prebuild: domain-production-prints.mjs must import ./domain-inventory.mjs");
+  process.exit(1);
+}
 if (!domainProductionPrintsPublic.includes("domain-schedule.mjs?v=")) {
   console.error("prebuild: domain-production-prints.mjs must import ./domain-schedule.mjs");
   process.exit(1);
@@ -447,6 +470,10 @@ if (!domainLineFieldsPublic.includes("domain-colorways.mjs?v=")) {
   process.exit(1);
 }
 await writeAtomic("public/domain-line-fields.mjs", domainLineFieldsPublic);
+await writeAtomic(
+  "public/domain-inventory.mjs",
+  rewriteShopModelImport(domainInventorySource, "domain-inventory.mjs"),
+);
 const syncPublic = rewriteShopModelImport(syncSource, "sync.mjs").replace(
   /from\s+["']\.\/dom\.mjs["']/,
   `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
@@ -573,6 +600,19 @@ if (!viewMaterialsPublic.includes("presentation-state.mjs?v=")) {
   process.exit(1);
 }
 await writeAtomic("public/view-materials.mjs", viewMaterialsPublic);
+const viewInventoryPublic = rewriteShopModelImport(viewInventorySource, "view-inventory.mjs").replace(
+  /from\s+["']\.\/domain-inventory\.mjs["']/,
+  `from ${JSON.stringify("./domain-inventory.mjs?v=" + domainInventoryHash)}`,
+);
+if (!viewInventoryPublic.includes("shop-model.mjs?v=")) {
+  console.error("prebuild: view-inventory.mjs must import ./shop-model.mjs");
+  process.exit(1);
+}
+if (!viewInventoryPublic.includes("domain-inventory.mjs?v=")) {
+  console.error("prebuild: view-inventory.mjs must import ./domain-inventory.mjs");
+  process.exit(1);
+}
+await writeAtomic("public/view-inventory.mjs", viewInventoryPublic);
 const viewProductsPublic = rewriteShopModelImport(viewProductsSource, "view-products.mjs")
   .replace(
     /from\s+["']\.\/dom\.mjs["']/,

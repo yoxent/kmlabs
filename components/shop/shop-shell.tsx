@@ -6,6 +6,8 @@ import { AppHeader } from "@/components/shop/app-header";
 import { AppSidebar } from "@/components/shop/app-sidebar";
 import { OrdersPanel } from "@/components/shop/orders-panel";
 import { MaterialsPanel } from "@/components/shop/materials-panel";
+import { InventoryPanel } from "@/components/shop/inventory-panel";
+import { InventoryHistoryPanel } from "@/components/shop/inventory-history-panel";
 import { ProductionPanel } from "@/components/shop/production-panel";
 import { ProductsPanel } from "@/components/shop/products-panel";
 import { CalculatorPanel } from "@/components/shop/calculator-panel";
@@ -15,6 +17,7 @@ import {
   type AccessRole,
   type CalculatorKind,
 } from "@/components/shop/kmlabs-shop";
+import { useInventoryView } from "@/components/shop/use-inventory-view";
 import { canAccessCalculatorKind } from "@/lib/calculator-access.mjs";
 import { CalendarPanel } from "@/components/shop/calendar-panel";
 import { QuotationPanel } from "@/components/shop/quotation-panel";
@@ -112,10 +115,12 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
   const section = useShopSection();
   const calculatorKind = useCalculatorKind();
   const role = useShopRole();
+  const inventoryView = useInventoryView();
 
   React.useEffect(() => bindAppearance(), []);
   const ordersReact = unlocked && section === "orders";
   const materialsReact = unlocked && section === "materials";
+  const inventoryReact = unlocked && section === "inventory";
   const productionReact = unlocked && section === "production";
   const productsReact = unlocked && section === "products";
   const calculatorReact =
@@ -152,6 +157,17 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
       delete document.documentElement.dataset.materialsReact;
     };
   }, [materialsReact]);
+
+  React.useEffect(() => {
+    if (inventoryReact) {
+      document.documentElement.dataset.inventoryReact = "1";
+    } else {
+      delete document.documentElement.dataset.inventoryReact;
+    }
+    return () => {
+      delete document.documentElement.dataset.inventoryReact;
+    };
+  }, [inventoryReact]);
 
   React.useEffect(() => {
     if (productionReact) {
@@ -219,6 +235,8 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
           <div className="app-main min-w-0 flex-1 p-3 md:p-4">
             {ordersReact ? <OrdersPanel /> : null}
             {materialsReact ? <MaterialsPanel /> : null}
+            {inventoryReact && inventoryView === "overview" ? <InventoryPanel /> : null}
+            {inventoryReact && inventoryView === "history" ? <InventoryHistoryPanel /> : null}
             {productionReact ? <ProductionPanel /> : null}
             {productsReact ? <ProductsPanel /> : null}
             {calculatorReact ? <CalculatorPanel /> : null}

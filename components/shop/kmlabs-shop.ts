@@ -1,5 +1,8 @@
 export type AccessRole = "kmlabs" | "eddyb";
 export type CalculatorKind = "3d" | "cricut" | "laser";
+export type InventoryViewId = "overview" | "history";
+/** A stock write either lands or says why it did not; the panel shows the message. */
+export type InventoryWriteResult = { ok: true } | { ok: false; message: string };
 
 /** Bridge the React shell uses to talk to the vanilla shop blob. */
 export type KmlabsShopBridge = {
@@ -11,6 +14,9 @@ export type KmlabsShopBridge = {
   getCalculatorKind: () => CalculatorKind;
   subscribeCalculatorKind: (listener: (kind: CalculatorKind) => void) => () => void;
   requestCalculatorKind: (kind: string, trigger?: Element | null) => void;
+  getInventoryView: () => InventoryViewId;
+  subscribeInventoryView: (listener: (view: InventoryViewId) => void) => () => void;
+  requestInventoryView: (view: string, trigger?: Element | null) => void;
   /** True once the access gate has revealed #appRoot. */
   isUnlocked: () => boolean;
   subscribeUnlocked: (listener: (unlocked: boolean) => void) => () => void;
@@ -57,8 +63,25 @@ export type KmlabsShopBridge = {
     setOpen: (id: string, open: boolean) => void;
     remove: (id: string, trigger?: Element | null) => void;
     openColor: (materialId: string, colorId: string, trigger?: Element | null) => void;
+    setColorsInStock: (materialId: string, inStock: boolean) => void;
     removeColor: (materialId: string, colorId: string) => void;
     clearSelectName: () => void;
+  };
+  inventory: {
+    setSearch: (text: string) => void;
+    setStatus: (status: string) => void;
+    setHistSearch: (text: string) => void;
+    setHistSpool: (id: string) => void;
+    setHistKind: (kind: string) => void;
+    setHistFrom: (day: string) => void;
+    setHistTo: (day: string) => void;
+    clearHistFilters: () => void;
+    receive: (materialId: string, colorId: string, grams: string) => InventoryWriteResult;
+    adjust: (materialId: string, colorId: string, nextGrams: string) => InventoryWriteResult;
+    /* What Adjust would save for this text (a sum like "500-25" is evaluated), or
+       null where it refuses. Absent on a blob older than this panel. */
+    previewGrams?: (raw: string) => number | null;
+    setWarnGrams: (raw: string) => InventoryWriteResult;
   };
   products: {
     setSearch: (text: string) => void;

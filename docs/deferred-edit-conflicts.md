@@ -36,8 +36,16 @@ page that is *behind*:
   says, statuses and milestone dates included. A payload is not accepted just
   because it still reads as completed, and deleting the order is the only removal.
 - a scalar setting a page has never heard of is not erased (`mergeSharedInputs`)
-- material and printer libraries only grow (`mergeSharedFilaments`,
-  `mergeSharedPrinters`)
+- material and printer libraries: a page that sends **no** list keeps the stored
+  one (`mergeSharedFilaments`, `mergeSharedPrinters`); a list the write does send
+  wins, which is what lets a deleted spool, color or printer stay deleted. They do
+  **not** only grow on the server. The protection against a stale page lives in the
+  client instead: a conflict retry (`sendState`, dirty 409) puts back the spools,
+  colors and printers the server holds that this page never read
+  (`keepUnreadLibraryRows` / `noteLibraryRead`), and leaves a row it read and
+  removed removed. Gap: if device B deletes a spool and device A's stale copy still
+  has it, A's retry brings it back (a reappearing row, not a lost one). A server
+  tombstone list would close it; not built.
 - Show on order form changes only from the value the page read
   (`mergeShowInOrderForm`). A save that omits the flag, or that still has an
   older value, leaves the stored tick alone. That is one field, not a general
@@ -59,6 +67,50 @@ That is why the confirm dialog on removing a preset says "This cannot be undone.
 It is accurate about the one device in front of the person clicking, and about a
 saved order (the line holds its own copy of the words). It is not a promise
 against a second device resurrecting the row.
+
+## Inventory ledger (`state.inventory`)
+
+Added 2026-12-07 (spec `docs/superpowers/specs/2026-12-06-inventory-design.md`).
+Weight on hand is **never stored**: it is the sum of integer `deltaGrams` over
+`movements[]` per spool color, an append-only ledger that `mergeInventory` unions by
+`id`. So two devices that each append a movement lose neither. Movement ids are
+deterministic (`consume:{quote}:{key}:{n}`), so the same tick on two devices
+collapses to one movement, and a tick whose consume is already active writes nothing
+(a stale tab that erased a tick cannot make the next tick deduct twice). Stock is
+never derived by diffing `completedPrints` on the server; a movement exists only
+because an intent wrote it. A 409 retry carries the page's own Receive and Adjust
+always, and consume/reverse/skip only for a quote it re-adds (`carryUnsentInventory`).
+Pinned in `tests/inventory-merge.test.mjs`, `tests/inventory-409.test.mjs`, and the
+browser walk in `e2e/inventory.spec.mjs` (run green by the owner on the e2e copy).
+
+What is **not** covered (known, accepted for v1; none has been seen to lose data):
+
+- **`warnGrams` is last-write-wins**, the same scalar gap as above. A threshold
+  change still waiting to send when a 409 lands can be overwritten by the other
+  device's value. Cheap to redo, so no fix.
+- **Opposite-direction race.** Device A ticks a piece while device B unticks it at the
+  same revision: both movements exist, but on a revision conflict one side's retry
+  may not carry its movement (consume/reverse carry only with a quote the page
+  re-adds). The books converge on the next tick or untick (the active-consume rule),
+  and a count (Adjust) corrects the weight. Presence is a warning, not a lock.
+- **A stale Quotation draft erases a tick, and the stock stays deducted.** An open
+  quote's `completedPrints` is not re-imposed by `mergeQuoteRecords` (only completed
+  orders are), so a save from a page whose copy predates a Production tick removes
+  that tick from the record. Reproduced 2026-12-07 on `pg:dev` through the real
+  `/api/state/write` route: device B ticked a print (consume -50 g); device A's stale
+  save got 409, its retry landed with the tick gone, and no reverse was written, so
+  the consume stayed active. The next tick of that piece writes nothing (the
+  active-consume rule), and an untick reverses the 50 g (spec G4, accepted; the untick
+  step is pinned by `tests/domain-inventory.test.mjs`, not probed end to end). Until
+  then the piece reads unticked while its weight is off the shelf. The `saveQuote`
+  diff does not cause this: it compares the page's own copy, which has no tick either.
+- **Unbounded growth.** Every movement is kept in the one JSONB row, which every
+  save rewrites. At shop volume (a handful per order) that is small; if it grows,
+  archive old movements into a per-spool opening balance. No pruning exists.
+- **What writes stock.** Only the Production tick, `Done` (Production or
+  Quotation) and the `saveQuote` diff. A test quote writes no new consume or skip;
+  a completed order is refused. The public order form never writes stock. A
+  quantity edited after a piece was ticked is not reconciled (use Adjust).
 
 **Presence** (`app/api/presence`, `lib/edit-claim.mjs`) is separate and is only a
 warning. It tells the next person who has an order open. It does not arbitrate

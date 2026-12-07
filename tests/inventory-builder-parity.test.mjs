@@ -1,0 +1,363 @@
+/* Three copies of the piece builder exist and cannot be merged without reshaping
+   the blob (docs/superpowers/specs/2026-12-06-inventory-design.md section 2):
+   - view-production.mjs `lineColorPieces` (the Production board; Inventory's
+     `stockPiecesForLine` wraps it) - the keys a tick arrives with;
+   - the blob's `lineColorPieces` / `piecePrintKey` - the keys `Done` and the
+     Quotation save tick with (`quotePrintKeys`);
+   - view-calendar.mjs `piecePrintKey` - key only.
+   If the blob's keys ever differ from the board's, a `Done` deduction finds no
+   pieces and the stock silently stays put. So this runs the blob's own source,
+   cut out of webapp/index.html, against the board's builder on every quote in the
+   shop copy and on synthetic lines.
+
+   The second half is the reconcile the plan moved here from Task 1: for every
+   real line, the grams `piecesForKeys` hands out for all of the line's keys must
+   equal the line's requirement grams x qty, or the deduction is wrong by a
+   multiple. It counts what it finds so the figure in the spec is a measurement.
+   The copy is gitignored; without it the copy-backed tests skip and say so. */
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import {
+  alignLineColorParts,
+  filamentsFromInputs,
+  lineProductionMinutes,
+  materialRequirementsFor,
+  measurementBasis,
+  num,
+  productionPieceShare,
+  scaledAssemblyTime,
+  scaledPrintTime,
+} from "../lib/shop-model.mjs";
+import { colorwaySetsFor, findColorwayColor, lineColorFor } from "../lib/domain-colorways.mjs";
+import { findCatalogProduct } from "../lib/domain-products.mjs";
+import { stockPiecesForLine } from "../lib/view-production.mjs";
+import { piecesForKeys } from "../lib/domain-inventory.mjs";
+
+const COPY = "test-data/shop-copy.json";
+const haveCopy = existsSync(COPY);
+const SEP = "\u001f";
+
+/* ---------- cutting the blob's functions out of webapp/index.html ---------- */
+
+const blobSource = await readFile("webapp/index.html", "utf8");
+
+/* The text of `function name(...) { ... }`, by matching braces. The functions cut
+   here hold no braces inside string or regex literals, which the assertion below
+   would catch as an unbalanced body. */
+function cutFunction(source, name) {
+  const at = source.indexOf("function " + name + "(");
+  assert.ok(at >= 0, "blob has no function " + name);
+  const open = source.indexOf("{", source.indexOf(")", at));
+  let depth = 0;
+  for (let i = open; i < source.length; i++) {
+    if (source[i] === "{") depth += 1;
+    if (source[i] === "}") {
+      depth -= 1;
+      if (depth === 0) return source.slice(at, i + 1);
+    }
+  }
+  throw new Error("unbalanced braces in " + name);
+}
+
+const BLOB_NAMES = [
+  "lineColorParts",
+  "linePrintShown",
+  "lineTextOnPart",
+  "lineMaterialShares",
+  "lineColorPieces",
+  "piecePrintKey",
+  "linePrintKeys",
+];
+
+/* The blob's builder wired to the same helpers the blob imports, over one shop. */
+function blobBuilder(products, filaments, source = blobSource) {
+  const findProduct = (id) => findCatalogProduct(products, id);
+  const findFilament = (id) => filaments.find((f) => f && f.id === id) || null;
+  const body = BLOB_NAMES.map((n) => cutFunction(source, n)).join("\n");
+  const make = new Function(
+    "findProduct",
+    "findFilament",
+    "materialRequirementsFor",
+    "alignLineColorParts",
+    "lineProductionMinutes",
+    "productionPieceShare",
+    "scaledPrintTime",
+    "scaledAssemblyTime",
+    "num",
+    "colorwaySetsFor",
+    "findColorwayColor",
+    "lineColorFor",
+    body + "\nreturn { lineColorPieces, piecePrintKey, linePrintKeys };",
+  );
+  return make(
+    findProduct,
+    findFilament,
+    materialRequirementsFor,
+    alignLineColorParts,
+    lineProductionMinutes,
+    productionPieceShare,
+    scaledPrintTime,
+    scaledAssemblyTime,
+    num,
+    colorwaySetsFor,
+    findColorwayColor,
+    lineColorFor,
+  );
+}
+
+/* The board's builder, the way productionView is handed it in the blob. */
+function boardPieces(line, products, filaments, blob) {
+  const findProduct = (id) => findCatalogProduct(products, id);
+  const findFilament = (id) => filaments.find((f) => f && f.id === id) || null;
+  // `lineColorParts` is the blob's own function, exactly what the blob passes in.
+  return stockPiecesForLine(line, blob.lineColorParts, findProduct, findFilament);
+}
+
+function keySetOf(pieces, keyOf) {
+  const seen = new Set();
+  pieces.forEach((p) => {
+    if (p.qty) seen.add(keyOf(p));
+  });
+  return [...seen].sort();
+}
+
+function assertParity(line, products, filaments, label) {
+  const blob = blobBuilder(products, filaments);
+  // the blob exposes lineColorParts only inside; rebuild it the same way for the board
+  const parts = new Function(
+    "findProduct",
+    "materialRequirementsFor",
+    "alignLineColorParts",
+    cutFunction(blobSource, "lineColorParts") + "\nreturn lineColorParts;",
+  )((id) => findCatalogProduct(products, id), materialRequirementsFor, alignLineColorParts);
+  const findProduct = (id) => findCatalogProduct(products, id);
+  const findFilament = (id) => filaments.find((f) => f && f.id === id) || null;
+  const board = stockPiecesForLine(line, parts, findProduct, findFilament);
+  const blobPieces = blob.lineColorPieces(line);
+
+  assert.deepEqual(
+    keySetOf(board, (p) => p.key),
+    keySetOf(blobPieces, blob.piecePrintKey),
+    label + ": the board and the blob must tick the same keys",
+  );
+  assert.equal(board.length, blobPieces.length, label + ": same piece count");
+  board.forEach((p, i) => {
+    assert.equal(p.key, blob.piecePrintKey(blobPieces[i]), label + ": piece " + i + " key");
+    assert.equal(p.qty, blobPieces[i].qty, label + ": piece " + i + " qty");
+  });
+  return board;
+}
+
+/* ---------- synthetic fixtures ---------- */
+
+const FILAMENTS = [
+  {
+    id: "fA",
+    name: "PLA+",
+    netGrams: 1000,
+    colors: [
+      { id: "c1", name: "Black", hex: "#111111" },
+      { id: "c2", name: "White", hex: "#FFFFFF" },
+    ],
+  },
+  { id: "fB", name: "PETG", netGrams: 1000, colors: [{ id: "c9", name: "Red", hex: "#ff0000" }] },
+];
+
+const ONE_PART = {
+  id: "p-one",
+  name: "Mug",
+  batchQuantity: 1,
+  parts: [{ id: "pt1", name: "Body", minutes: 10, materialId: "fA" }],
+  materialRequirements: [{ id: "r1", label: "Body", grams: 30, materialId: "fA", measurementBasis: "per_unit" }],
+};
+const TWO_PART = {
+  id: "p-two",
+  name: "Box",
+  batchQuantity: 1,
+  parts: [
+    { id: "pt1", name: "Case", minutes: 10, materialId: "fA" },
+    { id: "pt2", name: "Text", minutes: 5, materialId: "fB" },
+  ],
+  materialRequirements: [
+    { id: "r1", label: "Case", grams: 30, materialId: "fA", measurementBasis: "per_unit" },
+    { id: "r2", label: "Text", grams: 8, materialId: "fB", measurementBasis: "per_unit" },
+  ],
+};
+const PRODUCTS = [ONE_PART, TWO_PART];
+
+const color = (part, colorId, name, hex) => ({ part, colorId, name, hex });
+
+const FIXTURES = {
+  "one part, one color": {
+    id: "l1",
+    qty: 3,
+    productId: "p-one",
+    colors: [color("r1", "c1", "Black", "#111111")],
+  },
+  "one part, no color picked": { id: "l2", qty: 2, productId: "p-one", colors: [] },
+  "two parts, one synthetic set": {
+    id: "l3",
+    qty: 2,
+    productId: "p-two",
+    colors: [color("r1", "c1", "Black", "#111111"), color("r2", "c9", "Red", "#ff0000")],
+  },
+  "two parts, two stored sets": {
+    id: "l4",
+    qty: 5,
+    productId: "p-two",
+    colorways: [
+      { id: "w1", qty: 3, colors: [color("r1", "c1", "Black", "#111111"), color("r2", "c9", "Red", "#ff0000")] },
+      { id: "w2", qty: 2, colors: [color("r1", "c2", "White", "#FFFFFF"), color("r2", "c9", "Red", "#ff0000")] },
+    ],
+  },
+  "print text on the text part": {
+    id: "l5",
+    qty: 2,
+    productId: "p-two",
+    printText: "Hello",
+    colors: [color("r1", "c1", "Black", "#111111"), color("r2", "c9", "Red", "#ff0000")],
+  },
+  "print text on a one-part line": {
+    id: "l6",
+    qty: 1,
+    productId: "p-one",
+    printTexts: [{ text: "A" }, { text: "B" }],
+    colors: [color("r1", "c2", "White", "#FFFFFF")],
+  },
+  "deleted product": { id: "l7", qty: 4, productId: "gone", materialIds: ["fA"] },
+  "deleted product, no memory": { id: "l8", qty: 1, productId: "gone" },
+  "custom line": { id: "l9", qty: 1, productId: "" },
+};
+
+for (const [label, line] of Object.entries(FIXTURES)) {
+  test("parity: " + label, () => {
+    assertParity(line, PRODUCTS, FILAMENTS, label);
+  });
+}
+
+test("parity: the fixtures cover the shapes that matter", () => {
+  const kinds = Object.keys(FIXTURES);
+  for (const need of ["one part", "two stored sets", "print text", "deleted product", "custom line"]) {
+    assert.ok(kinds.some((k) => k.includes(need)), "a fixture for " + need);
+  }
+  // and a multi-set line really does produce more than one way
+  const pieces = assertParity(FIXTURES["two parts, two stored sets"], PRODUCTS, FILAMENTS, "sets");
+  assert.equal(new Set(pieces.map((p) => p.wayId)).size, 2);
+});
+
+test("parity: all three piecePrintKey bodies are the same text", async () => {
+  const body = (source) =>
+    cutFunction(source, "piecePrintKey")
+      .replace(/\s+/g, "")
+      .replace(/,\]/g, "]")
+      .replace(/function piecePrintKey/, "functionpiecePrintKey");
+  const board = await readFile("lib/view-production.mjs", "utf8");
+  const calendar = await readFile("lib/view-calendar.mjs", "utf8");
+  const reference = body(blobSource);
+  assert.equal(body(board), reference, "view-production's piecePrintKey drifted from the blob's");
+  assert.equal(body(calendar), reference, "view-calendar's piecePrintKey drifted from the blob's");
+});
+
+/* ---------- the shop copy ---------- */
+
+function loadCopy() {
+  const raw = JSON.parse(readFileSyncUtf8(COPY));
+  const state = raw.payload || raw;
+  const filaments = filamentsFromInputs(state.inputs || {});
+  return { quotes: state.quotes || [], products: state.products || [], filaments };
+}
+import { readFileSync } from "node:fs";
+function readFileSyncUtf8(path) {
+  return readFileSync(path, "utf8");
+}
+
+test(
+  "parity over the shop copy: every line's board keys equal the blob's keys",
+  { skip: haveCopy ? false : "test-data/shop-copy.json is absent (gitignored); run npm run db:copy" },
+  () => {
+    const { quotes, products, filaments } = loadCopy();
+    let lines = 0;
+    let pieces = 0;
+    quotes.forEach((q) => {
+      (q.lines || []).forEach((line) => {
+        pieces += assertParity(line, products, filaments, (q.number || q.id) + "/" + (line.name || line.id)).length;
+        lines += 1;
+      });
+    });
+    assert.ok(lines > 0, "the copy has lines");
+    console.log("parity over copy: " + quotes.length + " quotes, " + lines + " lines, " + pieces + " pieces");
+  },
+);
+
+test(
+  "reconcile over the shop copy: the grams handed out per line equal requirement grams x qty",
+  { skip: haveCopy ? false : "test-data/shop-copy.json is absent (gitignored); run npm run db:copy" },
+  () => {
+    const { quotes, products, filaments } = loadCopy();
+    const blob = blobBuilder(products, filaments);
+    const parts = new Function(
+      "findProduct",
+      "materialRequirementsFor",
+      "alignLineColorParts",
+      cutFunction(blobSource, "lineColorParts") + "\nreturn lineColorParts;",
+    )((id) => findCatalogProduct(products, id), materialRequirementsFor, alignLineColorParts);
+    const findProduct = (id) => findCatalogProduct(products, id);
+    const findFilament = (id) => filaments.find((f) => f && f.id === id) || null;
+
+    let real = 0;
+    let onCatalog = 0;
+    let deleted = 0;
+    let tests = 0;
+    let resolvedLines = 0;
+    let skippedLines = 0;
+    const mismatches = [];
+    quotes.forEach((q) => {
+      if (q.isTest === true) {
+        tests += 1;
+        return;
+      }
+      real += 1;
+      (q.lines || []).forEach((line) => {
+        const product = line.productId ? findProduct(line.productId) : null;
+        if (!product) {
+          deleted += 1;
+          return;
+        }
+        onCatalog += 1;
+        const pieces = stockPiecesForLine(line, parts, findProduct, findFilament);
+        const keys = [...new Set(pieces.filter((p) => p.qty > 0).map((p) => p.key))];
+        const found = piecesForKeys(pieces, keys, product, filaments);
+        if (found.unmatched.length || found.zero.length) {
+          // some piece has no tracked library color: a visible skip, not a number
+          skippedLines += 1;
+          return;
+        }
+        resolvedLines += 1;
+        const handedOut = found.items.reduce((s, it) => s + it.grams, 0);
+        // Independent recount: every requirement's grams per finished piece, times
+        // the line's quantity. Rounding happens once per print key, so each key may
+        // be half a gram off.
+        const share = productionPieceShare(product);
+        const exact = materialRequirementsFor(product).reduce((sum, req) => {
+          const g = Math.max(0, Number(req.grams) || 0);
+          return sum + (measurementBasis(req) === "per_batch" && share > 0 ? g / share : g) * line.qty;
+        }, 0);
+        if (Math.abs(handedOut - exact) > 0.5 * keys.length + 1e-9) {
+          mismatches.push((q.number || q.id) + "/" + (line.name || line.id) + ": " + handedOut + " g vs " + exact + " g");
+        }
+      });
+    });
+    void blob;
+    console.log(
+      "reconcile over copy: " + real + " real quotes, " + onCatalog + " catalog lines (" + resolvedLines +
+        " fully resolved, " + skippedLines + " with a skipped piece), " + deleted +
+        " deleted-product lines, " + tests + " test quote(s)",
+    );
+    assert.ok(resolvedLines > 0, "at least one real line resolves end to end, or this proves nothing");
+    assert.deepEqual(mismatches, [], "grams handed out must equal the independent recount");
+    assert.ok(onCatalog > 0, "the copy has catalog lines to reconcile");
+  },
+);

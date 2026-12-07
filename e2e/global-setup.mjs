@@ -17,6 +17,7 @@
 const SECTIONS = [
   "products",
   "materials",
+  "inventory",
   "calculator",
   "quotation",
   "orders",

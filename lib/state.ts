@@ -1,5 +1,5 @@
 import { sql, transaction } from "./db";
-import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteCostSnapshots, mergeQuotePayments, mergeQuoteRecords, mergeRateSets, mergeSharedAssembly, mergeShowInOrderForm, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeStatusDates,     mergeCategories, mergeTextPresets, mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";import { isCompleted, type QuoteRecord } from "./record";
+import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteCostSnapshots, mergeQuotePayments, mergeQuoteRecords, mergeRateSets, mergeSharedAssembly, mergeShowInOrderForm, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeStatusDates,     mergeCategories, mergeInventory, mergeTextPresets, mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";import { isCompleted, type QuoteRecord } from "./record";
 
 export const ROW_ID = "shared";
 
@@ -36,6 +36,12 @@ export type AppState = {
      (removing a category has to stick), and a page that sends no key keeps the
      stored list. */
   categories?: unknown[];
+  /* Weight on hand: a ledger of integer-gram movements, the skip entries for
+     pieces that could not be deducted, and the one shop-wide low-weight
+     threshold. Movements and skips only grow (a union by id, whatever the page
+     sends); only the threshold is last-write-wins. A page built before Inventory
+     sends no key, and the merge keeps what is stored. */
+  inventory?: unknown;
   [key: string]: unknown;
 };
 
@@ -250,6 +256,14 @@ export async function writeState(
       current?.state.categories,
       (clean as Record<string, unknown>).categories,
     );
+    /* Stock on hand is the sum of these movements, so a save that is behind must
+       never remove one another page wrote. Stale `completedPrints` are no reason
+       to touch it either: nothing here diffs a tick, a consume is written only by
+       the intent that ticked. */
+    merged.inventory = mergeInventory(
+      current?.state.inventory,
+      (clean as Record<string, unknown>).inventory,
+    );
     /* `current` is each device's own draft, so it is not part of the shared
        dataset and must never be stored where another device could adopt it. */
     delete (merged as Record<string, unknown>).current;
@@ -339,6 +353,19 @@ export function validateState(body: unknown): { ok: true; state: AppState } | { 
       if (typeof id !== "string" || id.length === 0 || id.length > 80) {
         return { ok: false, message: "deletedProductIds must be a list of ids." };
       }
+    }
+  }
+  const inventory = (s as { inventory?: unknown }).inventory;
+  if (inventory !== undefined) {
+    if (!inventory || typeof inventory !== "object" || Array.isArray(inventory)) {
+      return { ok: false, message: "inventory must be an object." };
+    }
+    const { movements, skipped } = inventory as { movements?: unknown; skipped?: unknown };
+    if (movements !== undefined && (!Array.isArray(movements) || movements.length > 100_000)) {
+      return { ok: false, message: "inventory.movements must be a list." };
+    }
+    if (skipped !== undefined && (!Array.isArray(skipped) || skipped.length > 100_000)) {
+      return { ok: false, message: "inventory.skipped must be a list." };
     }
   }
   const quotes = s.quotes ?? [];

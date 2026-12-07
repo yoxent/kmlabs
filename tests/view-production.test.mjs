@@ -47,12 +47,16 @@ function scheduledQuote(id, date, minutes) {
   });
 }
 
-test("view-production exports only productionView", async () => {
+/* Every export is auto-imported into the blob by exact name, so each one is a
+   possible collision. `lineColorPieces` / `piecePrintKey` stay private (the blob
+   has its own); `stockPiecesForLine` is the one deliberate extra, the builder
+   Inventory deducts from (tests/inventory-builder-parity.test.mjs). */
+test("view-production exports only productionView and stockPiecesForLine", async () => {
   const src = await readFile(new URL("../lib/view-production.mjs", import.meta.url), "utf8");
   const exports = [...src.matchAll(/^export (?:async )?(?:function|const|let|var|class) ([A-Za-z0-9_$]+)/gm)].map(
     (m) => m[1],
   );
-  assert.deepEqual(exports, ["productionView"]);
+  assert.deepEqual(exports.slice().sort(), ["productionView", "stockPiecesForLine"]);
 });
 
 test("module source has no DOM APIs", async () => {
@@ -514,4 +518,54 @@ test("latest tip: no delivery hint; overload and soon carry tip strings", () => 
   );
   const soonLatest = soonSnap.board.open[0].latest;
   assert.ok(String(soonLatest?.tip || "").length > 0, "soon tip");
+});
+
+/* Completed orders (sent + paid + delivered) are closed: the server re-imposes the
+   stored record, so the board paints their status and print boxes disabled rather
+   than accepting a click that would be undone and deduct nothing. */
+const COMPLETED = { orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered" };
+
+test("a completed order's status and print boxes are disabled; an open one's are not", () => {
+  const product = colorProduct("p-color");
+  const closed = openQuote("q-closed", { ...COMPLETED, lines: [colorLine("l1", "p-color")] });
+  const open = openQuote("q-open", { lines: [colorLine("l2", "p-color")] });
+  const findProduct = (id) => (id === "p-color" ? product : null);
+  const snap = productionView(
+    filamentsState([closed, open]),
+    Object.assign(createUi(), { prodView: "all", prodGroup: "owner" }),
+    baseOpts({ findProduct }),
+  );
+  const card = (id) => [...snap.board.open, ...snap.board.done].find((n) => n.quoteId === id);
+  assert.equal(card("q-closed").status.disabled, true);
+  assert.equal(card("q-open").status.disabled, false);
+  const closedChecks = findNodes([card("q-closed")], "check");
+  const openChecks = findNodes([card("q-open")], "check");
+  assert.ok(closedChecks.length >= 1 && openChecks.length >= 1, "both orders paint a print box");
+  assert.ok(closedChecks.every((c) => c.disabled === true));
+  assert.ok(openChecks.every((c) => c.disabled === false));
+});
+
+test("by color: finished orders are partitioned away, so a run's box is disabled exactly when its owners are completed", () => {
+  const product = colorProduct("p-color");
+  const findProduct = (id) => (id === "p-color" ? product : null);
+  const closedA = openQuote("q-a", { ...COMPLETED, lines: [colorLine("l1", "p-color")] });
+  const closedB = openQuote("q-b", { ...COMPLETED, lines: [colorLine("l2", "p-color")] });
+  const open = openQuote("q-c", { lines: [colorLine("l3", "p-color")] });
+  const snap = productionView(
+    filamentsState([closedA, closedB, open]),
+    Object.assign(createUi(), { prodView: "all", prodGroup: "color" }),
+    baseOpts({ findProduct }),
+  );
+  const live = findNodes(snap.board.open, "check");
+  const shut = findNodes(snap.board.done, "check");
+  assert.ok(live.length >= 1 && shut.length >= 1, "both partitions paint a print box");
+  assert.ok(live.every((c) => c.disabled === false), "the open order's box stays live");
+  assert.ok(shut.every((c) => c.disabled === true), "the completed orders' boxes are disabled");
+});
+
+test("the production peel defaults a missing disabled flag (an older blob's snapshot still renders)", async () => {
+  const src = await readFile(new URL("../components/shop/production-panel.tsx", import.meta.url), "utf8");
+  assert.match(src, /disabled\?: boolean;[\s\S]{0,200}kind: "check"|kind: "check";[\s\S]{0,200}disabled\?: boolean;/);
+  assert.match(src, /disabled=\{!!check\.disabled\}/);
+  assert.match(src, /disabled=\{!!node\.disabled\}/);
 });

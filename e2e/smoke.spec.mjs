@@ -90,6 +90,7 @@ test.describe("section URLs", () => {
   const SECTIONS = [
     "products",
     "materials",
+    "inventory",
     "calculator",
     "quotation",
     "orders",

@@ -11,12 +11,17 @@ import {
   pathForCalculator,
   calculatorKindFromPathname,
   isCalculatorKind,
+  INVENTORY_VIEWS,
+  DEFAULT_INVENTORY_VIEW,
+  isInventoryView,
+  pathForInventory,
+  inventoryViewFromPathname,
 } from "../lib/section-path.mjs";
 
 test("SHOP_SECTIONS lists every shop tab id", () => {
   assert.deepEqual(
     [...SHOP_SECTIONS].sort(),
-    ["calculator", "calendar", "materials", "orders", "production", "products", "quotation"].sort(),
+    ["calculator", "calendar", "inventory", "materials", "orders", "production", "products", "quotation"].sort(),
   );
   assert.equal(DEFAULT_SECTION, "products");
 });
@@ -62,4 +67,35 @@ test("calculatorKindFromPathname", () => {
   assert.equal(calculatorKindFromPathname("/calculator/3d"), "3d");
   assert.equal(calculatorKindFromPathname("/calculator/cricut"), "cricut");
   assert.equal(calculatorKindFromPathname("/quotation"), null);
+});
+test("inventory views and paths", () => {
+  assert.deepEqual([...INVENTORY_VIEWS], ["overview", "history"]);
+  assert.equal(DEFAULT_INVENTORY_VIEW, "overview");
+  assert.equal(pathForInventory("overview"), "/inventory");
+  assert.equal(pathForInventory("history"), "/inventory/history");
+  assert.equal(pathForInventory("nope"), null);
+  assert.equal(isInventoryView("history"), true);
+  assert.equal(isInventoryView("receive"), false);
+  assert.equal(isInventoryView(undefined), false);
+  assert.equal(pathForSection("inventory"), "/inventory");
+});
+
+test("sectionFromPathname accepts inventory views and nothing deeper", () => {
+  assert.equal(sectionFromPathname("/inventory"), "inventory");
+  assert.equal(sectionFromPathname("/inventory/"), "inventory");
+  assert.equal(sectionFromPathname("/inventory/history"), "inventory");
+  assert.equal(sectionFromPathname("/inventory/overview"), "inventory");
+  assert.equal(sectionFromPathname("/inventory/nope"), null);
+  assert.equal(sectionFromPathname("/inventory/history/extra"), null);
+});
+
+test("inventoryViewFromPathname", () => {
+  assert.equal(inventoryViewFromPathname("/inventory"), "overview");
+  assert.equal(inventoryViewFromPathname("/inventory/"), "overview");
+  assert.equal(inventoryViewFromPathname("/inventory/history"), "history");
+  assert.equal(inventoryViewFromPathname("/inventory/history?x=1#y"), "history");
+  assert.equal(inventoryViewFromPathname("/inventory/nope"), null);
+  assert.equal(inventoryViewFromPathname("/inventory/history/extra"), null);
+  assert.equal(inventoryViewFromPathname("/materials"), null);
+  assert.equal(inventoryViewFromPathname(""), null);
 });

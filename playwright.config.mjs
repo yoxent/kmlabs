@@ -24,7 +24,11 @@ import { resolveSeed } from "./e2e/seed.mjs";
    disturbed, and so this suite cannot attach itself to the wrong server. */
 const PORT = Number(process.env.KMLABS_E2E_PORT || 3998);
 const BASE_URL = `http://localhost:${PORT}`;
-const COPY_DIR = ".pglite-e2e";
+/* A directory of its own per run: two sessions on one tree must not share a
+   copy (Next locks `.next/dev` per directory, and the copy is that session's
+   throwaway shop). Default is the single-session directory; a second run sets
+   KMLABS_E2E_DIR next to KMLABS_E2E_PORT (README "Browser tests"). */
+const COPY_DIR = process.env.KMLABS_E2E_DIR || ".pglite-e2e";
 
 /* Which record the copy is seeded from: a file named by KMLABS_E2E_SEED, else
    the copy of the real book, else the committed synthetic catalogue, else
