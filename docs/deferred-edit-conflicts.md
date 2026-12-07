@@ -70,6 +70,13 @@ It is accurate about the one device in front of the person clicking, and about a
 saved order (the line holds its own copy of the words). It is not a promise
 against a second device resurrecting the row.
 
+**Owner decision (2026-12-07): accepted, no fix.** A resurrected phrase costs one
+more Remove — it is not lost data, and the list is one value that a stale save is
+entitled to rewrite under the rule the rest of this file describes. A tombstone
+list would add a second deletion mechanism for a nuisance, so there is none until
+the shop reports a phrase actually coming back. The dialog wording above therefore
+stays as is: it is a promise about this device, not about the workspace.
+
 ## Inventory ledger (`state.inventory`)
 
 Added 2026-12-07 (spec `docs/superpowers/specs/2026-12-06-inventory-design.md`).
@@ -129,9 +136,24 @@ click, never a movement):
   a stale page's tick would then replace a payment row another device added. A
   stamp compared only for `completedPrints` is the narrow version, also not built.
   Presence is a warning, not a lock.
-- **Unbounded growth.** Every movement is kept in the one JSONB row, which every
-  save rewrites. At shop volume (a handful per order) that is small; if it grows,
-  archive old movements into a per-spool opening balance. No pruning exists.
+- **Unbounded growth — accepted, with a trigger instead of a task (owner,
+  2026-12-07).** Every movement is kept in the one JSONB row, which every save
+  rewrites. At shop volume — a handful per order — that is small, so nothing is
+  pruned now and no job watches it: a scheduled archiver would be a second thing to
+  maintain for a problem that may never arrive. The trigger is a measurement, taken
+  when the shop feels slow or a save payload looks large, not a standing task:
+
+  ```sql
+  select pg_column_size(payload) as payload_bytes,
+         jsonb_array_length(payload->'inventory'->'movements') as movements
+  from app_state;
+  ```
+
+  Past roughly 1 MB of payload, archive old movements into a per-spool opening
+  balance — one `receive`-shaped row per colour dated the day of the cut — and keep
+  a recent window intact. Below that, leave it alone. The 1 MB figure is a working
+  threshold, not something measured against this shop; the number that would change
+  it is a save that has grown slow enough to notice.
 - **What writes stock.** Only the Production tick, `Done` (Production or
   Quotation) and the `saveQuote` diff. A test quote writes no new consume or skip;
   a completed order is refused. The public order form never writes stock. A
