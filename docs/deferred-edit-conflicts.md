@@ -81,7 +81,11 @@ collapses to one movement, and a tick whose consume is already active writes not
 (a stale tab that erased a tick cannot make the next tick deduct twice). Stock is
 never derived by diffing `completedPrints` on the server; a movement exists only
 because an intent wrote it. A 409 retry carries the page's own Receive and Adjust
-always, and consume/reverse/skip only for a quote it re-adds (`carryUnsentInventory`).
+always, and for a quote the server already holds it pairs the record with the
+ledger: a tick the resend still shows carries its consume, an untick carries its
+reverse, each only when the stored ledger does not already hold that id
+(`carryUnsentInventory`). Consume and skip for a quote the page re-adds go back
+with it.
 Pinned in `tests/inventory-merge.test.mjs`, `tests/inventory-409.test.mjs`, and the
 browser walk in `e2e/inventory.spec.mjs` (run green by the owner on the e2e copy).
 
@@ -95,17 +99,25 @@ What is **not** covered (known, accepted for v1; none has been seen to lose data
   may not carry its movement (consume/reverse carry only with a quote the page
   re-adds). The books converge on the next tick or untick (the active-consume rule),
   and a count (Adjust) corrects the weight. Presence is a warning, not a lock.
-- **A stale Quotation draft erases a tick, and the stock stays deducted.** An open
-  quote's `completedPrints` is not re-imposed by `mergeQuoteRecords` (only completed
-  orders are), so a save from a page whose copy predates a Production tick removes
-  that tick from the record. Reproduced 2026-12-07 on `pg:dev` through the real
-  `/api/state/write` route: device B ticked a print (consume -50 g); device A's stale
-  save got 409, its retry landed with the tick gone, and no reverse was written, so
-  the consume stayed active. The next tick of that piece writes nothing (the
-  active-consume rule), and an untick reverses the 50 g (spec G4, accepted; the untick
-  step is pinned by `tests/domain-inventory.test.mjs`, not probed end to end). Until
-  then the piece reads unticked while its weight is off the shelf. The `saveQuote`
-  diff does not cause this: it compares the page's own copy, which has no tick either.
+- **A stale Quotation draft erased a tick while the stock stayed deducted — fixed
+  2026-12-07.** An open quote's `completedPrints` is not re-imposed by
+  `mergeQuoteRecords` (only completed orders are), so a save from a page whose copy
+  predated a Production tick removed that tick while the consume it wrote stayed on
+  the ledger. Reproduced on `pg:dev` through the real `/api/state/write` route: device
+  B ticked a print (consume -50 g); device A's stale save got 409, its retry landed
+  with the tick gone, and no reverse was written, so the piece read unticked with its
+  weight off the shelf. The 409 merge now keeps every tick the stored record holds
+  that this page has no unsent reverse for (`keepUnreversedTicks` in
+  `lib/domain-production-prints.mjs`), and it carries an untick this page made — a
+  reverse the stored ledger does not hold (`carryUnsentInventory`) — so the reverse
+  and the removed tick travel together. The other half of the same divergence (a
+  tick this page added in a refused save stored with its consume dropped) is
+  closed the same way: a tick the resend still shows carries its consume. Pinned
+  in `tests/inventory-409.test.mjs`, both directions, each shown red with its rule
+  removed. A `skip` entry (a tick that could not be deducted) still travels only
+  with a quote the page re-adds; losing one costs the not-deducted count, not
+  weight. The `saveQuote` diff was
+  never the cause: it compares the page's own copy, which had no tick either.
 - **Unbounded growth.** Every movement is kept in the one JSONB row, which every
   save rewrites. At shop volume (a handful per order) that is small; if it grows,
   archive old movements into a per-spool opening balance. No pruning exists.

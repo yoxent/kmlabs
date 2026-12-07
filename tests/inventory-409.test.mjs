@@ -76,6 +76,12 @@ const move = (id, kind, extra = {}) => ({
 const consumeFor = (id, quoteId) => move(id, "consume", { quoteId, printKey: "k|red|0" });
 
 const quote = (id) => ({ id, number: id, lines: [] });
+const ticked = (id, prints, savedAt) => ({ id, number: id, lines: [], completedPrints: prints, savedAt });
+const reverseFor = (quoteId, key) => move("reverse:" + quoteId + ":" + key + ":0", "reverse", {
+  quoteId,
+  printKey: key,
+  deltaGrams: 60,
+});
 
 function shopState({ quotes = [], inventory }) {
   return {
@@ -89,8 +95,8 @@ function shopState({ quotes = [], inventory }) {
 }
 
 /* One conflict. This page pulled `pulled`, now holds `mine`; the server has moved
-   on to `server`. Returns the inventory the retry sent. */
-async function conflict({ pulled, mine, server, dirty = false }) {
+   on to `server`. Returns the write the retry sent. */
+async function conflictBody({ pulled, mine, server, dirty = false }) {
   const { sync, read } = makeSync(shopState({}));
   sync.adoptServerState(shopState(pulled || {}));
   Object.assign(read(), JSON.parse(JSON.stringify(shopState(mine))));
@@ -116,7 +122,12 @@ async function conflict({ pulled, mine, server, dirty = false }) {
     globalThis.fetch = realFetch;
   }
   assert.equal(writes.length, 2, "the 409 must be retried once");
-  return writes[1].inventory;
+  return writes[1];
+}
+
+/* The same conflict, for the specs that only read the ledger back. */
+async function conflict(opts) {
+  return (await conflictBody(opts)).inventory;
 }
 
 const idsOf = (inv) => inv.movements.map((m) => m.id).sort();
@@ -151,13 +162,30 @@ for (const dirty of [false, true]) {
     assert.deepEqual(idsOf(sent), ["consume:q-new:k:0"]);
   });
 
-  test(`(${when}) a consume for a quote the server already holds is NOT re-sent`, async () => {
+  test(`(${when}) a consume whose tick this write drops is NOT re-sent`, async () => {
     const sent = await conflict({
       dirty,
       mine: { quotes: [quote("q-old")], inventory: { movements: [consumeFor("consume:q-old:k:0", "q-old")] } },
       server: { quotes: [quote("q-old")], inventory: { movements: [] } },
     });
-    assert.deepEqual(idsOf(sent), [], "the server's ticks win, so the deduction goes with this page's tick");
+    assert.deepEqual(idsOf(sent), [], "the record it sends shows that key unticked, so the weight would be gone for nothing");
+  });
+
+  test(`(${when}) a tick this page added carries its consume`, async () => {
+    const body = await conflictBody({
+      dirty,
+      mine: {
+        quotes: [ticked("q-old", ["k|red|0"], "2026-12-07T02:00:00.000Z")],
+        inventory: { movements: [consumeFor("consume:q-old:k|red|0:0", "q-old")] },
+      },
+      server: { quotes: [ticked("q-old", [], "2026-12-07T01:30:00.000Z")], inventory: { movements: [] } },
+    });
+    assert.deepEqual(body.quotes[0].completedPrints, ["k|red|0"]);
+    assert.deepEqual(
+      idsOf(body.inventory),
+      ["consume:q-old:k|red|0:0"],
+      "the record reads made, so the weight it took has to be taken",
+    );
   });
 
   test(`(${when}) skip entries follow their quote, not the page`, async () => {
@@ -189,6 +217,54 @@ for (const dirty of [false, true]) {
     assert.equal(sent.warnGrams, 400, "the retry must not put the page's older threshold back over the server's");
   });
 }
+
+/* A Production tick and the consume it wrote are one act. A Quotation save whose
+   copy predates the tick used to replace the record without it, leaving the weight
+   off the shelf and nothing on the record to explain it (reproduced on `pg:dev`,
+   docs/deferred-edit-conflicts.md). The tick now stays unless the write carries the
+   reverse for it — the untick that gave the weight back. */
+test("(clean) a stale Quotation save does not erase a tick it never saw", async () => {
+  const body = await conflictBody({
+    pulled: { quotes: [ticked("q-old", [], "2026-12-07T01:00:00.000Z")] },
+    mine: { quotes: [ticked("q-old", [], "2026-12-07T02:00:00.000Z")] },
+    server: {
+      quotes: [ticked("q-old", ["k|red|0"], "2026-12-07T01:30:00.000Z")],
+      inventory: { movements: [consumeFor("consume:q-old:k|red|0:0", "q-old")] },
+    },
+  });
+  assert.deepEqual(body.quotes.map((q) => q.id), ["q-old"]);
+  assert.deepEqual(
+    body.quotes[0].completedPrints,
+    ["k|red|0"],
+    "the tick's consume is still on the ledger, so the tick has to stay",
+  );
+  assert.deepEqual(idsOf(body.inventory), ["consume:q-old:k|red|0:0"], "nothing this page did not do");
+});
+
+test("(clean) an untick this page made is carried, and the tick it reverses may go", async () => {
+  const body = await conflictBody({
+    pulled: { quotes: [ticked("q-old", ["k|red|0"], "2026-12-07T01:00:00.000Z")] },
+    mine: {
+      quotes: [ticked("q-old", [], "2026-12-07T02:00:00.000Z")],
+      inventory: {
+        movements: [
+          consumeFor("consume:q-old:k|red|0:0", "q-old"),
+          reverseFor("q-old", "k|red|0"),
+        ],
+      },
+    },
+    server: {
+      quotes: [ticked("q-old", ["k|red|0"], "2026-12-07T01:30:00.000Z")],
+      inventory: { movements: [consumeFor("consume:q-old:k|red|0:0", "q-old")] },
+    },
+  });
+  assert.deepEqual(body.quotes[0].completedPrints, [], "this page unticked it on purpose");
+  assert.deepEqual(
+    idsOf(body.inventory),
+    ["consume:q-old:k|red|0:0", "reverse:q-old:k|red|0:0"],
+    "the reverse rides with the tick it removes",
+  );
+});
 
 test("a page with no unsent stock work leaves the adopted ledger alone", async () => {
   const sent = await conflict({

@@ -401,8 +401,9 @@ test("G1: a product edited after the tick still gives back exactly what was take
 test("stale tab: erased tick, re-tick deducts once, untick restores once", () => {
   const ctx = Object.assign({ items: [item()], unmatched: [] }, CTX);
   const ticked = apply(RECEIVED, consumeMovements(RECEIVED, ctx));
-  /* a stale Quotation page saved an older completedPrints: the tick is gone but
-     the consume is still in the ledger. The next tick must not take it again. */
+  /* if a tick is ever erased without its reverse (the 409 merge now pairs the two,
+     see tests/inventory-409.test.mjs), the consume is still in the ledger. The
+     next tick must not take the weight again. */
   const retick = consumeMovements(ticked, ctx);
   assert.deepEqual(retick, { movements: [], skipped: [] });
   const state = apply(ticked, retick);
