@@ -113,3 +113,4 @@ run-local-command
 # project-wide build-path preference and is shared
 /.impeccable/*
 !/.impeccable/config.json
+!/.impeccable/design.json
