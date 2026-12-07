@@ -15,7 +15,15 @@ Two mechanisms, neither of which is a lock and neither of which is a CRDT:
 **1. `baseRevision` + 409 (optimistic concurrency).** A save carries the revision
 it read. If the stored revision moved, the write is refused with `409`, the
 client re-fetches, merges its own records into the reply, and retries once. This
-is in `lib/state.ts` (`writeState`) and `webapp/index.html` (`sendState`).
+is in `lib/state.ts` (`writeState`) and `lib/sync.mjs` (`sendState`). The refused
+write stays this device's: its products and inputs are put back over the reply's,
+and a quote the reply also holds keeps whichever copy has the later `savedAt`.
+Both used to re-send the reply's copy when nothing had been typed since the
+request left, which dropped a payment row and a product filing that only the
+refused write carried (fixed 2026-12-07, proved by the conflict tests in
+`e2e/payments-ledger.spec.mjs` — a payment row, `e2e/category-chips.spec.mjs` — a
+filed product, `e2e/toolbar-save.spec.mjs` — a fee on the quote record, and
+`e2e/calculator-input-conflict.spec.mjs` — a shared calculator input).
 
 **2. Record-level merging.** `mergeProducts`, `mergeQuoteRecords`,
 `mergeSharedInputs`, `mergeSharedFilaments`, `mergeSharedPrinters`,

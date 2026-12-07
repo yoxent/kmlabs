@@ -14,9 +14,14 @@
    It leaves the copy as it found it: the product it files is the one it unfiles
    by deleting the category, and the category it adds is the one it deletes. The
    name carries a timestamp so a run that dies halfway cannot be mistaken for a
-   later one. */
+   later one.
 
-import { test, expect, expectProductsSection } from "./fixtures.mjs";
+   A second test is the write itself: a filing the server refuses because the
+   revision moved has to survive the retry that saves it. The report for a quote
+   is `payments-ledger.spec.mjs`; this one pins the product field, which is the
+   same put-back in `lib/sync.mjs`. */
+
+import { test, expect, expectProductsSection, holdNextWrite } from "./fixtures.mjs";
 
 async function openProducts(page) {
   await page.evaluate(() => window.KM.setTab("products"));
@@ -171,10 +176,16 @@ test("a category is added, files a product, filters the list, renames and delete
      after the sample and pass. */
   const writes = stateWrites(page);
   await quietBox.blur();
-  /* No wait proves an absence, only samples one. This is long enough for a save to
-     be dispatched and answered on a busy machine; the request count is what a slow
-     reply cannot hide behind. */
-  await page.waitForTimeout(3000);
+  /* What this waits for is the save queue, not a duration. `commit()` marks it
+     inside the blur handler itself — `dirty` flagged and `pending` set — and only
+     the 350 ms debounce stands between that and the request, so a blur that
+     committed is already visible in this read. A blur that commits nothing
+     leaves no timer behind that could write later. */
+  const queued = await page.evaluate(() => window.KM.sync.dirty());
+  expect(
+    { flag: queued.flag, pending: queued.pending },
+    "a blur with no edit leaves nothing queued",
+  ).toEqual({ flag: false, pending: false });
   expect(writes, "a blur with no edit must not post a save").toEqual([]);
   expect((await serverRecord(page)).revision, "a blur with no edit must not commit").toBe(revisionBefore);
   await expect(chip(page, categoryId), "and the chip is untouched").toHaveText(`${renamed} 1`);
@@ -209,4 +220,87 @@ test("a category is added, files a product, filters the list, renames and delete
   const reopened = page.locator(`[data-product-card="${cardId}"] > button`).first();
   if ((await reopened.getAttribute("aria-expanded")) !== "true") await reopened.click();
   await expect(select, "the card reads unfiled after the reload").toHaveValue("");
+});
+
+/* A product edit the server refuses must not be lost by the retry that saves it.
+
+   A refused write is re-sent after the page re-fetches the reply and merges its
+   own records into it. Products and the shared inputs are only put back when the
+   retry counts itself dirty — an edit made since the request, or a field left
+   focused — so a filing carried by the refused write itself can be replaced by
+   the reply's older product and then stored that way. The quote ledger had the
+   same hole (`payments-ledger.spec.mjs` owns that test); this one pins the
+   product field, which is the same `if` in `lib/sync.mjs`.
+
+   Choosing a category leaves the `<select>` focused, and a focused field is what
+   the retry treats as unsaved work, so the click away is part of the window
+   rather than an accident: the test blurs the select while the refused write is
+   still on the wire. */
+test("a product edit refused by a moved revision still reaches the record", async ({ page }) => {
+  await openProducts(page);
+  const allIds = await visibleCardIds(page);
+  test.skip(allIds.length === 0, "the copy has no products to file");
+
+  const name = `E2e Conflict ${Date.now()}`;
+  await openManager(page);
+  const manager = page.locator("[data-category-manager]");
+  await manager.getByRole("textbox", { name: "New category" }).fill(name);
+  await manager.getByRole("button", { name: "Add", exact: true }).click();
+  let categoryId = "";
+  await expect
+    .poll(async () => {
+      categoryId = ((await serverRecord(page)).state.categories || []).find((c) => c.name === name)?.id || "";
+      return categoryId;
+    })
+    .not.toBe("");
+
+  /* The card under test has to start unfiled: a copy whose first card is already
+     filed would make "it was kept" and "it was never changed" the same reading. */
+  const unfiled = ((await serverRecord(page)).state.products || []).find(
+    (p) => allIds.includes(p.id) && !p.categoryId,
+  );
+  test.skip(!unfiled, "the copy has no unfiled products to file");
+  const cardId = unfiled.id;
+  const header = page.locator(`[data-product-card="${cardId}"] > button`).first();
+  if ((await header.getAttribute("aria-expanded")) !== "true") await header.click();
+  const select = page.locator(`[data-product-card="${cardId}"] select[aria-label="Category"]`);
+  await expect(select).toBeVisible();
+
+  const filedAs = async () =>
+    (await serverRecord(page)).state.products?.find((p) => p.id === cardId)?.categoryId;
+  expect(await filedAs(), "the card starts unfiled").toBe("");
+
+  /* A rival save lands while this one is on the wire, so the server must refuse
+     this one. `holdMs` is the pause that lets the blur happen inside the refused
+     write's window. */
+  const refuse = await holdNextWrite(page, { holdMs: 400 });
+
+  await select.selectOption(categoryId);
+  await page.evaluate(() => {
+    const el = document.activeElement;
+    if (el && typeof el.blur === "function") el.blur();
+  });
+
+  await expect.poll(filedAs, { timeout: 20_000 }).toBe(categoryId);
+  await expect
+    .poll(() => refuse.status(), { timeout: 20_000 })
+    .toBe(200);
+  await refuse.release();
+
+  /* The reload is the test: the panel would repaint the filing from its own
+     state, so only a fresh load proves the server kept it. */
+  await reloadProducts(page);
+  await expect(chip(page, categoryId)).toHaveText(`${name} 1`);
+
+  /* Leave the copy as it was found: deleting the category unfiles the card. */
+  await openManager(page);
+  await page
+    .locator(`li[data-category-row="${categoryId}"]`)
+    .getByRole("button", { name: "Delete" })
+    .click();
+  await page
+    .locator(`li[data-category-row="${categoryId}"]`)
+    .getByRole("button", { name: "Delete" })
+    .click();
+  await expect.poll(async () => (await serverRecord(page)).state.products?.find((p) => p.id === cardId)?.categoryId).toBe("");
 });

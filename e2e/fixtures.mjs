@@ -195,4 +195,30 @@ export async function storedQuoteByBuyer(page, buyer) {
   return (state?.quotes || []).find((q) => q.buyer === buyer) || null;
 }
 
+/* Hold the next full-state write so it arrives at a moved revision: a rival
+   write commits at the revision the page read, then the held write goes through
+   and the page takes its own 409 path. The rival's status is returned rather
+   than asserted in here — a throw inside a route handler is an unhandled route
+   error, not a test failure. Release it when the conflict is over. */
+export async function holdNextWrite(page, { holdMs = 0 } = {}) {
+  let committed = false;
+  let status = 0;
+  await page.route("**/api/state/write", async (route) => {
+    if (committed) return route.continue();
+    committed = true;
+    const current = await page.request.get("/api/state").then((reply) => reply.json());
+    const rival = await page.request.post("/api/state/write", {
+      data: { ...current.state, baseRevision: current.revision },
+    });
+    status = rival.status();
+    /* A hold is for a test that has to move focus (or type) while the write
+       is on the wire; without one the refusal lands as soon as it can. */
+    if (holdMs) await page.waitForTimeout(holdMs);
+    return route.continue();
+  });
+  return {
+    status: () => status,
+    release: () => page.unroute("**/api/state/write"),
+  };
+}
 export { expect };

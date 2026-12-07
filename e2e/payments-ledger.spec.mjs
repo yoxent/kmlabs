@@ -11,7 +11,8 @@
    the ledger row after the boxes are left, the Orders month preview (the quote
    moves out of "No DP date" into the month its DP was stamped), and the stored
    record after a reload. The buttons and inputs are the ones a person uses;
-   `window.KM` is only used to open a tab.
+   `window.KM` is reached to open a tab, to read the draft and `dirty` the page
+   holds, and to ask `sync.pull()` for a reply by hand.
 
    A second test covers the one amount the ledger questions on blur — neither
    the down payment nor the total — where Revert has to put the prior figure
@@ -34,9 +35,34 @@
    stores a quote with no payments, which is the shape of one composed run's
    failure.
 
+   A sixth asks the save side of the same question. `saveQuote()` repaints the
+   hidden `#qPaymentList` from the draft and then reads the rows back out of it,
+   so a repaint that folded no row in would store a quote with no payments while
+   the draft is right. The mirror is emptied before the save to put that case in
+   front of it; the record and the repainted mirror are both read afterwards.
+
+   A seventh is the write itself. A save refused because the revision moved is
+   re-sent after the page re-fetches the shared copy, and that retry used to keep
+   the reply's record for a quote the server already held — so a payment row that
+   existed only here was dropped by the retry meant to save it, leaving the record
+   with no payments and the draft right. The refuser is one extra full-state write
+   from this page's own session, held in front of the blur that commits the new
+   row; the row under test is a second one the record never had, since a reply
+   that merely omits a row the store already holds would pass without proving
+   anything.
+
    The copy is the e2e one, so nothing here touches a real book. */
 
-import { test, expect, newDraftWithLine, openOrders, openQuotation, reloadShop, storedQuoteByBuyer } from "./fixtures.mjs";
+import {
+  test,
+  expect,
+  holdNextWrite,
+  newDraftWithLine,
+  openOrders,
+  openQuotation,
+  reloadShop,
+  storedQuoteByBuyer,
+} from "./fixtures.mjs";
 
 const monthSelect = (page) =>
   page.locator('[data-orders-panel] [aria-label="Month by DP paid"]');
@@ -66,6 +92,31 @@ async function storedQuote(page, id) {
   const reply = await page.request.get("/api/state");
   const { state } = await reply.json();
   return (state?.quotes || []).find((q) => q.id === id) || null;
+}
+
+/* One ledger as a flat string: the row count, then each picked field. A pick is
+   a row index and a field, so a two-row ledger reads `2|40|40`, and a row that is
+   not there reads `undefined` — spelled out, because `join` would render it as an
+   empty string and make a missing row look like a blank one. The draft and the
+   record are read into the same shape, so a failing poll names both. */
+const ledger = (rows, picks) =>
+  [`${rows.length}`, ...picks.map(([index, field]) => `${(rows[index] || {})[field]}`)].join("|");
+
+/* The ledger the editor holds, before anything is saved. */
+async function draftLedger(page, picks) {
+  const rows = await page.evaluate(() =>
+    (window.KM.quotation.current().payments || []).map((row) => ({
+      amount: row.amount,
+      date: row.date,
+    })),
+  );
+  return ledger(rows, picks);
+}
+
+/* The ledger the server holds. */
+async function storedLedger(page, id, picks) {
+  const stored = await storedQuote(page, id);
+  return stored ? ledger(stored.payments || [], picks) : "";
 }
 
 /* Setup for the two edit tests below: a saved quote with one line and its down
@@ -112,29 +163,14 @@ async function savedQuoteWithDownPayment(page, label) {
      payments at all after 20s, which no longer wait can repair. If this line
      ever fails, the row was lost while typing; if the record poll below fails
      while this one passed, the write dropped it. */
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const rows = window.KM.quotation.current().payments || [];
-        const row = rows[0] || {};
-        return `${rows.length}|${row.amount}`;
-      }),
-    )
-    .toBe(`1|${dp}`);
+  await expect.poll(() => draftLedger(page, [[0, "amount"]])).toBe(`1|${dp}`);
 
   await page
     .locator("[data-quotation-toolbar]")
     .getByRole("button", { name: "Update quote", exact: true })
     .click();
   await expect
-    .poll(
-      async () => {
-        const stored = await storedQuote(page, saved.id);
-        const row = (stored?.payments || [])[0] || {};
-        return stored ? `${(stored.payments || []).length}|${row.amount}` : "";
-      },
-      { timeout: 20_000 },
-    )
+    .poll(() => storedLedger(page, saved.id, [[0, "amount"]]), { timeout: 20_000 })
     .toBe(`1|${dp}`);
 
   return { id: saved.id, dp };
@@ -335,14 +371,7 @@ test("an odd amount asks before it commits, and Revert restores the prior figure
     .getByRole("button", { name: "Update quote", exact: true })
     .click();
   await expect
-    .poll(
-      async () => {
-        const stored = await storedQuote(page, id);
-        const row = (stored?.payments || [])[0] || {};
-        return stored ? `${(stored.payments || []).length}|${row.amount}` : "";
-      },
-      { timeout: 20_000 },
-    )
+    .poll(() => storedLedger(page, id, [[0, "amount"]]), { timeout: 20_000 })
     .toBe(`1|${odd}`);
 
   /* And the record after a reload, so the figure read back is the one the
@@ -414,13 +443,15 @@ test("removing a payment row re-derives the status and the removal sticks", asyn
   /* Setup: the DP is already stored, so the removal below is a real edit. */
   const { id } = await savedQuoteWithDownPayment(page, "Remove Payment");
 
-  const storedLedger = async () => {
+  /* Count and status: the status is the quote's own field, which the row helper
+     above cannot pick. Named for what it reads so it does not shadow it. */
+  const payCountAndStatus = async () => {
     const stored = await storedQuote(page, id);
     return stored ? `${(stored.payments || []).length}|${stored.payStatus}` : "";
   };
 
   /* The status the removal has to overturn, read from the server. */
-  await expect.poll(storedLedger, { timeout: 20_000 }).toBe("1|DP paid");
+  await expect.poll(payCountAndStatus, { timeout: 20_000 }).toBe("1|DP paid");
 
   /* The × on the row, not the bridge: a row removed in the model but left on
      screen would still be the row the next save reads. */
@@ -442,7 +473,7 @@ test("removing a payment row re-derives the status and the removal sticks", asyn
     .locator("[data-quotation-toolbar]")
     .getByRole("button", { name: "Update quote", exact: true })
     .click();
-  await expect.poll(storedLedger, { timeout: 20_000 }).toBe("0|Pending");
+  await expect.poll(payCountAndStatus, { timeout: 20_000 }).toBe("0|Pending");
 
   /* And the reload: the record carries no payment row, so the editor paints
      none — and the status it derives from an empty ledger. */
@@ -498,14 +529,9 @@ test("a pull cannot drop a payment row that is not saved yet", async ({ page }) 
   expect(dp, "the copy's quote has a down payment to pay").toBeGreaterThan(0);
 
   /* What the editor holds, and what the save will read. */
-  const draftLedger = () =>
-    page.evaluate(() => {
-      const rows = window.KM.quotation.current().payments || [];
-      const row = rows[0] || {};
-      return `${rows.length}|${row.amount}`;
-    });
+  const picks = [[0, "amount"]];
   await page.getByRole("button", { name: "Add payment", exact: true }).click();
-  await expect.poll(draftLedger).toBe("1|0");
+  await expect.poll(() => draftLedger(page, picks)).toBe("1|0");
 
   /* Adding a row commits, and a pull asked for while that write is still queued
      is refused by the app. Wait for the push first, or the window under test is
@@ -515,7 +541,9 @@ test("a pull cannot drop a payment row that is not saved yet", async ({ page }) 
 
   /* Window one: the row exists and is empty. */
   expect(await page.evaluate(() => window.KM.sync.pull()), "the pull adopted a reply").toBe(true);
-  expect(await draftLedger(), "an added row survives a pull before any typing").toBe("1|0");
+  expect(await draftLedger(page, picks), "an added row survives a pull before any typing").toBe(
+    "1|0",
+  );
 
   /* Window two: the amount is in the draft and the box still has focus, so the
      write is deferred and the record does not have it. The pull does land here —
@@ -527,7 +555,7 @@ test("a pull cannot drop a payment row that is not saved yet", async ({ page }) 
   const amountBox = page.getByLabel("Payment amount");
   await amountBox.fill(String(dp));
   expect(await page.evaluate(() => window.KM.sync.pull()), "the pull adopted a reply").toBe(true);
-  expect(await draftLedger(), "a typed amount survives a landed pull").toBe(`1|${dp}`);
+  expect(await draftLedger(page, picks), "a typed amount survives a landed pull").toBe(`1|${dp}`);
   await expect(amountBox, "and the box still shows it").toHaveValue(String(dp));
 
   /* Window three: the pull is already on the wire when a keystroke lands, so a
@@ -553,7 +581,7 @@ test("a pull cannot drop a payment row that is not saved yet", async ({ page }) 
     .toBe(true);
   await page.unroute("**/api/state");
   expect(
-    await draftLedger(),
+    await draftLedger(page, picks),
     "a keystroke that landed while a pull was in flight survives it",
   ).toBe(`1|${typedDuringPull}`);
   await expect(amountBox, "and the box still shows it").toHaveValue(String(typedDuringPull));
@@ -565,13 +593,137 @@ test("a pull cannot drop a payment row that is not saved yet", async ({ page }) 
     .getByRole("button", { name: "Update quote", exact: true })
     .click();
   await expect
-    .poll(
-      async () => {
-        const stored = await storedQuote(page, saved.id);
-        const row = (stored?.payments || [])[0] || {};
-        return stored ? `${(stored.payments || []).length}|${row.amount}` : "";
-      },
-      { timeout: 20_000 },
-    )
+    .poll(() => storedLedger(page, saved.id, picks), { timeout: 20_000 })
     .toBe(`1|${dp}`);
+});
+
+/* The save stores the rows it reads back out of the hidden mirror, not the ones
+   the draft holds: `saveQuote()` repaints `#qPaymentList` from the model in
+   `quotationMirrorToVanilla()` and then reads that DOM. A repaint that folded no
+   row in — skipped, or painted from something other than the draft — would store
+   a quote with no payments while the draft is right, which is the other shape
+   one composed run's failure could take.
+
+   Emptying the mirror puts the worst case in front of the save: the node holds
+   no row at all. The record read afterwards is what the save stored, so this
+   fails if the save trusts the mirror and passes only if it repaints it from the
+   draft first. The draft is checked just before the click, so a draft that lost
+   the row cannot pass on a record that happens to match it. */
+test("a save stores the draft's payments, not a mirror that missed them", async ({ page }) => {
+  const { id, dp } = await savedQuoteWithDownPayment(page, "Mirror");
+  const day = "2026-12-01";
+  const picks = [
+    [0, "amount"],
+    [0, "date"],
+  ];
+  /* The node the save reads. -1 says it is not in the page at all, which would
+     make every window below read nothing and pass for the wrong reason. */
+  const mirrorRows = () =>
+    page.evaluate(() => {
+      const root = document.getElementById("qPaymentList");
+      return root ? root.querySelectorAll(".payment-row").length : -1;
+    });
+  const clearMirror = async () => {
+    const left = await page.evaluate(() => {
+      const root = document.getElementById("qPaymentList");
+      if (root) root.innerHTML = "";
+      return root ? root.querySelectorAll(".payment-row").length : -1;
+    });
+    return left;
+  };
+  const update = () =>
+    page
+      .locator("[data-quotation-toolbar]")
+      .getByRole("button", { name: "Update quote", exact: true })
+      .click();
+
+  expect(await draftLedger(page, picks), "the helper's row is on the draft").toBe(
+    `1|${dp}|${day}`,
+  );
+
+  /* A day only the box and the draft hold: typed, it stays on the draft while
+     the record keeps the helper's day, so the figure below can only reach the
+     record through this save. The mirror is then emptied and the save clicked;
+     the click blurs the box, so the save runs with the mirror holding no row
+     and nothing focused for a guard to protect. A save that read the mirror as
+     it stands would store no payments at all. */
+  const dateBox = page.getByLabel("Payment date");
+  await dateBox.fill("2026-12-02");
+  await expect(dateBox, "the box still holds the typed day").toHaveValue("2026-12-02");
+  expect(await draftLedger(page, picks), "the typed day is on the draft").toBe(
+    `1|${dp}|2026-12-02`,
+  );
+  expect(await clearMirror(), "the mirror under test holds no row").toBe(0);
+  await update();
+  expect(await mirrorRows(), "the save repainted the mirror from the draft").toBe(1);
+  await expect
+    .poll(() => storedLedger(page, id, picks), { timeout: 20_000 })
+    .toBe(`1|${dp}|2026-12-02`);
+});
+
+/* A save the server refuses because the revision moved must still store what it
+   carried.
+
+   A refused write is re-sent after the page re-fetches and merges its records
+   into the reply. For a quote the server already holds, that merge keeps the
+   reply's copy and only pushes ids the reply lacks — so a payment row that is on
+   this device and not yet in the record would be dropped by the retry meant to
+   save it, leaving the record with no payments while the draft still shows the
+   row. That is the shape of one composed run's failure, and it needs no second
+   browser: the refuser here is one extra full-state write from this page's own
+   session, made while the write the click starts is held in front of it.
+
+   The route fixes the ordering. The first write the Update click produces is the
+   blur's commit of the second row, and the route holds that one while the
+   competing write commits at the revision the page read — so the commit arrives
+   stale and its retry is the path under test. The save behind it goes through
+   untouched. */
+test("a save refused by a moved revision still stores the payment it carried", async ({ page }) => {
+  const { id, dp } = await savedQuoteWithDownPayment(page, "Conflict");
+
+  const picks = [
+    [0, "amount"],
+    [1, "amount"],
+  ];
+
+  /* The row the retry could lose has to be one the record does not already
+     have, or a reply that omits it would still pass. So a second row is added
+     and left unsaved: the server's copy of this quote has one payment, the draft
+     has two. The DP figure raises no confirm (`paymentAmountCheck` only asks
+     about the figure typed), so the blur below opens no dialog. */
+  await page.getByRole("button", { name: "Add payment", exact: true }).click();
+  await expect(page.getByLabel("Payment amount"), "the new row is the second").toHaveCount(2);
+  await expect.poll(() => draftLedger(page, picks)).toBe(`2|${dp}|0`);
+  /* A queued write from the add would be the one the route holds, so let it land
+     first and let the record stay at one row. */
+  await expect.poll(() => page.evaluate(() => window.KM.sync.dirty().flag)).toBe(false);
+  expect(
+    await storedLedger(page, id, [[0, "amount"]]),
+    "the record still has one payment",
+  ).toBe(`1|${dp}`);
+
+  /* One extra full-state write from this page's own session, held in front of
+     the blur's commit, so the commit arrives stale and its retry is the path
+     under test. */
+  const refuse = await holdNextWrite(page);
+
+  /* The figure goes into the new row and the box keeps focus, so the record has
+     still not heard about it. Clicking Update blurs the box first, and that
+     blur's commit is the write the route holds. */
+  await page.getByLabel("Payment amount").nth(1).fill(String(dp));
+  await expect.poll(() => draftLedger(page, picks), "the retry's row is on the draft").toBe(
+    `2|${dp}|${dp}`,
+  );
+  await page
+    .locator("[data-quotation-toolbar]")
+    .getByRole("button", { name: "Update quote", exact: true })
+    .click();
+
+  /* Read before the record poll: a rival that never committed would leave the
+     poll below passing on a save that took no conflict path. */
+  await expect.poll(() => refuse.status(), { timeout: 20_000 }).toBe(200);
+  await expect
+    .poll(() => storedLedger(page, id, picks), { timeout: 20_000 })
+    .toBe(`2|${dp}|${dp}`);
+  await refuse.release();
 });

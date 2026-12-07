@@ -9,9 +9,22 @@
    It reads `/api/state` rather than the model for the same reason: a save that
    only reached `state.quotes` in this tab, and never the server, would pass a
    model-level assertion and disappear on reload. The reload at the end is the
-   proof the record round-tripped, not merely that the panel repainted. */
+   proof the record round-tripped, not merely that the panel repainted.
 
-import { test, expect, newDraftWithLine, openQuotation, reloadShop } from "./fixtures.mjs";
+   The second test is the same save refused: the revision moved under it, and
+   the shipping fee typed into the fold has to be in the record afterwards. The
+   refuser is one extra full-state write from this page's own session, held in
+   front of the save, so no second browser is needed. */
+
+import {
+  test,
+  expect,
+  holdNextWrite,
+  newDraftWithLine,
+  openQuotation,
+  reloadShop,
+  storedQuoteByBuyer,
+} from "./fixtures.mjs";
 
 /* The stored record, not the model in the tab. */
 async function storedQuotes(page) {
@@ -98,4 +111,58 @@ test("the toolbar's Save button writes a quote that survives a reload", async ({
   expect(reopened.buyer).toBe(buyer);
   expect(reopened.deliveryDate).toBe("2026-12-24");
   await expect(page.locator("#qBuyerReact")).toHaveValue(buyer);
+});
+
+/* A save the server refuses because the revision moved must still carry the fee
+   it was saving.
+
+   The refused write is re-sent after the page re-fetches and merges its records
+   into the reply. For a quote the reply already holds, that merge keeps the copy
+   with the later `savedAt` — the record this save built — and re-sending the
+   reply's older copy instead is how a payment row and a product filing were lost
+   on the retry. A fee is the same seam with a scalar: it has no record of its
+   own, so it rides whichever quote copy the retry chooses.
+
+   The fee to type into is Shipping, found by the accessible name the fold gives
+   it, so a fourth box added to the fold cannot silently change which one this
+   test edits. The fold is opened from its toggle, the way a person opens it. */
+test("a shipping fee survives a save the server refuses", async ({ page }) => {
+  await openQuotation(page);
+  test.skip(!(await newDraftWithLine(page)), "the copy has no products to quote");
+
+  const buyer = `E2e Fee ${Date.now()}`;
+  await page.locator("#qBuyerReact").fill(buyer);
+  await expect.poll(() => page.evaluate(() => window.KM.quotation.current().buyer)).toBe(buyer);
+  await toolbarButton(page, "Save quote").click();
+
+  await expect
+    .poll(async () => (await storedQuoteByBuyer(page, buyer))?.id || "", { timeout: 20_000 })
+    .not.toBe("");
+
+  const editor = page.locator("#quotationReactHost");
+  await editor.getByRole("button", { name: /Packing, rush fee & shipping/ }).click();
+  const shippingBox = editor.getByLabel("Shipping", { exact: true });
+  await shippingBox.fill("250");
+  await expect.poll(() => page.evaluate(() => window.KM.quotation.current().shipping)).toBe(250);
+
+  /* Typing commits, and that write carries the quote's record as it already
+     stands — no fee. Let it land, or the route below holds it instead of the
+     save's write. The fee still has to be off the record and on the draft. */
+  await expect.poll(() => page.evaluate(() => window.KM.sync.dirty().flag)).toBe(false);
+  await expect.poll(() => page.evaluate(() => window.KM.quotation.current().shipping)).toBe(250);
+  expect(
+    (await storedQuoteByBuyer(page, buyer))?.shipping || 0,
+    "the fee is not stored before the save",
+  ).toBe(0);
+
+  const refuse = await holdNextWrite(page);
+
+  await toolbarButton(page, "Update quote").click();
+
+  /* Read before the record poll: a rival that never committed would leave the
+     poll below passing on a save that took no conflict path. */
+  const storedFee = async () => String((await storedQuoteByBuyer(page, buyer))?.shipping || 0);
+  await expect.poll(() => refuse.status(), { timeout: 20_000 }).toBe(200);
+  await expect.poll(storedFee, { timeout: 20_000 }).toBe("250");
+  await refuse.release();
 });
