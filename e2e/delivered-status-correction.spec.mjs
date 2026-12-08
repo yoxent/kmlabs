@@ -43,7 +43,9 @@ test("a completed order offers Duplicate quote, not Update", async ({ page }) =>
   const id = await pickDeliveredId(page);
   test.skip(!id, "this record has no delivered order to lock");
   await loadDeliveredOrder(page, id);
-  await expect(page.locator("#btnSaveQuote")).toHaveText("Duplicate quote");
+  /* The React toolbar's button; the vanilla `#btnSaveQuote` is hidden and would
+     answer the same words from a surface nobody can press. */
+  await expect(page.locator("#quotationToolbarHost [data-quotation-save]")).toHaveText("Duplicate quote");
 });
 
 test("a status date cannot be changed on a completed order", async ({ page }) => {

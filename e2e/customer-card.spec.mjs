@@ -545,7 +545,10 @@ test("a customer whose orders are all closed opens that locked quote", async ({ 
   await expect.poll(() => page.evaluate(() => window.KM.quotation.current().id)).toBe(found.quoteId);
   const card = page.locator("#quotationReactHost");
   await expect(card.locator("#qContactReact")).toBeDisabled();
-  await expect(page.locator("#btnSaveQuote")).toHaveText("Duplicate quote");
+  /* The button the shop sees. The React toolbar renders into
+     `#quotationToolbarHost`, beside the hidden vanilla one that carries the same
+     label as `#btnSaveQuote`; the marker is only on the React button. */
+  await expect(page.locator("#quotationToolbarHost [data-quotation-save]")).toHaveText("Duplicate quote");
 });
 
 /* A buyer whose quotes were never filed is a by-name row, not a customer. The

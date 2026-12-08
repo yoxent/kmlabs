@@ -39,6 +39,31 @@ that is the pattern for any locator on a peeled section: scope it to the
 React panel's marker attribute, never to the bare `data-*` the two surfaces
 share.
 
+## The whole peel, measured (2026-12-08)
+
+Every spec selector was loaded into the live app and counted after each tab, so
+the doubles are facts rather than guesses. Inside a hidden `*VanillaSurface`:
+
+| selector | hidden vanilla / total | consequence |
+| --- | --- | --- |
+| `[data-cal-day]` | 35 / 35 | the whole calendar grid doubles; scope to `[data-calendar-panel]` |
+| `.litem` `.lt` `.litem-toggle` `.litem-nums` | 6–1 / double on Quotation | already scoped to `#quotationReactHost` / `[data-quotation-panel]` |
+| `.line-colors-toggle` | 2 / 4 | `colorTheLine` already scopes to `#quotationReactHost` |
+| `.gt .val` | 1 / 2 | `line-edit` already scopes to `[data-quotation-panel]` |
+| `#btnSaveQuote` | 1 / 1, hidden | **not** a double, and worse: two specs asserted its text and so proved a label nobody can press |
+
+The toolbar one is the interesting case. The React save button lives in
+`#quotationToolbarHost`, not inside `[data-quotation-panel]`, and it had no
+marker, so there was no way to name it — the only `#btnSaveQuote` is the hidden
+vanilla button, and `customer-card` / `delivered-status-correction` read its
+words. It now carries `data-quotation-save` and both specs read
+`#quotationToolbarHost [data-quotation-save]`; measured, the React button is one
+and visible, the vanilla one is one and `display: none`.
+
+Deliberate hidden reads, left alone: `cascade.spec.mjs` measures the vanilla
+`.field` cascade (its subject *is* the vanilla markup), and `payments-ledger`
+empties `#qPaymentList` on purpose to prove the save reads that mirror.
+
 Unlike the Products case this one is not only cosmetic: a locator that happens to
 work before the blob repaints starts failing after it, which is why the spec went
 from 1 skipped to 2 chips between two runs of the same code.

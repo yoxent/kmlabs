@@ -617,7 +617,9 @@ export function QuotationPanel() {
           <Button type="button" variant="outline" onClick={() => q?.newQuote()}>
             New quote
           </Button>
-          <Button type="button" onClick={() => q?.saveQuote()}>
+          {/* Marked, so a spec reads the button a person presses. The hidden
+              vanilla toolbar keeps its own `#btnSaveQuote` with the same label. */}
+          <Button type="button" data-quotation-save onClick={() => q?.saveQuote()}>
             {snap.saveLabel}
           </Button>
           <div className="rate-set-pick">
