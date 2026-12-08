@@ -86,7 +86,7 @@ still true — this form writes a quote, not a customer.
 | Which buyer a filtered quote list belongs to | `customerFilter` + `visibleRecords` (`lib/view-orders.mjs`) |
 | View path state, fallback for a stale key, one write to switch sections | blob (`webapp/index.html`): `customerViewMode`, `requestCustomerView`, `showCustomerQuotes` |
 | Minting an id, starting the quote, asking before replacing a draft | blob: `customers.addCustomer` |
-| Painting | `components/shop/customers-panel.tsx`, `add-customer-panel.tsx`; the blob paints the same snapshot into `#customersVanillaSurface` when the React peel is absent |
+| Painting | `components/shop/customers-panel.tsx`, `add-customer-panel.tsx`; the blob paints the same snapshot into `#customersVanillaSurface` (`renderCustomers`) when the React peel is absent, with the same eight columns in the same order — Balance (carrying `data-customer-owed`) and Last activity included, which the fallback had been missing |
 
 ## The Buyer card is the customer, 2026-12-07
 
@@ -107,6 +107,19 @@ slip: the row is a different identity from the filed customer it resembles, and
 keeping the old id would leave the quote claiming a customer while showing
 another buyer's name; picking the filed row again re-files it. The free-text box
 and its name datalist are gone, so no typed name can become a customer.
+
+The search filters those rows by every cell a row carries: the name, the key
+(an id, or `name:<normalized>`, so a typed id still matches), the newest number,
+the newest address and each handle as `platform handle` — so `0917` and
+`lance.makes` both find their customer. It used to read only the name and the
+key, which left a shop holding a phone number unable to find the person on the
+one screen it was about to pick them from, while the directory above already
+searched the other cells. The rule is `customerPickMatches` /
+`filterCustomerPicks` in `lib/customer-search.mjs` (pure, React-shared, no
+prebuild entry), and the pins are in `tests/view-quotation.test.mjs` beside
+`customerPicksFor`, whose rows the filter reads: a number fragment, an address,
+a handle, a platform name and a typed id each land on the one customer, a blank
+search shows the directory, and a miss shows nothing.
 
 Creating a customer is Customers → Add Customer and nowhere else: the list's
 last row, **New Customer**, opens `/customers/new`, and `newCustomerId()` is
@@ -311,6 +324,17 @@ answers it — which is what keeps the guard from blocking real work.
   owns the rename, the pick that loads the details, the line that offers the
   customer's newer number and address without writing it, and the duplicate
   warning that opens the quote it found.
-- **Unproven in a page:** the filed-buyer join. Only the models and the two view
-  layers pin it, so the **File** control and the merged row it produces have not
-  been seen in a browser.
+- `e2e/customer-card.spec.mjs` owns the duplicate guard's two ways out: a buyer
+  with an open quote lands on it, and a buyer whose every quote is closed lands
+  on that locked order (`Duplicate quote` is the way onwards). The second one is
+  the fallback the model test alone could not show. Both of that file's scans of
+  the book — this one and the File spec's — take their groups from
+  `customerGroups`/`quoteIsCompleted` in the served `shop-model.mjs` (`import()`ed
+  in the page) rather than from a key written in the spec, so a seed whose
+  spellings fold together or carry an alias cannot hand the test a row with
+  something still open in it.
+- The filed-buyer join is `e2e/customer-card.spec.mjs` too: a closed name-only
+  buyer is filed under a customer from its **by name** row, the customer's row
+  then holds both quotes under its `data-customer-id`, the name row is gone, the
+  join survives a reload and the closed quote still carries no `customerId` — the
+  map is the join, not a rewrite.
