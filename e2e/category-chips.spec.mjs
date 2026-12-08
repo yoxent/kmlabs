@@ -166,6 +166,17 @@ test("a category is added, files a product, filters the list, renames and delete
     .toBe(categoryId);
 
   /* --- an unchanged name writes nothing --------------------------------- */
+  /* Reload → setTab("products") commits when the stored tab was another section
+     (the shared e2e copy often still says quotation). That write is unrelated to
+     the blur below; wait it out or the quiet assert catches a stranger's POST. */
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const d = window.KM.sync.dirty();
+        return !d.flag && !d.pending && !d.pushing;
+      }),
+    )
+    .toBe(true);
   await openManager(page);
   const quietRow = page.locator(`li[data-category-row="${categoryId}"]`);
   const quietBox = quietRow.getByRole("textbox", { name: "Category name" });

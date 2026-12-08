@@ -2,6 +2,9 @@
 
 Written 2026-11-19. **Not implemented.** This is a note to pick up later, not a
 plan that has been agreed. Nothing here should be treated as decided.
+**Deferred again 2026-12-08** (first-order-flow close-out / Notion page 02): the
+four product decisions below stay unanswered until two people edit products in
+the same week or a loss is reported.
 
 The question that started it: two devices editing the same record at the same
 time. What actually happens today, what the risk is, and what the options are.

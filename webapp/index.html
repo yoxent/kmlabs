@@ -7091,6 +7091,9 @@
       if (spec.field === "productionStatus" && q.productionStatus === "Done") {
         completeAllPrints(q, quotePrintKeys(q));
       }
+      /* Keep the hidden vanilla selects in step so a save that still mirrors
+         them cannot revive the pre-confirm status. */
+      if (quotationReactPeelActive()) paintQuoteEditorFields(q);
       commit();
       buildQuotationShopView();
       renderQuotePreview();
@@ -15156,9 +15159,17 @@
     q.showPayments = !!(qEls.qShowPayments && qEls.qShowPayments.checked);
     writeSpecialRequests(q, readSpecialRows());
     q.isTest = !!(qEls.qIsTest && qEls.qIsTest.checked);
-    q.orderStatus = qEls.qOrderStatus.value || ORDER_STATUSES[0];
-    q.deliveryStatus = qEls.qDeliveryStatus.value || DELIVERY_STATUSES[0];
-    q.productionStatus = normalizeProductionStatus(qEls.qProductionStatus && qEls.qProductionStatus.value);
+    /* React owns the status selects (`#q…StatusReact`). Confirm callbacks
+       (reopen Pending, Mark delivered) write the draft and rebuild the snap, but
+       they do not paint the hidden vanilla selects — and a save that re-reads
+       those selects then stomps the draft back to the pre-confirm value. Under
+       the peel the draft is the source of truth; vanilla is only mirrored for
+       the legacy path. */
+    if (!quotationReactPeelActive()) {
+      q.orderStatus = qEls.qOrderStatus.value || ORDER_STATUSES[0];
+      q.deliveryStatus = qEls.qDeliveryStatus.value || DELIVERY_STATUSES[0];
+      q.productionStatus = normalizeProductionStatus(qEls.qProductionStatus && qEls.qProductionStatus.value);
+    }
     /* DP due floats at half of goods; do not pin a custom amount from the field. */
     delete q.downPaymentDue;
     if (quoteUsesPaymentLedger(q) || (qEls.qPaymentList && qEls.qPaymentList.querySelector(".payment-row"))) {

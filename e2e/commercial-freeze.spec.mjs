@@ -122,10 +122,17 @@ test("a sent quote freezes its lines, keeps its fulfillment writable, and asks b
   await expect(page.locator("#confirmOk")).toHaveText("Reopen order");
   await page.locator("#confirmOk").click();
   await expect(page.locator("#confirmOverlay")).toBeHidden();
+  /* Confirm writes the draft first; wait for that before Update, so a save that
+     raced the callback cannot re-read Quote Sent off a stale control. */
+  await expect
+    .poll(() => page.evaluate(() => window.KM.quotation.current().orderStatus))
+    .toBe("Pending");
   /* A status box writes the draft; Update is what puts it on the record. Pressing
      it proves the reopened paper can be saved, and that the freeze guard lets the
      write through once the order is Pending again. */
-  await page.evaluate(() => window.KM.quotation.save());
+  await page.evaluate(async () => {
+    await window.KM.quotation.save();
+  });
   await waitForStoredStatus(page, "Pending");
   await expect(page.locator("[data-quote-frozen]")).toBeHidden();
   await expect(page.locator("#qOrderStatusReact")).toHaveValue("Pending");

@@ -1,10 +1,11 @@
 # First-order flow tightening
 
-**Status:** shipped 2026-12-08 — every numbered item in this doc is built (§1–§11).
-Browser verification for the owed specs is settled (product-rename,
-commercial-freeze, customer-card); both rename and freeze are in
-`e2e:quotation`. What is still open is *acceptance* (Notion costing entries) and
-the deferred items. See **Unanswered decisions at end of session** at the bottom.
+**Status:** closed 2026-12-08 — §1–§11 shipped; owed browser specs green and in
+`e2e:quotation`; Notion hub marks measured draw + kWh, weekly ads, and
+ads-vs-sales share built (page 02 §2 / §6); the three “waiting on a fact”
+items are **accepted deferrals** (same date), not open build tickets.
+`customers-sort` joined the job 2026-12-09 after owner green. See
+**Unanswered decisions at end of session** for the deferral wording.
 
 **New.** No prior owner for “first closed order” playbook tightening. Touches
 existing seams: Quotation print fold + special requests, color/print save
@@ -599,46 +600,41 @@ would do and why, and — where it rests on a guess — the fact that would chan
    alias-poll repairs, then `7 passed` / `1 skipped`.
 3. **`e2e/commercial-freeze.spec.mjs` (§6)** — owner saw `1 passed`; now in
    `e2e:quotation`.
-4. **Standing job** — `product-rename` and `commercial-freeze` joined
-   `npm run e2e:quotation` (sixteen specs, thirty-six tests).
-   `e2e/customers-sort` stays out until the owner has seen it green.
+4. **Standing job** — `product-rename`, `commercial-freeze`, and
+   `customers-sort` are in `npm run e2e:quotation` (seventeen specs,
+   thirty-eight tests). 2026-12-09: confirm→save stomped draft statuses via
+   stale vanilla selects (peel fix in `saveQuote`); owner saw
+   `e2e:quotation` 37 passed / 1 skipped, then `customers-sort` 1 passed and
+   it joined the job.
 5. **No browser spec for the weekly ads ledger, and I recommend none.** Ads never
    reach `pieceCost`, a rate set or a saved quote, so a browser test would prove
    that a form persists, which a `pg:dev` probe already showed (week, amount,
    month attribution, reload). The fact that would change it: ads start feeding a
    quote, an order total or a report that gates a decision.
 
-### Costing decisions the hub does not hold yet
+### Costing decisions (hub acceptance)
 
-6. **Three shipped costing decisions are missing from the Notion hub** — the
-   weekly ads ledger, measured draw + kWh per batch/piece, and the ads-vs-sales
-   share on the month chip. AGENTS is explicit that a costing decision is not
-   accepted until the hub marks it built, so the hub is behind the code.
-   **Recommendation:** record all three before the next costing change. Only the
-   owner can make that call; nothing in the repo can stand in for it.
+6. **Settled 2026-12-08.** All three are marked built on Notion page 02
+   ([Cost Categories & Calculator Settings](https://app.notion.com/p/41cb3d478d4f81dabb79d3c04e0365cd)):
+   measured draw + kWh (§2 Machine callout), weekly ads ledger and ads-vs-sales
+   share (§6 Advertising overhead). Hub status note under Shop tabs / Machine
+   card points at those sections. Specs remain
+   `2026-12-08-measured-draw-and-kwh.md` and `2026-12-08-weekly-ads-ledger.md`.
 
-### Unbuilt, waiting on a fact rather than a decision
+### Accepted deferrals (2026-12-08) — not build tickets
 
-7. **A monthly kWh total** (per month, against the bill). Not built.
-   **Recommendation:** wait for a real electricity bill — the first honest test of
-   the figure is whether it lands near that bill. The fact that would change it:
-   a bill in hand, or a tariff change that makes the comparison worth redoing.
-8. **Ads on the Orders screen.** The pair lives on the Calculator only.
-   **Recommendation:** leave it there — Orders is workflow, the Calculator is
-   money, and a second home for the same derived figure is a second thing to keep
-   in step. The fact that would change it: the shop looking for ad spend while
-   working an order.
+Recorded on Notion page 02 (“Accepted deferrals”) and page 06 (overhead +
+field-level merge notes).
 
-### The concurrency gap
-
-9. `docs/deferred-edit-conflicts.md` still lists four unanswered product
-   decisions: what happens on collision (refuse with both values, take the newer,
-   or ask), per-product vs per-field granularity, how existing records get a `rev`,
-   and how a refused save keeps what was typed. **Recommendation:** defer all four
-   again. The mechanism is reproduced but nobody has reported a loss from it, and
-   per-record `rev` is half a day plus a backfill whose safety under a running app
-   is undecided. The fact that would change it: a second person editing products
-   in the same week.
+7. **Monthly kWh total** — **deferred.** Wait for a real electricity bill (or a
+   tariff change that makes the comparison worth redoing). Measured draw +
+   product-card kWh stay as built.
+8. **Ads on the Orders screen** — **deferred.** Ledger + share stay on the
+   Calculator Ads card only. Reopen if the shop looks for ad spend while working
+   an order.
+9. **Product field-level concurrency (`rev`)** — **deferred again.** Four
+   unanswered decisions stay in `docs/deferred-edit-conflicts.md`. Reopen when
+   two people edit products in the same week, or a loss is reported.
 
 ### Recorded in passing
 

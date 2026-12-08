@@ -24,4 +24,5 @@ export const QUOTATION_SPECS = [
   "e2e/quote-color-guard.spec.mjs",
   "e2e/product-rename.spec.mjs",
   "e2e/commercial-freeze.spec.mjs",
+  "e2e/customers-sort.spec.mjs",
 ];

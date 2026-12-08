@@ -191,13 +191,26 @@ test("Duplicate of a finished order with a gap leaves an unsaved copy to fix, no
   await newDraft(page, one.id, 1, buyer);
   await page.locator("#qOrderStatusReact").selectOption("Quote Sent");
   await page.locator("#qPayStatusReact").selectOption("Fully Paid");
+  /* Delivered asks when production is still open (§10). Cancel would leave
+     Pending and the save below would store an unfinished order. */
   await page.locator("#qDeliveryStatusReact").selectOption("Delivered");
-  const originalId = await page.evaluate(() => {
-    window.KM.quotation.save();
+  await expect(page.locator("#confirmOverlay")).toBeVisible();
+  await expect(page.locator("#confirmOk")).toHaveText("Mark delivered");
+  await page.locator("#confirmOk").click();
+  await expect(page.locator("#confirmOverlay")).toBeHidden();
+  await expect
+    .poll(() => page.evaluate(() => window.KM.quotation.current().deliveryStatus))
+    .toBe("Delivered");
+  /* Await the save: a fire-and-forget return of the id raced the write under a
+     full suite load and left the stored delivery on Pending. */
+  const originalId = await page.evaluate(async () => {
+    await window.KM.quotation.save();
     return window.KM.quotation.current().id;
   });
   await expect
-    .poll(async () => (await storedQuotes(page)).find((q) => q.id === originalId)?.deliveryStatus)
+    .poll(async () => (await storedQuotes(page)).find((q) => q.id === originalId)?.deliveryStatus, {
+      timeout: 20_000,
+    })
     .toBe("Delivered");
 
   /* Reload the finished record the way a person reaches it. */

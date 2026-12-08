@@ -71,6 +71,23 @@ test("the blob asks before Quote Sent goes back to Pending", async () => {
   assert.match(block, /onConfirm: writeIt/);
 });
 
+test("a React-peel save keeps draft statuses instead of re-reading vanilla selects", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  /* Confirm callbacks update the draft; the hidden #qOrderStatus / #qDeliveryStatus
+     selects lag until painted. Reading them on Save was how reopen Pending and
+     Mark delivered were stomped back to the pre-confirm value under the peel. */
+  const saveAt = html.indexOf("async function saveQuote(opts)");
+  assert.ok(saveAt >= 0, "saveQuote is in the blob");
+  const save = html.slice(saveAt, html.indexOf("async function saveQuote(opts)") + 3500);
+  assert.match(save, /if \(!quotationReactPeelActive\(\)\) \{/);
+  assert.match(save, /q\.orderStatus = qEls\.qOrderStatus\.value/);
+  assert.match(save, /q\.deliveryStatus = qEls\.qDeliveryStatus\.value/);
+  /* writeIt also paints vanilla so a mirror-based reader cannot revive the old value. */
+  const writeItAt = html.indexOf("var writeIt = function () {");
+  const writeIt = html.slice(writeItAt, writeItAt + 800);
+  assert.match(writeIt, /paintQuoteEditorFields\(q\)/);
+});
+
 test("the snapshot carries the freeze, and the panel disables only the paper's half", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   assert.match(html, /snap\.frozen = quoteSentFrozen\(q\);/);
