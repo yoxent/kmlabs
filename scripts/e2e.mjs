@@ -22,9 +22,12 @@
    somebody else left behind tests the code that server compiled, not this tree.
    With no port given, the first free one from 4010 is used.
 
-   After the run — pass or fail — the copy's seed is put back and `test-results/`
-   and `playwright-report/` are removed, which is the state the e2e instructions
-   ask for. The dev server is
+   After the run the copy's seed is put back either way. `test-results/` and
+   `playwright-report/` are removed only when the run passed: a failure's
+   screenshot, error context and trace are the only record of what the page
+   actually showed, and deleting them left nothing to look at. The next green run
+   clears them, so they cannot pile up across runs, and a failure says where they
+   are. The dev server is
    killed by Playwright itself only on some hosts, so a leftover one still has to
    be picked up by the next run's port check; that is what it is for.
 
@@ -157,10 +160,20 @@ function restoreCopy() {
       /* A copy that never got that far has nothing to restore. */
     }
   }
-  /* `test-results/` holds a failed run's traces; `playwright-report/` is written
-     when CI is set. Either one left behind reads like the run that just finished,
-     so both go. */
-  for (const dir of ["test-results", "playwright-report"]) {
+}
+
+/* Only a passing run clears them. On a failure they are the evidence — the
+   screenshot of the page, the error context, the trace — and the owner was left
+   with a stack trace because the wrapper had already deleted them. The next run
+   that exits 0 removes both, so they describe at most the latest failure. */
+const ARTIFACTS = ["test-results", "playwright-report"];
+
+function keptArtifacts() {
+  return ARTIFACTS.filter((dir) => existsSync(path.join(ROOT, dir)));
+}
+
+function clearArtifacts() {
+  for (const dir of ARTIFACTS) {
     rmSync(path.join(ROOT, dir), { recursive: true, force: true });
   }
 }
@@ -173,6 +186,17 @@ const child = spawn(command[0], command.slice(1), {
 
 child.on("exit", (code, signal) => {
   restoreCopy();
+  const passed = !signal && code === 0;
+  if (passed) clearArtifacts();
+  else {
+    const kept = keptArtifacts();
+    if (kept.length) {
+      console.error(
+        `e2e: run failed — kept ${kept.map((dir) => `${dir}/`).join(" and ")} ` +
+          "(screenshot, error context, trace). The next passing run removes them.",
+      );
+    }
+  }
   if (signal) process.kill(process.pid, signal);
   else process.exit(code ?? 1);
 });

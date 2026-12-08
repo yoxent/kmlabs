@@ -487,8 +487,10 @@ npm run e2e:quotation                       # the fourteen shop browser specs (t
 none is given and refuses one something is already listening on (Playwright reuses
 an existing server, so a run would otherwise test whatever that server compiled),
 seeds from `e2e/fixtures/catalogue.json` unless `KMLABS_E2E_SEED` says otherwise,
-and after the run restores the copy's seed and removes `test-results/` and
-`playwright-report/`. Two runs in
+and after the run restores the copy's seed. It removes `test-results/` and
+`playwright-report/` only when the run passed: a failure's screenshot, error
+context and trace are kept, with a line naming them, and the next passing run
+clears them. Two runs in
 one checkout cannot overlap: `.pglite-e2e/` is one directory (`COPY_DIR` in
 `playwright.config.mjs`), so a second session needs its own worktree.
 
