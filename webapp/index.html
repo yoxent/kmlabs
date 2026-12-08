@@ -9706,6 +9706,9 @@
     }
     var n = parseFloat(raw);
     if (field === "watts") printer.watts = !isFinite(n) || n < 0 ? 0 : n;
+    /* Blank or 0 clears the measurement, so the draw goes back to following the
+       nameplate instead of claiming a machine that draws nothing. */
+    if (field === "avgWatts") printer.avgWatts = !isFinite(n) || n <= 0 ? "" : n;
     if (field === "purchasePrice") printer.purchasePrice = !isFinite(n) || n < 0 ? 0 : n;
     if (field === "lifeHours") printer.lifeHours = !isFinite(n) || n < 1 ? 1 : n;
     if (field === "maintPerHour") printer.maintPerHour = !isFinite(n) || n < 0 ? 0 : n;

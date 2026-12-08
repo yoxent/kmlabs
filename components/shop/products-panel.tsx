@@ -53,6 +53,8 @@ type ProductCard = {
     gramsLabel: string;
     minutesLabel: string;
     costLabel: string;
+    /** Electricity as a quantity: the batch's kWh and the per-piece share. */
+    energyLabel: string;
     priceLabel: string;
   };
   totals: {
@@ -1031,6 +1033,11 @@ export function ProductsPanel() {
                   <span title="Filament per piece">{card.meta.gramsLabel}</span>
                   <span title="Print time per piece">{card.meta.minutesLabel}</span>
                   <span title="Manufacturing cost">{card.meta.costLabel}</span>
+                  {card.meta.energyLabel ? (
+                    <span title="Electricity used by the print" data-product-energy>
+                      {card.meta.energyLabel}
+                    </span>
+                  ) : null}
                   <span className="font-medium text-foreground" title="Suggested selling price">
                     {card.meta.priceLabel}
                   </span>
