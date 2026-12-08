@@ -19,6 +19,7 @@ import {
   addCustomerQuote,
   addLineAndColor,
   openCustomers,
+  openOrders,
   openQuotation,
   pickCustomerRow,
   reloadShop,
@@ -239,6 +240,156 @@ test("the card offers the customer's newer number and address without writing th
   await addressHint.getByRole("button").click();
   await expect(card(page).getByPlaceholder("Address")).toHaveValue(newAddress);
   await expect(card(page).locator('[data-customer-hint="address"]')).toHaveCount(0);
+});
+
+/* The directory's own grouping, asked of the model the page is already running
+   rather than copied here: `/shop-model.mjs` is the file the blob imports, so two
+   spellings it folds into one customer, an alias that joins a name row to a filed
+   customer, and a test quote it leaves out all resolve the way All Customers
+   resolves them. A hand-rolled key could put an open quote in a row this spec
+   believes is closed, and then fail for a reason the feature is not about. */
+async function directoryGroups(page) {
+  await openOrders(page);
+  await expect
+    .poll(() => page.evaluate(() => window.KM.orders.records().length), { timeout: 30_000 })
+    .toBeGreaterThan(0);
+  return page.evaluate(async () => {
+    const model = await import("/shop-model.mjs");
+    const state = window.KM.state();
+    const groups = model.customerGroups(
+      window.KM.orders.records(),
+      state.customerNames,
+      state.customerAliases,
+    );
+    return groups.map((group) => {
+      const quotes = (group.quotes || []).filter((q) => q && q.id && q.isTest !== true);
+      const closed = quotes.filter((q) => model.quoteIsCompleted(q));
+      const newest = closed
+        .slice()
+        .sort((a, b) => String(a.savedAt || "").localeCompare(String(b.savedAt || "")))
+        .pop();
+      return {
+        key: group.key,
+        customerId: String(group.customerId || ""),
+        name: String(group.displayName || ""),
+        quoteCount: quotes.length,
+        closedCount: closed.length,
+        newestClosedId: newest ? newest.id : "",
+      };
+    });
+  });
+}
+
+/* One group with nothing left open, so the only way out of the guard is a locked
+   order. `unfiled` keeps the File spec to a name row the directory still shows. */
+function closedGroup(groups, options) {
+  const unfiled = !!(options && options.unfiled);
+  return groups.find(
+    (group) =>
+      group.name &&
+      group.quoteCount > 0 &&
+      group.closedCount === group.quoteCount &&
+      group.newestClosedId &&
+      (!unfiled || !group.customerId),
+  ) || null;
+}
+
+test("a closed name-only buyer is filed under a customer, and both quotes follow", async ({ page }) => {
+  await openQuotation(page);
+  const hasProducts = await page.evaluate(() => window.KM.state().products.length > 0);
+  test.skip(!hasProducts, "the copy has no products to quote");
+
+  /* A customer that exists for real, to file the name row under. */
+  const stamp = Date.now();
+  const target = `E2e File Target ${stamp}`;
+  const targetId = await addCustomerQuote(page, { buyer: target });
+  await addLineAndColor(page);
+  await page.evaluate(async () => {
+    await window.KM.quotation.save();
+  });
+
+  const group = closedGroup(await directoryGroups(page), { unfiled: true });
+  test.skip(!group, "this record has no unfiled buyer whose every quote is closed");
+  const found = { buyer: group.name, quoteId: group.newestClosedId };
+
+  /* The directory shows that buyer as its own "by name" row. */
+  await openCustomers(page);
+  const panel = page.locator("[data-customers-panel]");
+  const nameRow = panel.locator('tr[data-customer-id=""]').filter({ hasText: found.buyer });
+  await expect(nameRow).toHaveCount(1);
+  await expect(nameRow).toContainText("by name");
+
+  /* File it under the customer: one select, one map entry, no quote rewritten. */
+  await nameRow.locator("[data-customer-file]").click();
+  await nameRow.getByLabel(`File ${found.buyer} under`).selectOption({ label: target });
+  await nameRow.getByRole("button", { name: "File", exact: true }).click();
+
+  const filedRow = panel.locator(`tr[data-customer-id="${targetId}"]`);
+  await expect(filedRow).toHaveCount(1);
+  await expect(filedRow).toHaveAttribute("data-customer-id", targetId);
+  await expect(filedRow.locator("td").nth(1), "both quotes count as one customer").toHaveText("2");
+  await expect(panel.locator("tr").filter({ hasText: found.buyer }), "the name row is gone").toHaveCount(0);
+
+  /* The join is stored, not painted from this tab's memory. */
+  await reloadShop(page);
+  await openCustomers(page);
+  const afterReload = page
+    .locator("[data-customers-panel]")
+    .locator(`tr[data-customer-id="${targetId}"]`);
+  await expect(afterReload).toHaveCount(1);
+  await expect(afterReload.locator("td").nth(1)).toHaveText("2");
+
+  /* And the closed quote itself still carries no id: the map is the join. */
+  const stored = await page.evaluate(async (id) => {
+    const reply = await fetch("/api/state");
+    const { state } = await reply.json();
+    const quote = (state?.quotes || []).find((q) => q.id === id) || {};
+    return { customerId: String(quote.customerId || ""), aliases: state?.customerAliases || {} };
+  }, found.quoteId);
+  expect(stored.customerId, "no stored quote was rewritten").toBe("");
+  expect(Object.values(stored.aliases), "the map holds the join").toContain(targetId);
+});
+
+/* The one way out the duplicate guard can find is a quote that is already closed:
+   a buyer whose every quote is delivered has nothing open to land on, so the
+   fallback hands over that locked order (Duplicate quote is the way onwards).
+   The buyer is read from the record the server is serving rather than named here,
+   because the seed can be a copy of the live book. */
+test("a customer whose orders are all closed opens that locked quote", async ({ page }) => {
+  const group = closedGroup(await directoryGroups(page));
+  test.skip(!group, "this record has no buyer whose every quote is closed");
+  const found = { buyer: group.name, quoteId: group.newestClosedId };
+
+  await openCustomers(page);
+  await page
+    .locator('[data-sidebar="sidebar"]')
+    .getByRole("button", { name: "Add Customer", exact: true })
+    .click();
+  const form = page.locator("[data-add-customer-panel]");
+  await expect(form).toBeVisible();
+  await form.locator("#addCustomerBuyer").fill(found.buyer);
+  await form.getByRole("button", { name: "Add customer and start a quote" }).click();
+
+  /* Warned, not minted. The warning is read by its own words, not by the name
+     typed into the box: a renamed customer's newest quote can still carry the old
+     spelling, and that is not a failure of the guard or of this fallback. */
+  await expect(form).toBeVisible();
+  const warning = form.getByRole("status");
+  await expect(warning).toContainText("already belongs to");
+  await expect(warning).toContainText("split their history in two");
+  expect(new URL(page.url()).pathname, "no quote was started").toBe("/customers/new");
+
+  /* The fallback: the only quote this customer has is closed, so the button opens
+     it anyway, and it opens locked — the completed order is what it is. The button
+     is enabled, which is what says a quote was found at all. */
+  const openNewest = form.getByRole("button", { name: /newest quote/ });
+  await expect(openNewest).toBeEnabled();
+  await openNewest.click();
+  await expect(page.locator("body")).toHaveAttribute("data-tab", "quotation");
+  await expect.poll(() => page.evaluate(() => window.KM.quotation.current().id)).toBe(found.quoteId);
+  const card = page.locator("#quotationReactHost");
+  await expect(card.locator("#qContactReact")).toBeDisabled();
+  await expect(page.locator("#btnSaveQuote")).toHaveText("Duplicate quote");
 });
 
 test("a second Add Customer with a known number warns instead of minting", async ({ page }) => {

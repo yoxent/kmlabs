@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { quoteDownPaymentDue } from "../lib/shop-model.mjs";
 import { quotationView } from "../lib/view-quotation.mjs";
+import { filterCustomerPicks } from "../lib/customer-search.mjs";
 
 function sampleQuote(overrides) {
   return {
@@ -284,6 +285,59 @@ test("the buyer picker lists the directory and marks the quote's row", () => {
   /* Nothing picked reads as nothing, not as a name-only row. */
   const empty = quotationView({ ...base, current: sampleQuote({ buyer: "", customerId: "" }) }, opts);
   assert.equal(empty.customerPick, "");
+});
+
+test("the buyer picker's search reads every field its rows carry", () => {
+  const opts = { saveLabel: "Save quote", folds: {}, lineOpen: {}, completedLocked: false };
+  const state = {
+    quotes: [
+      sampleQuote({
+        id: "a",
+        buyer: "Lance Cruz",
+        customerId: "c-00000001",
+        savedAt: "2026-12-05",
+        contact: "0917 111",
+        address: "1 Lance St",
+        socials: [{ platform: "Instagram", handle: "lance.makes" }],
+      }),
+      /* Blank details on purpose: the shared fixture carries a number, an
+         address and a handle, and a row that holds them would match a search
+         meant for the other customer. */
+      sampleQuote({
+        id: "b",
+        buyer: "Ada Lovelace",
+        customerId: "c-00000002",
+        savedAt: "2026-12-04",
+        contact: "",
+        address: "",
+        socials: [],
+      }),
+    ],
+    rateSets: [],
+    inputs: {},
+  };
+  const picks = quotationView(
+    { ...state, current: sampleQuote({ buyer: "", customerId: "" }) },
+    opts,
+  ).customerPicks;
+  const keys = (term) => filterCustomerPicks(picks, term).map((p) => p.key);
+
+  /* The name and the key still match, which is all the picker used to read. */
+  assert.deepEqual(keys("lance"), ["c-00000001"]);
+  assert.deepEqual(keys("c-00000002"), ["c-00000002"]);
+  /* And now the cells the directory already searches: number, address, handles. */
+  assert.deepEqual(keys("0917"), ["c-00000001"]);
+  assert.deepEqual(keys("lance st"), ["c-00000001"]);
+  assert.deepEqual(keys("lance.makes"), ["c-00000001"]);
+  assert.deepEqual(keys("instagram"), ["c-00000001"]);
+  /* A name-only row has no stored details, so only its name can find it. */
+  assert.deepEqual(keys("zzz"), []);
+  /* The list opens as the whole directory: no term hides nothing. */
+  assert.equal(filterCustomerPicks(picks, "   ").length, picks.length);
+  /* The row carries the handles the search reads, not only the name. */
+  assert.deepEqual(picks.find((p) => p.key === "c-00000001").socials, [
+    { platform: "Instagram", handle: "lance.makes" },
+  ]);
 });
 
 test("an id-less quote picks its buyer's name row, not a customer", () => {

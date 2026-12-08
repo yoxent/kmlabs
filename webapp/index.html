@@ -3642,7 +3642,9 @@
                 <th>Customer</th>
                 <th>Quotes</th>
                 <th>Value</th>
+                <th>Balance</th>
                 <th>Last quote</th>
+                <th>Last activity</th>
                 <th>Contact</th>
                 <th>Address</th>
               </tr>
@@ -7128,7 +7130,13 @@
         + (row.customerId ? "" : " <span class=\"note\">by name</span>") + "</td>"
         + "<td>" + row.quoteCount + "</td>"
         + "<td>" + esc(row.valueLabel) + "</td>"
+        /* What is still owed, and when any of their quotes last changed: the same
+           two columns the React panel paints, from the same snapshot, so a page
+           without the peel reads one directory rather than an older one. */
+        + "<td" + (row.owed ? " data-customer-owed=\"yes\"" : " data-customer-owed=\"no\"") + ">"
+        + esc(row.balanceLabel) + "</td>"
         + "<td>" + esc(row.lastQuoteLabel) + "</td>"
+        + "<td>" + esc(row.activityLabel) + "</td>"
         + "<td>" + esc(row.contactLabel) + "</td>"
         + "<td>" + esc(row.addressLabel) + "</td></tr>";
     }).join("");

@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 
 import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
 import { Button } from "@/components/ui/button";
+import { filterCustomerPicks } from "@/lib/customer-search.mjs";
 import { cn } from "cn";
 
 type RateSet = { id: string; label: string; selected: boolean };
@@ -170,7 +171,14 @@ export type QuotationSnapshot = {
   /** The directory row this quote is filed under: an id, `name:<buyer>`, or "". */
   customerPick: string;
   /** The customer list the Buyer card picks from — nothing here can be typed. */
-  customerPicks: { key: string; name: string; isName: boolean; contact?: string; address?: string }[];
+  customerPicks: {
+    key: string;
+    name: string;
+    isName: boolean;
+    contact?: string;
+    address?: string;
+    socials?: { platform: string; handle: string }[];
+  }[];
   deliveryMode: string;
   deliveryModes: string[];
   contact: string;
@@ -402,10 +410,10 @@ function CustomerPicker({
 }) {
   const [search, setSearch] = React.useState("");
   const [open, setOpen] = React.useState(false);
-  const query = search.trim().toLowerCase();
-  const shown = picks.filter(
-    (pick) => !query || pick.name.toLowerCase().includes(query) || pick.key.toLowerCase().includes(query),
-  );
+  /* The search reads what each row carries — name, key, number, address and
+     handles — so a shop can find a customer here the way it finds one in the
+     directory. The rule is the view layer's, pinned by a unit test. */
+  const shown = filterCustomerPicks(picks, search);
   const choose = (key: string) => {
     onPick(key);
     setSearch("");

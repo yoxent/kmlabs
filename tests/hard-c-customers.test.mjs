@@ -129,6 +129,24 @@ test("the directory row cannot lose its balance or activity column", async () =>
   assert.match(view, /quotePaymentSummary\(q\)\.balance/);
   assert.match(view, /balanceLabel:/);
   assert.match(view, /activityLabel:/);
+
+  /* The vanilla fallback paints the same directory from the same snapshot, so it
+     has to carry both columns too: a page without the React peel used to read a
+     six-column table that answered neither "who owes me" nor "who moved". */
+  const html = await read("../webapp/index.html");
+  const dirHead = html.slice(html.indexOf('id="custDirTable"'), html.indexOf('id="custDirBody"'));
+  assert.match(
+    dirHead,
+    /<th>Value<\/th>\s*<th>Balance<\/th>\s*<th>Last quote<\/th>\s*<th>Last activity<\/th>/,
+    "the fallback's header names both columns, in the panel's order",
+  );
+  const fallbackRow = html.slice(html.indexOf("function renderCustomers"), html.indexOf("function wireCustomers"));
+  assert.match(
+    fallbackRow,
+    /esc\(row\.valueLabel\)[\s\S]*?esc\(row\.balanceLabel\)[\s\S]*?esc\(row\.lastQuoteLabel\)[\s\S]*?esc\(row\.activityLabel\)/,
+    "the fallback's cells sit in the panel's order",
+  );
+  assert.match(fallbackRow, /data-customer-owed=/, "the owed marker rides the cell too");
 });
 
 test("a directory row opens that buyer's quotes, filtered and explained", async () => {
