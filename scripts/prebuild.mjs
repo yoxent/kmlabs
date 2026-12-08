@@ -134,6 +134,7 @@ export const PREBUILD_MODULES = [
   "lib/domain-status.mjs",
   "lib/domain-line-fields.mjs",
   "lib/domain-inventory.mjs",
+  "lib/domain-ads.mjs",
   "lib/sync.mjs",
   "lib/view-rate-slots.mjs",
   "lib/view-orders.mjs",
@@ -217,6 +218,7 @@ const domainProductsSource = await readFile("lib/domain-products.mjs", "utf8");
 const domainStatusSource = await readFile("lib/domain-status.mjs", "utf8");
 const domainLineFieldsSource = await readFile("lib/domain-line-fields.mjs", "utf8");
 const domainInventorySource = await readFile("lib/domain-inventory.mjs", "utf8");
+const domainAdsSource = await readFile("lib/domain-ads.mjs", "utf8");
 const syncSource = await readFile("lib/sync.mjs", "utf8");
 const viewRateSlotsSource = await readFile("lib/view-rate-slots.mjs", "utf8");
 const viewOrdersSource = await readFile("lib/view-orders.mjs", "utf8");
@@ -278,6 +280,7 @@ const domainInventoryHash = createHash("sha256")
   .update(domainInventorySource)
   .digest("hex")
   .slice(0, 12);
+const domainAdsHash = createHash("sha256").update(domainAdsSource).digest("hex").slice(0, 12);
 const syncHash = createHash("sha256").update(syncSource).digest("hex").slice(0, 12);
 const viewRateSlotsHash = createHash("sha256").update(viewRateSlotsSource).digest("hex").slice(0, 12);
 const viewOrdersHash = createHash("sha256").update(viewOrdersSource).digest("hex").slice(0, 12);
@@ -360,6 +363,7 @@ const imports =
     domainInventoryHash,
     exportNames(domainInventorySource),
   ) +
+  moduleImportBlock("/domain-ads.mjs", domainAdsHash, exportNames(domainAdsSource)) +
   moduleImportBlock("/sync.mjs", syncHash, exportNames(syncSource)) +
   moduleImportBlock("/view-rate-slots.mjs", viewRateSlotsHash, exportNames(viewRateSlotsSource)) +
   moduleImportBlock("/view-orders.mjs", viewOrdersHash, exportNames(viewOrdersSource)) +
@@ -493,6 +497,7 @@ await writeAtomic(
   "public/domain-inventory.mjs",
   rewriteShopModelImport(domainInventorySource, "domain-inventory.mjs"),
 );
+await writeAtomic("public/domain-ads.mjs", domainAdsSource);
 const syncPublic = rewriteShopModelImport(syncSource, "sync.mjs").replace(
   /from\s+["']\.\/dom\.mjs["']/,
   `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
@@ -704,16 +709,25 @@ if (!viewProductsPublic.includes("domain-products.mjs?v=")) {
   process.exit(1);
 }
 await writeAtomic("public/view-products.mjs", viewProductsPublic);
-const viewCalculatorPublic = rewriteShopModelImport(viewCalculatorSource, "view-calculator.mjs").replace(
-  /from\s+["']\.\/dom\.mjs["']/,
-  `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
-);
+const viewCalculatorPublic = rewriteShopModelImport(viewCalculatorSource, "view-calculator.mjs")
+  .replace(
+    /from\s+["']\.\/dom\.mjs["']/,
+    `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
+  )
+  .replace(
+    /from\s+["']\.\/domain-ads\.mjs["']/,
+    `from ${JSON.stringify("./domain-ads.mjs?v=" + domainAdsHash)}`,
+  );
 if (!viewCalculatorPublic.includes("shop-model.mjs?v=")) {
   console.error("prebuild: view-calculator.mjs must import ./shop-model.mjs");
   process.exit(1);
 }
 if (!viewCalculatorPublic.includes("dom.mjs?v=")) {
   console.error("prebuild: view-calculator.mjs must import ./dom.mjs");
+  process.exit(1);
+}
+if (!viewCalculatorPublic.includes("domain-ads.mjs?v=")) {
+  console.error("prebuild: view-calculator.mjs must import ./domain-ads.mjs");
   process.exit(1);
 }
 await writeAtomic("public/view-calculator.mjs", viewCalculatorPublic);

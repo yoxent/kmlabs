@@ -1,5 +1,6 @@
 import { sql, transaction } from "./db";
-import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteCostSnapshots, mergeQuotePayments, mergeQuoteRecords, mergeRateSets, mergeSharedAssembly, mergeShowInOrderForm, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeStatusDates,     mergeCategories, mergeCustomerNames, mergeCustomerAliases, mergeInventory, mergeTextPresets, mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";import { isCompleted, type QuoteRecord } from "./record";
+import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteCostSnapshots, mergeQuotePayments, mergeQuoteRecords, mergeRateSets, mergeSharedAssembly, mergeShowInOrderForm, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeStatusDates,     mergeCategories, mergeCustomerNames, mergeCustomerAliases, mergeInventory, mergeTextPresets,     mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";import { mergeAdWeeks } from "./domain-ads.mjs";
+import { isCompleted, type QuoteRecord } from "./record";
 
 export const ROW_ID = "shared";
 
@@ -49,6 +50,11 @@ export type AppState = {
      sends no key keeps the stored one, and an entry whose customer the merged
      book no longer names is dropped. */
   customerAliases?: Record<string, string>;
+  /* Advertising bought by the week ({ id, start, end, amount }). `start` is the
+     day it was paid and the day its month is read from, so a week that spans a
+     month end is billed once, to the month it began in. The weeks are the record
+     and a month's total is derived from them; there is no second stored total. */
+  adWeeks?: unknown[];
   /* Weight on hand: a ledger of integer-gram movements, the skip entries for
      pieces that could not be deducted, and the one shop-wide low-weight
      threshold. Movements and skips only grow (a union by id, whatever the page
@@ -268,6 +274,15 @@ export async function writeState(
     merged.categories = mergeCategories(
       current?.state.categories,
       (clean as Record<string, unknown>).categories,
+    );
+    /* Advertising bought by the week, each week paid on its first day and
+       accounted to that day's month. Money records, so this merge is not the
+       write-list-wins the presets use: a week only one side holds is kept, and a
+       week both hold takes the copy this write carries. A page built before the
+       key sends none, and the stored weeks survive it. */
+    merged.adWeeks = mergeAdWeeks(
+      current?.state.adWeeks,
+      (clean as Record<string, unknown>).adWeeks,
     );
     /* A rename is a deliberate single edit, so a map this write sends wins. The
        quote records cannot carry it: a completed order is re-imposed as stored.

@@ -4974,13 +4974,18 @@
        adopted through it. A record that predates Inventory becomes an empty
        ledger at the default threshold. */
     var inventory = normalizeInventory(raw.inventory);
+    /* Advertising weeks, named here for the same reason: this rebuilt state is
+       what every later write sends back, and a key missing from it would be
+       dropped on the first save after the shop entered a week. A record that
+       predates Ads becomes an empty ledger. */
+    var adWeeks = normalizeAdWeeks(raw.adWeeks);
 
     return {
       state: {
         version: shopVersion, tab: tab, inputs: inputs, products: products,
         quotes: quotes, current: current, rateSets: rateSets, texts: texts,
         categories: categories, customerNames: customerNames,
-        customerAliases: customerAliases, inventory: inventory
+        customerAliases: customerAliases, inventory: inventory, adWeeks: adWeeks
       },
       replaced: replaced
     };
@@ -8233,6 +8238,39 @@
       clearSelectPrinterName: function () {
         if (!printerSelectNameId) return;
         printerSelectNameId = "";
+        buildCalculatorShopView();
+      },
+      /* Advertising is bought by the week and paid on the week's first day, so a
+         new week starts today and runs seven days; the month it lands in is read
+         from that start day, never from the end. Amounts are shop cost and never
+         reach a product's price or a saved quote. */
+      addAdWeek: function () {
+        var week = newAdWeek(todayISO());
+        if (!week) return;
+        week.id = uid("ad");
+        state.adWeeks = upsertAdWeek(state.adWeeks, week);
+        commit();
+        buildCalculatorShopView();
+      },
+      setAdWeekField: function (id, field, raw) {
+        var wanted = String(id || "");
+        if (!wanted) return;
+        var found = null;
+        (Array.isArray(state.adWeeks) ? state.adWeeks : []).forEach(function (week) {
+          if (!found && week && week.id === wanted) found = week;
+        });
+        if (!found) return;
+        var next = Object.assign({}, found);
+        if (field === "start" || field === "end") next[field] = String(raw == null ? "" : raw);
+        else if (field === "amount") next.amount = raw;
+        else return;
+        state.adWeeks = upsertAdWeek(state.adWeeks, next);
+        commit();
+        buildCalculatorShopView();
+      },
+      removeAdWeek: function (id) {
+        state.adWeeks = removeAdWeek(state.adWeeks, id);
+        commit();
         buildCalculatorShopView();
       },
     },

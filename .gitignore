@@ -35,6 +35,7 @@ out/
 /public/domain-status.mjs
 /public/domain-line-fields.mjs
 /public/domain-inventory.mjs
+/public/domain-ads.mjs
 /public/sync.mjs
 /public/view-rate-slots.mjs
 /public/view-orders.mjs

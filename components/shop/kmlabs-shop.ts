@@ -180,6 +180,10 @@ export type KmlabsShopBridge = {
     addPrinter: () => void;
     removePrinter: (id: string, trigger?: Element | null) => void;
     clearSelectPrinterName: () => void;
+    /** One ad week, starting today and running seven days, at zero. */
+    addAdWeek: () => void;
+    setAdWeekField: (id: string, field: string, raw: string) => void;
+    removeAdWeek: (id: string) => void;
   };
   calendar: {
     prevMonth: () => void;
