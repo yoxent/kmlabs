@@ -54,9 +54,39 @@ test("a colour panel carries its own on-hand grams, and none for an untracked co
   const tracked = findNodes(productionView(state, colorUi(), opts).board.open, "color-panel");
   assert.equal(tracked.length, 1, "expected one colour panel");
   assert.equal(tracked[0].onHandGrams, 750);
+  assert.equal(tracked[0].gramLabel, "750 g", "the grams print beside the colour name");
+  assert.equal(tracked[0].lowStock, null, "750 g is above the 250 g limit: no pill");
 
   const bare = findNodes(productionView(filamentsState([q]), colorUi(), opts).board.open, "color-panel");
   assert.equal(bare[0].onHandGrams, null, "an untracked colour has no figure, not 0 g");
+  assert.equal(bare[0].gramLabel, "", "and no grams to print");
+  assert.equal(bare[0].lowStock, null, "nor a Low pill: a skip is not an empty shelf");
+});
+
+/* The chip is Inventory's rule at Inventory's boundary: the limit itself is Low, one
+   gram over is not, and an empty shelf is Out. The pill is the only part that
+   disappears when the shelf is comfortable — the grams stay. */
+test("the colour panel's pill turns Low at the limit and Out at zero", () => {
+  const product = colorProduct("p-color");
+  const opts = baseOpts({ findProduct: (id) => (id === "p-color" ? product : null) });
+  const colorUi = () => Object.assign(createUi(), { prodView: "all", prodGroup: "color" });
+  function shelf(afterGrams) {
+    const q = openQuote("q-low", { lines: [colorLine("l1", "p-color")] });
+    const state = filamentsState([q]);
+    state.inventory = {
+      warnGrams: 250,
+      movements: [
+        { id: "mv-1", kind: "receive", materialId: "fil1", colorId: "c1", materialName: "Matte PLA", colorName: "Forest Green", hex: "#228b22", deltaGrams: afterGrams, role: "kmlabs", at: "2025-12-01T00:00:00.000Z" },
+      ],
+      skipped: [],
+    };
+    return findNodes(productionView(state, colorUi(), opts).board.open, "color-panel")[0];
+  }
+
+  assert.deepEqual(shelf(250).lowStock, { label: "Low", tone: "mid" }, "the limit is inclusive");
+  assert.equal(shelf(251).lowStock, null, "one gram over the limit is comfortable");
+  assert.deepEqual(shelf(0).lowStock, { label: "Out", tone: "off" });
+  assert.equal(shelf(0).gramLabel, "0 g", "a tracked empty shelf is a real zero");
 });
 
 function baseOpts(overrides) {
@@ -613,12 +643,12 @@ test("the production peel defaults a missing disabled flag (an older blob's snap
   assert.match(src, /disabled=\{!!node\.disabled\}/);
 });
 
-/* The view hands the panel a figure and a null; nothing in the type checker notices
-   if the panel stops reading it (the prop is optional, so dropping the title leaves
-   the build clean and the grams invisible). Two halves, pinned as source: the
-   colour-panel summary renders the title, and the tip builder stays silent for null
-   rather than printing "0 g" over a colour the ledger has never seen. */
-test("the colour panel shows on-hand grams in a title, and is silent when untracked", async () => {
+/* The view hands the panel a figure, a label and a nullable pill; nothing in the type
+   checker notices if the panel stops reading them (the props are optional, so
+   dropping them leaves the build clean and the shelf invisible). Two halves, pinned
+   as source: the colour-panel summary renders the grams and the pill, and the view
+   leaves all of them empty for a colour the ledger has never seen. */
+test("the colour panel renders the grams and the Low/Out pill", async () => {
   const src = await readFile(new URL("../components/shop/production-panel.tsx", import.meta.url), "utf8");
   /* With the brace, and the end searched from there: the fold-name helpers near the
      top mention both kinds before either render branch. */
@@ -628,10 +658,11 @@ test("the colour panel shows on-hand grams in a title, and is silent when untrac
     src.indexOf('if (node.kind === "color-product") {', start),
   );
   assert.ok(colorBranch.length > 0, "expected the colour-panel branch");
-  assert.match(colorBranch, /title=\{onHandTitle\(node\.onHandGrams\)\}/);
+  assert.match(colorBranch, /\{node\.gramLabel \? \(/);
+  assert.match(colorBranch, /<TonePill tone=\{node\.lowStock\.tone\}>\{node\.lowStock\.label\}<\/TonePill>/);
+  assert.doesNotMatch(src, /onHandTitle/, "the unused hover title is gone, not left beside the pill");
 
-  const helper = src.slice(src.indexOf("function onHandTitle("), src.indexOf("function StatusSelect("));
-  assert.ok(helper.length > 0, "expected the on-hand tip builder");
-  assert.match(helper, /if \(grams == null\) return undefined;/);
-  assert.match(helper, /toLocaleString\("en-US"\)/);
+  const view = await readFile(new URL("../lib/view-production.mjs", import.meta.url), "utf8");
+  assert.match(view, /gramLabel: grams == null \? "" : Math\.round\(grams\) \+ " g"/);
+  assert.match(view, /lowStock: lowStockOf\(grams, ctx\.warnGrams\)/);
 });

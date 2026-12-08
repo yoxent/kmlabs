@@ -3921,6 +3921,10 @@
   /* %%MODULE_IMPORTS%% */
 
   var THEME_KEY = "kmlabs-theme";
+  /* The local date the Low-stock dialog was last muted. Any other value (including a
+     stale one) simply stops muting; it is device-local because a shared tablet must
+     not silence the next person's warning. */
+  var LOW_STOCK_MUTED_KEY = "kmlabs-low-stock-muted";
   function themePreference() {
     try {
       var stored = localStorage.getItem(THEME_KEY);
@@ -4738,6 +4742,20 @@
     var existing = findRecord(q && q.id);
     if (!existing || !isCompleted(existing)) return false;
     toast("Completed order " + migrateQuoteNumber(existing.number) + " cannot be changed");
+    return true;
+  }
+  /* §6: buyer-facing content is frozen while the paper is out. Read from the
+     stored record, like the completed lock, so a stale draft cannot rewrite what
+     the buyer already holds. Payments, production, delivery, packing / rush /
+     shipping and special requests stay open — the paper's promise is frozen, the
+     fulfillment is not. */
+  function sentQuoteBlocksEdit() {
+    var q = ensureCurrentQuote();
+    var existing = findRecord(q && q.id);
+    if (!existing || !quoteSentFrozen(existing)) return false;
+    toast("Quote sent — set order status back to Pending to change lines");
+    if (quotationReactPeelActive()) buildQuotationShopView();
+    else { renderQuoteLines(); renderQuotePreview(); }
     return true;
   }
   function completedRecords() {
@@ -6616,6 +6634,20 @@
     delete quotationDrafts[key];
     return shown;
   }
+  /* One nudge, not a default: a saved quote whose three fee boxes are all zero
+     may still owe packing, rush or shipping. Entering a fee silences it; so does
+     one press, and that press is remembered against the quote on this device, so
+     a paper whose ₱0 is meant stays quiet. */
+  var FEE_HINT_KEY = "kmlabs-fee-hint-";
+  function feeHintDismissed(id) {
+    try { return !!(id && window.localStorage.getItem(FEE_HINT_KEY + id) === "1"); } catch (e) { return false; }
+  }
+  function dismissFeeHint() {
+    var q = ensureCurrentQuote();
+    if (!q || !q.id) return;
+    try { window.localStorage.setItem(FEE_HINT_KEY + q.id, "1"); } catch (e) { /* private mode: the hint just returns */ }
+    buildQuotationShopView();
+  }
   function buildQuotationShopView() {
     var q = ensureCurrentQuote();
     /* Prices follow the slot on screen. Nothing here is written to the saved
@@ -6636,6 +6668,7 @@
     var saved = findRecord(q.id);
     var snap = quotationView(state, {
       saveLabel: quotationSaveLabel(),
+      findProduct: findProduct,
       folds: quotationFolds,
       lineOpen: LINE_ITEM_OPEN,
       completedLocked: loadedRecordIsCompleted(),
@@ -6655,6 +6688,49 @@
     ["packing", "rushFee", "shipping"].forEach(function (key) {
       snap[key] = quotationDraftText("fee:" + key, Number(snap[key]) || 0, snap[key]);
     });
+    snap.feeHint = !saved || quoteFeesTotal(q) > 0 || feeHintDismissed(q.id)
+      ? ""
+      : "Fees are zero — add packing, rush, or shipping if this paper needs them.";
+    /* §6: the paper is out, so its buyer-facing content is frozen until the order
+       status returns to Pending. The completed lock is stricter and wins. */
+    snap.frozen = quoteSentFrozen(q);
+    /* Under the lines: what this draft would take off the shelf, and the last day
+       the schedule can still start. Both are advice — Save records the promise.
+       Stock asks only tracked colours (an untracked one is Inventory's skip) and
+       never a test quote, which moves no weight; the start date waits for the
+       first save, because an unsaved draft promises nothing yet. */
+    snap.stockWarn = "";
+    if (!loadedRecordIsCompleted() && !q.isTest) {
+      snap.stockWarn = stockPreflight(q.lines, {
+        piecesOf: function (line) {
+          return stockPiecesForLine(line, lineColorParts, findProduct, findFilament);
+        },
+        productOf: function (line) {
+          return line && line.productId ? findProduct(line.productId) : null;
+        },
+        filaments: ensureFilaments(),
+        inventory: state.inventory,
+        warnGrams: stockWarnGrams(),
+      }).text;
+    }
+    snap.startBy = "";
+    if (saved) {
+      var startNeed = productionNeed(q);
+      var startCap = capacityMinutes();
+      if (startNeed.minutes > 0 && startCap > 0 && isIsoDate(q.deliveryDate)) {
+        /* Other orders only: this quote's own scheduled minutes do not compete
+           with themselves. */
+        var startLoad = scheduleMinutesByDate(productionOrders().filter(function (other) {
+          return other && other.id !== q.id;
+        }));
+        var startLatest = latestStartFor(startNeed.minutes, q.deliveryDate, startLoad, startCap, todayISO(),
+          lastProductionDate(q.deliveryDate, state.inputs.productionSoonDays));
+        if (startLatest) {
+          snap.startBy = "Start by " + formatQuoteDate(startLatest) + " to make " +
+            formatQuoteDate(q.deliveryDate) + ".";
+        }
+      }
+    }
     delete quotationDrafts.dp;
     /* Slots live on state.rateSets and read by rateSetLabel, same as the vanilla
        picker. A quote on no slot shows "Not chosen" rather than the first one. */
@@ -6670,7 +6746,6 @@
     snap.productPick = quotationProductPickSnap();
     snap.lines.forEach(function (row) {
       var line = findLine(q, row.id);
-      row.productLabel = lineProductLabel(line);
       row.colors = quotationLineColorsSnap(line);
       row.print = quotationLinePrintSnap(line);
     });
@@ -6727,6 +6802,31 @@
       }),
     };
   }
+  /* The Print fold's collapsed summary, shared by the fold head and the line
+     peek. A preset shows its words, because that is what the shop recognises at
+     a glance. A custom part shows the fee instead of the words: the words are
+     the shop's own, and the thing a collapsed line must not hide is that the
+     part is charged. Two custom parts add up to one figure. */
+  function linePrintFoldSummary(line) {
+    var flagged = printTextPartsForLine(line);
+    if (!flagged.length) return "";
+    var presets = textPresetsByName(ensureTexts());
+    var words = [];
+    var blank = [];
+    var customFee = 0;
+    flagged.forEach(function (part) {
+      var name = typeof part.name === "string" && part.name.trim() ? part.name.trim() : "Part";
+      var val = printTextForPart(line, name);
+      /* A blank part is what Save refuses, so it is named rather than skipped:
+         a collapsed line must not look finished while the write is blocked. */
+      if (!String(val || "").trim()) { blank.push(name); return; }
+      if (findTextPreset(presets, val)) { words.push(String(val).trim()); return; }
+      customFee += Math.max(0, num(printTextFeeForPart(line, name), 0));
+    });
+    if (blank.length) words.unshift("Needs text · " + blank.join(" + "));
+    if (customFee > 0) words.push("Custom · " + money(customFee));
+    return words.join(" / ");
+  }
   function quotationLinePrintSnap(line) {
     var flagged = printTextPartsForLine(line);
     if (!flagged.length) return null;
@@ -6734,10 +6834,13 @@
     var presets = textPresetsByName(ensureTexts());
     return {
       open: isQuoteLinePrintOpen(line.id),
-      summary: linePrintShown(line),
+      summary: linePrintFoldSummary(line),
       presets: presets.map(function (p) {
         return { id: String(p.id), text: String(p.text || "") };
       }),
+      /* A custom row carries its fee (15 until the shop changes it); a preset row
+         carries none. `customFeeDefault` is the model's constant, not a UI literal. */
+      customFeeDefault: DEFAULT_CUSTOM_PRINT_FEE,
       rows: flagged.map(function (part) {
         var name = typeof part.name === "string" && part.name.trim() ? part.name.trim() : "Part";
         var val = printTextForPart(line, name);
@@ -6747,6 +6850,8 @@
           partName: name,
           text: val,
           presetId: matched ? String(matched.id) : "",
+          isCustom: !matched,
+          customFee: printTextFeeForPart(line, name),
         };
       }),
     };
@@ -6974,16 +7079,49 @@
     /* A completed order is closed; the field snaps back to the stored value. */
     if (completedOrderBlocksEdit(q)) { buildQuotationShopView(); return; }
     var next = spec.field === "productionStatus" ? normalizeProductionStatus(value) : String(value || "");
-    setQuoteTrackStatus(q, spec.track, next, todayISO());
-    /* The editor's Production dropdown and the board's checkboxes are the same
-       state: Done ticks every print here too. */
-    if (spec.field === "productionStatus" && q.productionStatus === "Done") {
-      completeAllPrints(q, quotePrintKeys(q));
+    var writeIt = function () {
+      setQuoteTrackStatus(q, spec.track, next, todayISO());
+      /* The editor's Production dropdown and the board's checkboxes are the same
+         state: Done ticks every print here too. */
+      if (spec.field === "productionStatus" && q.productionStatus === "Done") {
+        completeAllPrints(q, quotePrintKeys(q));
+      }
+      commit();
+      buildQuotationShopView();
+      renderQuotePreview();
+      renderOrders();
+    };
+    /* §6: reopening a sent paper is the way back to editable lines, so it asks
+       first — the buyer may still hold the old one. Cancel keeps Quote Sent. */
+    if (spec.field === "orderStatus" && next === "Pending" && quoteSentFrozen(q)) {
+      openConfirm({
+        trigger: null,
+        title: "Buyers may hold the old paper",
+        body: "Reopen this order and edit the lines anyway?",
+        confirmLabel: "Reopen order",
+        onConfirm: writeIt
+      });
+      return;
     }
-    commit();
-    buildQuotationShopView();
-    renderQuotePreview();
-    renderOrders();
+    /* Delivered is a promise the shop keeps off-app as often as not, so this asks
+       rather than blocks (spec §10). Cancel leaves the status untouched. */
+    if (spec.field === "deliveryStatus" && next === "Delivered") {
+      var left = openPrintPieces(q);
+      var notDone = productionStatusOf(q) !== "Done";
+      if (left > 0 || notDone) {
+        openConfirm({
+          trigger: null,
+          title: "Production still open",
+          body: left > 0
+            ? "Production still has <strong>" + left + "</strong> open piece" + (left === 1 ? "" : "s") + ". Mark delivered anyway?"
+            : "Production is not marked <strong>Done</strong>. Mark delivered anyway?",
+          confirmLabel: "Mark delivered",
+          onConfirm: writeIt
+        });
+        return;
+      }
+    }
+    writeIt();
   }
   function quotationSetStatusDate(kind, value) {
     var spec = QUOTATION_TRACKS[kind];
@@ -6997,6 +7135,7 @@
   }
   function quotationSetLineField(id, field, raw) {
     var q = ensureCurrentQuote();
+    if (sentQuoteBlocksEdit()) return;
     var line = findLine(q, id);
     if (!line) return;
     var v = raw == null ? "" : String(raw);
@@ -7350,6 +7489,7 @@
       dragActive: !!(calDrag && calDrag.active),
       /* Same piece builder the vanilla chip hover uses — setKey must match piecePrintKey. */
       lineColorPieces: lineColorPieces,
+      findProduct: findProduct,
     });
     shopViews.calendar = snap;
     notifyShopView("calendar");
@@ -8128,6 +8268,7 @@
       setRateSet: function (id) {
         var wanted = String(id || "");
         if (!wanted) return;
+        if (sentQuoteBlocksEdit()) return;
         if (ensureCurrentQuote().rateSetId === wanted) return;
         applyRateSetToQuote(wanted);
         buildQuotationShopView();
@@ -8153,7 +8294,7 @@
          name. Picking the filed row again re-files it. */
       pickCustomer: function (key) {
         var q = ensureCurrentQuote();
-        if (completedOrderBlocksEdit(q)) { buildQuotationShopView(); return; }
+        if (completedOrderBlocksEdit(q) || sentQuoteBlocksEdit()) { buildQuotationShopView(); return; }
         var k = String(key || "").trim();
         var group = null;
         customerGroups(state.quotes, state.customerNames, state.customerAliases).some(function (g) {
@@ -8188,6 +8329,8 @@
       },
       setStatus: function (kind, value) { quotationSetStatus(String(kind || ""), value); },
       setStatusDate: function (kind, value) { quotationSetStatusDate(String(kind || ""), value); },
+      dismissFeeHint: function () { dismissFeeHint(); },
+      openSection: function (id) { requestShopSection(id); },
       setDownPaymentDue: function () {
         /* DP due is always half of goods — display-only; ignore edits. */
         delete quotationDrafts.dp;
@@ -8346,6 +8489,7 @@
       },
       addLine: function () {
         var q = ensureCurrentQuote();
+        if (sentQuoteBlocksEdit()) return;
         var first = state.products[0];
         var added = normalizeQuoteLine({
           id: uid("l"),
@@ -8362,6 +8506,7 @@
       },
       removeLine: function (id) {
         var q = ensureCurrentQuote();
+        if (sentQuoteBlocksEdit()) return;
         if (!removeQuoteLine(q, id).ok) return;
         quoteTouch();
       },
@@ -8439,7 +8584,7 @@
       },
       setPrintText: function (lineId, partName, raw) {
         var q = ensureCurrentQuote();
-        if (completedOrderBlocksEdit(q)) { buildQuotationShopView(); return; }
+        if (completedOrderBlocksEdit(q) || sentQuoteBlocksEdit()) { buildQuotationShopView(); return; }
         var line = findLine(q, lineId);
         if (!line) return;
         setPrintTextForPart(line, String(partName || ""), raw == null ? "" : String(raw));
@@ -8454,18 +8599,35 @@
         }
         quotationEdited();
       },
+      /* The fee box on a custom print row. The writer refuses a row with no words
+         (it would be dropped), so an early keystroke on a blank row is a no-op and
+         the save's default covers it. */
+      setPrintFee: function (lineId, partName, fee) {
+        var q = ensureCurrentQuote();
+        if (completedOrderBlocksEdit(q) || sentQuoteBlocksEdit()) { buildQuotationShopView(); return; }
+        var line = findLine(q, lineId);
+        if (!line) return;
+        var res = setLinePrintFee(line, String(partName || ""), fee);
+        if (!res || res.ok !== true) return;
+        quotationEdited();
+      },
       setPrintPreset: function (lineId, partName, presetId) {
         var q = ensureCurrentQuote();
-        if (completedOrderBlocksEdit(q)) { buildQuotationShopView(); return; }
+        if (completedOrderBlocksEdit(q) || sentQuoteBlocksEdit()) { buildQuotationShopView(); return; }
         var line = findLine(q, lineId);
         if (!line) return;
         var picked = presetId ? findTextPresetById(String(presetId)) : null;
         if (!picked) {
-          /* Custom: keep current words; React focuses the textarea. */
+          /* Back to Custom text: the row re-takes the default fee. The amount the
+             shop typed before is not remembered (decision 2026-12-08). */
+          setLinePrintFee(line, String(partName || ""), DEFAULT_CUSTOM_PRINT_FEE);
+          quotationEdited();
           buildQuotationShopView();
           return;
         }
-        setPrintTextForPart(line, String(partName || ""), picked.text);
+        /* A preset is a phrase from the library, not custom work, so it carries no
+           fee; `null` tells the writer to drop any the row still had. */
+        setPrintTextForPart(line, String(partName || ""), picked.text, null);
         var printed = findRecord(q.id);
         if (printed) {
           (printed.lines || []).forEach(function (saved) {
@@ -11225,6 +11387,13 @@
         rateMarkEdited();
         commit();
         renderProducts(tabRates());
+        /* The catalog is the name of record, so the paper and the calendar repaint
+           with it. Both resolve a line's title by productId when they render, so
+           the new name is what they already read — but a product edit rebuilds
+           neither, and without this the open tab keeps the old title on screen
+           until something else happens to repaint it. */
+        renderQuote();
+        renderCalendar();
         return;
       }
       /* Filing a product is not costing it: no rateMarkEdited, nothing recalced.
@@ -12410,7 +12579,7 @@
     var grouped = parts.length > 1;
     var html = "";
     html += grouped ? colorwayChipsHtml(l, parts) : lineColorSummaryHtml(l);
-    var print = linePrintShown(l);
+    var print = linePrintFoldSummary(l);
     if (print) {
       html += "<span class=\"litem-peek-print\" title=\"" + esc(print) + "\">" + esc(print) + "</span>";
     }
@@ -12494,9 +12663,21 @@
     return "";
   }
   /* Mutator in lib/domain-line-fields.mjs; this name stays because the preset
-     handler and its test both read it. */
-  function setPrintTextForPart(l, partName, text) {
-    setLinePrintText(l, partName, text);
+     handler and its test both read it. `customFee` is passed straight through:
+     undefined keeps the row's fee (typing), null drops it (a preset). */
+  function setPrintTextForPart(l, partName, text, customFee) {
+    setLinePrintText(l, partName, text, customFee);
+  }
+  /* The fee stored beside a part's words, or null when it has none. */
+  function printTextFeeForPart(l, partName) {
+    var list = ensureLinePrintTexts(l);
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].part === partName) {
+        var n = Number(list[i].customFee);
+        return isFinite(n) && n >= 0 ? n : null;
+      }
+    }
+    return null;
   }
   function linePrintPanelHtml(l) {
     var flagged = printTextPartsForLine(l);
@@ -12543,6 +12724,14 @@
         + " data-qline=\"" + esc(l.id) + "\" data-lf=\"printTextPart\" data-part=\"" + esc(name) + "\""
         + " aria-label=\"Print text for " + esc(name) + "\" placeholder=\"Text printed on " + esc(name) + "\">"
         + esc(val) + "</textarea>"
+        + (matched ? ""
+          : "<div class=\"line-print-fee\">"
+            + "<label for=\"pf-" + esc(l.id) + "-" + esc(part.id) + "\">Custom print fee</label>"
+            + "<input type=\"text\" inputmode=\"decimal\" class=\"ctl money\""
+            + " id=\"pf-" + esc(l.id) + "-" + esc(part.id) + "\""
+            + " data-qline=\"" + esc(l.id) + "\" data-lf=\"printFee\" data-part=\"" + esc(name) + "\""
+            + " value=\"" + esc(String(printTextFeeForPart(l, name) == null ? DEFAULT_CUSTOM_PRINT_FEE : printTextFeeForPart(l, name))) + "\">"
+            + "</div>")
         + "</div>"
         + "</div>";
     });
@@ -12590,6 +12779,7 @@
 
   /* Sets or clears one part's colour on a line. Stock resolution stays here. */
   function applySetLineColor(lineId, partKey, materialId, colorId) {
+    if (sentQuoteBlocksEdit()) return;
     var line = findLine(ensureCurrentQuote(), lineId);
     if (!line) return;
     var picked = colorId ? resolveLineColor(materialId, colorId) : null;
@@ -12608,6 +12798,7 @@
   }
 
   function applyAddColorway(lineId) {
+    if (sentQuoteBlocksEdit()) return;
     var line = findLine(ensureCurrentQuote(), lineId);
     if (!line) return;
     if (!addColorway(line, lineColorParts(line), { newWayId: uid("cw") }).ok) return;
@@ -12622,6 +12813,7 @@
   }
 
   function applyRemoveColorway(lineId, wayId) {
+    if (sentQuoteBlocksEdit()) return;
     var line = findLine(ensureCurrentQuote(), lineId);
     if (!line) return;
     if (!removeColorway(line, wayId, lineColorParts(line), { newWayId: uid("cw") }).ok) return;
@@ -12636,6 +12828,7 @@
   }
 
   function applySetColorwayQty(lineId, wayId, value) {
+    if (sentQuoteBlocksEdit()) return;
     var line = findLine(ensureCurrentQuote(), lineId);
     if (!line) return;
     if (!setColorwayQty(line, wayId, value, lineColorParts(line), { newWayId: uid("cw") }).ok) return;
@@ -12650,6 +12843,7 @@
   }
 
   function applySetColorwayColor(lineId, wayId, partKey, materialId, colorId) {
+    if (sentQuoteBlocksEdit()) return;
     var line = findLine(ensureCurrentQuote(), lineId);
     if (!line) return;
     var picked = colorId ? resolveLineColor(materialId, colorId) : null;
@@ -12892,15 +13086,10 @@
      opening a second line closes the first. */
   var PRODUCT_PICK = { lineId: "", active: -1, rows: [] };
 
-  /* What the closed box says. The list only offers catalog products, so a line
-     with none yet keeps its own name until one is chosen. A removed product
-     does the same, rather than the box going blank. */
-  function lineProductLabel(line) {
-    if (!line) return "";
-    var p = line.productId ? findProduct(line.productId) : null;
-    if (p) return p.name || "Untitled";
-    return line.name || "";
-  }
+  /* What the closed box says comes from shop-model's `lineProductLabel`, imported
+     with the rest of the model: one resolve-by-productId rule for this editor, the
+     buyer paper and the calendar. A line whose catalog product was removed keeps
+     its own name, so the box does not go blank. */
 
   /* The catalog, A to Z. A typed query keeps a row only when its name contains
      those words. */
@@ -12949,7 +13138,7 @@
     if (!box) return;
     var line = null;
     ensureCurrentQuote().lines.forEach(function (l) { if (l.id === id) line = l; });
-    box.value = lineProductLabel(line);
+    box.value = lineProductLabel(line, findProduct);
     box.classList.add("is-idle");
   }
 
@@ -13038,6 +13227,7 @@
   /* Catalog lookups stay here; domain-quote-lines owns the record transition. */
   function setLineProduct(line, pid) {
     var q = ensureCurrentQuote();
+    if (sentQuoteBlocksEdit()) return;
     var productId = pid || "";
     var p = productId ? findProduct(productId) : null;
     var fields = {
@@ -13252,7 +13442,7 @@
         + "<input type=\"text\" data-product-search=\"" + esc(l.id) + "\" role=\"combobox\" autocomplete=\"off\""
         + " aria-expanded=\"false\" aria-controls=\"product-list-" + esc(l.id) + "\" aria-autocomplete=\"list\""
         + " aria-label=\"Product for line " + (i + 1) + "\" placeholder=\"Search a product\""
-        + " class=\"is-idle\" value=\"" + esc(lineProductLabel(l)) + "\" />"
+        + " class=\"is-idle\" value=\"" + esc(lineProductLabel(l, findProduct)) + "\" />"
         + "<button class=\"saved-pick-caret\" type=\"button\" data-product-toggle=\"" + esc(l.id) + "\""
         + " aria-label=\"Show the products\" aria-expanded=\"false\"><span class=\"caret\" aria-hidden=\"true\"></span></button>"
         + "<ul class=\"saved-pick-list\" id=\"product-list-" + esc(l.id) + "\" data-product-list role=\"listbox\" aria-label=\"Products\" hidden></ul>"
@@ -13617,6 +13807,7 @@
         lineColorParts: lineColorParts,
         lineProduction: lineProduction,
         linePrintShown: linePrintShown,
+        findProduct: findProduct,
         quoteDisplayNumber: quoteDisplayNumber,
         createCanvas: function () { return document.createElement("canvas"); },
         getLogo: function () { return quoteLogoImg; }
@@ -13733,6 +13924,39 @@
   function colorGapAttempted(q) {
     return !!(q && COLOR_GAP_ATTEMPT && COLOR_GAP_ATTEMPT === q.id);
   }
+  /* Print text is the colour guard's twin: a print-enabled part with nothing
+     written cannot go to the printer, so the button refuses and opens what is
+     missing. `quotePrintTextGaps` (shop-model) decides; this is what the page
+     does with it — open each offending line and its Print text fold, say which
+     part is blank, scroll to the first. Per line, not per colour set: the text
+     is stored on the line, so a set that makes no pieces asks for nothing.
+
+     Same posture as colours: only the Save / Update / Duplicate button asks. */
+  function printGapsFor(q) {
+    return quotePrintTextGaps(q, function (line) { return lineColorParts(line); });
+  }
+  function requirePrintTexts(lead) {
+    var q = ensureCurrentQuote();
+    var gaps = printGapsFor(q);
+    if (!gaps.length) return true;
+    gaps.forEach(function (gap) {
+      if (!gap.lineId) return;
+      setLineItemOpen(gap.lineId, true);
+      setQuoteLinePrintOpen(gap.lineId, true);
+    });
+    toast((lead || "Add the missing print text first.") + " " + gaps[0].text
+      + (gaps.length > 1 ? " (+" + (gaps.length - 1) + " more)" : ""));
+    buildQuotationShopView();
+    var first = gaps[0].lineId;
+    if (first) {
+      window.setTimeout(function () {
+        var el = document.querySelector("[data-line-print=\"" + first + "\"]");
+        if (el && el.scrollIntoView) el.scrollIntoView({ block: "center", behavior: "smooth" });
+      }, 60);
+    }
+    return false;
+  }
+
   function requireColors(lead) {
     var q = ensureCurrentQuote();
     var gaps = colorGapsFor(q);
@@ -14291,6 +14515,12 @@
         commit();
         return;
       }
+      if (f === "printFee") {
+        setLinePrintFee(line, el.getAttribute("data-part") || "", el.value);
+        commit();
+        renderQuotePreview();
+        return;
+      }
       if (f === "printTextPart") {
         var partName = el.getAttribute("data-part") || "";
         var hadText = linePrintShown(line);
@@ -14621,6 +14851,7 @@
          leave a reorder with nothing the person could fix. */
       if (loadedRecordIsCompleted()) { void duplicateCompletedQuote(); return; }
       if (!requireColors()) return;
+      if (!requirePrintTexts()) return;
       var swap = buyerSwapOnSavedQuote();
       if (!swap) { void saveQuote(); return; }
       var num = migrateQuoteNumber(swap.existing.number);
@@ -14766,6 +14997,14 @@
       renderQuote();
       requireColors("This copy is not saved yet. Pick the missing colors, then save it.");
       return Promise.resolve({ record: null, created: false, blocked: true, message: "Colors are still missing" });
+    }
+    /* The copy is open, so its print text can be fixed even though the finished
+       order it came from cannot. */
+    if (printGapsFor(q).length) {
+      commit();
+      renderQuote();
+      requirePrintTexts("This copy is not saved yet. Add the missing print text, then save it.");
+      return Promise.resolve({ record: null, created: false, blocked: true, message: "Print text is still missing" });
     }
     return saveQuote();
   }
@@ -14914,6 +15153,10 @@
        change afterwards cannot reach back into it. */
     captureMissingLineCosts(q);
 
+    /* Save-time fee rule, in the shop model: a preset phrase loses any fee, and a
+       custom row without one takes the default. Runs on the draft, so the screen
+       and the saved copy agree, and a stale tab cannot drop the charge. */
+    normalizeQuotePrintFees(q, textPresetsByName(ensureTexts()));
     var snapshot = normalizeQuote(JSON.parse(JSON.stringify(q)));
     snapshot.savedAt = new Date().toISOString();
     snapshot.isDraft = false;
@@ -16569,6 +16812,12 @@
   function quotePrintKeys(q) {
     return lineListPrintKeys(q && q.lines);
   }
+  /* Pieces the production line has not ticked. The Delivered confirm counts these
+     so "still open" is a figure the shop can check against the board. */
+  function openPrintPieces(q) {
+    var done = normalizeCompletedPrints(q && q.completedPrints);
+    return quotePrintKeys(q).filter(function (key) { return done.indexOf(key) < 0; }).length;
+  }
   function quoteHasPrint(q, key) {
     return !!key && normalizeCompletedPrints(q && q.completedPrints).indexOf(key) >= 0;
   }
@@ -16589,31 +16838,100 @@
       at: new Date().toISOString()
     };
   }
-  /* A tick records work that is already physical, so a shelf that cannot cover it
-     is a warning, never a refusal: the write below still happens and the piece is
-     still deducted (G2/G3). One toast names the first short colour with both
-     figures; the rest are counted. A test quote takes no weight, so it is silent. */
-  function warnShortStock(list) {
-    var stock = stockContext();
+  function escapeText(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function lowStockMutedToday() {
+    try {
+      return localStorage.getItem(LOW_STOCK_MUTED_KEY) === todayISO();
+    } catch (e) {
+      return false;
+    }
+  }
+  function readLowStockMute() {
+    var box = document.getElementById("lowStockMute");
+    if (!box || !box.checked) return;
+    try { localStorage.setItem(LOW_STOCK_MUTED_KEY, todayISO()); } catch (e) { /* memory only */ }
+  }
+  /* A tick that leaves a tracked colour Low or Out says so in a dialog: the shelf is
+     the next order's problem, and a toast is gone before it is read. It reads the
+     consumes the write just appended — the ledger's own record of what left the
+     shelf — so the answer does not depend on how the board happens to be grouped.
+     The write has committed, so this asks nothing: OK is the only button, and the
+     mute is a convenience, not consent. Test quotes and skipped colours write no
+     consume, so they say nothing. */
+  /* The shop-wide Low limit, guarded the way the ledger guards it: a whole number
+     of grams, at least 1. Anything else would turn every colour Low or none. */
+  function stockWarnGrams() {
+    var n = Number(state.inventory && state.inventory.warnGrams);
+    return isFinite(n) && Math.floor(n) === n && n >= 1 ? n : DEFAULT_WARN_GRAMS;
+  }
+  function noteLowStock(since) {
+    if (lowStockMutedToday()) return;
+    var moves = Array.isArray(state.inventory && state.inventory.movements)
+      ? state.inventory.movements
+      : [];
+    var fresh = moves.slice(Math.max(0, Number(since) || 0)).filter(function (m) {
+      return m && m.kind === "consume" && Number(m.deltaGrams) < 0;
+    });
+    if (!fresh.length) return;
+    var warn = stockWarnGrams();
+    var byPair = {};
+    var pairs = [];
+    fresh.forEach(function (m) {
+      var pair = String(m.materialId) + "\u001f" + String(m.colorId);
+      if (!byPair[pair]) {
+        byPair[pair] = {
+          materialId: m.materialId,
+          colorId: m.colorId,
+          colorName: m.colorName || "",
+          materialName: m.materialName || "",
+          need: 0
+        };
+        pairs.push(pair);
+      }
+      byPair[pair].need += Math.abs(Number(m.deltaGrams) || 0);
+    });
     var rows = [];
-    (list || []).forEach(function (owner) {
-      var q = findRecord(owner.quoteId);
-      if (!q || q.isTest === true || quoteIsCompleted(q)) return;
-      (q.lines || []).forEach(function (line) {
-        var pieces = stock.piecesOf(line);
-        var mine = (owner.keys || []).filter(function (key) {
-          return pieces.some(function (p) { return p.key === key && Number(p.qty) > 0; });
-        });
-        if (!mine.length) return;
-        stockShortfalls(pieces, mine, stock.productOf(line), stock.filaments, state.inventory)
-          .forEach(function (row) { rows.push(row); });
+    pairs.forEach(function (pair) {
+      var r = byPair[pair];
+      var after = onHandGrams(moves, r.materialId, r.colorId);
+      var status = inventoryStatus(after, warn);
+      if (status.tone === "on") return;
+      rows.push({
+        name: r.colorName || r.materialName || "A colour",
+        need: r.need,
+        after: after,
+        before: after + r.need,
+        label: status.label
       });
     });
     if (!rows.length) return;
-    var first = rows[0];
-    var name = first.colorName || first.materialName || "That colour";
-    var more = rows.length > 1 ? " (+" + (rows.length - 1) + " more short)" : "";
-    toast(name + ": this takes " + first.needGrams + " g and the shelf has " + first.onHandGrams + " g" + more);
+    /* A colour the tick could not cover shows both figures (G12); one that stayed
+       within its shelf just says what is left. */
+    var lines = rows.map(function (r) {
+      var name = escapeText(r.name);
+      var label = escapeText(String(r.label).toLowerCase());
+      if (r.need > r.before) {
+        return name + ": this takes " + r.need + " g and the shelf had " + r.before +
+          " g \u2014 " + label + " now";
+      }
+      return name + " is " + label + " \u2014 " + r.after + " g on hand";
+    });
+    openConfirm({
+      title: "Stock is low",
+      body: "<p>The tick is saved; the shelf is now:</p><ul style=\"margin:8px 0 0;padding-left:18px\">" +
+        lines.map(function (t) { return "<li>" + t + "</li>"; }).join("") + "</ul>" +
+        "<label style=\"display:flex;align-items:center;gap:8px;margin-top:16px\">" +
+        "<input type=\"checkbox\" id=\"lowStockMute\"> Mute until tomorrow</label>",
+      confirmLabel: "OK",
+      quietConfirm: true,
+      hideCancel: true,
+      warn: false,
+      onConfirm: readLowStockMute
+    });
   }
   function setProductionPrints(keys, ownerIds, checked) {
     var list = (keys || []).filter(Boolean);
@@ -16639,7 +16957,9 @@
       });
     });
     if (!owners.length) return;
-    if (checked) warnShortStock(owners);
+    var movesBefore = Array.isArray(state.inventory && state.inventory.movements)
+      ? state.inventory.movements.length
+      : 0;
     /* The tick and its stock movements are written together, so one commit()
        carries both. A completed order is skipped inside, untouched. */
     applyProductionPrints(state, { checked: !!checked, today: today, owners: owners, stock: stockContext() });
@@ -16648,6 +16968,9 @@
     renderCalendar();
     renderOrders();
     renderQuote();
+    /* After the repaint: the dialog reads the board's own Low pills, so it can only
+       speak once they exist. */
+    if (checked) noteLowStock(movesBefore);
   }
 
   function setProductionSetDate(quoteId, printKeys, value) {
@@ -16978,10 +17301,14 @@
     if (byName) return byName;
     return quoteNumberRank(a) - quoteNumberRank(b);
   }
+  /* The chip's own track decides when it is done: a delivery chip is finished by
+     Delivered, a gear chip only by production Done. A delivered order with a
+     reprint still open must not strike its production days through (spec §10: the
+     shop can deliver while a piece is still on the printer). */
   function calendarChipDone(q, kind) {
     if (!q) return false;
-    if (q.deliveryStatus === "Delivered" || isCompleted(q)) return true;
-    return kind === "production" && productionStatusOf(q) === "Done";
+    if (kind === "production") return productionStatusOf(q) === "Done";
+    return q.deliveryStatus === "Delivered" || isCompleted(q);
   }
   function calendarDayProduction(iso) {
     /* Every booked production day stays on the grid, including Done and
@@ -17122,6 +17449,12 @@
     return "<section class=\"cal-sec\"><h3>" + esc(title) + "</h3><dl>" + facts.join("") + "</dl></section>";
   }
   function calendarSummaryHtml(q, kind) {
+    /* A gear chip schedules production and a plain chip promises delivery, so the
+       third pill shows that panel's own status: "Done" on the production date,
+       "Delivered" on the delivery date. Order and payment do not change with the
+       track, so those two pills stay as they are. */
+    var trackKind = kind === "production" ? "production" : "delivery";
+    var trackStatus = trackKind === "production" ? productionStatusOf(q) : q.deliveryStatus;
     var notes = String(q.notes || "").trim();
     var social = calendarSocialText(q);
     var schedule = [
@@ -17140,7 +17473,7 @@
       + "<div class=\"cal-detail-stats\">"
       + calendarStatusHtml(q.orderStatus, "order")
       + calendarStatusHtml(q.payStatus, "pay")
-      + calendarStatusHtml(q.deliveryStatus, "delivery")
+      + calendarStatusHtml(trackStatus, trackKind)
       + "</div></div>";
     var items = "<section class=\"cal-sec\"><h3>Items</h3><div class=\"cal-items\">"
       + calendarItemHtml(q, kind) + "</div>"

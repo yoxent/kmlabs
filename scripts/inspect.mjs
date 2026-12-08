@@ -33,6 +33,7 @@ import {
   parseDurationText,
   parseMaterialText,
   pieceCost,
+  quoteCustomPrintTotal,
   quoteDownPaymentBase,
   quoteFeesTotal,
   quoteGrandTotal,
@@ -259,20 +260,21 @@ function cmdReconcile(ctx) {
   const summary = quoteProfitSummary(book, ctx.findProduct, ctx.rates);
   const checks = [];
 
-  let lines = 0, specials = 0, fees = 0, grand = 0, downBase = 0;
+  let lines = 0, specials = 0, prints = 0, fees = 0, grand = 0, downBase = 0;
   for (const q of book) {
     for (const line of q.lines || []) lines += quoteLineTotal(line);
     for (const s of specialRequestRows(q)) specials += nonNeg(s && s.amount);
+    prints += quoteCustomPrintTotal(q);
     fees += quoteFeesTotal(q);
     grand += quoteGrandTotal(q);
     downBase += quoteDownPaymentBase(q);
   }
 
   checks.push({
-    name: "value = lines + special requests + fees",
+    name: "value = lines + special requests + custom print + fees",
     lhs: summary.value,
-    rhs: lines + specials + fees,
-    detail: `lines ${money(lines)} + requests ${money(specials)} + fees ${money(fees)}`,
+    rhs: lines + specials + prints + fees,
+    detail: `lines ${money(lines)} + requests ${money(specials)} + print ${money(prints)} + fees ${money(fees)}`,
   });
   checks.push({
     name: "grand total = down-payment base + fees",

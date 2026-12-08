@@ -625,19 +625,29 @@ function ProductEditor({
                 </td>
                 <td className="py-1.5">
                   {line.partId ? (
-                    <label className="inline-flex items-center gap-1 text-xs">
-                      <input
-                        type="checkbox"
-                        checked={line.isPrintText}
-                        onChange={(e) =>
-                          products?.setField(
-                            "part:" + pid + ":" + line.partId + ":isPrintText",
-                            e.target.checked ? "1" : "",
-                          )
-                        }
-                      />
-                      Print text
-                    </label>
+                    <div>
+                      <label className="inline-flex items-center gap-1 text-xs">
+                        <input
+                          type="checkbox"
+                          checked={line.isPrintText}
+                          onChange={(e) =>
+                            products?.setField(
+                              "part:" + pid + ":" + line.partId + ":isPrintText",
+                              e.target.checked ? "1" : "",
+                            )
+                          }
+                        />
+                        Print text
+                      </label>
+                      {/* The consequence lives where the switch is flipped: a
+                          quotation for this product cannot be saved with this
+                          part's words blank. */}
+                      {line.isPrintText ? (
+                        <span className="mt-1 block max-w-[16rem] text-xs leading-snug text-muted-foreground">
+                          Quotes will require text on this part before Save.
+                        </span>
+                      ) : null}
+                    </div>
                   ) : (
                     "—"
                   )}

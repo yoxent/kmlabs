@@ -365,6 +365,7 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async (t)
     "trackedInventoryRows",
     "matchLibraryColor",
     "piecesForKeys",
+    "stockPreflight",
     "consumeMovements",
     "reverseMovements",
     "receiveMovement",

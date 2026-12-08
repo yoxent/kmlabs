@@ -11,6 +11,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "cn";
+import { TonePill } from "@/components/shop/inventory-shared";
 
 type ProdEmpty =
   | { kind: "none" }
@@ -101,6 +102,11 @@ type ProdNode = {
   /* Grams on hand for this spool colour; null or absent when the ledger has never
      tracked it (an older blob's snapshot has no key at all). */
   onHandGrams?: number | null;
+  /* The grams printed beside the colour name, and the Low/Out pill. Both are absent
+     when the ledger has never tracked the colour — an older blob's snapshot has
+     neither key at all. */
+  gramLabel?: string;
+  lowStock?: { label: string; tone: string } | null;
   productId?: string;
   material?: string;
   hex?: string;
@@ -294,13 +300,6 @@ function TipText({
       <TooltipContent>{tip}</TooltipContent>
     </Tooltip>
   );
-}
-
-/* A native title, not a Tooltip button: this label sits inside a <details> summary,
-   where a button click would also toggle the fold open or shut. */
-function onHandTitle(grams?: number | null) {
-  if (grams == null) return undefined;
-  return `${Number(grams).toLocaleString("en-US")} g on hand on this spool colour`;
 }
 
 function StatusSelect({ node }: { node: StatusNode }) {
@@ -725,10 +724,7 @@ function ProdNodeView({ node }: { node: ProdNode }) {
         )}
         summary={
           <div className="flex flex-wrap items-center gap-2 pr-2">
-            <span
-              className="inline-flex items-center gap-2 font-semibold"
-              title={onHandTitle(node.onHandGrams)}
-            >
+            <span className="inline-flex items-center gap-2 font-semibold">
               <i
                 aria-hidden
                 className={cn(
@@ -738,6 +734,17 @@ function ProdNodeView({ node }: { node: ProdNode }) {
                 style={node.hex ? { background: node.hex } : undefined}
               />
               {node.title || "No color"}
+              {node.gramLabel ? (
+                <span
+                  className="text-xs font-normal tabular-nums text-muted-foreground"
+                  title={`${node.gramLabel} on hand on this spool colour`}
+                >
+                  {node.gramLabel}
+                </span>
+              ) : null}
+              {node.lowStock ? (
+                <TonePill tone={node.lowStock.tone}>{node.lowStock.label}</TonePill>
+              ) : null}
             </span>
             <span className="text-xs text-muted-foreground">
               {node.material}

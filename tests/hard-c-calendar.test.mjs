@@ -74,6 +74,38 @@ test("CalendarPanel does not paint blob DnD classes from the snapshot", async ()
   assert.match(src, /className="cal-grid"/);
 });
 
+test("the peek shows the status of the chip that opened it", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  const fn = html.indexOf("function calendarSummaryHtml");
+  assert.ok(fn >= 0);
+  const body = html.slice(fn, html.indexOf("function refreshCalendarModal", fn));
+  /* A gear chip is production work ("Done"); a plain chip is the delivery
+     promise ("Delivered"). One kind decides both the chip and its detail. */
+  assert.match(body, /var trackKind = kind === "production" \? "production" : "delivery";/);
+  assert.match(
+    body,
+    /var trackStatus = trackKind === "production" \? productionStatusOf\(q\) : q\.deliveryStatus;/,
+  );
+  assert.match(body, /calendarStatusHtml\(trackStatus, trackKind\)/);
+  assert.doesNotMatch(body, /calendarStatusHtml\(q\.deliveryStatus, "delivery"\)/);
+  /* The click carries the chip's kind into the modal, so the branch has an input. */
+  assert.match(
+    html,
+    /openCalendarModal\(btn\.getAttribute\("data-cal-quote"\), peek, btn\.getAttribute\("data-cal-kind"\) \|\| ""\)/,
+  );
+});
+
+test("a delivered order does not strike its production chips through", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  const fn = html.indexOf("function calendarChipDone");
+  assert.ok(fn >= 0);
+  const body = html.slice(fn, html.indexOf("function calendarDayProduction", fn));
+  /* The blob keeps its own copy of the calendar renderer; a delivered order's
+     gear chips stay open until production says Done (§10). */
+  assert.match(body, /if \(kind === "production"\) return productionStatusOf\(q\) === "Done";/);
+  assert.doesNotMatch(body, /if \(q\.deliveryStatus === "Delivered" \|\| isCompleted\(q\)\) return true;/);
+});
+
 test("calendar bridge injects lineColorPieces for setKey tooltips", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   const build = html.indexOf("function buildCalendarShopView");

@@ -118,12 +118,18 @@ type LinePrintRow = {
   partName: string;
   text: string;
   presetId: string;
+  /* Custom words are charged: the fee is stored on the row, and a row stored
+     without one shows the model's default. Absent on a snapshot from an older
+     blob, where every part read as preset-or-unnamed. */
+  isCustom?: boolean;
+  customFee?: number | null;
 };
 
 type LinePrint = {
   open: boolean;
   summary: string;
   presets: { id: string; text: string }[];
+  customFeeDefault?: number;
   rows: LinePrintRow[];
 };
 
@@ -165,6 +171,8 @@ export type QuotationSnapshot = {
   deliveryDate: string;
   isTest: boolean;
   completedLocked: boolean;
+  /** §6: the paper is out and its buyer-facing content cannot move. */
+  frozen: boolean;
   buyer: string;
   /** Numbers saved for the buyer the card names, or every saved one while it names none. */
   contactSuggestions: string[];
@@ -190,6 +198,12 @@ export type QuotationSnapshot = {
   packing: string;
   rushFee: string;
   shipping: string;
+  /** Set only after the quote is saved with all three fees at zero. */
+  feeHint: string;
+  /** What this draft would take off a tracked colour, worded; "" when nothing is at risk. */
+  stockWarn: string;
+  /** "Start by … to make …" after the first save; "" when the scheduler has no day. */
+  startBy: string;
   feeSummary: string;
   specialSummary: string;
   specials: Special[];
@@ -573,6 +587,9 @@ export function QuotationPanel() {
   const committedRef = React.useRef<Record<string, { text: string; had: boolean }>>({});
 
   if (!snap || !editorHost) return null;
+  /* A frozen order keeps packing / rush / shipping, payments, production,
+     delivery and special requests alive; only the paper's promise stops. */
+  const frozen = !!snap.frozen;
   const q = getKmlabsShop()?.quotation;
   /* The blob builds this snapshot from its own copy of view-quotation.mjs, so an
      open tab can hand over one built before these keys existed. Paint an empty
@@ -611,6 +628,7 @@ export function QuotationPanel() {
               id="qRateSetReact"
               aria-label="Which rate slot this order costs at"
               value={snap.rateSets.find((r) => r.selected)?.id || ""}
+              disabled={frozen}
               onChange={(e) => q?.setRateSet(e.target.value)}
             >
               {snap.rateSets.map((r) => (
@@ -950,7 +968,7 @@ export function QuotationPanel() {
                 <CustomerPicker
                   picks={customerPicks}
                   current={customerPick}
-                  disabled={snap.completedLocked}
+                  disabled={snap.completedLocked || frozen}
                   onPick={(key) => q?.pickCustomer(key)}
                   onNewCustomer={() => getKmlabsShop()?.customers?.openAdd()}
                 />
@@ -1099,6 +1117,11 @@ export function QuotationPanel() {
             <h2 className={cardHeadClass}>Line items</h2>
             <span className="text-sm text-muted-foreground">{snap.lineCountLabel}</span>
           </div>
+          {frozen ? (
+            <p className="mb-2 text-xs text-muted-foreground" data-quote-frozen>
+              Quote sent — reopen order status to Pending to change lines.
+            </p>
+          ) : null}
           <div className="lineitems flex flex-col gap-2">
             {snap.lines.map((line) => (
               <div key={line.id} className={cn("litem", !line.open && "is-collapsed")}>
@@ -1114,7 +1137,10 @@ export function QuotationPanel() {
                       onClick={() => q?.setLineOpen(line.id, !line.open)}
                     >
                       <span className="chev" aria-hidden="true" />
-                      <span className="litem-name">{line.name || "Item"}</span>
+                      {/* `productLabel` is the live catalog title. An open tab can hold a
+                          snapshot built by an older blob, whose `name` is the stored copy,
+                          so the live field wins and `name` is only the fallback. */}
+                      <span className="litem-name">{line.productLabel || line.name || "Item"}</span>
                       <span className="litem-qty">×{line.qty}</span>
                     </button>
                     <div className="litem-peek">
@@ -1131,7 +1157,7 @@ export function QuotationPanel() {
                     variant="destructive"
                     size="sm"
                     className="h-7 w-7 shrink-0 px-0"
-                    disabled={snap.completedLocked}
+                    disabled={snap.completedLocked || frozen}
                     aria-label="Remove line"
                     data-qdel={line.id}
                     onClick={() => q?.removeLine(line.id)}
@@ -1156,7 +1182,7 @@ export function QuotationPanel() {
                               ? snap.productPick.query
                               : line.productLabel
                           }
-                          disabled={snap.completedLocked}
+                          disabled={snap.completedLocked || frozen}
                           placeholder="Search a product"
                           onFocus={() => q?.openProductPick(line.id)}
                           onChange={(e) => q?.setProductSearch(line.id, e.target.value)}
@@ -1218,7 +1244,7 @@ export function QuotationPanel() {
                           min={1}
                           className={fieldClass}
                           value={line.qty}
-                          disabled={snap.completedLocked}
+                          disabled={snap.completedLocked || frozen}
                           onChange={(e) => q?.setLineField(line.id, "qty", e.target.value)}
                         />
                       </div>
@@ -1232,7 +1258,7 @@ export function QuotationPanel() {
                             className={moneyFieldClass}
                             value={line.unitPrice}
                             readOnly={line.unitPriceReadOnly}
-                            disabled={snap.completedLocked}
+                            disabled={snap.completedLocked || frozen}
                             aria-label="Unit price"
                             onChange={(e) => q?.setLineField(line.id, "unitPrice", e.target.value)}
                           />
@@ -1244,7 +1270,7 @@ export function QuotationPanel() {
                           <select
                             className={compactFieldClass}
                             value={line.discountMode}
-                            disabled={snap.completedLocked}
+                            disabled={snap.completedLocked || frozen}
                             onChange={(e) => q?.setLineField(line.id, "discountMode", e.target.value)}
                           >
                             <option value="pct">%</option>
@@ -1255,14 +1281,14 @@ export function QuotationPanel() {
                             min={0}
                             className={fieldClass}
                             value={line.discount}
-                            disabled={snap.completedLocked}
+                            disabled={snap.completedLocked || frozen}
                             onChange={(e) => q?.setLineField(line.id, "discount", e.target.value)}
                           />
                           {line.discountMode === "amount" ? (
                             <select
                               className={cn(compactFieldClass, "min-w-[6.5rem]")}
                               value={line.discountScope}
-                              disabled={snap.completedLocked}
+                              disabled={snap.completedLocked || frozen}
                               onChange={(e) => q?.setLineField(line.id, "discountScope", e.target.value)}
                             >
                               <option value="piece">Per piece</option>
@@ -1299,7 +1325,7 @@ export function QuotationPanel() {
                             variant="outline"
                             size="sm"
                             className="colorway-add w-auto"
-                            disabled={snap.completedLocked}
+                            disabled={snap.completedLocked || frozen}
                             onClick={() => q?.addColorway(line.id)}
                           >
                             {line.colors.addLabel || "+ Add colors"}
@@ -1329,7 +1355,7 @@ export function QuotationPanel() {
                                           min={0}
                                           max={way.qtyMax}
                                           value={way.qty}
-                                          disabled={snap.completedLocked}
+                                          disabled={snap.completedLocked || frozen}
                                           aria-label={"Quantity for color set " + way.index}
                                           onChange={(e) => q?.setColorwayQty(line.id, way.id, e.target.value)}
                                         />
@@ -1355,7 +1381,7 @@ export function QuotationPanel() {
                                             !pick.swatch && "is-empty",
                                             unavailable && "is-unavailable",
                                           )}
-                                          disabled={snap.completedLocked}
+                                          disabled={snap.completedLocked || frozen}
                                           title={unavailable ? NONE_IN_STOCK_HINT : undefined}
                                           aria-label={unavailable ? "None in stock. " + NONE_IN_STOCK_HINT : pick.name || "Choose color"}
                                           onClick={(e) =>
@@ -1384,7 +1410,7 @@ export function QuotationPanel() {
                                         variant="destructive"
                                         size="sm"
                                         className="h-7 w-7 shrink-0 px-0"
-                                        disabled={snap.completedLocked}
+                                        disabled={snap.completedLocked || frozen}
                                         aria-label={"Remove color set " + way.index}
                                         onClick={() => q?.removeColorway(line.id, way.id)}
                                       >
@@ -1403,7 +1429,7 @@ export function QuotationPanel() {
                                   variant="outline"
                                   size="sm"
                                   className="self-start w-auto"
-                                  disabled={snap.completedLocked}
+                                  disabled={snap.completedLocked || frozen}
                                   onClick={() => q?.addColorway(line.id)}
                                 >
                                   {line.colors.addLabel || "+ Add colors"}
@@ -1460,7 +1486,7 @@ export function QuotationPanel() {
                                     className="line-print-preset"
                                     aria-label={"Preset text for " + row.partName}
                                     value={row.presetId}
-                                    disabled={snap.completedLocked}
+                                    disabled={snap.completedLocked || frozen}
                                     onChange={(e) => {
                                       const id = e.target.value;
                                       q?.setPrintPreset(line.id, row.partName, id);
@@ -1493,11 +1519,35 @@ export function QuotationPanel() {
                                     className="line-print-input"
                                     rows={2}
                                     value={row.text}
-                                    disabled={snap.completedLocked}
+                                    disabled={snap.completedLocked || frozen}
                                     aria-label={"Print text for " + row.partName}
                                     placeholder={"Text printed on " + row.partName}
                                     onChange={(e) => q?.setPrintText(line.id, row.partName, e.target.value)}
                                   />
+                                  {row.isCustom ? (
+                                    <div className="field">
+                                      <label
+                                        className={fieldLabelClass}
+                                        htmlFor={"pf-react-" + line.id + "-" + row.partId}
+                                      >
+                                        Custom print fee
+                                      </label>
+                                      <MoneyField>
+                                        <input
+                                          id={"pf-react-" + line.id + "-" + row.partId}
+                                          type="text"
+                                          inputMode="decimal"
+                                          className={cn(fieldClass, "line-print-fee")}
+                                          value={row.customFee ?? line.print?.customFeeDefault ?? 15}
+                                          disabled={snap.completedLocked || frozen}
+                                          aria-label={"Custom print fee for " + row.partName}
+                                          onChange={(e) =>
+                                            q?.setPrintFee(line.id, row.partName, e.target.value)
+                                          }
+                                        />
+                                      </MoneyField>
+                                    </div>
+                                  ) : null}
                                 </div>
                               </div>
                             ))}
@@ -1520,10 +1570,34 @@ export function QuotationPanel() {
             ))}
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button type="button" variant="outline" className="w-auto" disabled={snap.completedLocked} onClick={() => q?.addLine()}>
+            <Button type="button" variant="outline" className="w-auto" disabled={snap.completedLocked || frozen} onClick={() => q?.addLine()}>
               Add line
             </Button>
           </div>
+          {/* Under the lines: the shelf and the schedule, as advice. Save stays
+              allowed in both cases — the promise is the shop's to record. */}
+          {snap.stockWarn ? (
+            <div
+              className="mt-3 flex items-start justify-between gap-2 rounded-md border border-border bg-muted/40 px-2 py-1.5 text-xs text-muted-foreground"
+              data-quote-stock-warn
+            >
+              <span>{snap.stockWarn}</span>
+              <button type="button" className="shrink-0 underline" onClick={() => q?.openSection("inventory")}>
+                Open Inventory
+              </button>
+            </div>
+          ) : null}
+          {snap.startBy ? (
+            <div
+              className="mt-2 flex items-start justify-between gap-2 rounded-md border border-border bg-muted/40 px-2 py-1.5 text-xs text-muted-foreground"
+              data-quote-start-by
+            >
+              <span>{snap.startBy}</span>
+              <button type="button" className="shrink-0 underline" onClick={() => q?.openSection("calendar")}>
+                Open Calendar
+              </button>
+            </div>
+          ) : null}
           <div className="mt-3">
             <Button type="button" variant="ghost" size="sm" className="w-auto" onClick={() => q?.setFold("special", !snap.folds.special)}>
               Special requests · {snap.specialSummary}
@@ -1584,6 +1658,20 @@ export function QuotationPanel() {
             <Button type="button" variant="ghost" size="sm" onClick={() => q?.setFold("fee", !snap.folds.fee)}>
               Packing, rush fee & shipping · {snap.feeSummary}
             </Button>
+            {/* Not a default and not a block: a ₱0 paper may be meant, so this
+                only asks, and one press silences it for this quote. */}
+            {snap.feeHint ? (
+              <div className="mt-2 flex items-start justify-between gap-2 rounded-md border border-border bg-muted/40 px-2 py-1.5 text-xs text-muted-foreground">
+                <span>{snap.feeHint}</span>
+                <button
+                  type="button"
+                  className="shrink-0 underline"
+                  onClick={() => q?.dismissFeeHint()}
+                >
+                  Dismiss
+                </button>
+              </div>
+            ) : null}
             {snap.folds.fee ? (
               <div className="mt-2 grid gap-2 md:grid-cols-3">
                 {(["packing", "rushFee", "shipping"] as const).map((key) => (

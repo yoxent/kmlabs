@@ -52,7 +52,7 @@ test("reconcile passes on the copy, and exits zero", { skip: NO_COPY }, async ()
   assert.match(result.stdout, /all checks pass/);
   /* The four checks are the ones a reader would do by hand; losing one would let
      the arithmetic drift unnoticed. */
-  assert.match(result.stdout, /value = lines \+ special requests \+ fees/);
+  assert.match(result.stdout, /value = lines \+ special requests \+ custom print \+ fees/);
   assert.match(result.stdout, /grand total = down-payment base \+ fees/);
   assert.match(result.stdout, /profit = value − cost/);
   assert.match(result.stdout, /sum of line costs = cost card/);

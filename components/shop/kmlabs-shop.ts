@@ -202,6 +202,10 @@ export type KmlabsShopBridge = {
     setFold: (name: string, open: boolean) => void;
     setStatus: (kind: string, value: string) => void;
     setStatusDate: (kind: string, value: string) => void;
+    /** Silences the zero-fees hint for this quote on this device. */
+    dismissFeeHint: () => void;
+    /** Leaves this draft for another section (Inventory, Calendar). */
+    openSection: (id: string) => void;
     setDownPaymentDue: (raw: string) => void;
     addPayment: () => void;
     removePayment: (id: string) => void;
@@ -229,6 +233,7 @@ export type KmlabsShopBridge = {
     setLinePrintOpen: (lineId: string, open: boolean) => void;
     setPrintText: (lineId: string, partName: string, raw: string) => void;
     setPrintPreset: (lineId: string, partName: string, presetId: string) => void;
+    setPrintFee: (lineId: string, partName: string, fee: string) => void;
     openLineColor: (
       lineId: string,
       partKey: string,

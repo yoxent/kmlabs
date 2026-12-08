@@ -73,14 +73,30 @@ test("the stock context uses the board's builder, the live catalog, the library 
 
 test("a short shelf warns on a tick instead of refusing it", () => {
   const tick = body("setProductionPrints");
-  const warn = tick.indexOf("if (checked) warnShortStock(owners);");
+  const mark = tick.indexOf("var movesBefore = Array.isArray(state.inventory");
   const write = tick.indexOf("applyProductionPrints(");
-  assert.ok(warn > 0, "the page warns when the tick is checked in");
-  assert.ok(write > warn, "the warning comes first, and the write still happens");
-  assert.doesNotMatch(tick.slice(warn, write), /return/, "nothing between the warning and the write can skip it");
-  const warner = body("warnShortStock");
-  assert.match(warner, /stockShortfalls\(/, "the figures come from the one domain rule");
-  assert.doesNotMatch(warner, /return false|toast\(.*and abort/, "a shortage never blocks the tick");
+  assert.ok(mark > 0, "the page remembers where the ledger stood before the tick");
+  assert.ok(write > mark, "the mark comes first, and the write still happens");
+  assert.doesNotMatch(tick.slice(mark, write), /return/, "nothing between the mark and the write can skip it");
+  const warner = body("noteLowStock");
+  assert.match(warner, /onHandGrams\(/, "the figure is the ledger's, not a second sum");
+  assert.match(warner, /inventoryStatus\(/, "Low/Out is the inventory rule, not a second boundary");
+  assert.doesNotMatch(warner, /return false|toast\(/, "a shortage never blocks the tick, and it is not a toast");
+});
+
+test("a tick that leaves a colour Low says so in a dialog, muted per device and per day", () => {
+  const tick = body("setProductionPrints");
+  const note = tick.indexOf("if (checked) noteLowStock(movesBefore);");
+  assert.ok(note > tick.indexOf("renderQuote();"), "the dialog waits for the write it describes");
+  assert.match(body("noteLowStock"), /openConfirm\(/);
+  assert.doesNotMatch(body("noteLowStock"), /toast\(/, "Low is a dialog now, not a toast");
+  /* It reads the consumes the write appended, so the grouping cannot hide a colour. */
+  assert.match(body("noteLowStock"), /m\.kind === "consume"/);
+  assert.match(body("noteLowStock"), /id=\\?"lowStockMute\\?"/);
+  /* Until tomorrow means today's local date, stored on this device only. */
+  assert.match(body("lowStockMutedToday"), /localStorage\.getItem\(LOW_STOCK_MUTED_KEY\) === todayISO\(\)/);
+  assert.match(body("readLowStockMute"), /localStorage\.setItem\(LOW_STOCK_MUTED_KEY, todayISO\(\)\)/);
+  assert.doesNotMatch(body("readLowStockMute"), /state\.|commit\(|sync\./, "a mute never touches the record");
 });
 
 test("the Quotation editor's Done only ticks the draft; stock waits for the save", () => {
