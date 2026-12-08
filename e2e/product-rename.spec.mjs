@@ -157,12 +157,20 @@ test("a catalog rename reaches the buyer paper and the calendar without a reload
   /* --- the calendar names the old title before the rename ---------------- */
   await page.evaluate(() => window.KM.setTab("calendar"));
   await expect(page.locator("[data-calendar-panel]")).toBeVisible();
-  /* The chip is named by its kind, not just its quote. A quote can have a
-     delivery chip on the day it is also produced (delivery today clears both
-     windows when `soonDays` is 0), and a two-element locator would then fail on
-     strict mode with a message about the rename, not about the calendar. */
+  /* Scoped to the peel's panel, and to the production kind.
+
+     The panel: `html[data-calendar-react="1"] #calendarVanillaSurface` only
+     hides the vanilla calendar — it stays in the DOM with its own `#calGrid`,
+     and the blob keeps painting chips into it. Once it has painted, the same
+     quote holds **two** chips with identical attributes on the same day, one in
+     each grid, so an unscoped locator counts 2 and fails here (same trap as
+     `#pn-<id>` on Products).
+
+     The kind: a quote can carry a delivery chip on the day it is also produced
+     (delivery today clears both windows when `soonDays` is 0). */
   const chip = page.locator(
-    `[data-cal-day="${iso}"] [data-cal-quote="${quoteId}"][data-cal-kind="production"]`,
+    `[data-calendar-panel] [data-cal-day="${iso}"]`
+      + ` [data-cal-quote="${quoteId}"][data-cal-kind="production"]`,
   );
   await expect(chip, "the scheduled set lands on today's chip").toHaveCount(1);
   await expect(chip).toHaveAttribute("title", new RegExp(escapeRe(oldName)));
