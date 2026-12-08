@@ -57,7 +57,8 @@ import {
   test,
   expect,
   holdNextWrite,
-  newDraftWithLine,
+  addCustomerQuote,
+  addLineAndColor,
   openOrders,
   openQuotation,
   reloadShop,
@@ -129,11 +130,10 @@ async function storedLedger(page, id, picks) {
    the revert and the derived status belong to those tests, not to this. */
 async function savedQuoteWithDownPayment(page, label) {
   await openQuotation(page);
-  test.skip(!(await newDraftWithLine(page)), "the copy has no products to quote");
 
   const buyer = `E2e ${label} ${Date.now()}`;
-  await page.locator("#qBuyerReact").fill(buyer);
-  await expect.poll(() => page.evaluate(() => window.KM.quotation.current().buyer)).toBe(buyer);
+  await addCustomerQuote(page, { buyer });
+  test.skip(!(await addLineAndColor(page)), "the copy has no products to quote");
   await page
     .locator("[data-quotation-toolbar]")
     .getByRole("button", { name: "Save quote", exact: true })
@@ -178,13 +178,12 @@ async function savedQuoteWithDownPayment(page, label) {
 
 test("a payment typed and blurred commits, and the month preview follows it", async ({ page }) => {
   await openQuotation(page);
-  test.skip(!(await newDraftWithLine(page)), "the copy has no products to quote");
 
   const buyer = `E2e Payments ${Date.now()}`;
   const month = currentMonthKey();
 
-  await page.locator("#qBuyerReact").fill(buyer);
-  await expect.poll(() => page.evaluate(() => window.KM.quotation.current().buyer)).toBe(buyer);
+  await addCustomerQuote(page, { buyer });
+  test.skip(!(await addLineAndColor(page)), "the copy has no products to quote");
 
   /* Saved through the toolbar, like a person would: a payment is an edit to a
      record, and a draft is device-local until Save. */
@@ -210,7 +209,7 @@ test("a payment typed and blurred commits, and the month preview follows it", as
   const countBefore = await monthCount(page, month);
 
   await openQuotation(page);
-  await expect(page.locator("#qBuyerReact")).toHaveValue(buyer);
+  await expect(page.locator("[data-customer-picked]")).toContainText(buyer);
 
   await page.getByRole("button", { name: "Add payment", exact: true }).click();
 
@@ -504,11 +503,10 @@ test("removing a payment row re-derives the status and the removal sticks", asyn
    save says nothing about what the save will read. */
 test("a pull cannot drop a payment row that is not saved yet", async ({ page }) => {
   await openQuotation(page);
-  test.skip(!(await newDraftWithLine(page)), "the copy has no products to quote");
 
   const buyer = `E2e Pull ${Date.now()}`;
-  await page.locator("#qBuyerReact").fill(buyer);
-  await expect.poll(() => page.evaluate(() => window.KM.quotation.current().buyer)).toBe(buyer);
+  await addCustomerQuote(page, { buyer });
+  test.skip(!(await addLineAndColor(page)), "the copy has no products to quote");
   await page
     .locator("[data-quotation-toolbar]")
     .getByRole("button", { name: "Save quote", exact: true })

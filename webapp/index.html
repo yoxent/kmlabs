@@ -694,6 +694,7 @@
   html[data-shop-shell="1"]{--topbar-h:0px}
   html[data-shop-shell="1"] .previewwrap{top:4rem}
   html[data-orders-react="1"] #ordersVanillaSurface{display:none !important}
+  html[data-customers-react="1"] #customersVanillaSurface{display:none !important}
   html[data-materials-react="1"] #materialsVanillaSurface{display:none !important}
   html[data-production-react="1"] #productionVanillaSurface{display:none !important}
   html[data-products-react="1"] #productsVanillaSurface{display:none !important}
@@ -893,6 +894,7 @@
   body[data-tab="inventory"] .sticky-result{display:none !important}
   body[data-tab="quotation"] .sticky-result{display:none !important}
   body[data-tab="orders"] .sticky-result{display:none !important}
+  body[data-tab="customers"] .sticky-result{display:none !important}
   body[data-tab="production"] .sticky-result{display:none !important}
   body[data-tab="calendar"] .sticky-result{display:none !important}
 
@@ -3620,6 +3622,43 @@
       </div>
     </section>
 
+    <!-- ============ CUSTOMERS ============ -->
+    <section class="tabpanel" id="panel-customers" role="tabpanel" aria-labelledby="tab-customers" tabindex="0" hidden>
+      <div id="customersVanillaSurface">
+      <div class="products-head">
+        <div>
+          <h2>All Customers</h2>
+          <p>One row per buyer: filed under the customer the shop picked on a quote, else the saved name. Open a row to see that buyer's quotes. A customer is recorded by its quotes, so Add Customer starts a quote.</p>
+        </div>
+        <div class="toolbar">
+          <input type="search" id="custDirSearch" placeholder="Search name, contact, or social" aria-label="Search customers" />
+        </div>
+      </div>
+      <div class="cust-wrap">
+        <div class="cust-scroll">
+          <table id="custDirTable">
+            <thead>
+              <tr>
+                <th>Customer</th>
+                <th>Quotes</th>
+                <th>Value</th>
+                <th>Last quote</th>
+                <th>Contact</th>
+                <th>Address</th>
+              </tr>
+            </thead>
+            <tbody id="custDirBody"></tbody>
+          </table>
+        </div>
+        <div class="cust-empty" id="custDirEmpty" hidden>
+          <div class="big">No customers yet</div>
+          <div class="sub2">Save a quote with a buyer name and it will appear here.</div>
+        </div>
+      </div>
+      <p class="note">Test quotes are left out.</p>
+      </div>
+    </section>
+
     <!-- ============ PRODUCTION ============ -->
     <section class="tabpanel" id="panel-production" role="tabpanel" aria-labelledby="tab-production" tabindex="0" hidden>
       <div id="productionVanillaSurface">
@@ -3944,6 +3983,7 @@
     { id: "calculator", label: "Calculator", panel: "panel-calculator" },
     { id: "quotation",  label: "Quotation",  panel: "panel-quotation" },
     { id: "orders",     label: "Orders",     panel: "panel-orders" },
+    { id: "customers",  label: "Customers",  panel: "panel-customers" },
     { id: "production", label: "Production", panel: "panel-production" },
     { id: "calendar",   label: "Calendar",   panel: "panel-calendar" }
   ];
@@ -4002,6 +4042,11 @@
       /* The shop's categories, the only place a product's filing name comes
          from. Empty until one is added; every product then reads as unfiled. */
       categories: [],
+      /* A renamed customer's name, keyed by its id. Empty until one is renamed;
+         until then every name comes from the newest quote of that customer. */
+      customerNames: {},
+      /* A buyer filed under a customer; empty until the shop files one. */
+      customerAliases: {},
       /* Weight on hand: empty until the shop receives its first spool. */
       inventory: normalizeInventory(null),
       inputs: Object.assign({}, DEFAULTS, {
@@ -4888,6 +4933,13 @@
        row's spelling, and a product filed under the dropped row's id reads as
        unfiled, like any id the list no longer holds. */
     var categories = normalizeCategories(raw.categories);
+    /* A renamed customer's name, named here for the same reason: the state this
+       rebuilds is what the save's reply is adopted through. Only minted ids and
+       non-blank names survive, so the map cannot invent a customer. */
+    var customerNames = normalizeCustomerNames(raw.customerNames);
+    /* A filed buyer's join, named here for the same reason: a state this
+       rebuilds is what every later write sends back. */
+    var customerAliases = normalizeCustomerAliases(raw.customerAliases);
     /* Weight on hand, named here for the same reason: a state this function
        rebuilds is what every later write sends back, and the save's reply is
        adopted through it. A record that predates Inventory becomes an empty
@@ -4898,7 +4950,8 @@
       state: {
         version: shopVersion, tab: tab, inputs: inputs, products: products,
         quotes: quotes, current: current, rateSets: rateSets, texts: texts,
-        categories: categories, inventory: inventory
+        categories: categories, customerNames: customerNames,
+        customerAliases: customerAliases, inventory: inventory
       },
       replaced: replaced
     };
@@ -6077,11 +6130,11 @@
     return n;
   }
 
-  /* The Customers tab carries the same signal as the row marks. Rebuilding the
-     bar wipes the chip, and so does a list render, so both call this. On a narrow
-     screen Customers is folded into More, so the same count has to reach that
-     button and its menu row — otherwise the warning disappears exactly where the
-     tab is hardest to find.
+  /* The Orders tab carries the same signal as the row marks. Rebuilding the bar
+     wipes the chip, and so does a list render, so both call this. On a narrow
+     screen Orders is folded into More, so the same count has to reach that button
+     and its menu row — otherwise the warning disappears exactly where the tab is
+     hardest to find.
 
      Products carries a chip for the same kind of reason: a product with no labor
      cost prices as if the work were free, and that is invisible until someone
@@ -6129,6 +6182,7 @@
     }
     var path = id === "calculator" ? pathForCalculator(kind)
       : id === "inventory" ? pathForInventory(inventoryViewMode)
+      : id === "customers" ? pathForCustomers(customerViewMode)
       : pathForSection(id);
     if (!path) return;
     var cur = location.pathname;
@@ -6195,6 +6249,8 @@
     /* The snapshot is rebuilt on entry (Production ticks change the ledger while
        this section is not on screen) and from render() while it is. */
     if (active === "inventory") buildInventoryShopView();
+    /* The directory reads the same book; wire its surface once and repaint. */
+    if (active === "customers") { wireCustomers(); renderCustomers(); }
     notifyShopSection();
   }
 
@@ -6298,6 +6354,7 @@
       }
       if (id === "calculator") adoptCalculatorKindFromPath();
       if (id === "inventory") adoptInventoryViewFromPath();
+      if (id === "customers") adoptCustomerViewFromPath();
       if (id === state.tab) return;
       var adopted = false;
       var go = function () {
@@ -6432,8 +6489,47 @@
     if (RATE_TABS.indexOf(state.tab) >= 0) guardRateDraft(trigger || null, adopt);
     else adopt();
   }
-  var shopViews = { orders: null, materials: null, inventory: null, production: null, products: null, calculator: null, calendar: null, quotation: null };
-  var shopViewListeners = { orders: [], materials: [], inventory: [], production: [], products: [], calculator: [], calendar: [], quotation: [] };
+  /* Customers is nested like Inventory: which view is client path state
+     (`/customers` All Customers, `/customers/new` Add Customer), never stored.
+     Both roles see both, so there is no access check. */
+  var customerViewMode = DEFAULT_CUSTOMER_VIEW;
+  var customerViewListeners = [];
+
+  function notifyCustomerView() {
+    for (var cd = 0; cd < customerViewListeners.length; cd++) {
+      try { customerViewListeners[cd](customerViewMode); } catch (e) { /* listener faults stay isolated */ }
+    }
+  }
+
+  /* URL → view. A path that is not a customers path leaves the view alone. */
+  function adoptCustomerViewFromPath(silent) {
+    var view = customersViewFromPathname(location.pathname);
+    if (!view || view === customerViewMode) return;
+    customerViewMode = view;
+    notifyCustomerView();
+    if (!silent) applyTab();
+  }
+
+  function requestCustomerView(view, trigger) {
+    if (!isCustomerView(view)) return;
+    if (state.tab === "customers" && customerViewMode === view) return;
+    var adopt = function () {
+      if (customerViewMode !== view) {
+        customerViewMode = view;
+        notifyCustomerView();
+      }
+      if (state.tab !== "customers") setTab("customers", { focus: false });
+      else {
+        applyTab();
+        writeSectionPath("customers", "push");
+      }
+    };
+    if (RATE_TABS.indexOf(state.tab) >= 0) guardRateDraft(trigger || null, adopt);
+    else adopt();
+  }
+
+  var shopViews = { orders: null, customers: null, materials: null, inventory: null, production: null, products: null, calculator: null, calendar: null, quotation: null };
+  var shopViewListeners = { orders: [], customers: [], materials: [], inventory: [], production: [], products: [], calculator: [], calendar: [], quotation: [] };
   /* Quotation folds are device-local (React peel). Vanilla keeps its own on the
      card elements. Client / special / fee auto-open once per loaded quote, the
      way syncClientPanel / syncSpecialPanel / syncFeePanel do. */
@@ -7003,6 +7099,92 @@
     shopViews.inventory = snap;
     notifyShopView("inventory");
   }
+  function buildCustomersShopView() {
+    var snap = customersView(state, ui);
+    shopViews.customers = snap;
+    notifyShopView("customers");
+    return snap;
+  }
+  function customersReactPeelActive() {
+    return document.documentElement.dataset.customersReact === "1";
+  }
+  /* The React shell paints the directory; this is the same snapshot drawn without
+     it, so the section is never a blank panel. */
+  function renderCustomers() {
+    var snap = buildCustomersShopView();
+    if (customersReactPeelActive()) return;
+    var body = document.getElementById("custDirBody");
+    if (!body) return;
+    var rows = snap.rows || [];
+    body.innerHTML = rows.map(function (row) {
+      /* The minted id rides the row, never a chip beside the name: it is the join
+         key the maps share, not a number the shop reads. */
+      return "<tr data-customer=\"" + esc(row.key) + "\""
+        + (row.customerId
+          ? " data-customer-id=\"" + esc(row.customerId) + "\" title=\"Customer " + esc(row.customerId) + "\""
+          : "")
+        + ">"
+        + "<td><button class=\"btn ghost\" type=\"button\" aria-label=\"Show quotes for " + esc(row.name) + "\">" + esc(row.name) + "</button>"
+        + (row.customerId ? "" : " <span class=\"note\">by name</span>") + "</td>"
+        + "<td>" + row.quoteCount + "</td>"
+        + "<td>" + esc(row.valueLabel) + "</td>"
+        + "<td>" + esc(row.lastQuoteLabel) + "</td>"
+        + "<td>" + esc(row.contactLabel) + "</td>"
+        + "<td>" + esc(row.addressLabel) + "</td></tr>";
+    }).join("");
+    var table = document.getElementById("custDirTable");
+    if (table) table.hidden = rows.length === 0;
+    var empty = document.getElementById("custDirEmpty");
+    if (empty && snap.empty) {
+      empty.hidden = rows.length > 0;
+      var big = empty.querySelector(".big");
+      var sub = empty.querySelector(".sub2");
+      if (big && sub) {
+        if (snap.empty.kind === "no-match") {
+          big.textContent = "No customers match";
+          sub.textContent = "No saved customer matches \u201c" + snap.empty.search + "\u201d. Clear it to see them all.";
+        } else {
+          big.textContent = "No customers yet";
+          sub.textContent = "Save a quote with a buyer name and it will appear here.";
+        }
+      }
+    }
+    var search = document.getElementById("custDirSearch");
+    if (search && search.value !== (snap.search || "")) search.value = snap.search || "";
+  }
+  function wireCustomers() {
+    var host = document.getElementById("customersVanillaSurface");
+    if (!host || host.getAttribute("data-wired") === "1") return;
+    host.setAttribute("data-wired", "1");
+    var search = document.getElementById("custDirSearch");
+    if (search) {
+      search.addEventListener("input", function () {
+        ui.custDirSearch = String(search.value || "");
+        renderCustomers();
+      });
+    }
+    var body = document.getElementById("custDirBody");
+    if (body) {
+      body.addEventListener("click", function (ev) {
+        var t = ev.target;
+        if (!(t instanceof Element)) return;
+        var row = t.closest("tr[data-customer]");
+        if (row) showCustomerQuotes(row.getAttribute("data-customer"));
+      });
+    }
+  }
+  /* A directory row opens that buyer's quotes: the Orders tab, filtered by the
+     grouping key the row was built from (the id when the shop filed it, the saved
+     name when it did not), with the search cleared because the row is the query.
+     Nothing is stored; the filter is presentation state. */
+  function showCustomerQuotes(key) {
+    var next = String(key || "");
+    if (!next) return;
+    ui.custKey = next;
+    ui.custSearch = "";
+    setTab("orders", { focus: false });
+    renderOrders();
+  }
   /* A state from before Inventory has no ledger yet; the first write makes one. */
   function ensureInventory() {
     if (!state.inventory || typeof state.inventory !== "object") state.inventory = normalizeInventory(null);
@@ -7270,6 +7452,16 @@
       };
     },
     requestInventoryView: requestInventoryView,
+    getCustomerView: function () { return customerViewMode; },
+    subscribeCustomerView: function (fn) {
+      if (typeof fn !== "function") return function () {};
+      customerViewListeners.push(fn);
+      try { fn(customerViewMode); } catch (e) { /* listener faults stay isolated */ }
+      return function () {
+        customerViewListeners = customerViewListeners.filter(function (x) { return x !== fn; });
+      };
+    },
+    requestCustomerView: requestCustomerView,
     getView: function (sectionId) {
       if (Object.prototype.hasOwnProperty.call(shopViews, sectionId)) return shopViews[sectionId];
       return null;
@@ -7290,16 +7482,115 @@
         shopViewListeners[sectionId] = shopViewListeners[sectionId].filter(function (x) { return x !== fn; });
       };
     },
-    orders: {
-      /* Which table the Orders tab shows. Presentation state only: the directory
-         reads the same quotes, so nothing is stored for it. */
-      setMode: function (mode) {
-        ui.custMode = mode === "customers" ? "customers" : "quotes";
-        /* The directory is a book of buyers, not a filtered quote list: opening it
-           drops the row filter so its rows are the whole book again. */
-        if (ui.custMode === "customers") ui.custKey = "";
-        renderOrders();
+    /* The Customers section: a read of the quote book plus the one write that
+       starts a quote for a new buyer. A customer is the `customerId` a quote
+       carries, so there is no separate record to store. */
+    customers: {
+      setSearch: function (text) {
+        ui.custDirSearch = String(text || "");
+        renderCustomers();
       },
+      showCustomer: function (key) { showCustomerQuotes(key); },
+      openAdd: function () { requestCustomerView("new"); },
+      /* Add Customer starts a quote for the buyer: the buyer card is where a
+         customer's details live, so the form fills it and the shop records the
+         customer by saving. Refuses without a name, and asks before replacing a
+         draft that has unsaved work. */
+      addCustomer: function (fields) {
+        var f = fields || {};
+        var buyer = String(f.buyer == null ? "" : f.buyer).trim();
+        if (!buyer) return { ok: false, message: "A customer needs a buyer name." };
+        /* A second id for a person the book already holds is the one split no
+           quote can repair, so the form is warned before an id is minted.
+           `force` is the shop's own answer: add the second customer anyway. */
+        var duplicate = f.force === true ? null : findCustomerMatch(state.quotes, state.customerNames, f, state.customerAliases);
+        if (duplicate) return { ok: true, duplicate: duplicate };
+        var start = function () {
+          var q = newQuote();
+          q.buyer = buyer;
+          q.contact = String(f.contact == null ? "" : f.contact).trim();
+          q.address = String(f.address == null ? "" : f.address).trim();
+          q.customerId = newCustomerId();
+          state.current = q;
+          setTab("quotation", { focus: false });
+          buildQuotationShopView();
+          renderQuote();
+          toast("Customer added — Save the quote to record it");
+          return { ok: true };
+        };
+        var draft = state.current;
+        var record = draft && draft.id ? findRecord(draft.id) : null;
+        if (draft && quoteDraftIsDirty(draft, record)) {
+          openConfirm({
+            title: "Replace the unsaved quote?",
+            body: "This customer starts a new quote. The open quote has changes that were never saved.",
+            confirmLabel: "Start the quote",
+            warn: false,
+            onConfirm: start,
+          });
+          return { ok: true };
+        }
+        return start();
+      },
+      /* The duplicate guard's way out: the customer's newest quote, open on the
+         Quotation tab, so the order is written against the customer the shop
+         already has instead of a second id. */
+      openCustomerQuote: function (id) {
+        var wanted = String(id == null ? "" : id).trim();
+        if (!wanted || !openSavedQuoteById(wanted)) {
+          return { ok: false, message: "That quote is no longer saved." };
+        }
+        setTab("quotation", { focus: false });
+        buildQuotationShopView();
+        renderQuote();
+        return { ok: true };
+      },
+      /* Rename one customer: the id stays, the name is what changes, so every
+         quote of that customer follows without moving. Stored once in
+         `customerNames` because a completed order is re-imposed as it was closed
+         and cannot carry the new spelling, and written onto the open quotes so a
+         fresh print carries it too. */
+      /* File a buyer the shop never filed under a customer that already exists.
+         A completed order cannot take an id (its stored record is re-imposed),
+         so the join is a map entry read at grouping time: no quote is
+         rewritten, and the directory, the Orders filter and the card's picker
+         all read it through `customerGroups`. */
+      file: function (key, id) {
+        var result = fileCustomerByName(state.quotes, state.customerAliases, key, id);
+        if (!result) return { ok: false, message: "That buyer could not be filed under that customer." };
+        state.customerAliases = result.aliases;
+        commit();
+        renderCustomers();
+        renderOrders();
+        buildQuotationShopView();
+        renderQuote();
+        toast("Buyer filed under the customer");
+        return { ok: true };
+      },
+      rename: function (key, name) {
+        var result = renameCustomer(state.quotes, state.customerNames, key, name);
+        if (!result) return { ok: false, message: "A customer needs a name." };
+        state.customerNames = result.names;
+        state.quotes = result.quotes;
+        /* The open draft is not a saved record, so `renameCustomer` never saw it;
+           if it belongs to this customer, its buyer follows the rename or the
+           next save would write the old spelling back. */
+        var draft = state.current;
+        var trimmed = String(name).trim();
+        if (draft && String(draft.customerId || "") === String(key) && draft.buyer !== trimmed && !completedOrderBlocksEdit(draft)) {
+          draft.buyer = trimmed;
+          clearBuyerNeeded();
+        }
+        commit();
+        renderCustomers();
+        renderOrders();
+        buildQuotationShopView();
+        renderQuote();
+        toast("Customer renamed");
+        return { ok: true };
+      },
+    },
+    orders: {
       setSearch: function (text) {
         ui.custSearch = String(text || "");
         renderOrders();
@@ -7315,18 +7606,6 @@
       },
       setMonth: function (key) {
         ui.custDpMonthKey = String(key || "");
-        renderOrders();
-      },
-      /* A directory row opens that buyer's quotes: back to the quote list, filtered
-         by the grouping key the row was built from (the id when the shop filed it,
-         the saved name when it did not), with the search cleared because the row is
-         the query. Nothing is stored; the filter is presentation state. */
-      showCustomer: function (key) {
-        var next = String(key || "");
-        if (!next) return;
-        ui.custKey = next;
-        ui.custSearch = "";
-        ui.custMode = "quotes";
         renderOrders();
       },
       clearCustomerFilter: function () {
@@ -7758,16 +8037,45 @@
         window.print();
       },
       setField: function (key, raw) { quotationSetField(String(key || ""), raw); },
-      /* Mints an id for a customer the shop is starting here. The typed buyer
-         name is not touched, because the pick only files the quote. A quote
-         that already has an id keeps it: minting another would move it to a
-         new customer, so the picker is set back to Not picked first. */
-      newCustomer: function () {
+      /* One pick, one write: the field is the customer's id and the buyer name is
+         that customer's. Nothing can be typed into the Buyer card — a customer
+         is created only by Customers → Add Customer, which opens a quote.
+
+         A `name:` row is a buyer no record files, so it carries no id: picking
+         one writes `customerId` as "", which unfiles a quote that had a
+         customer. That is the decision, not a slip — the row is a different
+         identity from the filed customer it resembles, and keeping the old id
+         would leave the quote claiming a customer while showing another buyer's
+         name. Picking the filed row again re-files it. */
+      pickCustomer: function (key) {
         var q = ensureCurrentQuote();
-        if (q.customerId) return q.customerId;
-        var id = newCustomerId();
-        quotationSetField("customerId", id);
-        return id;
+        if (completedOrderBlocksEdit(q)) { buildQuotationShopView(); return; }
+        var k = String(key || "").trim();
+        var group = null;
+        customerGroups(state.quotes, state.customerNames, state.customerAliases).some(function (g) {
+          if (g.key === k) { group = g; return true; }
+          return false;
+        });
+        /* A draft's own id, minted by Add Customer, is not in the book until its
+           first save; there is nothing to re-file, so the quote stays as it is. */
+        if (!group) { buildQuotationShopView(); return; }
+        q.customerId = String(group.customerId || "");
+        if (group.displayName) {
+          q.buyer = String(group.displayName);
+          clearBuyerNeeded();
+        }
+        /* The pick loads what the customer is, not just the name: the row's
+           number, address and handles are the newest values any of that
+           customer's quotes holds. A field it has never had is left as typed,
+           so a pick can never blank work by accident. */
+        if (group.contact) q.contact = String(group.contact);
+        if (group.address) q.address = String(group.address);
+        if (Array.isArray(group.socials) && group.socials.length) {
+          q.socials = group.socials.map(function (row) {
+            return { platform: row.platform, handle: row.handle };
+          });
+        }
+        quotationEdited();
       },
       setFold: function (name, open) {
         if (!Object.prototype.hasOwnProperty.call(quotationFolds, name)) return;
@@ -17402,6 +17710,9 @@
     renderProduction();
     syncCustomerTabNotice();
     buildOrdersShopView();
+    /* The directory is a read of the same quotes, so every save that repaints
+       Orders also refreshes the Customers section. */
+    buildCustomersShopView();
     if (ordersReactPeelActive()) {
       if (demandModal.open) renderDemandSummary();
       if (costModal.open) renderCostBreakdown();

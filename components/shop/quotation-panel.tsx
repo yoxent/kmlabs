@@ -164,16 +164,13 @@ export type QuotationSnapshot = {
   deliveryDate: string;
   isTest: boolean;
   completedLocked: boolean;
-  buyerHint: boolean;
   buyer: string;
-  /** Saved buyer names for the name datalist. */
-  buyerSuggestions: string[];
-  /** Numbers saved for the buyer typed, or every saved number while none is. */
+  /** Numbers saved for the buyer the card names, or every saved one while it names none. */
   contactSuggestions: string[];
-  /** The customer this quote is filed under, empty until the shop picks one. */
-  customerId: string;
-  /** Customers already in use, plus this quote's own pick while it is unsaved. */
-  customerOptions: { id: string; name: string }[];
+  /** The directory row this quote is filed under: an id, `name:<buyer>`, or "". */
+  customerPick: string;
+  /** The customer list the Buyer card picks from — nothing here can be typed. */
+  customerPicks: { key: string; name: string; isName: boolean; contact?: string; address?: string }[];
   deliveryMode: string;
   deliveryModes: string[];
   contact: string;
@@ -386,6 +383,157 @@ function StatusField({
   );
 }
 
+/* The Buyer card's customer control: a search that filters the directory and a
+   list that opens on focus or typing. What is typed here is only a filter — the
+   quote's buyer is the row picked, so a name that is not a customer cannot be
+   saved onto it. Creating one is the list's last row, Customers → Add Customer. */
+function CustomerPicker({
+  picks,
+  current,
+  disabled,
+  onPick,
+  onNewCustomer,
+}: {
+  picks: { key: string; name: string; isName: boolean }[];
+  current: string;
+  disabled: boolean;
+  onPick: (key: string) => void;
+  onNewCustomer: () => void;
+}) {
+  const [search, setSearch] = React.useState("");
+  const [open, setOpen] = React.useState(false);
+  const query = search.trim().toLowerCase();
+  const shown = picks.filter(
+    (pick) => !query || pick.name.toLowerCase().includes(query) || pick.key.toLowerCase().includes(query),
+  );
+  const choose = (key: string) => {
+    onPick(key);
+    setSearch("");
+    setOpen(false);
+  };
+
+  return (
+    <div className="buyer-name field relative">
+      <label className={fieldLabelClass} htmlFor="qCustomerSearchReact">
+        Customer *
+      </label>
+      <input
+        id="qCustomerSearchReact"
+        type="search"
+        className={fieldClass}
+        placeholder="Search customers"
+        aria-label="Search customers"
+        role="combobox"
+        aria-expanded={open}
+        aria-controls="qCustomerList"
+        aria-autocomplete="list"
+        value={search}
+        disabled={disabled}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onChange={(e) => {
+          setSearch(e.target.value);
+          setOpen(true);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setOpen(false);
+        }}
+      />
+      {/* The rows are reachable while the input keeps focus: a press on them does
+          not blur it first, so the click still lands. */}
+      {open ? (
+        <div
+          className="absolute left-0 top-full z-30 mt-1 w-[19rem] max-w-[calc(100vw-2rem)] rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md"
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          <ul
+            id="qCustomerList"
+            role="listbox"
+            aria-label="Customers"
+            className="m-0 flex max-h-56 list-none flex-col gap-0.5 overflow-y-auto p-0"
+          >
+            {shown.map((pick) => (
+              <li key={pick.key} role="none">
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={pick.key === current}
+                  data-customer-pick={pick.key}
+                  disabled={disabled}
+                  className={cn(
+                    "flex w-full items-center justify-between gap-2 rounded-md px-2 py-1 text-left text-sm",
+                    pick.key === current ? "bg-muted font-medium" : "hover:bg-muted",
+                  )}
+                  onClick={() => choose(pick.key)}
+                >
+                  <span>{pick.name}</span>
+                  {pick.isName ? <span className="text-xs text-muted-foreground">by name</span> : null}
+                </button>
+              </li>
+            ))}
+            <li role="none">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="mt-1 w-full"
+                data-new-customer
+                onClick={() => {
+                  setOpen(false);
+                  onNewCustomer();
+                }}
+              >
+                New Customer
+              </Button>
+            </li>
+          </ul>
+          {shown.length ? null : (
+            <p className="m-0 px-2 py-1 text-xs text-muted-foreground">No customer matches that search.</p>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/* A field holding an older value than the customer has now. The line names what
+   is stale and offers the newer one; the card changes only when the button is
+   pressed, and nothing is stored until the quote is saved. */
+function CustomerHint({
+  field,
+  label,
+  noun,
+  current,
+  onTake,
+}: {
+  field: "contact" | "address";
+  label: string;
+  noun: "number" | "address";
+  current: string;
+  onTake: (value: string) => void;
+}) {
+  if (!current) return null;
+  return (
+    <div
+      className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground"
+      data-customer-hint={field}
+    >
+      <span>{label}</span>
+      <Button
+        type="button"
+        variant="link"
+        size="xs"
+        className="h-auto px-0 text-xs"
+        title={`The customer's current ${noun}: ${current}`}
+        aria-label={`Update the ${noun} to the customer's current one`}
+        onClick={() => onTake(current)}
+      >
+        Update to latest
+      </Button>
+    </div>
+  );
+}
+
 /** Presentational Quotation editor; preview paper + canvas stay blob-owned. */
 export function QuotationPanel() {
   const editorHost = useHost("quotationReactHost");
@@ -421,9 +569,21 @@ export function QuotationPanel() {
   /* The blob builds this snapshot from its own copy of view-quotation.mjs, so an
      open tab can hand over one built before these keys existed. Paint an empty
      list rather than crash on a stale module. */
-  const buyerSuggestions = snap.buyerSuggestions ?? [];
   const contactSuggestions = snap.contactSuggestions ?? [];
-  const customerOptions = snap.customerOptions ?? [];
+  const customerPicks = snap.customerPicks ?? [];
+  const customerPick = snap.customerPick || "";
+  /* What the picked customer has now, under a field that holds something else:
+     an empty box is not an old value, and a closed order is locked, so neither
+     gets a line. */
+  const pickRow = customerPicks.find((p) => p.key === customerPick);
+  const newerThan = (field: "contact" | "address") => {
+    if (snap.completedLocked) return "";
+    const held = String(snap[field] || "").trim();
+    const now = String(pickRow?.[field] || "").trim();
+    return held && now !== held ? now : "";
+  };
+  const contactHint = newerThan("contact");
+  const addressHint = newerThan("address");
 
   const toolbar =
     toolbarHost ? (
@@ -779,29 +939,13 @@ export function QuotationPanel() {
           {snap.folds.buyer ? (
             <div className="flex flex-col gap-3">
               <div className="buyer-row">
-                <div className="buyer-name field">
-                  <label className={fieldLabelClass} htmlFor="qBuyerReact">
-                    Buyer name *
-                  </label>
-                  <input
-                    id="qBuyerReact"
-                    type="text"
-                    className={fieldClass}
-                    value={snap.buyer}
-                    list="qBuyerSuggestions"
-                    disabled={snap.completedLocked}
-                    onChange={(e) => q?.setField("buyer", e.target.value)}
-                  />
-                  {/* Saved buyers only — the shop types one or two letters to
-                      reuse a name, and the contact list below then narrows to
-                      the numbers saved with it. */}
-                  <datalist id="qBuyerSuggestions">
-                    {buyerSuggestions.map((name) => (
-                      <option key={name} value={name} />
-                    ))}
-                  </datalist>
-                  {snap.buyerHint ? <p className="attn mt-1 text-xs text-amber-700">Add a buyer name first.</p> : null}
-                </div>
+                <CustomerPicker
+                  picks={customerPicks}
+                  current={customerPick}
+                  disabled={snap.completedLocked}
+                  onPick={(key) => q?.pickCustomer(key)}
+                  onNewCustomer={() => getKmlabsShop()?.customers?.openAdd()}
+                />
                 <div className="field">
                   <label className={fieldLabelClass} htmlFor="qDeliveryModeReact">
                     Delivery
@@ -822,43 +966,13 @@ export function QuotationPanel() {
                   </select>
                 </div>
               </div>
-              {/* The customer is a record the shop picks, so this is the one
-                  Buyer-card field that is stored. "New customer" mints an id
-                  here and leaves the typed name exactly as it is. */}
+              {/* The buyer and the customer are one choice: the name is the
+                  picked customer's, never typed. */}
               <div className="field">
-                <label className={fieldLabelClass} htmlFor="qCustomerReact">
-                  Customer
-                </label>
-                <div className="flex gap-2">
-                  <select
-                    id="qCustomerReact"
-                    className={fieldClass}
-                    value={snap.customerId}
-                    disabled={snap.completedLocked}
-                    onChange={(e) => q?.setField("customerId", e.target.value)}
-                  >
-                    <option value="">Not picked</option>
-                    {customerOptions.map((option) => (
-                      <option key={option.id} value={option.id}>
-                        {option.name}
-                      </option>
-                    ))}
-                  </select>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="shrink-0"
-                    disabled={snap.completedLocked || !!snap.customerId}
-                    onClick={() => q?.newCustomer()}
-                  >
-                    New customer
-                  </Button>
-                </div>
-                <p className="m-0 text-xs text-muted-foreground">
-                  {snap.customerId
-                    ? "Filed under this customer. Changing the name above leaves it as is; set Customer to Not picked to start a new one."
-                    : "Pick the customer this quote belongs to, or start a new one."}
+                <p className="m-0 text-xs text-muted-foreground" data-customer-picked={customerPick}>
+                  {snap.buyer
+                    ? `${snap.buyer}${customerPick.startsWith("name:") ? " — not filed under a customer yet" : ""}`
+                    : "No customer picked yet — search above, or press New Customer to add one."}
                 </p>
               </div>
               <Button type="button" variant="ghost" size="sm" className="self-start w-auto" onClick={() => q?.setFold("client", !snap.folds.client)}>
@@ -886,6 +1000,13 @@ export function QuotationPanel() {
                         <option key={number} value={number} />
                       ))}
                     </datalist>
+                    <CustomerHint
+                      field="contact"
+                      label="Using an old contact number"
+                      noun="number"
+                      current={contactHint}
+                      onTake={(value) => q?.setField("contact", value)}
+                    />
                   </div>
                   <textarea
                     className={cn(fieldClass, "min-h-16 py-2")}
@@ -893,6 +1014,13 @@ export function QuotationPanel() {
                     value={snap.address}
                     disabled={snap.completedLocked}
                     onChange={(e) => q?.setField("address", e.target.value)}
+                  />
+                  <CustomerHint
+                    field="address"
+                    label="Using an old address"
+                    noun="address"
+                    current={addressHint}
+                    onTake={(value) => q?.setField("address", value)}
                   />
                   <div className="social-rows">
                     {snap.socials.length ? (

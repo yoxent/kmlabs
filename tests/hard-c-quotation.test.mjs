@@ -75,33 +75,46 @@ test("editing the buyer name does not move the customer", () => {
   assert.equal(buyerBranch.includes("q.customerId"), false, "a rename is not a re-file");
 });
 
-test("the bridge mints an id and leaves the typed name alone", () => {
-  const start = clientHtml.indexOf("newCustomer: function ()");
-  assert.ok(start > 0, "the quotation bridge offers New customer");
-  const body = clientHtml.slice(start, start + 400);
-  assert.match(body, /newCustomerId\(\)/, "the id is minted, never derived from the name");
-  assert.match(body, /quotationSetField\("customerId", id\)/, "and written through the one setter");
-  assert.equal(body.includes("q.buyer"), false, "the pick does not rewrite the buyer");
-});
-
-test("New customer never replaces a customer already picked", async () => {
-  const start = clientHtml.indexOf("newCustomer: function ()");
-  assert.ok(start > 0, "the quotation bridge offers New customer");
-  const body = clientHtml.slice(start, start + 400);
-  assert.match(body, /if \(q\.customerId\) return q\.customerId/, "an existing id is kept, never re-minted");
-  assert.ok(
-    body.indexOf("if (q.customerId) return q.customerId") < body.indexOf("newCustomerId()"),
-    "the guard runs before the mint",
+test("the Buyer card picks a customer and cannot name a new one", async () => {
+  /* Creating a customer is Customers → Add Customer's job and nothing else's.
+     Add Customer is therefore the only mint left in the client. */
+  assert.equal(clientHtml.includes("newCustomer: function ()"), false, "the quotation bridge has no mint");
+  assert.equal(
+    (clientHtml.match(/newCustomerId\(\)/g) || []).length,
+    1,
+    "the only mint in the client is Add Customer's",
   );
   const panel = await readFile(new URL("../components/shop/quotation-panel.tsx", import.meta.url), "utf8");
-  const picker = panel.indexOf('id="qCustomerReact"');
-  assert.ok(picker > 0, "the Buyer card still has the customer picker");
-  const button = panel.slice(picker, picker + 1400);
-  assert.match(
-    button,
-    /disabled=\{snap\.completedLocked \|\| !!snap\.customerId\}/,
-    "the button is off while a customer is already picked",
-  );
+  /* The free-text buyer box is gone: a quote's buyer is the customer it is filed
+     under, so no typed name can become a customer. */
+  assert.equal(panel.includes('id="qBuyerReact"'), false, "no free-text buyer name");
+  assert.equal(panel.includes("qBuyerSuggestions"), false, "and no name datalist");
+  assert.match(panel, /id="qCustomerSearchReact"/, "a search over the customer list");
+  assert.match(panel, /data-customer-pick=\{pick\.key\}/, "one row per customer");
+  assert.match(panel, /onPick=\{\(key\) => q\?\.pickCustomer\(key\)\}/, "pressing a row files the quote");
+  assert.match(panel, /function CustomerPicker\(/, "the picker is one component, not the card's markup");
+  assert.match(panel, /data-new-customer/, "New Customer is a row of the same list");
+  assert.match(panel, /getKmlabsShop\(\)\?\.customers\?\.openAdd\(\)/, "and it opens /customers/new");
+  /* A dropdown, not a permanent box: focus or typing opens it, a pick or a blur
+     closes it. */
+  assert.match(panel, /const \[open, setOpen\] = React\.useState\(false\)/, "the list has an open state");
+  assert.match(panel, /onFocus=\{\(\) => setOpen\(true\)\}/, "focus opens it");
+  assert.match(panel, /onBlur=\{\(\) => setOpen\(false\)\}/, "a blur closes it");
+  assert.match(panel, /onPick\(key\);[\s\S]{0,80}?setOpen\(false\)/, "a pick closes it");
+  assert.match(panel, /onMouseDown=\{\(e\) => e\.preventDefault\(\)\}/, "a press on a row lands before the blur");
+  /* One write for the pair: the id and the name come from the same row. */
+  const start = clientHtml.indexOf("pickCustomer: function (key)");
+  assert.ok(start > 0, "the bridge files a quote under a picked row");
+  const body = clientHtml.slice(start, start + 1700);
+  assert.match(body, /q\.customerId = String\(group\.customerId \|\| ""\)/, "the row's id is the field");
+  assert.match(body, /q\.buyer = String\(group\.displayName\)/, "and its name is the buyer");
+  /* The pick loads the customer's details with the name, and only the ones the
+     customer has: a field it never had is left as typed. */
+  assert.match(body, /if \(group\.contact\) q\.contact = String\(group\.contact\)/);
+  assert.match(body, /if \(group\.address\) q\.address = String\(group\.address\)/);
+  assert.match(body, /if \(Array\.isArray\(group\.socials\) && group\.socials\.length\)/);
+  assert.match(body, /q\.socials = group\.socials\.map\(/, "handles are copied, not shared");
+  assert.match(body, /quotationEdited\(\)/, "one commit for the pair");
 });
 
 test("a reorder keeps the customer it was filed under", () => {

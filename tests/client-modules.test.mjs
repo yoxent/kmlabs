@@ -103,6 +103,7 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async (t)
   await access(join(built, "public/sync.mjs"));
   await access(join(built, "public/view-rate-slots.mjs"));
   await access(join(built, "public/view-orders.mjs"));
+  await access(join(built, "public/view-customers.mjs"));
   await access(join(built, "public/view-production.mjs"));
   await access(join(built, "public/view-materials.mjs"));
   await access(join(built, "public/view-inventory.mjs"));
@@ -206,6 +207,7 @@ const publicSync = await readFile(join(built, "public/sync.mjs"), "utf8");
   assert.match(client, /from\s+["']\/sync\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/view-rate-slots\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/view-quotation\.mjs\?v=[a-f0-9]+["']/);
+  assert.match(client, /from\s+["']\/view-customers\.mjs\?v=[a-f0-9]+["']/);
 
   const sectionPathImportBlock = importBlockForPublicModule(client, "section-path.mjs");
   const sectionPathImportNames = parseImportBindingNames(sectionPathImportBlock);
@@ -219,6 +221,11 @@ const publicSync = await readFile(join(built, "public/sync.mjs"), "utf8");
     "inventoryViewFromPathname",
     "isInventoryView",
     "DEFAULT_INVENTORY_VIEW",
+    "CUSTOMER_VIEWS",
+    "DEFAULT_CUSTOMER_VIEW",
+    "isCustomerView",
+    "pathForCustomers",
+    "customersViewFromPathname",
   ]) {
     assert.match(
       sectionPathImportBlock,
@@ -367,6 +374,15 @@ const publicSync = await readFile(join(built, "public/sync.mjs"), "utf8");
   );
   assert.ok(viewInventoryImportNames.includes("buildInventoryView"), "buildInventoryView must be imported");
   assert.equal(viewInventoryImportNames.length, 1, "view-inventory must export only buildInventoryView");
+  const viewCustomersImportNames = parseImportBindingNames(
+    importBlockForPublicModule(client, "view-customers.mjs"),
+  );
+  assert.ok(viewCustomersImportNames.includes("customersView"), "customersView must be imported");
+  assert.equal(viewCustomersImportNames.length, 1, "view-customers must export only customersView");
+  const publicViewCustomers = await readFile(join(built, "public/view-customers.mjs"), "utf8");
+  assert.match(publicViewCustomers, /from\s+["']\.\/shop-model\.mjs\?v=[a-f0-9]+["']/);
+  assert.match(publicViewCustomers, /from\s+["']\.\/dom\.mjs\?v=[a-f0-9]+["']/);
+  assert.doesNotMatch(publicViewCustomers, /from\s+["']\.\/shop-model\.mjs["']/);
   const syncImportNames = parseImportBindingNames(
     importBlockForPublicModule(client, "sync.mjs"),
   );
@@ -461,6 +477,7 @@ test("generated public modules are gitignored", async () => {
   assert.match(gi, /\/public\/domain-inventory\.mjs/);
   assert.match(gi, /\/public\/sync\.mjs/);
   assert.match(gi, /\/public\/view-inventory\.mjs/);
+  assert.match(gi, /\/public\/view-customers\.mjs/);
   assert.match(gi, /\/public\/view-quotation\.mjs/);
   assert.match(gi, /\/public\/quote-renderer\.mjs/);
   assert.match(gi, /\/public\/quotation-social\.mjs/);

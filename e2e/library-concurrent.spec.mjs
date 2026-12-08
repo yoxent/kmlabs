@@ -54,21 +54,22 @@ test("a color another device adds survives a save from a page typing in a quote"
     .poll(() => page.evaluate(() => (window.KM.state().inputs.filaments || []).length), { timeout: 30_000 })
     .toBeGreaterThan(0);
 
-  /* Device A starts typing a quotation: unsaved work, field focused. */
+  /* Device A starts editing a quotation: unsaved work on its own draft. The
+     notes box is the edit because a quote's buyer is picked from the customer
+     list now, not typed. */
   await page.evaluate(() => window.KM.quotation.newQuote());
-  const buyer = page.locator("#qBuyerReact");
-  await buyer.click();
-  await buyer.pressSequentially("Ab", { delay: 30 });
+  await page.evaluate(() => window.KM.quotation.setField("notes", "Ab"));
+  await expect.poll(() => page.evaluate(() => window.KM.quotation.current().notes)).toBe("Ab");
 
   /* Device B adds a color while A is mid-edit. */
   const colorId = "colrace" + Date.now().toString(16);
   const added = await deviceBAddsColor(page, colorId);
   expect(colorIds((await readServer(page)).state), "device B's write did not land").toContain(added);
 
-  /* A keeps typing, well inside the pull interval, so its write is the next one
+  /* A keeps editing, well inside the pull interval, so its write is the next one
      the server hears. */
-  await buyer.pressSequentially("cdef", { delay: 30 });
-  await expect.poll(() => page.evaluate(() => window.KM.quotation.current().buyer)).toContain("Abcdef");
+  await page.evaluate(() => window.KM.quotation.setField("notes", "Abcdef"));
+  await expect.poll(() => page.evaluate(() => window.KM.quotation.current().notes)).toBe("Abcdef");
 
   /* Give A's debounced write and its 409 retry time to finish, then ask the server. */
   await page.waitForTimeout(4000);

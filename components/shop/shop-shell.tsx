@@ -4,6 +4,8 @@ import * as React from "react";
 
 import { AppHeader } from "@/components/shop/app-header";
 import { AppSidebar } from "@/components/shop/app-sidebar";
+import { AddCustomerPanel } from "@/components/shop/add-customer-panel";
+import { CustomersPanel } from "@/components/shop/customers-panel";
 import { OrdersPanel } from "@/components/shop/orders-panel";
 import { MaterialsPanel } from "@/components/shop/materials-panel";
 import { InventoryPanel } from "@/components/shop/inventory-panel";
@@ -17,6 +19,7 @@ import {
   type AccessRole,
   type CalculatorKind,
 } from "@/components/shop/kmlabs-shop";
+import { useCustomerView } from "@/components/shop/use-customer-view";
 import { useInventoryView } from "@/components/shop/use-inventory-view";
 import { canAccessCalculatorKind } from "@/lib/calculator-access.mjs";
 import { CalendarPanel } from "@/components/shop/calendar-panel";
@@ -116,9 +119,11 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
   const calculatorKind = useCalculatorKind();
   const role = useShopRole();
   const inventoryView = useInventoryView();
+  const customerView = useCustomerView();
 
   React.useEffect(() => bindAppearance(), []);
   const ordersReact = unlocked && section === "orders";
+  const customersReact = unlocked && section === "customers";
   const materialsReact = unlocked && section === "materials";
   const inventoryReact = unlocked && section === "inventory";
   const productionReact = unlocked && section === "production";
@@ -146,6 +151,17 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
       delete document.documentElement.dataset.ordersReact;
     };
   }, [ordersReact]);
+
+  React.useEffect(() => {
+    if (customersReact) {
+      document.documentElement.dataset.customersReact = "1";
+    } else {
+      delete document.documentElement.dataset.customersReact;
+    }
+    return () => {
+      delete document.documentElement.dataset.customersReact;
+    };
+  }, [customersReact]);
 
   React.useEffect(() => {
     if (materialsReact) {
@@ -234,6 +250,8 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
           {unlocked ? <AppHeader /> : null}
           <div className="app-main min-w-0 flex-1 p-3 md:p-4">
             {ordersReact ? <OrdersPanel /> : null}
+            {customersReact && customerView === "all" ? <CustomersPanel /> : null}
+            {customersReact && customerView === "new" ? <AddCustomerPanel /> : null}
             {materialsReact ? <MaterialsPanel /> : null}
             {inventoryReact && inventoryView === "overview" ? <InventoryPanel /> : null}
             {inventoryReact && inventoryView === "history" ? <InventoryHistoryPanel /> : null}

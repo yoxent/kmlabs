@@ -98,6 +98,9 @@ type ProdNode = {
   runCount?: number;
   minutesLabel?: string;
   materialId?: string;
+  /* Grams on hand for this spool colour; null or absent when the ledger has never
+     tracked it (an older blob's snapshot has no key at all). */
+  onHandGrams?: number | null;
   productId?: string;
   material?: string;
   hex?: string;
@@ -291,6 +294,13 @@ function TipText({
       <TooltipContent>{tip}</TooltipContent>
     </Tooltip>
   );
+}
+
+/* A native title, not a Tooltip button: this label sits inside a <details> summary,
+   where a button click would also toggle the fold open or shut. */
+function onHandTitle(grams?: number | null) {
+  if (grams == null) return undefined;
+  return `${Number(grams).toLocaleString("en-US")} g on hand on this spool colour`;
 }
 
 function StatusSelect({ node }: { node: StatusNode }) {
@@ -715,7 +725,10 @@ function ProdNodeView({ node }: { node: ProdNode }) {
         )}
         summary={
           <div className="flex flex-wrap items-center gap-2 pr-2">
-            <span className="inline-flex items-center gap-2 font-semibold">
+            <span
+              className="inline-flex items-center gap-2 font-semibold"
+              title={onHandTitle(node.onHandGrams)}
+            >
               <i
                 aria-hidden
                 className={cn(

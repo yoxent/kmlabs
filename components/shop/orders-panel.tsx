@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "cn";
 
-type SocialRow = { platform: string; handle: string };
+export type SocialRow = { platform: string; handle: string };
 
 type StatusCell = {
   track: string;
@@ -49,23 +49,6 @@ type OrdersEmpty =
   | { kind: "no-match"; search: string; totalQuotes: number; hiddenCount?: number }
   | { kind: "no-open" };
 
-type CustomerRow = {
-  key: string;
-  customerId: string;
-  name: string;
-  quoteCount: number;
-  valueLabel: string;
-  lastQuoteLabel: string;
-  contactLabel: string;
-  addressLabel: string;
-  social: SocialRow[];
-};
-
-type CustomersBlock = {
-  empty: { kind: "none" } | { kind: "no-match"; search: string } | null;
-  rows: CustomerRow[];
-};
-
 export type OrdersSnapshot = {
   summary: {
     count: number;
@@ -84,7 +67,6 @@ export type OrdersSnapshot = {
     profitLabel: string;
     profitIsLoss: boolean;
   };
-  mode?: "quotes" | "customers";
   /* Absent on a snapshot built by an older blob, like `customers`. The grouping
      key a directory row opened, plus the name to say it by. */
   customerFilter?: { key: string; name: string; isName: boolean } | null;
@@ -96,9 +78,6 @@ export type OrdersSnapshot = {
   };
   empty: OrdersEmpty | null;
   rows: OrderRow[];
-  /* Absent on a snapshot built by an older blob; the mode segment stays hidden
-     until a rebuilt one arrives. */
-  customers?: CustomersBlock | null;
   hiddenCompletedCount: number;
 };
 
@@ -214,7 +193,7 @@ function socialPlatformIcon(platform: string): RemixiconComponentType {
   return RiFacebookFill;
 }
 
-function SocialCell({ social }: { social: SocialRow[] }) {
+export function SocialCell({ social }: { social: SocialRow[] }) {
   const seen = new Set<string>();
   const items = social.filter((s) => {
     const handle = String(s.handle || "").trim();
@@ -310,26 +289,6 @@ function EmptyState({
   return null;
 }
 
-function CustomersEmptyState({
-  empty,
-}: {
-  empty: { kind: "none" } | { kind: "no-match"; search: string };
-}) {
-  const miss = empty.kind === "no-match" ? empty : null;
-  return (
-    <div className="rounded-xl border border-dashed border-border bg-muted/30 px-6 py-12 text-center">
-      <div className="text-lg font-semibold">
-        {miss ? "No customers match" : "No customers yet"}
-      </div>
-      <p className="mt-2 text-sm text-muted-foreground">
-        {miss
-          ? `No saved customer matches “${miss.search}”. Clear it to see them all.`
-          : "Save a quote with a buyer name and it will appear here."}
-      </p>
-    </div>
-  );
-}
-
 /** Presentational Orders tab; snapshot and intents come from the shop bridge. */
 export function OrdersPanel() {
   const snap = useOrdersSnapshot();
@@ -352,20 +311,10 @@ export function OrdersPanel() {
   };
 
   const showTable = snap.rows.length > 0;
-  const customers = snap.customers ?? null;
   const customerFilter = snap.customerFilter ?? null;
-  const mode = customers && snap.mode === "customers" ? "customers" : "quotes";
-  const customerRows = customers?.rows ?? [];
 
   return (
-    <div className="flex min-w-0 flex-col gap-4" data-orders-panel data-orders-mode={mode}>
-      {/* In Customers mode the table below counts buyers, but these cards do not:
-          they are the whole quote book either way, so say it where they are read. */}
-      {mode === "customers" ? (
-        <p className="text-xs font-medium text-muted-foreground">
-          Whole quote book — every saved quote, not only the buyers below
-        </p>
-      ) : null}
+    <div className="flex min-w-0 flex-col gap-4" data-orders-panel>
       <div className="grid gap-3 lg:grid-cols-2">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <MetricCard
@@ -442,45 +391,12 @@ export function OrdersPanel() {
 
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold tracking-tight">
-            {mode === "customers" ? "Customers" : "Orders"}
-          </h2>
+          <h2 className="text-lg font-semibold tracking-tight">Orders</h2>
           <p className="text-sm text-muted-foreground">
-            {mode === "customers"
-              ? "One row per buyer: filed under the customer the shop picked, else the saved name. Pick the customer on a quote to file a \"by name\" row."
-              : "Saved quotations, earliest quote date first. Load one to reopen it in the Quotation tab."}
+            Saved quotations, earliest quote date first. Load one to reopen it in the Quotation tab.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {customers ? (
-            <div
-              className="inline-flex rounded-4xl border border-border p-0.5"
-              role="group"
-              aria-label="Orders or customers"
-            >
-              <Button
-                type="button"
-                size="sm"
-                variant={mode === "quotes" ? "secondary" : "ghost"}
-                aria-pressed={mode === "quotes"}
-                onClick={() => orders?.setMode("quotes")}
-              >
-                Orders
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant={mode === "customers" ? "secondary" : "ghost"}
-                aria-pressed={mode === "customers"}
-                onClick={() => orders?.setMode("customers")}
-              >
-                Customers
-              </Button>
-            </div>
-          ) : null}
-          {/* A directory of buyers is not workflow, so the completed filter only
-              belongs to the quote list. */}
-          {mode === "quotes" ? (
           <div
             className="inline-flex rounded-4xl border border-border p-0.5"
             role="group"
@@ -505,16 +421,11 @@ export function OrdersPanel() {
               Hide completed
             </Button>
           </div>
-          ) : null}
           <Input
             type="search"
             className="w-full min-w-[12rem] md:w-64"
-            placeholder={
-              mode === "customers"
-                ? "Search name, contact, or social"
-                : "Search buyer, number, or contact"
-            }
-            aria-label={mode === "customers" ? "Search customers" : "Search orders"}
+            placeholder="Search buyer, number, or contact"
+            aria-label="Search orders"
             value={snap.toolbar.search}
             onChange={(e) => orders?.setSearch(e.target.value)}
           />
@@ -527,7 +438,7 @@ export function OrdersPanel() {
       {/* A row click leaves the quote list filtered by one customer, so the filter
           has to be visible: a shorter list with nothing explaining it reads as
           missing data. */}
-      {mode === "quotes" && customerFilter ? (
+      {customerFilter ? (
         <div
           className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted/30 px-3 py-2 text-xs"
           data-customer-filter={customerFilter.key}
@@ -551,92 +462,7 @@ export function OrdersPanel() {
         </div>
       ) : null}
 
-      {mode === "customers" ? (
-        customerRows.length > 0 ? (
-          <div className="flex flex-col gap-2">
-            {/* The cards and the month preview count the whole quote book; this
-                table is one row per buyer. Say so, so a directory row's value is
-                not read as part of the figures above. */}
-            <p className="text-xs text-muted-foreground">
-              The cards and month preview above are the whole quote book, not this
-              table.
-            </p>
-            <div className="overflow-x-auto rounded-xl border border-border">
-              <table className="w-full min-w-[40rem] border-collapse text-sm [&_th]:px-2.5 [&_td]:px-2.5">
-                <thead>
-                  <tr className="border-b border-border bg-muted/40 text-left text-xs font-semibold text-muted-foreground">
-                    <th className="py-2">Customer</th>
-                    <th className="py-2 text-right">Quotes</th>
-                    <th className="py-2 text-right">Value</th>
-                    <th className="hidden py-2 md:table-cell">Last quote</th>
-                    <th className="hidden py-2 lg:table-cell">Contact</th>
-                    <th
-                      className="hidden w-px whitespace-nowrap py-2 text-center lg:table-cell"
-                      aria-label="Social platform"
-                    >
-                      <RiShareLine className="mx-auto size-3.5" aria-hidden />
-                    </th>
-                    <th className="hidden py-2 xl:table-cell">Address</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {customerRows.map((row) => (
-                    <tr
-                      key={row.key}
-                      data-customer={row.key}
-                      className="cursor-pointer border-b border-border/70 last:border-b-0 hover:bg-muted/40"
-                      onClick={() => orders?.showCustomer(row.key)}
-                    >
-                      <td className="py-2">
-                        {/* The row opens the buyer's quotes; this button is the
-                            same intent with a focus stop, so its click bubbles to
-                            the row's one handler. */}
-                        <button
-                          type="button"
-                          className="text-left font-medium hover:underline"
-                          aria-label={`Show quotes for ${row.name}`}
-                        >
-                          {row.name}
-                        </button>
-                        {/* No id means a saved name, not a customer the shop filed;
-                            the tip says what fixes it. */}
-                        <span
-                          className={cn(
-                            "ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground",
-                            row.customerId ? "font-mono" : null,
-                          )}
-                          title={
-                            row.customerId
-                              ? undefined
-                              : "Pick the customer on one of this buyer's quotes to file it. Its quotes then count as one customer."
-                          }
-                        >
-                          {row.customerId || "by name"}
-                        </span>
-                      </td>
-                      <td className="py-2 text-right tabular-nums">{row.quoteCount}</td>
-                      <td className="py-2 text-right font-medium tabular-nums">
-                        {row.valueLabel}
-                      </td>
-                      <td className="hidden py-2 md:table-cell">{row.lastQuoteLabel}</td>
-                      <td className="hidden py-2 lg:table-cell">{row.contactLabel}</td>
-                      <td className="hidden w-px whitespace-nowrap py-2 text-center lg:table-cell">
-                        <SocialCell social={row.social} />
-                      </td>
-                      <td className="hidden py-2 xl:table-cell">{row.addressLabel}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <p className="text-right text-xs text-muted-foreground">
-              Test quotes are left out.
-            </p>
-          </div>
-        ) : customers?.empty ? (
-          <CustomersEmptyState empty={customers.empty} />
-        ) : null
-      ) : showTable ? (
+      {showTable ? (
         <div className="overflow-x-auto rounded-xl border border-border">
           <table className="w-full min-w-[48rem] border-collapse text-sm [&_th]:px-2.5 [&_td]:px-2.5 [&_th.col-social]:pl-8 [&_th.col-social]:pr-3 [&_td.col-social]:pl-8 [&_td.col-social]:pr-3">
             <thead>
@@ -804,7 +630,7 @@ export function OrdersPanel() {
         />
       ) : null}
 
-      {mode === "quotes" && snap.hiddenCompletedCount > 0 && showTable ? (
+      {snap.hiddenCompletedCount > 0 && showTable ? (
         <p className="text-right text-xs text-muted-foreground" aria-live="polite">
           {snap.hiddenCompletedCount === 1
             ? "1 finished order hidden"

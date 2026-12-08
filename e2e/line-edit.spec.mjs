@@ -12,7 +12,7 @@
    draft that has never been stored. The copy is the e2e one, so nothing here
    touches a real book. */
 
-import { test, expect, newDraftWithLine, openQuotation, reloadShop, storedQuoteByBuyer } from "./fixtures.mjs";
+import { test, expect, addCustomerQuote, addLineAndColor, openQuotation, reloadShop, storedQuoteByBuyer } from "./fixtures.mjs";
 
 const panel = (page) => page.locator("[data-quotation-panel]");
 
@@ -35,11 +35,12 @@ async function openLine(page) {
 
 test("a quantity edit repaints the totals and survives Update quote and a reload", async ({ page }) => {
   await openQuotation(page);
-  test.skip(!(await newDraftWithLine(page)), "the copy has no products to quote");
 
+  /* A customer is created only in Customers → Add Customer, and its form opens
+     the quote it belongs to: that is the draft this edits. */
   const buyer = `E2e Line Edit ${Date.now()}`;
-  await page.locator("#qBuyerReact").fill(buyer);
-  await expect.poll(() => page.evaluate(() => window.KM.quotation.current().buyer)).toBe(buyer);
+  await addCustomerQuote(page, { buyer });
+  test.skip(!(await addLineAndColor(page)), "the copy has no products to quote");
   await page
     .locator("[data-quotation-toolbar]")
     .getByRole("button", { name: "Save quote", exact: true })

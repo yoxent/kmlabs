@@ -25,7 +25,7 @@
    The copy is a real `app_state` and the other specs add quotes to it, so nothing
    here asserts a total: each test compares the stored count with itself. */
 
-import { test, expect, openQuotation, ensurePalette, reloadShop } from "./fixtures.mjs";
+import { test, expect, addCustomerQuote, openQuotation, ensurePalette, reloadShop } from "./fixtures.mjs";
 
 const HOST = "#quotationReactHost";
 
@@ -133,17 +133,18 @@ const saveButton = (page) =>
   page.locator("#panel-quotation").getByRole("button", { name: /^(Save|Update|Duplicate) quote$/ });
 
 async function newDraft(page, productId, qty, buyer) {
+  /* A quote belongs to a customer, and a customer is created only in Customers →
+     Add Customer: the form opens the quote this helper then lines. */
+  await addCustomerQuote(page, { buyer });
   await page.evaluate(
     ([id, n]) => {
-      window.KM.quotation.newQuote();
       window.KM.quotation.addLine(id, n);
     },
     [productId, qty],
   );
-  await page.locator("#qBuyerReact").fill(buyer);
   await expect
-    .poll(() => page.evaluate(() => window.KM.quotation.current().buyer))
-    .toBe(buyer);
+    .poll(() => page.evaluate(() => (window.KM.quotation.current().lines || []).length))
+    .toBeGreaterThan(0);
 }
 
 /* Pick one color on the first part still empty, through the real picker. */

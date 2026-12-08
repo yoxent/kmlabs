@@ -33,6 +33,32 @@ test("the board carries on-hand weight per spool colour", () => {
   assert.deepEqual(view.stock.onHand, { ["fA\u001f#111111"]: 750 });
 });
 
+/* The panel's figure is the same shelf the snapshot carries, asked with its own
+   material and hex. Untracked is null rather than 0: a colour nobody has received is
+   a skip, and a tracked-but-empty shelf is the one that reads as 0 g. */
+test("a colour panel carries its own on-hand grams, and none for an untracked colour", () => {
+  const product = colorProduct("p-color");
+  const q = openQuote("q-onhand", { lines: [colorLine("l1", "p-color")] });
+  const state = filamentsState([q]);
+  state.inventory = {
+    warnGrams: 250,
+    movements: [
+      { id: "mv-1", kind: "receive", materialId: "fil1", colorId: "c1", materialName: "Matte PLA", colorName: "Forest Green", hex: "#228b22", deltaGrams: 1000, role: "kmlabs", at: "2025-12-01T00:00:00.000Z" },
+      { id: "mv-2", kind: "consume", quoteId: "q-onhand", printKey: "k1", materialId: "fil1", colorId: "c1", materialName: "Matte PLA", colorName: "Forest Green", hex: "#228b22", deltaGrams: -250, role: "kmlabs", at: "2025-12-01T00:00:00.000Z" },
+    ],
+    skipped: [],
+  };
+  const opts = baseOpts({ findProduct: (id) => (id === "p-color" ? product : null) });
+  const colorUi = () => Object.assign(createUi(), { prodView: "all", prodGroup: "color" });
+
+  const tracked = findNodes(productionView(state, colorUi(), opts).board.open, "color-panel");
+  assert.equal(tracked.length, 1, "expected one colour panel");
+  assert.equal(tracked[0].onHandGrams, 750);
+
+  const bare = findNodes(productionView(filamentsState([q]), colorUi(), opts).board.open, "color-panel");
+  assert.equal(bare[0].onHandGrams, null, "an untracked colour has no figure, not 0 g");
+});
+
 function baseOpts(overrides) {
   return {
     findProduct: () => null,
@@ -585,4 +611,27 @@ test("the production peel defaults a missing disabled flag (an older blob's snap
   assert.match(src, /disabled\?: boolean;[\s\S]{0,200}kind: "check"|kind: "check";[\s\S]{0,200}disabled\?: boolean;/);
   assert.match(src, /disabled=\{!!check\.disabled\}/);
   assert.match(src, /disabled=\{!!node\.disabled\}/);
+});
+
+/* The view hands the panel a figure and a null; nothing in the type checker notices
+   if the panel stops reading it (the prop is optional, so dropping the title leaves
+   the build clean and the grams invisible). Two halves, pinned as source: the
+   colour-panel summary renders the title, and the tip builder stays silent for null
+   rather than printing "0 g" over a colour the ledger has never seen. */
+test("the colour panel shows on-hand grams in a title, and is silent when untracked", async () => {
+  const src = await readFile(new URL("../components/shop/production-panel.tsx", import.meta.url), "utf8");
+  /* With the brace, and the end searched from there: the fold-name helpers near the
+     top mention both kinds before either render branch. */
+  const start = src.indexOf('if (node.kind === "color-panel") {');
+  const colorBranch = src.slice(
+    start,
+    src.indexOf('if (node.kind === "color-product") {', start),
+  );
+  assert.ok(colorBranch.length > 0, "expected the colour-panel branch");
+  assert.match(colorBranch, /title=\{onHandTitle\(node\.onHandGrams\)\}/);
+
+  const helper = src.slice(src.indexOf("function onHandTitle("), src.indexOf("function StatusSelect("));
+  assert.ok(helper.length > 0, "expected the on-hand tip builder");
+  assert.match(helper, /if \(grams == null\) return undefined;/);
+  assert.match(helper, /toLocaleString\("en-US"\)/);
 });

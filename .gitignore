@@ -40,6 +40,7 @@ out/
 /public/view-orders.mjs
 /public/view-materials.mjs
 /public/view-inventory.mjs
+/public/view-customers.mjs
 /public/view-products.mjs
 /public/view-production.mjs
 /public/view-calculator.mjs

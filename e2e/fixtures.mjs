@@ -130,6 +130,45 @@ export async function expectProductionSection(page) {
   await expect(page.getByRole("searchbox", { name: "Search production orders" })).toBeVisible();
 }
 
+/** Customers hard-C: the vanilla `#panel-customers` surface stays hidden; the React peel is the UI. */
+export async function expectCustomersSection(page) {
+  await expect(page.locator("body")).toHaveAttribute("data-tab", "customers");
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/customers");
+  await expect(page.locator("html")).toHaveAttribute("data-customers-react", "1", PEEL_WAIT);
+  await expect(page.locator("[data-customers-panel]")).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search customers" })).toBeVisible();
+}
+
+/* The sidebar nests Customers → All Customers / Add Customer, so the section is
+   reached the way a person reaches it: a parent that does not open its children,
+   or a child with no path of its own, fails here. */
+export async function openCustomers(page) {
+  const sidebar = page.locator('[data-sidebar="sidebar"]');
+  const parent = sidebar.getByRole("button", { name: "Customers", exact: true });
+  const addChild = sidebar.getByRole("button", { name: "Add Customer", exact: true });
+  await parent.click();
+  await expectCustomersSection(page);
+  /* The parent is a collapsible trigger: pressing it while its children are
+     already shown closes them, so a second call in one test — or a page that
+     reloaded while Customers was the active section — would leave Add Customer
+     unreachable. Press it again, the way a person would. */
+  if (!(await addChild.isVisible().catch(() => false))) {
+    await parent.click();
+    await expect(addChild).toBeVisible();
+  }
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(() => {
+          const status = window.KM.sync.status();
+          const snap = window.__kmlabsShop?.getView?.("customers");
+          return !!(status.lastSyncAt && !status.error && snap && snap.rows);
+        }),
+      { timeout: 20_000 },
+    )
+    .toBe(true);
+}
+
 /** Inventory is nested like the Calculator: `/inventory` (Overview) and `/inventory/history`. */
 export async function expectInventorySection(page, view = "overview") {
   const history = view === "history";
@@ -167,21 +206,20 @@ export async function openQuotation(page) {
   await expect(page.locator("#panel-quotation")).toBeVisible();
 }
 
-/* A draft with one line; a quote with nothing on it is not saveable.
-
-   The setup is the draft, never the save: a spec that saves reads the button it
-   is testing. Returns false when the copy has no products, so a test skips
-   rather than trying to save an empty quote.
+/* Gives the draft that is already open its line; a quote with nothing on it is
+   not saveable. Used after Customers → Add Customer, which opens a quote with the
+   buyer already filled in — the only way a quote gets a buyer now.
 
    The line is colored too: Save and Update refuse a line whose part can take a
    color and has none (the color guard), and the seed's spool has one. The pick
    commits, so this waits for that write to land; a spec that holds the next
-   write would otherwise catch the pick instead of the save it means to refuse. */
-export async function newDraftWithLine(page) {
+   write would otherwise catch the pick instead of the save it means to refuse.
+   Returns false when the copy has no products, so a test skips rather than trying
+   to save an empty quote. */
+export async function addLineAndColor(page) {
   const added = await page.evaluate(() => {
     const products = window.KM.state().products;
     if (!products.length) return false;
-    window.KM.quotation.newQuote();
     window.KM.quotation.addLine(products[0].id, 1);
     return (window.KM.quotation.current().lines || []).length > 0;
   });
@@ -194,6 +232,54 @@ export async function newDraftWithLine(page) {
     })
     .toBe(false);
   return true;
+}
+
+/* The Customers menu's Add Customer form: a customer is created there and
+   nowhere else. It starts a fresh quote with the buyer filled in and the id
+   filed, so the caller lands in Quotation with a draft that only needs its line
+   (`addLineAndColor`). Returns the id the form minted. */
+export async function addCustomerQuote(page, { buyer, contact = "", address = "" }) {
+  await openCustomers(page);
+  await page
+    .locator('[data-sidebar="sidebar"]')
+    .getByRole("button", { name: "Add Customer", exact: true })
+    .click();
+  await expect(page.locator("[data-add-customer-panel]")).toBeVisible();
+  await page.locator("#addCustomerBuyer").fill(buyer);
+  if (contact) await page.locator("#addCustomerContact").fill(contact);
+  if (address) await page.locator("#addCustomerAddress").fill(address);
+  await page.getByRole("button", { name: "Add customer and start a quote" }).click();
+  /* The form asks before replacing a draft that has unsaved work; a page that
+     just loaded has none, but a spec may have left one open. */
+  if (await page.locator("#confirmOverlay").isVisible()) {
+    await page.locator("#confirmOk").click();
+    await expect(page.locator("#confirmOverlay")).toBeHidden();
+  }
+  await expect(page.locator("body")).toHaveAttribute("data-tab", "quotation");
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/quotation");
+  /* The Buyer card names the row it is filed under; the id is read out of the
+     draft, because the picker is a list of names rather than a value box. */
+  await expect(page.locator("[data-customer-picked]")).toContainText(buyer);
+  await expect
+    .poll(() => page.evaluate(() => window.KM.quotation.current().customerId))
+    .toMatch(/^c-[0-9a-f]{8}$/);
+  return page.evaluate(() => window.KM.quotation.current().customerId);
+}
+
+/* Files the open draft under one row of the Buyer card's customer list. The list
+   is a dropdown, so the search box is pressed first, the way a person opens it. */
+export async function pickCustomerRow(page, key) {
+  await page.locator("#qCustomerSearchReact").click();
+  await page.locator(`[data-customer-pick="${key}"]`).click();
+  await expect(page.locator("#qCustomerList")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.KM.quotation.current().customerId)).toBe(key);
+}
+
+/* Opens the Buyer card's customer list (focus opens it) and returns it. */
+export async function openCustomerList(page) {
+  await page.locator("#qCustomerSearchReact").click();
+  await expect(page.locator("#qCustomerList")).toBeVisible();
+  return page.locator("#qCustomerList");
 }
 
 /* Picks a color for every empty part on the draft's line through the real

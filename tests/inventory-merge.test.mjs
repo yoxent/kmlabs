@@ -150,9 +150,11 @@ test("writeState and the blob name the key, so the save's reply cannot drop the 
 
   const blob = await readFile("webapp/index.html", "utf8");
   assert.match(blob, /var inventory = normalizeInventory\(raw\.inventory\)/, "normalizeState must read it");
+  /* Named, not ordered: the returned state must carry the ledger whatever else
+     it grows (a key between `categories` and `inventory` is not a regression). */
   assert.match(
     blob,
-    /categories: categories, inventory: inventory\s*\}/,
+    /inventory: inventory/,
     "normalizeState's returned state must carry it",
   );
 });

@@ -1,6 +1,6 @@
-/* The filtered empty state: a directory row whose quotes are all finished.
+/* The filtered empty state: a customer row whose quotes are all finished.
 
-   Clicking such a row still opens Quotes mode filtered by that buyer, and the
+   Clicking such a row opens the Orders tab filtered by that buyer, and the
    completed filter the quote list keeps on by default leaves nothing to paint.
    An empty table under a filter reads as lost data unless something names the
    buyer and offers the way back, so that case has its own empty state — and
@@ -11,31 +11,24 @@
    book with no fully finished buyer skips: there is no such state to paint.
 
    The state is detected as "a filter with no rows under it", not by the empty
-   box, so deleting the box fails this test instead of skipping it.
+   box, so deleting the box fails this test instead of skipping it. */
 
-   Nothing here is part of the customers-mode swap; that flow has its own spec. */
+import { test, expect, openCustomers } from "./fixtures.mjs";
 
-import { test, expect, openOrders } from "./fixtures.mjs";
-
-const segment = (page, name) =>
-  page.getByRole("group", { name: "Orders or customers" }).getByRole("button", { name, exact: true });
-
-const panel = (page) => page.locator("[data-orders-panel]");
+const customersPanel = (page) => page.locator("[data-customers-panel]");
+const ordersPanel = (page) => page.locator("[data-orders-panel]");
 
 test("a buyer whose quotes are all finished names itself and offers Show completed", async ({ page }) => {
-  await openOrders(page);
+  await openCustomers(page);
   /* The completed filter is a persisted preference, so another spec may have
      left it on, which would make every buyer look open. Start hidden. */
   await page.evaluate(() => window.__kmlabsShop.orders.setShowCompleted(false));
 
-  await segment(page, "Customers").click();
-  await expect(panel(page)).toHaveAttribute("data-orders-mode", "customers");
-
   /* Which buyer is the finished one is the record's business, not a name this
      file should hardcode. Walk the rows and read the state each produces. */
-  const rows = panel(page).locator("tr[data-customer]");
+  const rows = customersPanel(page).locator("tr[data-customer]");
   const total = await rows.count();
-  const emptyBox = panel(page).locator("[data-customer-filter-empty]");
+  const emptyBox = ordersPanel(page).locator("[data-customer-filter-empty]");
   let found = false;
 
   for (let i = 0; i < total && !found; i += 1) {
@@ -43,10 +36,10 @@ test("a buyer whose quotes are all finished names itself and offers Show complet
     const name = ((await row.getByRole("button").first().getAttribute("aria-label")) || "")
       .replace(/^Show quotes for /, "");
     await row.click();
-    await expect(panel(page)).toHaveAttribute("data-orders-mode", "quotes");
+    await expect(page.locator("body")).toHaveAttribute("data-tab", "orders");
 
-    const strip = panel(page).locator("[data-customer-filter]");
-    const records = panel(page).locator("tr[data-record]");
+    const strip = ordersPanel(page).locator("[data-customer-filter]");
+    const records = ordersPanel(page).locator("tr[data-record]");
     if ((await strip.count()) === 1 && (await records.count()) === 0) {
       found = true;
 
@@ -65,13 +58,14 @@ test("a buyer whose quotes are all finished names itself and offers Show complet
 
       /* Leave the shared book the way it was found. */
       await strip.getByRole("button", { name: "Show all quotes" }).click();
-      await expect(panel(page).locator("[data-customer-filter]")).toHaveCount(0);
+      await expect(ordersPanel(page).locator("[data-customer-filter]")).toHaveCount(0);
       break;
     }
 
     /* That buyer still has open work: leave the filter and try the next row. */
-    await panel(page).getByRole("button", { name: "Show all quotes" }).click();
-    await segment(page, "Customers").click();
+    await ordersPanel(page).getByRole("button", { name: "Show all quotes" }).click();
+    await expect(ordersPanel(page).locator("[data-customer-filter]")).toHaveCount(0);
+    await openCustomers(page);
   }
 
   await page.evaluate(() => window.__kmlabsShop.orders.setShowCompleted(false));

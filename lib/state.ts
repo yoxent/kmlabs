@@ -1,5 +1,5 @@
 import { sql, transaction } from "./db";
-import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteCostSnapshots, mergeQuotePayments, mergeQuoteRecords, mergeRateSets, mergeSharedAssembly, mergeShowInOrderForm, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeStatusDates,     mergeCategories, mergeInventory, mergeTextPresets, mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";import { isCompleted, type QuoteRecord } from "./record";
+import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteCostSnapshots, mergeQuotePayments, mergeQuoteRecords, mergeRateSets, mergeSharedAssembly, mergeShowInOrderForm, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeStatusDates,     mergeCategories, mergeCustomerNames, mergeCustomerAliases, mergeInventory, mergeTextPresets, mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";import { isCompleted, type QuoteRecord } from "./record";
 
 export const ROW_ID = "shared";
 
@@ -36,6 +36,19 @@ export type AppState = {
      (removing a category has to stick), and a page that sends no key keeps the
      stored list. */
   categories?: unknown[];
+  /* A customer's renamed name, keyed by its minted id. The name otherwise lives
+     on quotes, but a completed order is closed (its stored record is re-imposed),
+     so the rename needs one small map of its own. A map this write sends wins
+     outright; a page built before it sends no key and the merge keeps what is
+     stored. */
+  customerNames?: Record<string, string>;
+  /* A buyer filed under a customer, keyed by the grouping key the quotes
+     already have (`name:<normalized>`, or a minted id when two customers are
+     joined). A completed order cannot take an id, so the map is what joins the
+     histories; same rule as the names — a map this write sends wins, a page that
+     sends no key keeps the stored one, and an entry whose customer the merged
+     book no longer names is dropped. */
+  customerAliases?: Record<string, string>;
   /* Weight on hand: a ledger of integer-gram movements, the skip entries for
      pieces that could not be deducted, and the one shop-wide low-weight
      threshold. Movements and skips only grow (a union by id, whatever the page
@@ -255,6 +268,24 @@ export async function writeState(
     merged.categories = mergeCategories(
       current?.state.categories,
       (clean as Record<string, unknown>).categories,
+    );
+    /* A rename is a deliberate single edit, so a map this write sends wins. The
+       quote records cannot carry it: a completed order is re-imposed as stored.
+       `numbered` is the list being written, so a name whose customer has no quote
+       in it is dropped here — the map follows the book rather than holding ids
+       nothing left can group. */
+    merged.customerNames = mergeCustomerNames(
+      current?.state.customerNames,
+      (clean as Record<string, unknown>).customerNames,
+      numbered,
+    );
+    /* A filed buyer is a read-side join, so this map is pruned the same way the
+       names are: `numbered` is the list being written, and an alias whose
+       customer no quote carries any more points at nobody. */
+    merged.customerAliases = mergeCustomerAliases(
+      current?.state.customerAliases,
+      (clean as Record<string, unknown>).customerAliases,
+      numbered,
     );
     /* Stock on hand is the sum of these movements, so a save that is behind must
        never remove one another page wrote. Stale `completedPrints` are no reason

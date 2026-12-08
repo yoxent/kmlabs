@@ -175,12 +175,11 @@ test("down payment due shows half of goods pesos when unset", () => {
   assert.notEqual(snap.downPaymentDue, "50%");
 });
 
-test("buyer hint and fee summary copy match vanilla wording", () => {
+test("fee summary and foot note copy match vanilla wording", () => {
   const emptyBuyer = quotationView(
     sampleState(sampleQuote({ buyer: "" })),
     { saveLabel: "Save quote", folds: {}, lineOpen: {}, completedLocked: false },
   );
-  assert.equal(emptyBuyer.buyerHint, true);
   assert.match(emptyBuyer.feeSummary, /fees? · ₱/);
   const noFees = quotationView(
     sampleState(sampleQuote({ packing: 0, rushFee: 0, shipping: 0 })),
@@ -188,24 +187,6 @@ test("buyer hint and fee summary copy match vanilla wording", () => {
   );
   assert.equal(noFees.feeSummary, "None");
   assert.match(emptyBuyer.footNote, /preview is exactly what the image contains/i);
-});
-
-test("buyer suggestions are the saved book, trimmed, de-duped, and never a test quote", () => {
-  const snap = quotationView(
-    {
-      current: sampleQuote({ buyer: "" }),
-      quotes: [
-        sampleQuote({ id: "a", buyer: " Kristelle Sumbilon ", contact: " 0917 111 " }),
-        sampleQuote({ id: "b", buyer: "kristelle sumbilon", contact: "" }),
-        sampleQuote({ id: "c", buyer: "Lance Cruz", contact: "0999" }),
-        sampleQuote({ id: "t", buyer: "Xent Testing", contact: "0888", isTest: true }),
-      ],
-      rateSets: [],
-      inputs: {},
-    },
-    { saveLabel: "Save quote", folds: {}, lineOpen: {}, completedLocked: false },
-  );
-  assert.deepEqual(snap.buyerSuggestions, ["Kristelle Sumbilon", "Lance Cruz"]);
 });
 
 test("contact suggestions narrow to the buyer typed, else list every saved number", () => {
@@ -254,56 +235,61 @@ test("the start of a buyer name is enough to offer its numbers, a middle fragmen
   assert.deepEqual(middle.contactSuggestions, []);
 });
 
-test("the snapshot carries the picked customer and the picker's options", () => {
+test("the buyer picker lists the directory and marks the quote's row", () => {
   const opts = { saveLabel: "Save quote", folds: {}, lineOpen: {}, completedLocked: false };
-  const state = {
-    current: sampleQuote({ buyer: "Lance Cruz", customerId: "c-00000001" }),
+  const base = {
     quotes: [
-      sampleQuote({ id: "a", buyer: "Lance Cruz", customerId: "c-00000001", savedAt: "2026-12-05" }),
+      sampleQuote({
+        id: "a",
+        buyer: "Lance Cruz",
+        customerId: "c-00000001",
+        savedAt: "2026-12-05",
+        contact: "0917 111",
+        address: "1 Lance St",
+      }),
       sampleQuote({ id: "b", buyer: "Ada Lovelace", customerId: "c-00000002", savedAt: "2026-12-04" }),
-      sampleQuote({ id: "c", buyer: "No id yet" }),
+      sampleQuote({ id: "c", buyer: "Mellie", savedAt: "2026-12-03" }),
     ],
     rateSets: [],
     inputs: {},
   };
-  const snap = quotationView(state, opts);
-  assert.equal(snap.customerId, "c-00000001");
-  assert.deepEqual(snap.customerOptions, [
-    { id: "c-00000002", name: "Ada Lovelace" },
-    { id: "c-00000001", name: "Lance Cruz" },
-  ]);
 
-  // a pick made in this draft has no saved quote behind it yet, but the select
-  // still has to show the value it holds — under the name typed above it, not a
-  // generic label that would hide who the quote is filed to
+  const filed = quotationView(
+    { ...base, current: sampleQuote({ buyer: "Ada Lovelace", customerId: "c-00000002" }) },
+    opts,
+  );
+  /* One row per directory entry, by name: filed customers by id, the buyer the
+     shop has not filed yet by name. */
+  assert.deepEqual(filed.customerPicks.map((p) => p.key), ["c-00000002", "c-00000001", "name:mellie"]);
+  assert.equal(filed.customerPick, "c-00000002");
+  assert.equal(filed.customerPicks[2].isName, true);
+  /* The row also carries what the customer has now: the same newest values a
+     pick would load, which the card offers when its own field differs. */
+  assert.equal(filed.customerPicks[1].contact, "0917 111");
+  assert.equal(filed.customerPicks[1].address, "1 Lance St");
+
+  /* A draft that Add Customer opened holds an id no record names yet, and it has
+     to show as the current row rather than leave the card blank. */
   const fresh = quotationView(
-    { ...state, current: sampleQuote({ buyer: "  Mellie Cruz  ", customerId: "c-00000009" }) },
+    { ...base, current: sampleQuote({ buyer: "New Person", customerId: "c-00000009" }) },
     opts,
   );
-  assert.equal(fresh.customerId, "c-00000009");
-  assert.equal(fresh.customerOptions[0].id, "c-00000009");
-  assert.equal(fresh.customerOptions[0].name, "Mellie Cruz");
+  assert.equal(fresh.customerPick, "c-00000009");
+  const freshRow = fresh.customerPicks.find((p) => p.key === "c-00000009");
+  assert.equal(freshRow.name, "New Person");
+  /* Nothing is stored for that id yet, so there is no current value to offer. */
+  assert.equal(freshRow.contact, "");
+  assert.equal(freshRow.address, "");
 
-  // with no name typed there is nothing to show but the generic label
-  const nameless = quotationView(
-    { ...state, current: sampleQuote({ buyer: "   ", customerId: "c-00000009" }) },
-    opts,
-  );
-  assert.equal(nameless.customerOptions[0].name, "New customer");
-
-  // once the quote is saved, the book's name wins over whatever the box holds
-  const saved = quotationView(
-    { ...state, current: sampleQuote({ buyer: "Mellie", customerId: "c-00000001" }) },
-    opts,
-  );
-  assert.equal(saved.customerOptions.find((o) => o.id === "c-00000001").name, "Lance Cruz");
+  /* Nothing picked reads as nothing, not as a name-only row. */
+  const empty = quotationView({ ...base, current: sampleQuote({ buyer: "", customerId: "" }) }, opts);
+  assert.equal(empty.customerPick, "");
 });
 
-test("an id-less quote preselects nothing in the picker", () => {
+test("an id-less quote picks its buyer's name row, not a customer", () => {
   const snap = quotationView(
     sampleState(sampleQuote({ buyer: "Ada Lovelace", customerId: "" })),
     { saveLabel: "Save quote", folds: {}, lineOpen: {}, completedLocked: false },
   );
-  assert.equal(snap.customerId, "");
-  assert.deepEqual(snap.customerOptions, []);
+  assert.equal(snap.customerPick, "name:ada lovelace");
 });

@@ -137,6 +137,7 @@ export const PREBUILD_MODULES = [
   "lib/sync.mjs",
   "lib/view-rate-slots.mjs",
   "lib/view-orders.mjs",
+  "lib/view-customers.mjs",
   "lib/view-production.mjs",
   "lib/view-materials.mjs",
   "lib/view-inventory.mjs",
@@ -218,6 +219,7 @@ const domainInventorySource = await readFile("lib/domain-inventory.mjs", "utf8")
 const syncSource = await readFile("lib/sync.mjs", "utf8");
 const viewRateSlotsSource = await readFile("lib/view-rate-slots.mjs", "utf8");
 const viewOrdersSource = await readFile("lib/view-orders.mjs", "utf8");
+const viewCustomersSource = await readFile("lib/view-customers.mjs", "utf8");
 const viewProductionSource = await readFile("lib/view-production.mjs", "utf8");
 const viewMaterialsSource = await readFile("lib/view-materials.mjs", "utf8");
 const viewInventorySource = await readFile("lib/view-inventory.mjs", "utf8");
@@ -277,6 +279,7 @@ const domainInventoryHash = createHash("sha256")
 const syncHash = createHash("sha256").update(syncSource).digest("hex").slice(0, 12);
 const viewRateSlotsHash = createHash("sha256").update(viewRateSlotsSource).digest("hex").slice(0, 12);
 const viewOrdersHash = createHash("sha256").update(viewOrdersSource).digest("hex").slice(0, 12);
+const viewCustomersHash = createHash("sha256").update(viewCustomersSource).digest("hex").slice(0, 12);
 const viewProductionHash = createHash("sha256").update(viewProductionSource).digest("hex").slice(0, 12);
 const viewMaterialsHash = createHash("sha256").update(viewMaterialsSource).digest("hex").slice(0, 12);
 const viewInventoryHash = createHash("sha256").update(viewInventorySource).digest("hex").slice(0, 12);
@@ -349,6 +352,7 @@ const imports =
   moduleImportBlock("/sync.mjs", syncHash, exportNames(syncSource)) +
   moduleImportBlock("/view-rate-slots.mjs", viewRateSlotsHash, exportNames(viewRateSlotsSource)) +
   moduleImportBlock("/view-orders.mjs", viewOrdersHash, exportNames(viewOrdersSource)) +
+  moduleImportBlock("/view-customers.mjs", viewCustomersHash, exportNames(viewCustomersSource)) +
   moduleImportBlock("/view-production.mjs", viewProductionHash, exportNames(viewProductionSource)) +
   moduleImportBlock("/view-materials.mjs", viewMaterialsHash, exportNames(viewMaterialsSource)) +
   moduleImportBlock("/view-inventory.mjs", viewInventoryHash, exportNames(viewInventorySource)) +
@@ -536,6 +540,22 @@ if (!viewOrdersPublic.includes("quotation-social.mjs?v=")) {
   process.exit(1);
 }
 await writeAtomic("public/view-orders.mjs", viewOrdersPublic);
+const viewCustomersPublic = rewriteShopModelImport(viewCustomersSource, "view-customers.mjs")
+  .replace(
+    /from\s+["']\.\/dom\.mjs["']/,
+    `from ${
+      JSON.stringify("./dom.mjs?v=" + domHash)
+    }`,
+  );
+if (!viewCustomersPublic.includes("shop-model.mjs?v=")) {
+  console.error("prebuild: view-customers.mjs must import ./shop-model.mjs");
+  process.exit(1);
+}
+if (!viewCustomersPublic.includes("dom.mjs?v=")) {
+  console.error("prebuild: view-customers.mjs must import ./dom.mjs");
+  process.exit(1);
+}
+await writeAtomic("public/view-customers.mjs", viewCustomersPublic);
 const viewProductionPublic = rewriteShopModelImport(viewProductionSource, "view-production.mjs")
   .replace(
     /from\s+["']\.\/dom\.mjs["']/,

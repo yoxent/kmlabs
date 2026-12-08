@@ -1,6 +1,21 @@
 export type AccessRole = "kmlabs" | "eddyb";
 export type CalculatorKind = "3d" | "cricut" | "laser";
 export type InventoryViewId = "overview" | "history";
+export type CustomerViewId = "all" | "new";
+/** Add Customer either starts a quote or says why it did not. */
+/** Add Customer's duplicate guard: the customer the typed fields already name. */
+export type CustomerMatch = {
+  key: string;
+  customerId: string;
+  name: string;
+  quoteCount: number;
+  matchedBy: "contact" | "name";
+  /** That customer's newest quote — what the form offers to open instead. */
+  quoteId: string;
+};
+export type CustomerWriteResult =
+  | { ok: true; duplicate?: CustomerMatch }
+  | { ok: false; message: string };
 /** A stock write either lands or says why it did not; the panel shows the message. */
 export type InventoryWriteResult = { ok: true } | { ok: false; message: string };
 
@@ -17,14 +32,39 @@ export type KmlabsShopBridge = {
   getInventoryView: () => InventoryViewId;
   subscribeInventoryView: (listener: (view: InventoryViewId) => void) => () => void;
   requestInventoryView: (view: string, trigger?: Element | null) => void;
+  getCustomerView: () => CustomerViewId;
+  subscribeCustomerView: (listener: (view: CustomerViewId) => void) => () => void;
+  requestCustomerView: (view: string, trigger?: Element | null) => void;
   /** True once the access gate has revealed #appRoot. */
   isUnlocked: () => boolean;
   subscribeUnlocked: (listener: (unlocked: boolean) => void) => () => void;
   getView: (sectionId: string) => unknown | null;
   subscribeView: (sectionId: string, listener: (snap: unknown) => void) => () => void;
-  orders: {
-    setMode: (mode: "quotes" | "customers") => void;
+  customers: {
+    setSearch: (text: string) => void;
+    /** Open that buyer's quotes: switches to Orders with the row filter on. */
     showCustomer: (key: string) => void;
+    /** Open the Add Customer submenu. */
+    openAdd: () => void;
+    /** Start a quote for a new buyer; mints the customer id and opens Quotation. */
+    addCustomer: (fields: {
+      buyer: string;
+      contact?: string;
+      address?: string;
+      /** Skip the duplicate guard: the shop chose to add a second customer. */
+      force?: boolean;
+    }) => CustomerWriteResult;
+    /** Open a saved quote on the Quotation tab (the duplicate guard's way out). */
+    openCustomerQuote: (id: string) => CustomerWriteResult;
+    /**
+     * File a name-only buyer under a customer that already exists: one map entry,
+     * no stored quote rewritten (a completed order cannot take an id).
+     */
+    file: (key: string, id: string) => CustomerWriteResult;
+    /** Rename one customer: the id and its quotes stay, only the name changes. */
+    rename: (id: string, name: string) => CustomerWriteResult;
+  };
+  orders: {
     clearCustomerFilter: () => void;
     setSearch: (text: string) => void;
     setSort: (key: string) => void;
@@ -142,8 +182,8 @@ export type KmlabsShopBridge = {
     downloadPng: () => void;
     printPdf: () => void;
     setField: (key: string, raw: string) => void;
-    /** Mint a customer id for a new customer and file this quote under it. */
-    newCustomer: () => string;
+    /** File this quote under one customer directory row: id and name in one write. */
+    pickCustomer: (key: string) => void;
     setFold: (name: string, open: boolean) => void;
     setStatus: (kind: string, value: string) => void;
     setStatusDate: (kind: string, value: string) => void;

@@ -19,7 +19,8 @@ import {
   test,
   expect,
   holdNextWrite,
-  newDraftWithLine,
+  addCustomerQuote,
+  addLineAndColor,
   openQuotation,
   openSecondDevice,
 } from "./fixtures.mjs";
@@ -34,8 +35,6 @@ async function stored(page) {
 
 test("a behind page's 409 keeps the other device's product and input edit", async ({ page, browser, baseURL }) => {
   await openQuotation(page);
-  test.skip(!(await newDraftWithLine(page)), "the copy has no products to quote");
-
   const first = (await stored(page)).state.products?.[0] ?? null;
   test.skip(!first, "the copy has no products to edit");
 
@@ -46,11 +45,12 @@ test("a behind page's 409 keeps the other device's product and input edit", asyn
     const kwh = 1234.5;
     const originalKwh = (await stored(page)).state.inputs?.kwh ?? "";
 
-    /* The buyer is typed before the hold is set: its own debounced write has to
-       land first, or the hold would catch that instead of the Save. */
+    /* The customer and its line are made before the hold is set: the line's
+       color pick has to land first, or the hold would catch that instead of the
+       Save. */
     const buyer = `E2e Stale Buyer ${Date.now()}`;
-    await page.locator("#qBuyerReact").fill(buyer);
-    await expect.poll(() => page.evaluate(() => window.KM.quotation.current().buyer)).toBe(buyer);
+    await addCustomerQuote(page, { buyer });
+    test.skip(!(await addLineAndColor(page)), "the copy has no products to quote");
 
     const refuse = await holdNextWrite(page, {
       rival: other.page.request,

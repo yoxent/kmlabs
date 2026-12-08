@@ -313,7 +313,10 @@ test("receive, tick, count and the ledger agree, and the server keeps them", asy
   /* The untick's save deletes the stamp as well: a stamp left behind would let the
      audit believe an unticked key was ticked, and it would never clear. */
   const afterUntick = (await readServer(page)).state.quotes.find((q) => q.id === seeded.id);
-  expect(afterUntick?.printsAt || {}, "an untick takes its stamp with it").toEqual({});
+  /* Asserted first, so a vanished order cannot make the empty-stamp check pass by
+     reading an absent record as "no stamps". */
+  expect(afterUntick, "the seeded order should still be on the server after the untick").toBeTruthy();
+  expect(afterUntick.printsAt || {}, "an untick takes its stamp with it").toEqual({});
   await goInventory(page, "overview");
   await expect(rowFor(page, seeded)).toContainText(grams(RECEIVED));
 

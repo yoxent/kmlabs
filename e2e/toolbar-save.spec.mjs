@@ -20,7 +20,8 @@ import {
   test,
   expect,
   holdNextWrite,
-  newDraftWithLine,
+  addCustomerQuote,
+  addLineAndColor,
   openQuotation,
   reloadShop,
   storedQuoteByBuyer,
@@ -44,11 +45,10 @@ function toolbarButton(page, name) {
 
 test("the toolbar's Save button writes a quote that survives a reload", async ({ page }) => {
   await openQuotation(page);
-  test.skip(!(await newDraftWithLine(page)), "the copy has no products to quote");
 
   const buyer = `E2e Toolbar ${Date.now()}`;
-  await page.locator("#qBuyerReact").fill(buyer);
-  await expect.poll(() => page.evaluate(() => window.KM.quotation.current().buyer)).toBe(buyer);
+  await addCustomerQuote(page, { buyer });
+  test.skip(!(await addLineAndColor(page)), "the copy has no products to quote");
 
   const save = toolbarButton(page, "Save quote");
   await expect(save).toBeVisible();
@@ -110,7 +110,7 @@ test("the toolbar's Save button writes a quote that survives a reload", async ({
   expect(reopened, "the saved quote is still in the record").not.toBeNull();
   expect(reopened.buyer).toBe(buyer);
   expect(reopened.deliveryDate).toBe("2026-12-24");
-  await expect(page.locator("#qBuyerReact")).toHaveValue(buyer);
+  await expect(page.locator("[data-customer-picked]")).toContainText(buyer);
 });
 
 /* A save the server refuses because the revision moved must still carry the fee
@@ -128,11 +128,10 @@ test("the toolbar's Save button writes a quote that survives a reload", async ({
    test edits. The fold is opened from its toggle, the way a person opens it. */
 test("a shipping fee survives a save the server refuses", async ({ page }) => {
   await openQuotation(page);
-  test.skip(!(await newDraftWithLine(page)), "the copy has no products to quote");
 
   const buyer = `E2e Fee ${Date.now()}`;
-  await page.locator("#qBuyerReact").fill(buyer);
-  await expect.poll(() => page.evaluate(() => window.KM.quotation.current().buyer)).toBe(buyer);
+  await addCustomerQuote(page, { buyer });
+  test.skip(!(await addLineAndColor(page)), "the copy has no products to quote");
   await toolbarButton(page, "Save quote").click();
 
   await expect

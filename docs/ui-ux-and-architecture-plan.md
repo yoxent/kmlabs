@@ -5,16 +5,16 @@
 | | |
 |---|---|
 | Created | 2026-11-29 |
-| Last rev | **2026-12-05** (safety rails landed) |
-| Status | **Roadmap complete.** All stages, all Phase 2 steps, all seven peels, #8 renderer, typography/cascade, payment ledger, safety rails — done. Open: only optional Inventory / #9 bundle, plus recorded e2e debt |
-| Specs | `docs/superpowers/specs/2026-12-05-safety-rails-design.md` (built) · prior: typography-cascade, quote-renderer |
-| Last plan | `docs/superpowers/plans/2026-12-05-safety-rails.md` |
+| Last rev | **2026-12-08** (Inventory closed on this ledger) |
+| Status | **Roadmap complete.** All stages, all Phase 2 steps, all seven peels, #8 renderer, typography/cascade, payment ledger, safety rails, Inventory — done. Open: optional **#9 bundle**, plus recorded e2e debt |
+| Specs | `docs/superpowers/specs/2026-12-06-inventory-design.md` (built) · prior: safety-rails, typography-cascade, quote-renderer |
+| Last plan | `docs/superpowers/plans/2026-12-07-inventory.md` |
 | History | `docs/ui-ux-and-architecture-plan.history.md` |
 
-**NEXT:** nothing required on this roadmap. The safety rails plan
-(`docs/superpowers/plans/2026-12-05-safety-rails.md`) is built — four shell guards
-replace the prose rules they duplicate. Otherwise optional: **Inventory**
-(greenfield Orbyn-style stock module) and/or **#9 bundle**.
+**NEXT:** nothing required on this roadmap. Inventory
+(`docs/superpowers/plans/2026-12-07-inventory.md`) is built — nested Overview +
+History, ledger union merge, Production tick / `Done` consume. Otherwise optional:
+**#9 bundle** (only if module count hurts).
 
 ---
 
@@ -22,11 +22,12 @@ replace the prose rules they duplicate. Otherwise optional: **Inventory**
 
 | # | Item | Notes |
 |---|---|---|
-| e2e | Sparse flows | Path+`setTab` smoke exists; quotation/customers smokes thin; broader flows sparse. Current as of 2026-12-05: `smoke.spec.mjs -g "section URLs"` **9/9** (peel-aware section helpers) and `layout.spec.mjs` **4/4** (card origin, digit centring). Measurement narrative, traps and the remaining limits: `docs/ui-ux-and-architecture-plan.history.md` → *Customers summary layout spec*. |
+| e2e | Sparse vs CI job | Path+`setTab` smoke and layout checks remain; `npm run e2e:quotation` now covers thirteen shop specs (incl. inventory, customers directory, color guard, conflict retries) — hand-over only, owner pastes. Broader flows outside that job still sparse. Smoke/layout narrative: history → *Customers summary layout spec*. |
 | 9 | Bundle | Optional; only if module count hurts. |
 
 Done items (7a, soft-C, hard-C peels, #8 quote renderer, typography/cascade, payment
-ledger) moved to `docs/ui-ux-and-architecture-plan.history.md`.
+ledger, safety rails, Inventory) moved to
+`docs/ui-ux-and-architecture-plan.history.md`.
 
 ---
 
@@ -45,7 +46,8 @@ ledger) moved to `docs/ui-ux-and-architecture-plan.history.md`.
 ## Roadmap
 
 Complete. Stage A → 7a → soft-C → hard-C (7 peels) → #8 renderer → Look chrome →
-typography/cascade. Per-stage detail: `docs/ui-ux-and-architecture-plan.history.md`.
+typography/cascade → safety rails → Inventory. Per-stage detail:
+`docs/ui-ux-and-architecture-plan.history.md`.
 
 **Why soft-C won:** vanilla `view-*`×7 then React under Orbyn = double tax. Soft-C =
 chrome early; peels when justified. Soft-C ≠ reimplement costing. That decision is

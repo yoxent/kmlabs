@@ -35,6 +35,12 @@ export const INVENTORY_NAV_CHILDREN: ShopNavChild[] = [
   { id: "history", title: "History" },
 ];
 
+/** Customers views under the nested sidebar parent (ids = `CUSTOMER_VIEWS`); both roles see both. */
+export const CUSTOMER_NAV_CHILDREN: ShopNavChild[] = [
+  { id: "all", title: "All Customers" },
+  { id: "new", title: "Add Customer" },
+];
+
 /** Labels match `TABS` in webapp/index.html; ids match Stage A section-path. */
 export const SHOP_NAV: ShopNavItem[] = [
   { id: "products", title: "Products", icon: RiBox3Line },
@@ -43,6 +49,7 @@ export const SHOP_NAV: ShopNavItem[] = [
   { id: "calculator", title: "Calculator", icon: RiCalculatorLine },
   { id: "quotation", title: "Quotation", icon: RiFileList3Line },
   { id: "orders", title: "Orders", icon: RiShoppingBagLine },
+  { id: "customers", title: "Customers", icon: RiGroupLine },
   { id: "production", title: "Production", icon: RiPrinterLine },
   { id: "calendar", title: "Calendar", icon: RiCalendarLine },
 ];

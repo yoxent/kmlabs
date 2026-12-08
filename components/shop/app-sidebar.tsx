@@ -5,6 +5,7 @@ import { RiArrowDownSLine } from "@remixicon/react";
 
 import {
   CALCULATOR_NAV_CHILDREN,
+  CUSTOMER_NAV_CHILDREN,
   INVENTORY_NAV_CHILDREN,
   SHOP_NAV,
   type ShopNavItem,
@@ -14,8 +15,10 @@ import {
   getKmlabsShop,
   type AccessRole,
   type CalculatorKind,
+  type CustomerViewId,
   type InventoryViewId,
 } from "@/components/shop/kmlabs-shop";
+import { useCustomerView } from "@/components/shop/use-customer-view";
 import { useInventoryView } from "@/components/shop/use-inventory-view";
 import {
   Collapsible,
@@ -269,11 +272,83 @@ function InventoryNavItem({
   );
 }
 
+/** Nested views: All Customers and Add Customer (see CUSTOMER_NAV_CHILDREN). */
+function CustomersNavItem({
+  item,
+  section,
+  customerView,
+  closeMobile,
+}: {
+  item: ShopNavItem;
+  section: string;
+  customerView: CustomerViewId;
+  closeMobile: () => void;
+}) {
+  const Icon = item.icon;
+  const onCustomers = section === "customers";
+  const [open, setOpen] = React.useState(onCustomers);
+
+  React.useEffect(() => {
+    if (onCustomers) setOpen(true);
+  }, [onCustomers]);
+
+  const openCustomers = React.useCallback(
+    (view: string) => {
+      const shop = getKmlabsShop();
+      if (shop?.requestCustomerView) {
+        shop.requestCustomerView(view);
+      } else {
+        shop?.requestSection("customers");
+      }
+      closeMobile();
+    },
+    [closeMobile],
+  );
+
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} className="group/collapsible">
+      <SidebarMenuItem>
+        <CollapsibleTrigger
+          render={
+            <SidebarMenuButton
+              type="button"
+              isActive={onCustomers}
+              tooltip={item.title}
+              className="w-full"
+            />
+          }
+          onClick={() => openCustomers("all")}
+        >
+          <Icon className="size-4" />
+          <span>{item.title}</span>
+          <RiArrowDownSLine className="ml-auto size-4 transition-transform group-data-[open]/collapsible:rotate-180" />
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <SidebarMenuSub>
+            {CUSTOMER_NAV_CHILDREN.map((child) => (
+              <SidebarMenuSubItem key={child.id}>
+                <SidebarMenuSubButton
+                  render={<button type="button" />}
+                  isActive={onCustomers && customerView === child.id}
+                  onClick={() => openCustomers(child.id)}
+                >
+                  <span>{child.title}</span>
+                </SidebarMenuSubButton>
+              </SidebarMenuSubItem>
+            ))}
+          </SidebarMenuSub>
+        </CollapsibleContent>
+      </SidebarMenuItem>
+    </Collapsible>
+  );
+}
+
 export function AppSidebar() {
   const section = useShopSection();
   const role = useShopRole();
   const calculatorKind = useCalculatorKind();
   const inventoryView = useInventoryView();
+  const customerView = useCustomerView();
   const appearance = useAppearance();
   const { setOpenMobile, isMobile } = useSidebar();
 
@@ -339,6 +414,14 @@ export function AppSidebar() {
                   item={item}
                   section={section}
                   inventoryView={inventoryView}
+                  closeMobile={closeMobile}
+                />
+              ) : item.id === "customers" ? (
+                <CustomersNavItem
+                  key={item.id}
+                  item={item}
+                  section={section}
+                  customerView={customerView}
                   closeMobile={closeMobile}
                 />
               ) : (

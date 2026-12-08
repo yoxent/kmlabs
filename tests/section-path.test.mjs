@@ -16,12 +16,17 @@ import {
   isInventoryView,
   pathForInventory,
   inventoryViewFromPathname,
+  CUSTOMER_VIEWS,
+  DEFAULT_CUSTOMER_VIEW,
+  isCustomerView,
+  pathForCustomers,
+  customersViewFromPathname,
 } from "../lib/section-path.mjs";
 
 test("SHOP_SECTIONS lists every shop tab id", () => {
   assert.deepEqual(
     [...SHOP_SECTIONS].sort(),
-    ["calculator", "calendar", "inventory", "materials", "orders", "production", "products", "quotation"].sort(),
+    ["calculator", "calendar", "customers", "inventory", "materials", "orders", "production", "products", "quotation"].sort(),
   );
   assert.equal(DEFAULT_SECTION, "products");
 });
@@ -87,6 +92,37 @@ test("sectionFromPathname accepts inventory views and nothing deeper", () => {
   assert.equal(sectionFromPathname("/inventory/overview"), "inventory");
   assert.equal(sectionFromPathname("/inventory/nope"), null);
   assert.equal(sectionFromPathname("/inventory/history/extra"), null);
+});
+
+test("customers views and paths", () => {
+  assert.deepEqual([...CUSTOMER_VIEWS], ["all", "new"]);
+  assert.equal(DEFAULT_CUSTOMER_VIEW, "all");
+  assert.equal(pathForCustomers("all"), "/customers");
+  assert.equal(pathForCustomers("new"), "/customers/new");
+  assert.equal(pathForCustomers("nope"), null);
+  assert.equal(isCustomerView("new"), true);
+  assert.equal(isCustomerView("add"), false);
+  assert.equal(isCustomerView(undefined), false);
+  assert.equal(pathForSection("customers"), "/customers");
+});
+
+test("sectionFromPathname accepts customers views and nothing deeper", () => {
+  assert.equal(sectionFromPathname("/customers"), "customers");
+  assert.equal(sectionFromPathname("/customers/new"), "customers");
+  assert.equal(sectionFromPathname("/customers/all"), "customers");
+  assert.equal(sectionFromPathname("/customers/nope"), null);
+  assert.equal(sectionFromPathname("/customers/new/extra"), null);
+});
+
+test("customersViewFromPathname", () => {
+  assert.equal(customersViewFromPathname("/customers"), "all");
+  assert.equal(customersViewFromPathname("/customers/"), "all");
+  assert.equal(customersViewFromPathname("/customers/new"), "new");
+  assert.equal(customersViewFromPathname("/customers/new?x=1#y"), "new");
+  assert.equal(customersViewFromPathname("/customers/nope"), null);
+  assert.equal(customersViewFromPathname("/customers/new/extra"), null);
+  assert.equal(customersViewFromPathname("/orders"), null);
+  assert.equal(customersViewFromPathname(""), null);
 });
 
 test("inventoryViewFromPathname", () => {

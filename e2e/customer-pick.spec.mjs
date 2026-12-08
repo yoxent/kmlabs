@@ -2,12 +2,11 @@
 
    What the unit and source tests can see: `normalizeQuote` names the key, the
    setter takes a minted id or nothing, the merge rule leaves the id alone, and
-   `newCustomerId` mints one shape. What none of them can see: that New customer
-   reaches the bridge from the panel, that a save carries the id to the server,
-   that a reload brings it back, and that renaming the buyer — the one edit that
-   passes through the buyer-swap prompt — overwrites the record without moving
-   the id. Those round trips are the seam this file owns, so it reloads rather
-   than trusting the screen it just typed into.
+   `newCustomerId` mints one shape. What none of them can see: that the customer
+   the Customers menu creates is the id this quote saves with, that a save carries it to the server,
+   that a reload brings it back, and that an Update re-saves the record without
+   moving the id. Those round trips are the seam this file owns, so it reloads
+   rather than trusting the screen it just picked in.
 
    The buyer names below are already in the shop's title-cased form (`E2e`, not
    `E2E`), so every comparison is exact. Save's title-casing has its own unit
@@ -17,16 +16,24 @@
    The test mints its own customers on fresh drafts and asserts nothing about
    counts: the copy is a real `app_state`, and the other specs add quotes to it. */
 
-import { test, expect, newDraftWithLine, openQuotation, ensurePalette, colorTheLine } from "./fixtures.mjs";
+import {
+  test,
+  expect,
+  addCustomerQuote,
+  addLineAndColor,
+  openCustomerList,
+  openQuotation,
+  reloadShop,
+  ensurePalette,
+} from "./fixtures.mjs";
 
-/* Type a buyer and press New customer. The mint reads the draft, not the input
-   box, so wait for the draft rather than sleeping a fixed time. */
+/* A customer is created in Customers → Add Customer and nowhere else: the form
+   mints the id and opens a quote with the buyer already filled in, so the spec
+   gives that quote its line and saves it. The id is read out of the draft, so
+   the assertion is about what the record carries, not the label on screen. */
 async function mintCustomer(page, buyer) {
-  await page.locator("#qBuyerReact").fill(buyer);
-  await expect.poll(() => page.evaluate(() => window.KM.quotation.current().buyer)).toBe(buyer);
-  await page.getByRole("button", { name: "New customer" }).click();
-  const minted = await page.locator("#qCustomerReact").inputValue();
-  expect(minted, "the picker holds the id the mint produced").not.toBe("");
+  const minted = await addCustomerQuote(page, { buyer });
+  test.skip(!(await addLineAndColor(page)), "the copy has no products to quote");
   return minted;
 }
 
@@ -37,8 +44,11 @@ async function mintCustomer(page, buyer) {
    in fixtures.mjs). */
 
 async function saveQuote(page) {
-  return page.evaluate(() => {
-    window.KM.quotation.save();
+  return page.evaluate(async () => {
+    /* `save()` is the async save path: it builds the record before its first
+       await, but the write is not on the server until it settles — and the reload
+       below would abort one still in flight. */
+    await window.KM.quotation.save();
     const q = window.KM.quotation.current();
     return { id: q.id || "", customerId: q.customerId || "", buyer: q.buyer || "" };
   });
@@ -51,14 +61,6 @@ async function openRecord(page, id) {
   }, id);
 }
 
-async function reloadShop(page) {
-  await page.reload();
-  await page.waitForFunction(() => typeof window.KM === "object" && window.KM !== null, null, {
-    timeout: 30_000,
-  });
-  await openQuotation(page);
-}
-
 /* The stored record, not the field on screen. */
 async function storedQuote(page, id) {
   const reply = await page.request.get("/api/state");
@@ -66,14 +68,11 @@ async function storedQuote(page, id) {
   return (state?.quotes || []).find((q) => q.id === id) || null;
 }
 
-test("a minted customer survives a save and a reload", async ({ page }) => {
-  await openQuotation(page);
-  test.skip(!(await newDraftWithLine(page)), "the copy has no products to quote");
-
+test("a customer created in Customers survives a save and a reload", async ({ page }) => {
   const buyer = `E2e Customer ${Date.now()}`;
   const minted = await mintCustomer(page, buyer);
-  /* The mint files the quote under the id and does not rewrite the name. */
-  await expect(page.locator("#qBuyerReact")).toHaveValue(buyer);
+  /* The form filed the quote under the id and filled the name in. */
+  await expect(page.locator("[data-customer-picked]")).toContainText(buyer);
 
   const saved = await saveQuote(page);
   expect(saved.id, "the save produced a record").not.toBe("");
@@ -83,50 +82,45 @@ test("a minted customer survives a save and a reload", async ({ page }) => {
   /* The reload is the test: it proves the id reached the server, not merely the
      field on screen. */
   await reloadShop(page);
+  await openQuotation(page);
   const reopened = await openRecord(page, saved.id);
   expect(reopened, "the saved quote is still in the record").not.toBeNull();
   expect(reopened.customerId).toBe(minted);
   expect(reopened.buyer).toBe(buyer);
 
-  /* And the panel shows both, so the picker is not a value that lives only in
-     the model. */
-  await expect(page.locator("#qCustomerReact")).toHaveValue(minted);
-  await expect(page.locator("#qBuyerReact")).toHaveValue(buyer);
+  /* And the list, opened again, shows that row selected, so the picker is not a
+     value that lives only in the model. Escape closes it without picking. */
+  const list = await openCustomerList(page);
+  await expect(list.locator(`[data-customer-pick="${minted}"]`)).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("[data-customer-picked]")).toContainText(buyer);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#qCustomerList")).toHaveCount(0);
 });
 
-test("a renamed buyer keeps the customer it was filed under", async ({ page }) => {
-  await openQuotation(page);
-  test.skip(!(await newDraftWithLine(page)), "the copy has no products to quote");
-
+test("an Update keeps the customer the quote was filed under", async ({ page }) => {
   /* Without a palette nothing can be demanded, so the guard would never fire and
-     this test would pass for the wrong reason. Make sure there is one to pick. */
+     this test would pass for the wrong reason. Make sure there is one to pick
+     before the line is colored. */
   await ensurePalette(page);
-  await colorTheLine(page);
-  const original = `E2e Filed ${Date.now()}`;
-  const minted = await mintCustomer(page, original);
+  const buyer = `E2e Filed ${Date.now()}`;
+  const minted = await mintCustomer(page, buyer);
   const saved = await saveQuote(page);
   expect(saved.id).not.toBe("");
   expect(saved.customerId).toBe(minted);
 
-  /* A different name on a saved quote is a different order, so Update quote asks
-     first. Overwrite is the path that re-saves the same record. */
-  const renamed = `${original} Renamed`;
-  await page.locator("#qBuyerReact").fill(renamed);
-  await expect.poll(() => page.evaluate(() => window.KM.quotation.current().buyer)).toBe(renamed);
+  /* A real edit, then Update quote: the record keeps the customer it was filed
+     under and the name that customer carries. */
+  await page.evaluate(() => window.KM.quotation.setField("notes", "Updated"));
   await page.getByRole("button", { name: "Update quote" }).click();
-  await expect(page.locator("#confirmOverlay")).toBeVisible();
-  await page.locator("#confirmOk").click();
-  await expect(page.locator("#confirmOverlay")).toBeHidden();
 
   const edited = await page.evaluate(() => {
     const q = window.KM.quotation.current();
     return { id: q.id || "", customerId: q.customerId || "", buyer: q.buyer || "" };
   });
-  /* An overwrite, not a second record, and the name changed while the id did
-     not: the two fields are independent. */
+  /* An update, not a second record, and the id stayed with it. */
   expect(edited.id).toBe(saved.id);
   expect(edited.customerId).toBe(minted);
-  expect(edited.buyer).toBe(renamed);
+  expect(edited.buyer).toBe(buyer);
 
   /* The write is asynchronous, so wait for the server before reloading. */
   await expect
@@ -137,15 +131,16 @@ test("a renamed buyer keeps the customer it was filed under", async ({ page }) =
       },
       { timeout: 20_000 },
     )
-    .toBe(`${minted}|${renamed}`);
+    .toBe(`${minted}|${buyer}`);
 
   await reloadShop(page);
+  await openQuotation(page);
   const reopened = await openRecord(page, saved.id);
-  expect(reopened, "the renamed quote is still in the record").not.toBeNull();
+  expect(reopened, "the updated quote is still in the record").not.toBeNull();
   expect(reopened.customerId).toBe(minted);
-  expect(reopened.buyer).toBe(renamed);
+  expect(reopened.buyer).toBe(buyer);
 
-  /* The picker still selects that customer, and now labels it by this quote: the
-     newest name wins, which is the grouping rule the panel reads. */
-  await expect(page.locator(`#qCustomerReact option[value="${minted}"]`)).toHaveText(renamed);
+  /* The list, opened again after the reload, still shows that row selected. */
+  const list = await openCustomerList(page);
+  await expect(list.locator(`[data-customer-pick="${minted}"]`)).toHaveAttribute("aria-selected", "true");
 });
