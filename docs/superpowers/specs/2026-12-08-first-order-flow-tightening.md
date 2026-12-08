@@ -1,7 +1,9 @@
 # First-order flow tightening
 
-**Status:** design — not built. Decisions below are accepted for this doc;
-items marked **Proposal** need a go-ahead before code.
+**Status:** shipped 2026-12-08 — every numbered item in this doc is built (§1–§11).
+What is still open is *verification* and *acceptance*, not design: the browser
+specs to run and the Notion entries to make. See **Unanswered decisions at end of
+session** at the bottom, which is the only part of this doc still live.
 
 **New.** No prior owner for “first closed order” playbook tightening. Touches
 existing seams: Quotation print fold + special requests, color/print save
@@ -343,7 +345,7 @@ Orders list / completion: unchanged rules (Quote Sent + Fully Paid + Delivered).
 Add a Production column cue or issue chip when delivery is Delivered but
 production is not Done (quoteIssues already a place for soft issues).
 
-### 11. Product rename stale on quotes / preview / calendar — **Bug + Proposal**
+### 11. Product rename stale on quotes / preview / calendar — **Built 2026-12-08**
 
 Bug note: [`docs/bugs/2026-12-08-product-rename-stale-on-quotes.md`](../../bugs/2026-12-08-product-rename-stale-on-quotes.md).
 
@@ -395,15 +397,20 @@ the catalog; public order form copy (verify in the same PR if cheap).
 
 ## Build order (recommended)
 
-1. **§11 product rename label** — **built** (browser spec written, not yet run).
+1. **§11 product rename label** — **built**; browser spec written and repaired
+   twice (it now seeds a two-part product, opens the React date box, scopes the
+   name box to `[data-products-panel]` and the calendar chip to
+   `[data-calendar-panel]` + `data-cal-kind`), **still not green yet** — the
+   owner's rerun is the outstanding item.
 2. §2 blank print guard (mirror colors) — **built** (unit-pinned; no browser
    spec).
 3. §1 custom-print fee field + totals + paper — **built** (unit-pinned; no
    browser spec).
 4. §5.2 Production Low chip + `N g` + hybrid dialog + mute — **built**
    (unit-pinned; no browser spec).
-5. §6 commercial freeze — open; the largest behaviour change, and its table is
-   now settled (packing/rush/shipping stay editable after Quote Sent).
+5. §6 commercial freeze — **built**; the table is as written (packing, rush,
+   shipping, payments and production stay editable after Quote Sent). Spec
+   `e2e/commercial-freeze.spec.mjs` exists and has **not been run**.
 6. §3 quote stock banner; §4 capacity callout — **built** (unit-pinned +
    source pins in `tests/first-order-flow-cues.test.mjs`; no browser spec).
 7. §7 print fold summary; §8 Print text helper; §9 zero-fee hint; §10 Delivered
@@ -430,7 +437,9 @@ tracked (a different fault from “title hard to see”).
    shipping exactly that:** the mute silences the Production dialog and nothing
    else; it never hides the Low pill.
 2. Commercial freeze: may packing/rush/shipping stay editable after Quote Sent?
-   Table above says yes — confirm.
+   Table above says yes — **closed 2026-12-08 by §6 shipping that table**: the
+   frozen half is the buyer-facing paper (lines, product, colours, print, rate
+   slot, buyer), and fulfilment keeps writing.
 3. Product rename on **completed** papers: live catalog name everywhere (above)
    vs keep the name printed the day it closed. **Recommendation:** live name —
    the catalog is the name of record; a closed paper that still says the old
@@ -571,3 +580,81 @@ Closed 2026-12-08: custom-print fee default — one shop-wide **₱15** (see §1
   gaps, not guessed: no delivery date shows nothing (the `quoteIssues` entry the
   proposal named is on Orders/Production, not in the editor), and a `""` answer
   shows nothing rather than a second wording.
+
+---
+
+## Unanswered decisions at end of session (2026-12-08)
+
+Every numbered item in this doc is shipped (§1–§11, commits `44819f4`…`95ebc38` on
+`refactor/blob-responsibility-split`, nothing pushed). What follows is what is
+still open, in the order the next session should take it. Each item says what I
+would do and why, and — where it rests on a guess — the fact that would change it.
+
+### Verification: code shipped, evidence still owed
+
+1. **`e2e/product-rename.spec.mjs` has never run green.** It is the only browser
+   proof that a rename reaches the paper and the calendar, and it has been
+   through two repairs: the React date box, the save bridge, the two-part seed,
+   then the calendar chip scoped to `[data-calendar-panel]` + `data-cal-kind`.
+   Two failing runs so far, both locator faults rather than product faults.
+   Run: `npm run e2e -- product-rename`. Expect `1 passed`.
+2. **`customer-card` and `delivered-status-correction` changed after the selector
+   sweep** (`95ebc38`): both now read `#quotationToolbarHost [data-quotation-save]`
+   instead of the hidden vanilla `#btnSaveQuote`. Neither has been re-run since.
+   Run: `npm run e2e -- customer-card delivered-status-correction`.
+3. **`e2e/commercial-freeze.spec.mjs` (§6) has never been run.** It asserts the
+   frozen half, the fulfilment half and the reopen confirm. Run:
+   `npm run e2e -- commercial-freeze`.
+4. **Which specs join the standing job?** `e2e/product-rename`,
+   `e2e/commercial-freeze` and `e2e/customers-sort` sit outside
+   `npm run e2e:quotation` (now thirty-four tests) until the owner has seen them
+   green. **Recommendation:** add product-rename and commercial-freeze to that
+   job once they pass — a regression guard nobody runs rots — and leave
+   customers-sort out until it has been seen green too.
+5. **No browser spec for the weekly ads ledger, and I recommend none.** Ads never
+   reach `pieceCost`, a rate set or a saved quote, so a browser test would prove
+   that a form persists, which a `pg:dev` probe already showed (week, amount,
+   month attribution, reload). The fact that would change it: ads start feeding a
+   quote, an order total or a report that gates a decision.
+
+### Costing decisions the hub does not hold yet
+
+6. **Three shipped costing decisions are missing from the Notion hub** — the
+   weekly ads ledger, measured draw + kWh per batch/piece, and the ads-vs-sales
+   share on the month chip. AGENTS is explicit that a costing decision is not
+   accepted until the hub marks it built, so the hub is behind the code.
+   **Recommendation:** record all three before the next costing change. Only the
+   owner can make that call; nothing in the repo can stand in for it.
+
+### Unbuilt, waiting on a fact rather than a decision
+
+7. **A monthly kWh total** (per month, against the bill). Not built.
+   **Recommendation:** wait for a real electricity bill — the first honest test of
+   the figure is whether it lands near that bill. The fact that would change it:
+   a bill in hand, or a tariff change that makes the comparison worth redoing.
+8. **Ads on the Orders screen.** The pair lives on the Calculator only.
+   **Recommendation:** leave it there — Orders is workflow, the Calculator is
+   money, and a second home for the same derived figure is a second thing to keep
+   in step. The fact that would change it: the shop looking for ad spend while
+   working an order.
+
+### The concurrency gap
+
+9. `docs/deferred-edit-conflicts.md` still lists four unanswered product
+   decisions: what happens on collision (refuse with both values, take the newer,
+   or ask), per-product vs per-field granularity, how existing records get a `rev`,
+   and how a refused save keeps what was typed. **Recommendation:** defer all four
+   again. The mechanism is reproduced but nobody has reported a loss from it, and
+   per-record `rev` is half a day plus a backfill whose safety under a running app
+   is undecided. The fact that would change it: a second person editing products
+   in the same week.
+
+### Recorded in passing
+
+10. **§5.2 follow-up:** file a bug note if `onHandGrams` reads null for a colour
+    the ledger has tracked. Not observed this session; the note belongs in
+    `docs/bugs/` when it is.
+11. **§5 delivery ladder** stays accepted-as-optional. No work, no follow-up.
+12. **The e2e wrapper keeps a failed run's artifacts** since `539c041` (kept on a
+    non-zero exit, cleared by the next pass). Nothing open — listed so a later
+    session does not "tidy" it back to deleting them.
