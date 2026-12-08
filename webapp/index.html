@@ -1591,6 +1591,15 @@
   table.cust .th-sort:hover .th-arrow{opacity:.85}
   table.cust .th-sort.is-on{color:var(--ink)}
   table.cust .th-sort.is-on .th-arrow{opacity:1}
+  /* The directory's name is a button, not a bordered action: the row is the
+     control, and a padded `.btn` made every row a third taller than an Orders
+     row and pushed "by name" onto a line of its own. */
+  #custDirTable .cust-name{
+    appearance:none;border:0;background:transparent;color:inherit;font:inherit;padding:0;
+    font-weight:var(--weight-medium);text-align:left;cursor:pointer;
+  }
+  #custDirTable .cust-name:hover{text-decoration:underline}
+  #custDirTable .cust-name:focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:3px}
   table.cust td{padding:11px 14px;border-bottom:1px solid var(--line-2);font-size:var(--text-sm);vertical-align:middle}
   /* The marker column is a narrow gutter at the start of the row, so a row that
      needs attention is visible while scanning down the left edge. An order with
@@ -3636,15 +3645,15 @@
       </div>
       <div class="cust-wrap">
         <div class="cust-scroll">
-          <table id="custDirTable">
+          <table id="custDirTable" class="cust">
             <thead>
               <tr>
-                <th>Customer</th>
+                <th><button class="th-sort" type="button" data-cust-dir-sort="name" aria-label="Sort by customer name"><span>Customer</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
                 <th>Quotes</th>
-                <th>Value</th>
-                <th>Balance</th>
+                <th class="num">Value</th>
+                <th class="num"><button class="th-sort" type="button" data-cust-dir-sort="balance" aria-label="Sort by balance"><span>Balance</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
                 <th>Last quote</th>
-                <th>Last activity</th>
+                <th><button class="th-sort" type="button" data-cust-dir-sort="activity" aria-label="Sort by last activity"><span>Last activity</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
                 <th>Contact</th>
                 <th>Address</th>
               </tr>
@@ -7126,14 +7135,14 @@
           ? " data-customer-id=\"" + esc(row.customerId) + "\" title=\"Customer " + esc(row.customerId) + "\""
           : "")
         + ">"
-        + "<td><button class=\"btn ghost\" type=\"button\" aria-label=\"Show quotes for " + esc(row.name) + "\">" + esc(row.name) + "</button>"
+        + "<td><button class=\"cust-name\" type=\"button\" aria-label=\"Show quotes for " + esc(row.name) + "\">" + esc(row.name) + "</button>"
         + (row.customerId ? "" : " <span class=\"note\">by name</span>") + "</td>"
-        + "<td>" + row.quoteCount + "</td>"
-        + "<td>" + esc(row.valueLabel) + "</td>"
+        + "<td class=\"num\">" + row.quoteCount + "</td>"
+        + "<td class=\"num\">" + esc(row.valueLabel) + "</td>"
         /* What is still owed, and when any of their quotes last changed: the same
            two columns the React panel paints, from the same snapshot, so a page
            without the peel reads one directory rather than an older one. */
-        + "<td" + (row.owed ? " data-customer-owed=\"yes\"" : " data-customer-owed=\"no\"") + ">"
+        + "<td class=\"num\"" + (row.owed ? " data-customer-owed=\"yes\"" : " data-customer-owed=\"no\"") + ">"
         + esc(row.balanceLabel) + "</td>"
         + "<td>" + esc(row.lastQuoteLabel) + "</td>"
         + "<td>" + esc(row.activityLabel) + "</td>"
@@ -7159,7 +7168,44 @@
     }
     var search = document.getElementById("custDirSearch");
     if (search && search.value !== (snap.search || "")) search.value = snap.search || "";
+    syncSortHeaders("#custDirTable", "data-cust-dir-sort", snap.sort && snap.sort.key ? snap.sort.key + "-" + snap.sort.dir : "", "name");
   }
+
+  /* The directory's order, as the column the shop pressed. The toggle rule is
+     `nextCustomerSort` in the served model, so the React panel and this table
+     cannot disagree about what a second press does; the name column asks for the
+     grouping's own order, which is the empty mode. */
+  function sortCustomerDirectory(key) {
+    var wanted = String(key || "");
+    ui.custDirSort = wanted && wanted !== "name" ? nextCustomerSort(ui.custDirSort, wanted) : "";
+    renderCustomers();
+  }
+
+  /* Which column is on, painted from that table's own mode. One painter for both
+     sortable tables: the Orders quote list passes `ui.custSort`, whose default
+     `date-asc` is a real mode, so no column reads "on" for an empty one; the
+     customer directory passes the snapshot's `sort` as `key-dir`, and its empty
+     mode is the name order its Customer button stands for, which is why the
+     neutral column is a parameter rather than hard-coded here. The painted
+     contract is the same either way: `is-on`, `aria-pressed`, the arrow's
+     direction and `aria-sort` on the th. */
+  function syncSortHeaders(selector, attr, mode, neutralKey) {
+    mode = String(mode || "");
+    var buttons = document.querySelectorAll(selector + " .th-sort");
+    for (var i = 0; i < buttons.length; i++) {
+      var btn = buttons[i];
+      var key = btn.getAttribute(attr);
+      var on = mode ? (mode === key + "-asc" || mode === key + "-desc") : key === neutralKey;
+      var desc = mode === key + "-desc";
+      btn.classList.toggle("is-on", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      var arrow = btn.querySelector(".th-arrow");
+      if (arrow) arrow.setAttribute("data-dir", on ? (desc ? "desc" : "asc") : "both");
+      var th = btn.closest("th");
+      if (th) th.setAttribute("aria-sort", on ? (desc ? "descending" : "ascending") : "none");
+    }
+  }
+
   function wireCustomers() {
     var host = document.getElementById("customersVanillaSurface");
     if (!host || host.getAttribute("data-wired") === "1") return;
@@ -7169,6 +7215,17 @@
       search.addEventListener("input", function () {
         ui.custDirSearch = String(search.value || "");
         renderCustomers();
+      });
+    }
+    /* The headers are pressed like the Orders table's: one delegated handler on
+       the table, so a repaint never has to re-bind them. */
+    var table = document.getElementById("custDirTable");
+    if (table) {
+      table.addEventListener("click", function (ev) {
+        var t = ev.target;
+        if (!(t instanceof Element)) return;
+        var btn = t.closest("[data-cust-dir-sort]");
+        if (btn) sortCustomerDirectory(btn.getAttribute("data-cust-dir-sort"));
       });
     }
     var body = document.getElementById("custDirBody");
@@ -7498,6 +7555,13 @@
         ui.custDirSearch = String(text || "");
         renderCustomers();
       },
+      /* The directory's order: nothing stored, only how this device reads the
+         book. The key is the column the shop pressed, so the toggle lives in
+         `sortCustomerDirectory` and the panel and the no-peel table press with
+         the same rule. */
+      sortBy: function (key) {
+        sortCustomerDirectory(key);
+      },
       showCustomer: function (key) { showCustomerQuotes(key); },
       openAdd: function () { requestCustomerView("new"); },
       /* Add Customer starts a quote for the buyer: the buyer card is where a
@@ -7573,6 +7637,38 @@
         buildQuotationShopView();
         renderQuote();
         toast("Buyer filed under the customer");
+        return { ok: true };
+      },
+      /* Undo one join: a name row comes back as its own buyer row, and a merged
+         customer comes back as its own row. No quote is rewritten either way,
+         because the map was the join. */
+      unfile: function (key) {
+        var result = unfileCustomer(state.customerAliases, key);
+        if (!result) return { ok: false, message: "That join is no longer there to undo." };
+        state.customerAliases = result.aliases;
+        commit();
+        renderCustomers();
+        renderOrders();
+        buildQuotationShopView();
+        renderQuote();
+        toast("Join undone");
+        return { ok: true };
+      },
+      /* Merge one filed customer into another: the source's quotes group under
+         the target through the same map, so no stored record moves. The target
+         keeps its name — the source's newest order can be newer, and the
+         customer the shop merged into is the one it named. */
+      merge: function (from, to) {
+        var result = mergeCustomers(state.quotes, state.customerNames, state.customerAliases, from, to);
+        if (!result) return { ok: false, message: "Those two customers could not be merged." };
+        state.customerNames = result.names;
+        state.customerAliases = result.aliases;
+        commit();
+        renderCustomers();
+        renderOrders();
+        buildQuotationShopView();
+        renderQuote();
+        toast("Customers merged");
         return { ok: true };
       },
       rename: function (key, name) {
@@ -15055,22 +15151,7 @@
     return list;
   }
 
-  function syncCustSortHeaders() {
-    var mode = ui.custSort || "date-asc";
-    var buttons = document.querySelectorAll("#custTable .th-sort");
-    for (var i = 0; i < buttons.length; i++) {
-      var btn = buttons[i];
-      var key = btn.getAttribute("data-cust-sort");
-      var on = mode === key + "-asc" || mode === key + "-desc";
-      var desc = mode === key + "-desc";
-      btn.classList.toggle("is-on", on);
-      btn.setAttribute("aria-pressed", on ? "true" : "false");
-      var arrow = btn.querySelector(".th-arrow");
-      if (arrow) arrow.setAttribute("data-dir", on ? (desc ? "desc" : "asc") : "both");
-      var th = btn.closest("th");
-      if (th) th.setAttribute("aria-sort", on ? (desc ? "descending" : "ascending") : "none");
-    }
-  }
+
 
   /* ---------------- production line ---------------- */
 
@@ -17781,7 +17862,7 @@
     if (demandModal.open) renderDemandSummary();
     if (costModal.open) renderCostBreakdown();
 
-    syncCustSortHeaders();
+    syncSortHeaders("#custTable", "data-cust-sort", ui.custSort || "date-asc", "");
     /* The figures above count the whole book, so the list has to say when it is
        showing less than that. Counting the difference here rather than phrasing
        it vaguely means the two numbers always reconcile.

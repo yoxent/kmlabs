@@ -199,6 +199,8 @@ import {
   mergeCustomerAliases,
   aliasCustomerKey,
   fileCustomerByName,
+  unfileCustomer,
+  mergeCustomers,
   normalizeCustomerNames,
   mergeCustomerNames,
   renameCustomer,
@@ -4482,12 +4484,24 @@ test("Add Customer finds the customer a typed number or name already answers to"
   assert.equal(byName.customerId, "c-00000001");
   assert.equal(byName.matchedBy, "name");
 
-  /* A buyer the shop never filed is a row too: the key is the name, and the form
-     warns rather than filing a second spelling of the same person. */
+  /* A buyer the shop never filed is a row too, and it answers with no id: that is
+     how the form tells a by-name row from a customer and offers to add the buyer
+     instead of warning about a duplicate. */
   const unfiled = findCustomerMatch(quotes, {}, { buyer: "ADA  lovelace", contact: "" });
   assert.equal(unfiled.key, "name:ada lovelace");
   assert.equal(unfiled.customerId, "");
-  assert.equal(unfiled.quoteId, "q3");
+  assert.equal(unfiled.quoteId, "q3", "a quote id, not a customer the form may open");
+
+  /* A number can be on a by-name row and on a filed customer at once, and the
+     groups arrive in name order: the filed customer is the one the order can be
+     written against, so it wins even though the row sorts first. */
+  const shared = [
+    { id: "q7", buyer: "Anna", contact: "0999 000", savedAt: "2026-12-02" },
+    { id: "q8", customerId: "c-00000007", buyer: "Zoe", contact: "0999 000", savedAt: "2026-12-03" },
+  ];
+  const bySharedNumber = findCustomerMatch(shared, {}, { buyer: "", contact: "0999 000" });
+  assert.equal(bySharedNumber.customerId, "c-00000007", "a filed customer beats a by-name row");
+  assert.equal(bySharedNumber.matchedBy, "contact");
 
   /* The number identifies one person and a name is shared, so the number decides
      when the two point at different customers. */
@@ -4592,6 +4606,85 @@ test("filing a name-only buyer needs a customer that holds a quote", () => {
   assert.equal(fileCustomerByName(quotes, {}, "name:Juan", "c-00000002"), null, "no quote carries that customer");
   assert.equal(fileCustomerByName(quotes, {}, "c-00000001", "c-00000002"), null, "only a name row is filed");
   assert.equal(fileCustomerByName(quotes, {}, "name:", "c-00000001"), null, "a blank name is nothing to file");
+});
+
+test("a join is named on the row it lands in, and can be undone", () => {
+  const closed = {
+    id: "q1", buyer: "Juan Cruz", savedAt: "2026-12-01",
+    orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered",
+  };
+  const open = { id: "q2", customerId: "c-00000001", buyer: "Juan", savedAt: "2026-12-05" };
+  const filed = fileCustomerByName([closed, open], {}, "name:Juan Cruz", "c-00000001");
+  const joined = customerGroups([closed, open], {}, filed.aliases);
+  assert.equal(joined.length, 1);
+  /* The row names the buyer a press would bring back, and how many quotes go with
+     it: the screen that offers the undo does not re-derive either. */
+  assert.deepEqual(joined[0].joins, [
+    { key: "name:juan cruz", kind: "name", name: "Juan Cruz", quotes: 1 },
+  ]);
+
+  const undone = unfileCustomer(filed.aliases, "name:juan cruz");
+  assert.deepEqual(undone, { aliases: {} });
+  const split = customerGroups([closed, open], {}, undone.aliases);
+  assert.deepEqual(split.map((group) => group.key), ["c-00000001", "name:juan cruz"]);
+  assert.equal(split[0].joins.length, 0, "the row that held the join holds none after");
+  assert.equal(closed.customerId, undefined, "no stored quote was rewritten");
+
+  assert.equal(unfileCustomer({}, "name:juan cruz"), null, "no entry, nothing to undo");
+  assert.equal(unfileCustomer({ "name:x": "c-00000001" }, "  "), null, "a blank key is nothing");
+});
+
+test("two filed customers merge into one, and the target keeps its name", () => {
+  const first = { id: "q1", customerId: "c-00000001", buyer: "Anna", savedAt: "2026-12-01" };
+  const second = { id: "q2", customerId: "c-00000002", buyer: "Anna B.", savedAt: "2026-12-08" };
+  const nameOnly = {
+    id: "q3", buyer: "Anna B.", savedAt: "2026-12-02",
+    orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered",
+  };
+  const merged = mergeCustomers([first, second, nameOnly], {}, { "name:anna b": "c-00000002" }, "c-00000002", "c-00000001");
+  /* The source is joined, and the buyer already filed under it is re-pointed in
+     the same write: the map is read one hop, so a child left on a vanished id
+     would invent a row. */
+  assert.deepEqual(merged.aliases, {
+    "name:anna b": "c-00000001",
+    "c-00000002": "c-00000001",
+  });
+  assert.equal(merged.names["c-00000001"], "Anna", "the customer merged into keeps its name");
+
+  const groups = customerGroups([first, second, nameOnly], merged.names, merged.aliases);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].customerId, "c-00000001");
+  assert.equal(groups[0].displayName, "Anna", "the source's newer name does not win");
+  assert.deepEqual(groups[0].quotes.map((q) => q.id).sort(), ["q1", "q2", "q3"]);
+  assert.deepEqual(
+    groups[0].joins.map((join) => `${join.kind}:${join.name}:${join.quotes}`),
+    ["customer:Anna B.:1", "name:Anna B.:1"],
+  );
+  assert.equal(second.customerId, "c-00000002", "no stored quote is rewritten");
+
+  assert.equal(mergeCustomers([first, second], {}, {}, "c-00000002", "c-00000002"), null, "a customer cannot merge into itself");
+  assert.equal(mergeCustomers([first, second], {}, {}, "Anna", "c-00000001"), null, "both sides must be minted ids");
+  assert.equal(mergeCustomers([first], {}, {}, "c-00000002", "c-00000001"), null, "a customer with no quote does not exist");
+});
+
+test("undoing a merge brings the customer back, and a buyer filed under it stays with the survivor", () => {
+  const first = { id: "q1", customerId: "c-00000001", buyer: "Anna", savedAt: "2026-12-01" };
+  const second = { id: "q2", customerId: "c-00000002", buyer: "Anna B.", savedAt: "2026-12-08" };
+  const nameOnly = {
+    id: "q3", buyer: "Anna B.", savedAt: "2026-12-02",
+    orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered",
+  };
+  const merged = mergeCustomers([first, second, nameOnly], {}, { "name:anna b": "c-00000002" }, "c-00000002", "c-00000001");
+  const undone = unfileCustomer(merged.aliases, "c-00000002");
+  const groups = customerGroups([first, second, nameOnly], merged.names, undone.aliases);
+  assert.equal(groups.length, 2);
+  const survivor = groups.find((group) => group.customerId === "c-00000001");
+  const back = groups.find((group) => group.customerId === "c-00000002");
+  /* The row comes back; the buyer the merge re-pointed stays where the merge put
+     it, because that second edit has no history to walk back. */
+  assert.deepEqual(survivor.quotes.map((q) => q.id).sort(), ["q1", "q3"]);
+  assert.deepEqual(back.quotes.map((q) => q.id), ["q2"]);
+  assert.equal(back.displayName, "Anna B.", "the source keeps the name it had");
 });
 
 test("a rename leaves a completed order as it was closed, and the map still reads", () => {

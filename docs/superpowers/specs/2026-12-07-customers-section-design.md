@@ -110,9 +110,12 @@ another buyer's name; picking the filed row again re-files it. The free-text box
 and its name datalist are gone, so no typed name can become a customer.
 
 The search filters those rows by every cell a row carries: the name, the id,
-every number the customer has ever had, the address and each handle as
-`platform handle` — so `0917`, an old number and `lance.makes` all find their
-customer. It used to read only the name and the key, which left a shop holding a
+every number the customer has ever had, the address, each handle as
+`platform handle`, and every quote number that customer has — the stored
+spelling and the migrated one — so `0917`, an old number, `KM00456` and
+`lance.makes` all find their customer. The quote number is there because it is
+the reference the shop quotes to a buyer: a call about "that order" has to find
+the person it belongs to. It used to read only the name and the key, which left a shop holding a
 phone number unable to find the person on the one screen it was about to pick
 them from, while the directory above already searched the other cells.
 
@@ -123,10 +126,16 @@ of them, and the picker also searched its `name:<normalized>` key. The haystack
 now has one owner — `customerSearchText` in `lib/shop-model.mjs`, beside
 `customerGroups`, which is the shape it reads — and the directory's
 `customerRowMatches` calls it too. `customerPickMatches` / `filterCustomerPicks`
-in `lib/customer-search.mjs` (pure, React-shared, no prebuild entry) own only the
-term: trimmed, lowercased, empty meaning every row. The pin is the agreement
+in `lib/customer-search.mjs` (pure, React-shared and now served as well, because
+the directory's view imports it) own only the term — and own all of it:
+`customerSearchTerm` is the trimmed, lowercased, empty-means-every-row rule's one
+home, and `customerTextMatches` is what a pick and a directory row both answer
+with. The directory used to trim and lowercase its own copy of that rule; two
+homes for one normalization is the same drift the haystack had, so the view now
+imports the rule and prebuild serves the module next to `view-customers.mjs`. The pin is the agreement
 itself in `tests/view-quotation.test.mjs`: for each of a number fragment, an old
-number, an address, a handle, a spaced handle, a platform name and an id, the
+number, an address, a handle, a spaced handle, a platform name, an id, a quote
+number and an older quote's number, the
 keys `customersView` returns and the keys `filterCustomerPicks` returns are the
 same list — so a rule of its own creeping back into either screen fails the
 test. Two named cases there keep two empty answers from agreeing by accident. A
@@ -268,8 +277,8 @@ quote. Filing a buyer nobody exists for is two steps (Add Customer, save that
 quote, then File), because minting an id for a name row would need
 `mergeCustomerNames`' prune to treat an alias target as held — a second exception
 to a rule with one owner. The normalizer still accepts a minted id as a source
-key, so joining two filed customers later is a control and a write, not a
-reshape; nothing writes one yet.
+key, so joining two filed customers is a control and a write, not a reshape —
+built on 2026-12-08, below.
 
 Rejected: rewriting `customerId` on the name row's open quotes — it cannot reach
 the closed ones, so the alias is still needed, and two rules would then describe
@@ -311,15 +320,135 @@ Smaller than storing a rule on purpose: a name is shared, so two real people
 with one name get the warning too. It is a warning, not a refusal — the shop
 answers it — which is what keeps the guard from blocking real work.
 
+An unfiled row is not a customer, and the guard used to read it as one: typing
+the name of a buyer whose quotes were never filed answered that the name "already
+belongs to" that buyer and offered its newest quote — which, for a buyer whose
+orders are all closed, is a locked order. `findCustomerMatch` still returns such
+a row (its `customerId` is empty, the same rule the directory prints as "by
+name"), and the form now branches on that: a filed match keeps the warning and
+its two ways out, while an unfiled match has its own notice
+(`data-add-customer-unfiled`) that names the row and its quote count, says a
+by-name row is not a customer and that adding one splits nothing, and offers
+**Add <name> as a customer** — the same `addCustomer` call with `force: true`
+the form was already making. No Open button there: the row's only quotes may all
+be closed, and a closed order is not where the next order is written. What
+follows is the step the section above already names — save the quote, then File
+that by-name row under the new customer. The match still carries a `quoteId`
+(that row's newest quote), which is exactly why this branch must not read it.
+
+The guard also prefers a **filed** group when a by-name row and a customer both
+carry the typed number: the groups arrive in name order, so without that the row
+could win and the form would offer to add a second id for a person it already
+holds. The number still decides between two filed customers.
+
+## A join is named, and can be undone, 2026-12-08
+
+Filing wrote a map entry the moment its button was pressed, and its select opened
+on `filed[0]` — the first customer in directory order. A press that skipped the
+select filed a buyer's closed history into whichever customer sorts first, with
+nothing on screen naming the join and nothing able to take it back:
+`fileCustomerByName` only adds, and no control sent a map with a key missing. Two
+filed customers had the same problem from the other side — the duplicate warning
+offers **Add anyway**, which creates exactly the split nothing could join, while
+the normalizer already accepted a minted id as an alias source.
+
+Both controls now wait for a choice and name what they will do:
+
+- **File** opens on **Choose customer**, and its button is disabled until one is
+  picked. A line (`data-customer-file-note`) then reads that buyer's quote count
+  and the customer it joins, and says no quote is rewritten and that Unfile on
+  that row undoes it.
+- **Unfile** (`data-customer-unfile`) sits on any row that holds a join, over a
+  select of exactly those joins — each labelled by the row it would bring back,
+  the name with "(by name)" or "(customer)" after it — with a line
+  (`data-customer-unfile-note`) naming the outcome.
+- **Merge** (`data-customer-merge`) joins two filed customers, with a select of
+  the others, the same disabled-until-chosen rule, and a line
+  (`data-customer-merge-note`) naming both sides, the count the target ends with,
+  and that the target keeps its name.
+
+`customerGroups` names each join it absorbed on the row it landed in (`joins`:
+the source key, that key's newest buyer name, `name` or `customer`, and its quote
+count), so the screen never re-derives what the grouping already decided — the
+same reason the haystack lives beside it.
+
+`unfileCustomer(aliases, key)` deletes one entry and refuses a key the map does
+not hold. `mergeCustomers(quotes, names, aliases, from, to)` writes the source's
+key to the target and makes two other edits in the same write: every buyer
+already filed under the source is re-pointed at the target (the map is read one
+hop, so a child left pointing at a source with no row of its own would invent
+one), and the target's current name is pinned into `customerNames` when it has
+none. The pin is what makes "the target keeps its name" true: a group's name is
+its newest quote's buyer, and the source's newest order can be newer, so without
+it a merge could rename the customer the shop merged into.
+
+Neither write touches a stored quote. The source's quotes group under the target
+because the grouping resolves the key, which is the rule that already carries a
+filed name row; a completed order could not take a new id anyway.
+
+Costs, accepted: un-filing a merge brings the customer's row back but leaves a
+buyer that was filed under it with the survivor — the re-point has no history to
+walk back, and this product keeps no join log; a merge of a source that already
+has buyers filed under it re-points them too, so an unfile does not restore their
+original target either; and both controls are React-only, so a page without the
+peel still has no way to join or undo (its table has no row controls at all).
+
+## The directory can be ordered, 2026-12-08
+
+Balance answered "who owes me" only if the shop read every row: the directory
+kept `customerGroups`' name order and had no other. Its Balance and Last activity
+headers are now sortable (`ui.custDirSort`, `customers.setSort`), mirroring the
+Orders table's header sort — each column opens on the answer worth seeing first
+(largest balance, newest save), a second press turns it around, and the name
+column, pressed or left alone, is the grouping's own order. The active column is
+announced with `aria-sort`, and the panel reads it from the snapshot's `sort`, so
+the screen never re-derives which order the rows are in.
+
+The sort lives in `lib/view-customers.mjs`, after the search has narrowed the
+rows, and reads two raw fields each row now carries beside its labels:
+`owedCents` and `activityAt` (the newest `savedAt`). A label cannot be sorted —
+`₱1,000` reads below `₱900` — and the display date drops the time that two saves
+on one day differ by. A zero balance is a real value and sorts where zero
+belongs; a customer whose quotes were never saved has no activity at all, and a
+dash is not a date, so those rows sit last whichever way that column is read.
+Ties keep the grouping's name order: `sort` is stable, so returning 0 is the
+tie-break rather than a second name rule. A mode the view does not recognise is
+name order, not a crash.
+
+Costs, accepted: one more `ui` key, device-local and never stored, so two
+devices can read the directory in different orders; the snapshot carries the two
+raw sort fields beside their labels, which is the one duplication here. A page
+without the React peel paints the rows it is handed in that order and presses the
+same columns: its Customer, Balance and Last activity headers are `.th-sort`
+buttons over `customers.sortBy`, with `syncSortHeaders` painting the arrow
+and `aria-sort` from the snapshot's `sort`, and the toggle rule in
+`nextCustomerSort` so neither table decides a second press on its own. The
+fallback wears `table.cust` — it had no table styling before 2026-12-08 — so its
+labels separate and each figure sits under its own header, its numeric cells
+carry `num`, and its name is a plain `.cust-name` button instead of the shop's
+padded `.btn`, which had inflated every row by a third.
+
 ## Verification
 
 - `npm test` — prebuild, typecheck, 1406 unit tests, reconcile. Green (the count
   is the run this work was finished on; it moves with every later test).
+- The no-peel surface was read in a real browser on 2026-12-08 (`pg:dev`, peel
+  off): Balance desc/asc, Last activity desc and Customer ascending each reorder
+  the rows, move `aria-sort` and the arrow, and right-align the Balance figures
+  under their header. That pass is what caught the missing table styling.
 - `tests/view-customers.test.mjs` owns the directory model: the row build, the
-  columns and the filed-buyer join.
+  columns, the filed-buyer join, the joins a row names so one can be undone, and
+  the order (balance and activity both ways, the zero row, the row with no save
+  stamp, ties, an unrecognised mode, and a narrowed list).
+- `tests/shop-model.test.mjs` owns the two writes that undo and merge: a name
+  join's entry deleted (the rows split, no quote rewritten), a merge of two ids
+  (the source joined, a buyer filed under it re-pointed, the target's name
+  pinned), and the refusal of a self-merge, a non-minted side or an id no quote
+  carries.
 - `tests/shop-model.test.mjs` owns `findCustomerMatch` (a number, a normalized
-  name, the number winning when they disagree, an unfiled row, a test quote, no
-  match) and the alias map (normalize, merge, resolve, file).
+  name, the number winning when they disagree, a by-name row answering with no
+  id, a filed customer beating a by-name row on the same number, a test quote,
+  no match) and the alias map (normalize, merge, resolve, file, undo).
 - `tests/view-orders.test.mjs` keeps the filter tests and pins that a filed key
   opens the customer's filtered list.
 - `tests/hard-c-customers.test.mjs` pins the menu, route, bridge, both panels and
@@ -337,7 +466,10 @@ answers it — which is what keeps the guard from blocking real work.
   warning that opens the quote it found.
 - `e2e/customer-card.spec.mjs` owns the duplicate guard's two ways out: a buyer
   with an open quote lands on it, and a buyer whose every quote is closed lands
-  on that locked order (`Duplicate quote` is the way onwards). The second one is
+  on that locked order (`Duplicate quote` is the way onwards). Its File test also
+  asserts the editor opens on no choice, that the line names the join, and that
+  Unfile restores the buyer's row and the reload keeps it undone; a further test
+  merges two filed customers and reads the map back from the server. The second one is
   the fallback the model test alone could not show. Both of that file's scans of
   the book — this one and the File spec's — take their groups from
   `customerGroups`/`quoteIsCompleted` in the served `shop-model.mjs` (`import()`ed
@@ -352,5 +484,9 @@ answers it — which is what keeps the guard from blocking real work.
 - The filed-buyer join is `e2e/customer-card.spec.mjs` too: a closed name-only
   buyer is filed under a customer from its **by name** row, the customer's row
   then holds both quotes under its `data-customer-id`, the name row is gone, the
-  join survives a reload and the closed quote still carries no `customerId` — the
-  map is the join, not a rewrite.
+  join survives a reload, the closed quote still carries no `customerId` — the
+  map is the join, not a rewrite — and Unfile puts the name row back. Two more
+  tests there: a merge of two filed customers (the target's row holds both quotes,
+  the map joins the ids, the source's quote keeps its own id), and an unfiled
+  buyer typed into Add Customer getting the add-as-a-customer notice rather than
+  a duplicate warning.

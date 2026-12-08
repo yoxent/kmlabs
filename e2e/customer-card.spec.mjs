@@ -319,6 +319,7 @@ async function directoryGroups(page) {
    a name row the directory still shows. */
 function closedGroup(groups, options) {
   const unfiled = !!(options && options.unfiled);
+  const filed = !!(options && options.filed);
   return groups.find(
     (group) =>
       group.name &&
@@ -326,11 +327,12 @@ function closedGroup(groups, options) {
       group.closedCount === group.quoteCount &&
       group.offeredId &&
       group.offeredKey === group.key &&
-      (!unfiled || !group.customerId),
+      (!unfiled || !group.customerId) &&
+      (!filed || !!group.customerId),
   ) || null;
 }
 
-test("a closed name-only buyer is filed under a customer, and both quotes follow", async ({ page }) => {
+test("a closed name-only buyer is filed under a customer, and the join can be undone", async ({ page }) => {
   await openQuotation(page);
   const hasProducts = await page.evaluate(() => window.KM.state().products.length > 0);
   test.skip(!hasProducts, "the copy has no products to quote");
@@ -355,9 +357,16 @@ test("a closed name-only buyer is filed under a customer, and both quotes follow
   await expect(nameRow).toHaveCount(1);
   await expect(nameRow).toContainText("by name");
 
-  /* File it under the customer: one select, one map entry, no quote rewritten. */
+  /* File it under the customer: the editor opens on no choice at all, and its
+     line names the join before the button will make it. */
   await nameRow.locator("[data-customer-file]").click();
+  await expect(nameRow.getByLabel(`File ${found.buyer} under`)).toHaveValue("");
+  await expect(nameRow.getByRole("button", { name: "File", exact: true })).toBeDisabled();
   await nameRow.getByLabel(`File ${found.buyer} under`).selectOption({ label: target });
+  const fileNote = nameRow.locator("[data-customer-file-note]");
+  await expect(fileNote).toContainText(found.buyer);
+  await expect(fileNote).toContainText(`join ${target}`);
+  await expect(fileNote).toContainText("Unfile");
   await nameRow.getByRole("button", { name: "File", exact: true }).click();
 
   const filedRow = panel.locator(`tr[data-customer-id="${targetId}"]`);
@@ -384,6 +393,116 @@ test("a closed name-only buyer is filed under a customer, and both quotes follow
   }, found.quoteId);
   expect(stored.customerId, "no stored quote was rewritten").toBe("");
   expect(Object.values(stored.aliases), "the map holds the join").toContain(targetId);
+
+  /* The join is reversible, and the undo is stored too: the buyer's own row comes
+     back and the customer counts one quote again. */
+  await afterReload.locator(`[data-customer-unfile="${targetId}"]`).click();
+  const undoSelect = afterReload.getByLabel(`Undo a join on ${target}`);
+  await expect(undoSelect).toHaveValue("");
+  await undoSelect.selectOption({ label: `${found.buyer} (by name)` });
+  const undoNote = afterReload.locator("[data-customer-unfile-note]");
+  await expect(undoNote).toContainText(found.buyer);
+  await expect(undoNote).toContainText("by-name row");
+  await afterReload.getByRole("button", { name: "Unfile", exact: true }).click();
+
+  const directory = page.locator("[data-customers-panel]");
+  await expect(
+    directory.locator('tr[data-customer-id=""]').filter({ hasText: found.buyer }),
+  ).toHaveCount(1);
+  const targetRow = directory.locator(`tr[data-customer-id="${targetId}"]`);
+  await expect(targetRow.locator("td").nth(1)).toHaveText("1");
+
+  /* A reload reads the undo from the record, not from this tab's memory. */
+  await reloadShop(page);
+  await openCustomers(page);
+  await expect(
+    page
+      .locator("[data-customers-panel]")
+      .locator(`tr[data-customer-id="${targetId}"]`)
+      .locator("td")
+      .nth(1),
+  ).toHaveText("1", { timeout: 20_000 });
+});
+
+test("two filed customers merge into one, and the target keeps its name", async ({ page }) => {
+  await openQuotation(page);
+  const hasProducts = await page.evaluate(() => window.KM.state().products.length > 0);
+  test.skip(!hasProducts, "the copy has no products to quote");
+
+  const stamp = Date.now();
+  const first = `E2e Merge A ${stamp}`;
+  const second = `E2e Merge B ${stamp}`;
+  const savedOne = async (customerId) => {
+    await expect
+      .poll(
+        async () => {
+          const reply = await page.request.get("/api/state");
+          const { state } = await reply.json();
+          return (state?.quotes || []).filter((q) => q.customerId === customerId).length;
+        },
+        { timeout: 20_000 },
+      )
+      .toBe(1);
+  };
+
+  const firstId = await addCustomerQuote(page, { buyer: first });
+  await addLineAndColor(page);
+  await page.evaluate(async () => {
+    await window.KM.quotation.save();
+  });
+  await savedOne(firstId);
+
+  const secondId = await addCustomerQuote(page, { buyer: second });
+  await addLineAndColor(page);
+  await page.evaluate(async () => {
+    await window.KM.quotation.save();
+  });
+  await savedOne(secondId);
+
+  await openCustomers(page);
+  const panel = page.locator("[data-customers-panel]");
+  const firstRow = panel.locator(`tr[data-customer-id="${firstId}"]`);
+  await expect(firstRow).toContainText(first);
+
+  /* Merge waits for a target, and its line names both sides before anything is
+     written. */
+  await firstRow.locator(`[data-customer-merge="${firstId}"]`).click();
+  const select = firstRow.getByLabel(`Merge ${first} into`);
+  await expect(select).toHaveValue("");
+  await expect(firstRow.getByRole("button", { name: "Merge", exact: true })).toBeDisabled();
+  await select.selectOption({ label: second });
+  const note = firstRow.locator(`[data-customer-merge-note="${firstId}"]`);
+  await expect(note).toContainText(first);
+  await expect(note).toContainText(second);
+  await expect(note).toContainText("keeps its name");
+  await firstRow.getByRole("button", { name: "Merge", exact: true }).click();
+
+  /* One row: the one merged into, wearing its own name, holding both quotes. */
+  await expect(panel.locator(`tr[data-customer-id="${firstId}"]`)).toHaveCount(0);
+  const merged = panel.locator(`tr[data-customer-id="${secondId}"]`);
+  await expect(merged).toHaveCount(1);
+  await expect(merged).toContainText(second);
+  await expect(merged.locator("td").nth(1)).toHaveText("2");
+
+  /* The map is the join: the source's quote still carries its own id. */
+  const stored = await page.evaluate(async (id) => {
+    const reply = await fetch("/api/state");
+    const { state } = await reply.json();
+    const quote = (state?.quotes || []).find((q) => q.customerId === id) || {};
+    return { aliases: state?.customerAliases || {}, customerId: String(quote.customerId || "") };
+  }, firstId);
+  expect(stored.customerId, "no stored quote was rewritten").toBe(firstId);
+  expect(stored.aliases[firstId], "the map joins the two ids").toBe(secondId);
+
+  await reloadShop(page);
+  await openCustomers(page);
+  await expect(
+    page
+      .locator("[data-customers-panel]")
+      .locator(`tr[data-customer-id="${secondId}"]`)
+      .locator("td")
+      .nth(1),
+  ).toHaveText("2", { timeout: 20_000 });
 });
 
 /* The one way out the duplicate guard can find is a quote that is already closed:
@@ -392,7 +511,8 @@ test("a closed name-only buyer is filed under a customer, and both quotes follow
    The buyer is read from the record the server is serving rather than named here,
    because the seed can be a copy of the live book. */
 test("a customer whose orders are all closed opens that locked quote", async ({ page }) => {
-  const group = closedGroup(await directoryGroups(page));
+  /* A filed customer: a by-name row is not a customer and has its own answer. */
+  const group = closedGroup(await directoryGroups(page), { filed: true });
   test.skip(!group, "this record has no buyer whose every quote is closed");
   const found = { buyer: group.name, quoteId: group.offeredId };
 
@@ -426,6 +546,44 @@ test("a customer whose orders are all closed opens that locked quote", async ({ 
   const card = page.locator("#quotationReactHost");
   await expect(card.locator("#qContactReact")).toBeDisabled();
   await expect(page.locator("#btnSaveQuote")).toHaveText("Duplicate quote");
+});
+
+/* A buyer whose quotes were never filed is a by-name row, not a customer. The
+   guard used to answer as if it were one: "that name already belongs to …" and
+   an offer to open its newest quote — which, for the buyer this record has, is
+   closed and locked. The right offer is the add the form was already making. */
+test("a buyer with only unfiled quotes is added as a customer, not sent to a quote", async ({ page }) => {
+  const group = closedGroup(await directoryGroups(page), { unfiled: true });
+  test.skip(!group, "this record has no unfiled buyer whose every quote is closed");
+  const buyer = group.name;
+
+  await openCustomers(page);
+  await page
+    .locator('[data-sidebar="sidebar"]')
+    .getByRole("button", { name: "Add Customer", exact: true })
+    .click();
+  const form = page.locator("[data-add-customer-panel]");
+  await expect(form).toBeVisible();
+  await form.locator("#addCustomerBuyer").fill(buyer);
+  await form.getByRole("button", { name: "Add customer and start a quote" }).click();
+
+  /* Named for what the row is, with no duplicate language and no quote offered. */
+  const notice = form.locator("[data-add-customer-unfiled]");
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText("but no customer");
+  await expect(notice).toContainText("by-name row");
+  await expect(form).not.toContainText("already belongs to");
+  await expect(form.getByRole("button", { name: /newest quote/ })).toHaveCount(0);
+  expect(new URL(page.url()).pathname, "nothing was started yet").toBe("/customers/new");
+
+  /* The offer adds the buyer: a minted id and an open quote, the only order a
+     shop can write against a buyer who is not a customer yet. */
+  await notice.getByRole("button", { name: `Add ${buyer} as a customer` }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-tab", "quotation");
+  await expect
+    .poll(() => page.evaluate(() => window.KM.quotation.current().customerId))
+    .toMatch(/^c-[0-9a-f]{8}$/);
+  await expect(page.locator("[data-customer-picked]")).toContainText(buyer);
 });
 
 test("a second Add Customer with a known number warns instead of minting", async ({ page }) => {

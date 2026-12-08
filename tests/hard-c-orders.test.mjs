@@ -64,3 +64,15 @@ test("ShopShell mounts OrdersPanel when orders section", async () => {
   assert.match(src, /ordersReact/);
   assert.match(src, /dataset\.ordersReact/);
 });
+
+test("both sortable tables are painted by one helper, not a copy each", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.match(html, /function syncSortHeaders\(selector, attr, mode, neutralKey\)/);
+  assert.match(
+    html,
+    /syncSortHeaders\("#custTable", "data-cust-sort", ui\.custSort \|\| "date-asc", ""\)/,
+    "the Orders list still marks its column through the shared painter",
+  );
+  assert.doesNotMatch(html, /function syncCustSortHeaders/, "no second copy of the painter is left behind");
+  assert.doesNotMatch(html, /function syncCustDirSortHeaders/, "nor the directory's");
+});

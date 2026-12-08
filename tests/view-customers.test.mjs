@@ -113,6 +113,92 @@ test("a filed buyer's closed orders sit under the customer's own row", () => {
   assert.equal(snap.rows[0].quoteCount, 2);
 });
 
+test("the directory sorts by what is owed and by when the customer last moved", () => {
+  const ui = createUi();
+  const money = (n) => [{ qty: 1, unitPrice: 700, productId: "", production: "" }];
+  const paid = (id, amount) => [{ id, amount, date: "2026-12-01" }];
+  const book = state([
+    quote("q-ana", "Ana", {
+      customerId: "c-00000001",
+      savedAt: "2026-12-01T09:00:00.000Z",
+      lines: money(700),
+      payments: paid("p1", 300),
+    }),
+    quote("q-bea", "Bea", {
+      customerId: "c-00000002",
+      savedAt: "2026-12-03T09:00:00.000Z",
+      lines: money(700),
+      payments: paid("p2", 100),
+    }),
+    /* Settled: a real zero, so it sorts where zero belongs. */
+    quote("q-cleo", "Cleo", {
+      customerId: "c-00000003",
+      savedAt: "2026-12-02T09:00:00.000Z",
+      lines: money(700),
+      payments: paid("p3", 700),
+    }),
+    /* Ties Ana's balance, and has never been saved, so it is the row with no
+       date at all. */
+    quote("q-dee", "Dee", {
+      customerId: "c-00000004",
+      lines: money(700),
+      payments: paid("p4", 300),
+    }),
+  ]);
+  const names = () => customersView(book, ui).rows.map((row) => row.name);
+
+  /* Until a column is chosen the grouping's name order stands. */
+  assert.deepEqual(names(), ["Ana", "Bea", "Cleo", "Dee"]);
+  assert.deepEqual(customersView(book, ui).sort, { key: "", dir: "" });
+  assert.deepEqual(
+    customersView(book, ui).rows.map((row) => row.owedCents),
+    [40000, 60000, 0, 40000],
+    "the sort keys are cents and a save stamp, not the labels",
+  );
+
+  ui.custDirSort = "balance-desc";
+  assert.deepEqual(names(), ["Bea", "Ana", "Dee", "Cleo"], "biggest debt first, ties by name");
+  assert.deepEqual(customersView(book, ui).sort, { key: "balance", dir: "desc" });
+
+  ui.custDirSort = "balance-asc";
+  assert.deepEqual(names(), ["Cleo", "Ana", "Dee", "Bea"]);
+
+  ui.custDirSort = "activity-desc";
+  assert.deepEqual(names(), ["Bea", "Cleo", "Ana", "Dee"], "newest save first, the never-saved row last");
+
+  ui.custDirSort = "activity-asc";
+  assert.deepEqual(names(), ["Ana", "Cleo", "Bea", "Dee"], "oldest first, and the row with no date still last");
+
+  /* A column the view does not know is name order, not a crash and not silence. */
+  ui.custDirSort = "value-desc";
+  assert.deepEqual(names(), ["Ana", "Bea", "Cleo", "Dee"]);
+  assert.deepEqual(customersView(book, ui).sort, { key: "", dir: "" });
+
+  /* Search narrows first; the chosen order still applies to what is left. */
+  ui.custDirSort = "balance-desc";
+  ui.custDirSearch = "be";
+  assert.deepEqual(names(), ["Bea"]);
+});
+
+test("a row names the joins it holds, so one can be undone", () => {
+  const closed = quote("q-closed", "Juan Cruz", {
+    orderStatus: "Quote Sent",
+    payStatus: "Fully Paid",
+    deliveryStatus: "Delivered",
+  });
+  const book = state([closed, quote("q-open", "Juan", { customerId: "c-55555555" })]);
+  const filed = { ...book, customerAliases: { "name:juan cruz": "c-55555555" } };
+  const row = customersView(filed, createUi()).rows[0];
+  assert.deepEqual(row.joins, [
+    { key: "name:juan cruz", kind: "name", name: "Juan Cruz", quotes: 1 },
+  ]);
+
+  /* A row that absorbed nothing carries an empty list, not a missing one: the
+     panel renders it without a guard of its own. */
+  const plain = customersView(book, createUi()).rows.find((r) => r.customerId);
+  assert.deepEqual(plain.joins, []);
+});
+
 test("a blank buyer still gets its own row rather than merging", () => {
   const ui = createUi();
   const snap = customersView(state([{ ...quote("q-blank", ""), buyer: "" }]), ui);
@@ -123,17 +209,34 @@ test("a blank buyer still gets its own row rather than merging", () => {
 test("customer search reads the name, the number and a handle, and explains a miss", () => {
   const ui = createUi();
   const book = state([
-    quote("q-ada", "Ada Lovelace", { contact: "09171234567" }),
-    quote("q-lance", "Lance", { socials: [{ platform: "Instagram", handle: "lance.makes" }] }),
+    quote("q-ada", "Ada Lovelace", { contact: "09171234567", number: "KM00456" }),
+    quote("q-lance", "Lance", {
+      socials: [{ platform: "Instagram", handle: "lance.makes" }],
+      /* A number in the older stored spelling: the shop searches the number it
+         reads on the paper, not the one the record happens to hold. */
+      number: "77",
+    }),
   ]);
 
   ui.custDirSearch = "ADA";
+  assert.deepEqual(customersView(book, ui).rows.map((r) => r.name), ["Ada Lovelace"]);
+
+  /* The term is trimmed and folded by the one rule the picker uses too, not by
+     the view: spaces around it and a mixed case still find the row. */
+  ui.custDirSearch = "  Ada  ";
   assert.deepEqual(customersView(book, ui).rows.map((r) => r.name), ["Ada Lovelace"]);
 
   ui.custDirSearch = "0917";
   assert.deepEqual(customersView(book, ui).rows.map((r) => r.name), ["Ada Lovelace"]);
 
   ui.custDirSearch = "lance.makes";
+  assert.deepEqual(customersView(book, ui).rows.map((r) => r.name), ["Lance"]);
+
+  /* A quote number is the reference the shop quotes to a buyer, so it finds the
+     customer it belongs to — stored as it is, or in the migrated spelling. */
+  ui.custDirSearch = "KM00456";
+  assert.deepEqual(customersView(book, ui).rows.map((r) => r.name), ["Ada Lovelace"]);
+  ui.custDirSearch = "km00077";
   assert.deepEqual(customersView(book, ui).rows.map((r) => r.name), ["Lance"]);
 
   ui.custDirSearch = "nobody";
@@ -144,6 +247,10 @@ test("customer search reads the name, the number and a handle, and explains a mi
   /* The directory's search is its own: the Orders quote list keeps `custSearch`. */
   assert.equal(miss.search, "nobody");
   assert.equal(ui.custSearch, "");
+
+  /* Spaces alone are no search at all, so the whole directory shows. */
+  ui.custDirSearch = "   ";
+  assert.equal(customersView(book, ui).rows.length, 2);
 });
 
 test("an empty book has no customers to show", () => {

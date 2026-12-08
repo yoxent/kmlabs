@@ -100,6 +100,7 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async (t)
   await access(join(built, "public/domain-status.mjs"));
   await access(join(built, "public/domain-line-fields.mjs"));
   await access(join(built, "public/domain-inventory.mjs"));
+  await access(join(built, "public/customer-search.mjs"));
   await access(join(built, "public/sync.mjs"));
   await access(join(built, "public/view-rate-slots.mjs"));
   await access(join(built, "public/view-orders.mjs"));
@@ -151,13 +152,16 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async (t)
     join(built, "public/domain-inventory.mjs"),
     "utf8",
   );
-const publicSync = await readFile(join(built, "public/sync.mjs"), "utf8");
+  const publicSync = await readFile(join(built, "public/sync.mjs"), "utf8");
+  const publicCustomerSearch = await readFile(join(built, "public/customer-search.mjs"), "utf8");
+  const customerSearchSrc = await readFile(join(root, "lib/customer-search.mjs"), "utf8");
   const publicViewRateSlots = await readFile(join(built, "public/view-rate-slots.mjs"), "utf8");
   assert.equal(publicModel, modelSrc);
   assert.equal(publicDom, domSrc);
   assert.equal(publicSectionPath, sectionPathSrc);
   assert.equal(publicDomainQuoteLines, domainQuoteLinesSrc);
   assert.equal(publicDomainProducts, domainProductsSrc);
+  assert.equal(publicCustomerSearch, customerSearchSrc, "the served term rule is the source, copied");
   assert.match(publicPresentation, /from\s+["']\.\/shop-model\.mjs\?v=[a-f0-9]+["']/);
   assert.doesNotMatch(publicPresentation, /from\s+["']\.\/shop-model\.mjs["']/);
   assert.match(publicDomainSchedule, /from\s+["']\.\/shop-model\.mjs\?v=[a-f0-9]+["']/);
@@ -204,6 +208,7 @@ const publicSync = await readFile(join(built, "public/sync.mjs"), "utf8");
   assert.match(client, /from\s+["']\/domain-status\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/domain-line-fields\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/domain-inventory\.mjs\?v=[a-f0-9]+["']/);
+  assert.match(client, /from\s+["']\/customer-search\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/sync\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/view-rate-slots\.mjs\?v=[a-f0-9]+["']/);
   assert.match(client, /from\s+["']\/view-quotation\.mjs\?v=[a-f0-9]+["']/);
@@ -383,6 +388,10 @@ const publicSync = await readFile(join(built, "public/sync.mjs"), "utf8");
   assert.match(publicViewCustomers, /from\s+["']\.\/shop-model\.mjs\?v=[a-f0-9]+["']/);
   assert.match(publicViewCustomers, /from\s+["']\.\/dom\.mjs\?v=[a-f0-9]+["']/);
   assert.doesNotMatch(publicViewCustomers, /from\s+["']\.\/shop-model\.mjs["']/);
+  /* The directory imports the term rule the picker uses, so the view's copy of
+     that import must be cache-busted like every other sibling. */
+  assert.match(publicViewCustomers, /from\s+["']\.\/customer-search\.mjs\?v=[a-f0-9]+["']/);
+  assert.doesNotMatch(publicViewCustomers, /from\s+["']\.\/customer-search\.mjs["']/);
   const syncImportNames = parseImportBindingNames(
     importBlockForPublicModule(client, "sync.mjs"),
   );
@@ -475,6 +484,7 @@ test("generated public modules are gitignored", async () => {
   assert.match(gi, /\/public\/domain-status\.mjs/);
   assert.match(gi, /\/public\/domain-line-fields\.mjs/);
   assert.match(gi, /\/public\/domain-inventory\.mjs/);
+  assert.match(gi, /\/public\/customer-search\.mjs/);
   assert.match(gi, /\/public\/sync\.mjs/);
   assert.match(gi, /\/public\/view-inventory\.mjs/);
   assert.match(gi, /\/public\/view-customers\.mjs/);

@@ -6,12 +6,17 @@ export type CustomerViewId = "all" | "new";
 /** Add Customer's duplicate guard: the customer the typed fields already name. */
 export type CustomerMatch = {
   key: string;
+  /**
+   * Empty when this is a by-name row the shop never filed: the form then offers
+   * to add the buyer as a customer, never to open one of that row's quotes.
+   */
   customerId: string;
   name: string;
   quoteCount: number;
   matchedBy: "contact" | "name";
   /** That customer's newest quote — what the form offers to open instead. */
   quoteId: string;
+
 };
 export type CustomerWriteResult =
   | { ok: true; duplicate?: CustomerMatch }
@@ -42,6 +47,9 @@ export type KmlabsShopBridge = {
   subscribeView: (sectionId: string, listener: (snap: unknown) => void) => () => void;
   customers: {
     setSearch: (text: string) => void;
+    /** The directory column the shop pressed: `name`, `balance` or `activity`.
+     *  The blob owns the toggle, so neither table decides what a second press does. */
+    sortBy: (key: string) => void;
     /** Open that buyer's quotes: switches to Orders with the row filter on. */
     showCustomer: (key: string) => void;
     /** Open the Add Customer submenu. */
@@ -61,6 +69,13 @@ export type KmlabsShopBridge = {
      * no stored quote rewritten (a completed order cannot take an id).
      */
     file: (key: string, id: string) => CustomerWriteResult;
+    /** Undo one join: the row comes back, no stored quote is rewritten. */
+    unfile: (key: string) => CustomerWriteResult;
+    /**
+     * Merge one filed customer into another: every quote of `from` groups under
+     * `to` through the alias map, and `to` keeps its name.
+     */
+    merge: (from: string, to: string) => CustomerWriteResult;
     /** Rename one customer: the id and its quotes stay, only the name changes. */
     rename: (id: string, name: string) => CustomerWriteResult;
   };

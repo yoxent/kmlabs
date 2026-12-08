@@ -124,28 +124,61 @@ export function AddCustomerPanel() {
         </p>
 
         {match ? (
-          <div
-            className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm"
-            role="status"
-            data-add-customer-match={match.customerId || match.key}
-          >
-            <p className="m-0 font-medium">
-              {match.matchedBy === "contact" ? "That number" : "That name"} already belongs to{" "}
-              {match.name} ({match.quoteCount === 1 ? "1 quote" : `${match.quoteCount} quotes`}).
-            </p>
-            <p className="mt-1 text-muted-foreground">
-              Adding this customer would split their history in two. Open the quote they already
-              have and write this order against the customer you know.
-            </p>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <Button type="button" onClick={openExisting} disabled={!match.quoteId}>
-                Open {match.name}&apos;s newest quote
-              </Button>
-              <Button type="button" variant="ghost" onClick={addAnyway}>
-                Add anyway
-              </Button>
+          match.customerId ? (
+            /* A filed customer already answers these fields: writing the order
+               against it is one press, and a second id would split the history. */
+            <div
+              className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm"
+              role="status"
+              data-add-customer-match={match.customerId}
+            >
+              <p className="m-0 font-medium">
+                {match.matchedBy === "contact" ? "That number" : "That name"} already belongs to{" "}
+                {match.name} ({match.quoteCount === 1 ? "1 quote" : `${match.quoteCount} quotes`}).
+              </p>
+              <p className="mt-1 text-muted-foreground">
+                Adding this customer would split their history in two. Open the quote they already
+                have and write this order against the customer you know.
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Button type="button" onClick={openExisting} disabled={!match.quoteId}>
+                  Open {match.name}&apos;s newest quote
+                </Button>
+                <Button type="button" variant="ghost" onClick={addAnyway}>
+                  Add anyway
+                </Button>
+              </div>
             </div>
-          </div>
+          ) : (
+            /* A by-name row is a spelling, not a customer: there is no duplicate
+               to warn about and no quote to send the shop to (it may be closed),
+               so the offer is the write the form was already making. */
+            <div
+              className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm"
+              role="status"
+              data-add-customer-match={match.key}
+              data-add-customer-unfiled={match.key}
+            >
+              <p className="m-0 font-medium">
+                {match.name} has{" "}
+                {match.quoteCount === 1 ? "1 quote" : `${match.quoteCount} quotes`} but no customer
+                yet.
+              </p>
+              <p className="mt-1 text-muted-foreground">
+                That is a by-name row in All Customers, not a customer — adding them splits
+                nothing. Add them as a customer and save this quote, then File that row under
+                them in All Customers.
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Button type="button" onClick={addAnyway}>
+                  Add {match.name} as a customer
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => setMatch(null)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )
         ) : null}
 
         {message ? (

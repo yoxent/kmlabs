@@ -10,6 +10,7 @@ import {
   defaultCustSortDir,
   compareCustomers,
   compareProduction,
+  nextCustomerSort,
   ORDER_STATUSES,
   PAY_STATUSES,
   DELIVERY_STATUSES,
@@ -28,6 +29,7 @@ test("createUi returns the shop presentation defaults", () => {
   assert.equal(ui.custShowCompleted, false);
   assert.equal(ui.custDpMonthKey, "");
   assert.equal(ui.custDirSearch, "");
+  assert.equal(ui.custDirSort, "", "the directory opens in the grouping's name order");
   assert.equal(ui.custKey, "");
   assert.equal(ui.prodView, "waiting");
   assert.equal(ui.prodGroup, "owner");
@@ -214,4 +216,11 @@ test("status list exports match the shop labels", () => {
   assert.deepEqual(ORDER_STATUSES, ["Pending", "Quote Sent"]);
   assert.deepEqual(PAY_STATUSES, ["Pending", "DP paid", "Fully Paid"]);
   assert.deepEqual(DELIVERY_STATUSES, ["Pending", "Booking", "In transit", "Delivered"]);
+});
+test("a pressed directory column opens on its first answer and then turns around", () => {
+  assert.equal(nextCustomerSort("", "balance"), "balance-desc", "a new column opens on its answer");
+  assert.equal(nextCustomerSort("balance-desc", "balance"), "balance-asc");
+  assert.equal(nextCustomerSort("balance-asc", "balance"), "balance-desc");
+  assert.equal(nextCustomerSort("balance-asc", "activity"), "activity-desc", "another column starts on its own answer");
+  assert.equal(nextCustomerSort("activity-desc", ""), "", "no column is the grouping's name order");
 });

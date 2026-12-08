@@ -300,6 +300,7 @@ test("the buyer picker and the directory answer one search with one rule", () =>
         contact: "0917 111",
         address: "1 Lance St",
         socials: [{ platform: "Instagram", handle: "lance.makes" }],
+        number: "KM00011",
       }),
       /* The same customer's older quote carries the number it used before. The
          directory has always searched every number a customer has had; a rule
@@ -312,6 +313,8 @@ test("the buyer picker and the directory answer one search with one rule", () =>
         contact: "0916 222",
         address: "",
         socials: [],
+        /* An older quote's number is still a number this customer answers to. */
+        number: "KM00012",
       }),
       /* Blank details on purpose: the shared fixture carries a number, an
          address and a handle, and a row that holds them would match a search
@@ -324,6 +327,7 @@ test("the buyer picker and the directory answer one search with one rule", () =>
         contact: "",
         address: "",
         socials: [],
+        number: "KM00022",
       }),
     ],
     rateSets: [],
@@ -348,6 +352,9 @@ test("the buyer picker and the directory answer one search with one rule", () =>
     "Instagram lance.makes",
     "instagram",
     "c-00000002",
+    "km00011",
+    "km00012",
+    "KM00022",
     "zzz",
   ]) {
     assert.deepEqual(pickKeys(term), rowKeys(term), `"${term}" finds one set of customers`);
@@ -357,6 +364,8 @@ test("the buyer picker and the directory answer one search with one rule", () =>
   assert.deepEqual(pickKeys("0916 222"), ["c-00000001"]);
   assert.deepEqual(pickKeys("Instagram lance.makes"), ["c-00000001"]);
   assert.deepEqual(pickKeys("c-00000002"), ["c-00000002"]);
+  assert.deepEqual(pickKeys("km00022"), ["c-00000002"], "a quote number finds its customer");
+  assert.deepEqual(pickKeys("KM00012"), ["c-00000001"], "an older quote's number finds it too");
   assert.deepEqual(pickKeys("zzz"), []);
   /* The list opens as the whole directory: no term hides nothing. */
   assert.equal(filterCustomerPicks(picks, "   ").length, picks.length);

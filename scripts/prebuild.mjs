@@ -137,6 +137,7 @@ export const PREBUILD_MODULES = [
   "lib/sync.mjs",
   "lib/view-rate-slots.mjs",
   "lib/view-orders.mjs",
+  "lib/customer-search.mjs",
   "lib/view-customers.mjs",
   "lib/view-production.mjs",
   "lib/view-materials.mjs",
@@ -219,6 +220,7 @@ const domainInventorySource = await readFile("lib/domain-inventory.mjs", "utf8")
 const syncSource = await readFile("lib/sync.mjs", "utf8");
 const viewRateSlotsSource = await readFile("lib/view-rate-slots.mjs", "utf8");
 const viewOrdersSource = await readFile("lib/view-orders.mjs", "utf8");
+const customerSearchSource = await readFile("lib/customer-search.mjs", "utf8");
 const viewCustomersSource = await readFile("lib/view-customers.mjs", "utf8");
 const viewProductionSource = await readFile("lib/view-production.mjs", "utf8");
 const viewMaterialsSource = await readFile("lib/view-materials.mjs", "utf8");
@@ -279,6 +281,10 @@ const domainInventoryHash = createHash("sha256")
 const syncHash = createHash("sha256").update(syncSource).digest("hex").slice(0, 12);
 const viewRateSlotsHash = createHash("sha256").update(viewRateSlotsSource).digest("hex").slice(0, 12);
 const viewOrdersHash = createHash("sha256").update(viewOrdersSource).digest("hex").slice(0, 12);
+const customerSearchHash = createHash("sha256")
+  .update(customerSearchSource)
+  .digest("hex")
+  .slice(0, 12);
 const viewCustomersHash = createHash("sha256").update(viewCustomersSource).digest("hex").slice(0, 12);
 const viewProductionHash = createHash("sha256").update(viewProductionSource).digest("hex").slice(0, 12);
 const viewMaterialsHash = createHash("sha256").update(viewMaterialsSource).digest("hex").slice(0, 12);
@@ -305,6 +311,11 @@ const imports =
     exportNames(viewProductBreakdownSource),
   ) +
   moduleImportBlock("/status-tone.mjs", statusToneHash, exportNames(statusToneSource)) +
+  moduleImportBlock(
+    "/customer-search.mjs",
+    customerSearchHash,
+    exportNames(customerSearchSource),
+  ) +
   moduleImportBlock("/section-path.mjs", sectionPathHash, exportNames(sectionPathSource)) +
   moduleImportBlock(
     "/calculator-access.mjs",
@@ -458,6 +469,10 @@ await writeAtomic(
 );
 /* No shop-model import: catalog list mutators are self-contained. */
 await writeAtomic("public/domain-products.mjs", domainProductsSource);
+/* No shop-model import either: the term rule is self-contained, and it is served
+   because the directory's view imports it — the Buyer card's picker is the other
+   reader, and one rule for both screens is the point. */
+await writeAtomic("public/customer-search.mjs", customerSearchSource);
 await writeAtomic(
   "public/domain-status.mjs",
   rewriteShopModelImport(domainStatusSource, "domain-status.mjs"),
@@ -546,7 +561,17 @@ const viewCustomersPublic = rewriteShopModelImport(viewCustomersSource, "view-cu
     `from ${
       JSON.stringify("./dom.mjs?v=" + domHash)
     }`,
+  )
+  .replace(
+    /from\s+["']\.\/customer-search\.mjs["']/,
+    `from ${
+      JSON.stringify("./customer-search.mjs?v=" + customerSearchHash)
+    }`,
   );
+if (!viewCustomersPublic.includes("customer-search.mjs?v=")) {
+  console.error("prebuild: view-customers.mjs must import ./customer-search.mjs");
+  process.exit(1);
+}
 if (!viewCustomersPublic.includes("shop-model.mjs?v=")) {
   console.error("prebuild: view-customers.mjs must import ./shop-model.mjs");
   process.exit(1);

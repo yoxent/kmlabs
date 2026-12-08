@@ -8,6 +8,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "cn";
 
+/** A row this customer's directory row absorbed: a filed buyer, or a merge. */
+type Join = {
+  key: string;
+  /** The name its own row would wear. */
+  name: string;
+  kind: "name" | "customer";
+  quotes: number;
+};
+
 type CustomerRow = {
   key: string;
   customerId: string;
@@ -23,14 +32,22 @@ type CustomerRow = {
   contactLabel: string;
   addressLabel: string;
   social: SocialRow[];
+  /** What was joined into this row, so one join can be named and undone. */
+  joins: Join[];
 };
 
 export type CustomersSnapshot = {
   search: string;
+  /** The order the rows are already in; absent on a snapshot from an older blob. */
+  sort?: { key: string; dir: string };
   count: number;
   empty: { kind: "none" } | { kind: "no-match"; search: string } | null;
   rows: CustomerRow[];
 };
+
+function quoteWord(n: number) {
+  return n === 1 ? "1 quote" : `${n} quotes`;
+}
 
 function useCustomersSnapshot(): CustomersSnapshot | null {
   const [snap, setSnap] = React.useState<CustomersSnapshot | null>(null);
@@ -85,19 +102,326 @@ function CustomersEmptyState({
 }
 
 /**
+ * One row's controls: rename a customer, file a "by name" row under a customer,
+ * undo a join, or merge a filed customer into another. Each opens one inline
+ * editor at a time and writes nothing until its button is pressed. File, Unfile
+ * and Merge all wait for a target to be chosen — preselecting one would make the
+ * first filed customer the silent destination of a press — and each names the
+ * join it is about to make before the button will do it.
+ */
+function CustomerRowControls({
+  row,
+  filed,
+  onError,
+}: {
+  row: CustomerRow;
+  filed: CustomerRow[];
+  onError: (message: string) => void;
+}) {
+  const customers = getKmlabsShop()?.customers;
+  const [mode, setMode] = React.useState<"" | "rename" | "file" | "unfile" | "merge">("");
+  const [draft, setDraft] = React.useState("");
+  const [target, setTarget] = React.useState("");
+
+  const start = (next: "rename" | "file" | "unfile" | "merge") => {
+    setMode(next);
+    setDraft(next === "rename" ? row.name : "");
+    setTarget("");
+    onError("");
+  };
+  const close = () => {
+    setMode("");
+    setTarget("");
+    onError("");
+  };
+  const stop = (ev: React.MouseEvent) => ev.stopPropagation();
+  const refused = (
+    result: { ok: boolean; message?: string } | undefined,
+    fallback: string,
+  ) => {
+    if (result && result.ok === false) {
+      onError(result.message || fallback);
+      return true;
+    }
+    return false;
+  };
+
+  const saveRename = () => {
+    const name = draft.trim();
+    if (!name) {
+      onError("A customer needs a name.");
+      return;
+    }
+    if (refused(customers?.rename(row.customerId, name), "That name was not saved.")) return;
+    close();
+  };
+  const saveFile = () => {
+    if (!target) {
+      onError("Choose the customer to file this buyer under.");
+      return;
+    }
+    if (refused(customers?.file(row.key, target), "That buyer was not filed.")) return;
+    close();
+  };
+  /* Two controls a hot-reloaded panel can have before the blob that serves the
+     page does; say so rather than closing as if the write had landed. */
+  const saveUnfile = () => {
+    if (!target) {
+      onError("Choose the join to undo.");
+      return;
+    }
+    if (!customers?.unfile) {
+      onError("Reload the page before undoing a join.");
+      return;
+    }
+    if (refused(customers.unfile(target), "That join was not undone.")) return;
+    close();
+  };
+  const saveMerge = () => {
+    if (!target) {
+      onError("Choose the customer to merge into.");
+      return;
+    }
+    if (!customers?.merge) {
+      onError("Reload the page before merging customers.");
+      return;
+    }
+    if (refused(customers.merge(row.customerId, target), "Those customers were not merged.")) return;
+    close();
+  };
+
+  const targetRow = filed.find((option) => option.customerId === target) || null;
+  const join = (row.joins || []).find((option) => option.key === target) || null;
+  /* A customer cannot merge into itself, so the select holds the others. */
+  const others = filed.filter((option) => option.customerId !== row.customerId);
+
+  if (mode === "rename") {
+    return (
+      <span className="inline-flex items-center gap-1" onClick={stop}>
+        <Input
+          className="h-8 w-36"
+          aria-label={`New name for ${row.name}`}
+          value={draft}
+          autoFocus
+          onChange={(e) => {
+            setDraft(e.target.value);
+            onError("");
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              saveRename();
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              close();
+            }
+          }}
+        />
+        <Button type="button" size="sm" onClick={saveRename}>
+          Save
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={close}>
+          Cancel
+        </Button>
+      </span>
+    );
+  }
+
+  if (mode === "file") {
+    return (
+      <span className="inline-flex flex-wrap items-center justify-end gap-1" onClick={stop}>
+        <select
+          className="h-8 max-w-[9rem] rounded-md border border-input bg-background px-2 text-sm"
+          aria-label={`File ${row.name} under`}
+          value={target}
+          onChange={(e) => {
+            setTarget(e.target.value);
+            onError("");
+          }}
+        >
+          <option value="">Choose customer</option>
+          {filed.map((option) => (
+            <option key={option.customerId} value={option.customerId}>
+              {option.name}
+            </option>
+          ))}
+        </select>
+        <Button type="button" size="sm" onClick={saveFile} disabled={!target}>
+          File
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={close}>
+          Cancel
+        </Button>
+        {targetRow ? (
+          <span
+            className="basis-full text-right text-[11px] text-muted-foreground"
+            data-customer-file-note={row.key}
+          >
+            {`${row.name}'s ${quoteWord(row.quoteCount)} join ${targetRow.name}. No quote is rewritten — Unfile on that row undoes it.`}
+          </span>
+        ) : null}
+      </span>
+    );
+  }
+
+  if (mode === "unfile") {
+    return (
+      <span className="inline-flex flex-wrap items-center justify-end gap-1" onClick={stop}>
+        <select
+          className="h-8 max-w-[11rem] rounded-md border border-input bg-background px-2 text-sm"
+          aria-label={`Undo a join on ${row.name}`}
+          value={target}
+          onChange={(e) => {
+            setTarget(e.target.value);
+            onError("");
+          }}
+        >
+          <option value="">Choose the join</option>
+          {(row.joins || []).map((option) => (
+            <option key={option.key} value={option.key}>
+              {option.kind === "customer"
+                ? `${option.name} (customer)`
+                : `${option.name} (by name)`}
+            </option>
+          ))}
+        </select>
+        <Button type="button" size="sm" onClick={saveUnfile} disabled={!target}>
+          Unfile
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={close}>
+          Cancel
+        </Button>
+        {join ? (
+          <span
+            className="basis-full text-right text-[11px] text-muted-foreground"
+            data-customer-unfile-note={row.customerId}
+          >
+            {join.kind === "customer"
+              ? `${join.name} comes back as its own customer with ${quoteWord(join.quotes)}. Buyers filed under it stay with ${row.name}.`
+              : `${join.name}'s ${quoteWord(join.quotes)} go back to a by-name row of their own. No quote is rewritten.`}
+          </span>
+        ) : null}
+      </span>
+    );
+  }
+
+  if (mode === "merge") {
+    const mergedCount = row.quoteCount + (targetRow?.quoteCount || 0);
+    return (
+      <span className="inline-flex flex-wrap items-center justify-end gap-1" onClick={stop}>
+        <select
+          className="h-8 max-w-[9rem] rounded-md border border-input bg-background px-2 text-sm"
+          aria-label={`Merge ${row.name} into`}
+          value={target}
+          onChange={(e) => {
+            setTarget(e.target.value);
+            onError("");
+          }}
+        >
+          <option value="">Choose customer</option>
+          {others.map((option) => (
+            <option key={option.customerId} value={option.customerId}>
+              {option.name}
+            </option>
+          ))}
+        </select>
+        <Button type="button" size="sm" onClick={saveMerge} disabled={!target}>
+          Merge
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={close}>
+          Cancel
+        </Button>
+        {targetRow ? (
+          <span
+            className="basis-full text-right text-[11px] text-muted-foreground"
+            data-customer-merge-note={row.customerId}
+          >
+            {`${row.name}'s ${quoteWord(row.quoteCount)} join ${targetRow.name}, which then holds ${quoteWord(mergedCount)}. ${targetRow.name} keeps its name; Unfile on that row brings ${row.name} back.`}
+          </span>
+        ) : null}
+      </span>
+    );
+  }
+
+  return (
+    <span className="inline-flex items-center gap-1">
+      {row.customerId ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          data-customer-rename={row.customerId}
+          onClick={(e) => {
+            stop(e);
+            start("rename");
+          }}
+        >
+          Rename
+        </Button>
+      ) : null}
+      {row.customerId && others.length ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          data-customer-merge={row.customerId}
+          title="Merge this customer into another: its quotes join that customer"
+          onClick={(e) => {
+            stop(e);
+            start("merge");
+          }}
+        >
+          Merge
+        </Button>
+      ) : null}
+      {row.customerId && (row.joins || []).length ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          data-customer-unfile={row.customerId}
+          title="Undo a join this customer holds"
+          onClick={(e) => {
+            stop(e);
+            start("unfile");
+          }}
+        >
+          Unfile
+        </Button>
+      ) : null}
+      {row.customerId ? null : (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          data-customer-file={row.key}
+          disabled={!filed.length}
+          title={
+            filed.length
+              ? "File this buyer under a customer that already exists"
+              : "Add a customer first — there is none to file this buyer under."
+          }
+          onClick={(e) => {
+            stop(e);
+            start("file");
+          }}
+        >
+          File
+        </Button>
+      )}
+    </span>
+  );
+}
+
+/**
  * Presentational All Customers section. The directory is a read of the quotes
  * through `customerGroups`, so a customer exists once a quote is saved for it;
  * the snapshot and every intent come from the shop bridge.
  */
 export function CustomersPanel() {
   const snap = useCustomersSnapshot();
-  /* The row being renamed, its draft name, and why the last one was refused. */
-  const [editing, setEditing] = React.useState("");
-  const [draft, setDraft] = React.useState("");
+  /* Why the last row action was refused; each control reports into this line. */
   const [error, setError] = React.useState("");
-  /* The name-only row being filed, and the customer it is being filed under. */
-  const [filing, setFiling] = React.useState("");
-  const [target, setTarget] = React.useState("");
 
   if (!snap) return null;
 
@@ -108,50 +432,15 @@ export function CustomersPanel() {
   /* A filed row is what a name-only row can be joined to. */
   const filed = rows.filter((row) => row.customerId);
 
-  /* A rename keeps the id, so no quote moves: the store is one map entry plus the
-     buyer name on that customer's open quotes, which is why a completed order
-     keeps the name it was closed with. */
-  const startRename = (row: CustomerRow) => {
-    setEditing(row.key);
-    setDraft(row.name);
-    setError("");
-  };
-  /* A "by name" row is a spelling, not a customer, and filing joins it to a
-     customer that already exists without rewriting a single quote: a completed
-     order cannot take an id, so the store is a map entry the grouping reads. */
-  const startFile = (row: CustomerRow) => {
-    setFiling(row.key);
-    setTarget(filed[0]?.customerId || "");
-    setError("");
-  };
-  const saveFile = (row: CustomerRow) => {
-    if (!target) {
-      setError("Pick the customer to file this buyer under.");
-      return;
-    }
-    const result = customers?.file(row.key, target);
-    if (result && result.ok === false) {
-      setError(result.message || "That buyer was not filed.");
-      return;
-    }
-    setFiling("");
-    setTarget("");
-    setError("");
-  };
-
-  const saveRename = (row: CustomerRow) => {
-    const name = draft.trim();
-    if (!name) {
-      setError("A customer needs a name.");
-      return;
-    }
-    const result = customers?.rename(row.customerId, name);
-    if (result && result.ok === false) {
-      setError(result.message || "That name was not saved.");
-      return;
-    }
-    setEditing("");
-    setError("");
+  /* The directory's order, as the snapshot reports it. The press is the blob's
+     (`customers.sortBy`), where `nextCustomerSort` owns what a second press
+     does — so this panel and the no-peel table cannot disagree about it. */
+  const sort = snap.sort || { key: "", dir: "" };
+  const ariaFor = (key: "name" | "balance" | "activity") => {
+    const active = key === "name" ? !sort.key : sort.key === key;
+    if (!active) return "none" as const;
+    const dir = key === "name" ? "asc" : sort.dir;
+    return dir === "asc" ? ("ascending" as const) : ("descending" as const);
   };
 
   return (
@@ -187,12 +476,60 @@ export function CustomersPanel() {
             <table className="w-full min-w-[40rem] border-collapse text-sm [&_th]:px-2.5 [&_td]:px-2.5">
               <thead>
                 <tr className="border-b border-border bg-muted/40 text-left text-xs font-semibold text-muted-foreground">
-                  <th className="py-2">Customer</th>
+                  <th className="py-2" aria-sort={ariaFor("name")}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-auto px-0 text-xs font-semibold"
+                      aria-label="Sort by customer name"
+                      onClick={() => customers?.sortBy("name")}
+                    >
+                      Customer
+                      {!sort.key ? (
+                        <span aria-hidden className="ml-1">
+                          ↑
+                        </span>
+                      ) : null}
+                    </Button>
+                  </th>
                   <th className="py-2 text-right">Quotes</th>
                   <th className="py-2 text-right">Value</th>
-                  <th className="py-2 text-right">Balance</th>
+                  <th className="py-2 text-right" aria-sort={ariaFor("balance")}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-auto px-0 text-xs font-semibold"
+                      aria-label="Sort by balance"
+                      onClick={() => customers?.sortBy("balance")}
+                    >
+                      Balance
+                      {sort.key === "balance" ? (
+                        <span aria-hidden className="ml-1">
+                          {sort.dir === "asc" ? "↑" : "↓"}
+                        </span>
+                      ) : null}
+                    </Button>
+                  </th>
                   <th className="hidden py-2 md:table-cell">Last quote</th>
-                  <th className="hidden py-2 md:table-cell">Last activity</th>
+                  <th className="hidden py-2 md:table-cell" aria-sort={ariaFor("activity")}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-auto px-0 text-xs font-semibold"
+                      aria-label="Sort by last activity"
+                      onClick={() => customers?.sortBy("activity")}
+                    >
+                      Last activity
+                      {sort.key === "activity" ? (
+                        <span aria-hidden className="ml-1">
+                          {sort.dir === "asc" ? "↑" : "↓"}
+                        </span>
+                      ) : null}
+                    </Button>
+                  </th>
                   <th className="hidden py-2 lg:table-cell">Contact</th>
                   <th
                     className="hidden w-px whitespace-nowrap py-2 text-center lg:table-cell"
@@ -202,7 +539,7 @@ export function CustomersPanel() {
                   </th>
                   <th className="hidden py-2 xl:table-cell">Address</th>
                   <th className="w-px py-2 text-right">
-                    <span className="sr-only">Rename</span>
+                    <span className="sr-only">Row actions</span>
                   </th>
                 </tr>
               </thead>
@@ -261,115 +598,7 @@ export function CustomersPanel() {
                     </td>
                     <td className="hidden py-2 xl:table-cell">{row.addressLabel}</td>
                     <td className="py-2 text-right whitespace-nowrap">
-                      {/* Only a filed row has an id to rename against; a "by name"
-                          row is a spelling, not a customer yet. */}
-                      {row.customerId ? (
-                        editing === row.key ? (
-                          <span
-                            className="inline-flex items-center gap-1"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <Input
-                              className="h-8 w-36"
-                              aria-label={`New name for ${row.name}`}
-                              value={draft}
-                              autoFocus
-                              onChange={(e) => {
-                                setDraft(e.target.value);
-                                setError("");
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") {
-                                  e.preventDefault();
-                                  saveRename(row);
-                                } else if (e.key === "Escape") {
-                                  e.preventDefault();
-                                  setEditing("");
-                                  setError("");
-                                }
-                              }}
-                            />
-                            <Button type="button" size="sm" onClick={() => saveRename(row)}>
-                              Save
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => {
-                                setEditing("");
-                                setError("");
-                              }}
-                            >
-                              Cancel
-                            </Button>
-                          </span>
-                        ) : (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            data-customer-rename={row.customerId}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              startRename(row);
-                            }}
-                          >
-                            Rename
-                          </Button>
-                        )
-                      ) : filing === row.key ? (
-                        <span
-                          className="inline-flex items-center gap-1"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <select
-                            className="h-8 max-w-[9rem] rounded-md border border-input bg-background px-2 text-sm"
-                            aria-label={`File ${row.name} under`}
-                            value={target}
-                            onChange={(e) => setTarget(e.target.value)}
-                          >
-                            {filed.map((option) => (
-                              <option key={option.customerId} value={option.customerId}>
-                                {option.name}
-                              </option>
-                            ))}
-                          </select>
-                          <Button type="button" size="sm" onClick={() => saveFile(row)}>
-                            File
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => {
-                              setFiling("");
-                              setError("");
-                            }}
-                          >
-                            Cancel
-                          </Button>
-                        </span>
-                      ) : (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          data-customer-file={row.key}
-                          disabled={!filed.length}
-                          title={
-                            filed.length
-                              ? "File this buyer under a customer that already exists"
-                              : "Add a customer first — there is none to file this buyer under."
-                          }
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            startFile(row);
-                          }}
-                        >
-                          File
-                        </Button>
-                      )}
+                      <CustomerRowControls row={row} filed={filed} onError={setError} />
                     </td>
                   </tr>
                 ))}
