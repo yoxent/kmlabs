@@ -12,6 +12,7 @@
      npm run e2e -- payments-ledger           # one spec, on a free port
      npm run e2e -- 4011 payments-ledger category-chips
      npm run e2e -- 4011 layout -g "text origin"  # flags and their values go last
+     npm run e2e -- --quotation               # the standing CI job (catalogue seed)
      npm run e2e -- --dry                     # print the command, run nothing
 
    A numeric argument is the port. A word matching `e2e/<word>.spec.mjs` (with or
@@ -39,6 +40,7 @@ import { copyFileSync, existsSync, readFileSync, readdirSync, rmSync } from "nod
 import { createServer } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { QUOTATION_SPECS } from "../e2e/quotation-job.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const COPY_DIR = ".pglite-e2e";
@@ -80,6 +82,7 @@ let port = 0;
 const specs = [];
 const passthrough = [];
 let dry = false;
+let quotationJob = false;
 /* From the first flag on everything is Playwright's, so a flag's value
    (`-g "text origin"`) is not mistaken for a spec name. */
 let tail = false;
@@ -87,6 +90,10 @@ let tail = false;
 for (const arg of argv) {
   if (arg === "--dry") {
     dry = true;
+    continue;
+  }
+  if (arg === "--quotation") {
+    quotationJob = true;
     continue;
   }
   if (arg === "--help" || arg === "-h") {
@@ -114,6 +121,11 @@ for (const arg of argv) {
   specs.push(match);
 }
 
+if (quotationJob) {
+  if (specs.length) fail("--quotation already names the CI list; do not also pass spec files");
+  specs.push(...QUOTATION_SPECS);
+}
+
 if (!port) {
   port = await pickPort();
   if (!port) fail(`no free port in ${PORT_START}-${PORT_START + 39}`);
@@ -128,7 +140,10 @@ const args = ["test", ...specs, "--project=desktop", "--reporter=list", ...passt
 const env = {
   ...process.env,
   KMLABS_E2E_PORT: String(port),
-  KMLABS_E2E_SEED: process.env.KMLABS_E2E_SEED || SEED,
+  /* The quotation job always uses the committed catalogue, even when a local
+     shop-copy exists: that copy's print-enabled products trip the button Save
+     path and make the standing job look like eighteen product bugs. */
+  KMLABS_E2E_SEED: quotationJob ? SEED : process.env.KMLABS_E2E_SEED || SEED,
 };
 
 /* Playwright's own CLI, run by this node: no `npx`, no shell, so an argument with

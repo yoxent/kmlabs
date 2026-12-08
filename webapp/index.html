@@ -19949,6 +19949,8 @@
         return JSON.parse(JSON.stringify(q.lines[q.lines.length - 1]));
       },
       save: function () { return saveQuote(); },
+      /* Verification surface for draft fields the peel writes through the bridge. */
+      setField: function (key, raw) { quotationSetField(String(key || ""), raw); },
       open: function (id) {
         var found = null;
         state.quotes.forEach(function (s) { if (s.id === id) found = s; });

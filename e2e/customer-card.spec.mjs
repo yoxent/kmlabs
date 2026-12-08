@@ -138,16 +138,16 @@ test("a pick loads the customer's number, address and handles", async ({ page })
     .toBe(`${contact}|${handle}`);
 
   /* A blank draft, so what the card ends up holding can only have come from the
-     pick: nothing was typed into it. */
+     pick: nothing was typed into it. Contact/address/handles only mount inside
+     the Client information fold. */
   await page.evaluate(() => window.KM.quotation.newQuote());
   await expect
     .poll(() => page.evaluate(() => window.KM.quotation.current().lines.length))
     .toBe(0);
+  await page.evaluate(() => window.__kmlabsShop.quotation.setFold("client", true));
   await expect(card(page).locator("#qContactReact")).toHaveValue("");
   await pickCustomerRow(page, customerId);
 
-  /* Open the Client information fold, then read the three fields the pick filled. */
-  await page.evaluate(() => window.__kmlabsShop.quotation.setFold("client", true));
   await expect(card(page).locator("#qContactReact")).toHaveValue(contact);
   await expect(card(page).getByPlaceholder("Address")).toHaveValue(address);
   await expect(card(page).getByLabel("Social handle").first()).toHaveValue(handle);
@@ -224,8 +224,8 @@ test("the card offers the customer's newer number and address without writing th
   await expect(addressHint).toContainText("Using an old address");
   /* The value being offered rides the button's tooltip, so the line stays one
      short sentence. */
-  await expect(contactHint).toHaveAttribute("title", new RegExp(newContact));
-  await expect(addressHint).toHaveAttribute("title", new RegExp(newAddress));
+  await expect(contactHint.getByRole("button")).toHaveAttribute("title", new RegExp(newContact));
+  await expect(addressHint.getByRole("button")).toHaveAttribute("title", new RegExp(newAddress));
 
   /* Offering is not writing: the stored record is still the old value. */
   const { state: stored } = await (await page.request.get("/api/state")).json();
@@ -484,7 +484,18 @@ test("two filed customers merge into one, and the target keeps its name", async 
   await expect(merged).toContainText(second);
   await expect(merged.locator("td").nth(1)).toHaveText("2");
 
-  /* The map is the join: the source's quote still carries its own id. */
+  /* The map is the join: the source's quote still carries its own id. Merge
+     commits through syncPush without awaiting, so wait for the server. */
+  await expect
+    .poll(
+      async () => {
+        const reply = await page.request.get("/api/state");
+        const { state } = await reply.json();
+        return (state?.customerAliases || {})[firstId] || "";
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(secondId);
   const stored = await page.evaluate(async (id) => {
     const reply = await fetch("/api/state");
     const { state } = await reply.json();
@@ -544,6 +555,7 @@ test("a customer whose orders are all closed opens that locked quote", async ({ 
   await expect(page.locator("body")).toHaveAttribute("data-tab", "quotation");
   await expect.poll(() => page.evaluate(() => window.KM.quotation.current().id)).toBe(found.quoteId);
   const card = page.locator("#quotationReactHost");
+  await page.evaluate(() => window.__kmlabsShop.quotation.setFold("client", true));
   await expect(card.locator("#qContactReact")).toBeDisabled();
   /* The button the shop sees. The React toolbar renders into
      `#quotationToolbarHost`, beside the hidden vanilla one that carries the same

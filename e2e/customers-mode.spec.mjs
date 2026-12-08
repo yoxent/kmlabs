@@ -129,8 +129,9 @@ test("Customers is its own menu and groups quotes filed under one id", async ({ 
   /* Two quotes, one buyer: the count is the assertion the model tests already
      make, and the row is that number on screen. */
   await expect(row.locator("td").nth(1)).toHaveText("2");
-  /* The row is filed, not a name fallback. */
-  await expect(row).toContainText(customerId);
+  /* The row is filed, not a name fallback. The minted id rides the row's title
+     and data-customer-id — it is not painted as cell text. */
+  await expect(row).toHaveAttribute("data-customer-id", customerId);
   await expect(row).not.toContainText("by name");
   await expect(row).toContainText(firstName);
 

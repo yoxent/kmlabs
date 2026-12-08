@@ -1,9 +1,10 @@
 # First-order flow tightening
 
 **Status:** shipped 2026-12-08 — every numbered item in this doc is built (§1–§11).
-What is still open is *verification* and *acceptance*, not design: the browser
-specs to run and the Notion entries to make. See **Unanswered decisions at end of
-session** at the bottom, which is the only part of this doc still live.
+Browser verification for the owed specs is settled (product-rename,
+commercial-freeze, customer-card); both rename and freeze are in
+`e2e:quotation`. What is still open is *acceptance* (Notion costing entries) and
+the deferred items. See **Unanswered decisions at end of session** at the bottom.
 
 **New.** No prior owner for “first closed order” playbook tightening. Touches
 existing seams: Quotation print fold + special requests, color/print save
@@ -397,11 +398,10 @@ the catalog; public order form copy (verify in the same PR if cheap).
 
 ## Build order (recommended)
 
-1. **§11 product rename label** — **built**; browser spec written and repaired
-   twice (it now seeds a two-part product, opens the React date box, scopes the
-   name box to `[data-products-panel]` and the calendar chip to
-   `[data-calendar-panel]` + `data-cal-kind`), **still not green yet** — the
-   owner's rerun is the outstanding item.
+1. **§11 product rename label** — **built**; browser spec green and in
+   `e2e:quotation` (two-part seed, React date box, name box scoped to
+   `[data-products-panel]`, calendar chip to `[data-calendar-panel]` +
+   `data-cal-kind`).
 2. §2 blank print guard (mirror colors) — **built** (unit-pinned; no browser
    spec).
 3. §1 custom-print fee field + totals + paper — **built** (unit-pinned; no
@@ -410,7 +410,7 @@ the catalog; public order form copy (verify in the same PR if cheap).
    (unit-pinned; no browser spec).
 5. §6 commercial freeze — **built**; the table is as written (packing, rush,
    shipping, payments and production stay editable after Quote Sent). Spec
-   `e2e/commercial-freeze.spec.mjs` exists and has **not been run**.
+   `e2e/commercial-freeze.spec.mjs` is green and in `e2e:quotation`.
 6. §3 quote stock banner; §4 capacity callout — **built** (unit-pinned +
    source pins in `tests/first-order-flow-cues.test.mjs`; no browser spec).
 7. §7 print fold summary; §8 Print text helper; §9 zero-fee hint; §10 Delivered
@@ -590,27 +590,18 @@ Every numbered item in this doc is shipped (§1–§11, commits `44819f4`…`95e
 still open, in the order the next session should take it. Each item says what I
 would do and why, and — where it rests on a guess — the fact that would change it.
 
-### Verification: code shipped, evidence still owed
+### Verification: settled 2026-12-08
 
-1. **`e2e/product-rename.spec.mjs` has never run green.** It is the only browser
-   proof that a rename reaches the paper and the calendar, and it has been
-   through two repairs: the React date box, the save bridge, the two-part seed,
-   then the calendar chip scoped to `[data-calendar-panel]` + `data-cal-kind`.
-   Two failing runs so far, both locator faults rather than product faults.
-   Run: `npm run e2e -- product-rename`. Expect `1 passed`.
-2. **`customer-card` and `delivered-status-correction` changed after the selector
-   sweep** (`95ebc38`): both now read `#quotationToolbarHost [data-quotation-save]`
-   instead of the hidden vanilla `#btnSaveQuote`. Neither has been re-run since.
-   Run: `npm run e2e -- customer-card delivered-status-correction`.
-3. **`e2e/commercial-freeze.spec.mjs` (§6) has never been run.** It asserts the
-   frozen half, the fulfilment half and the reopen confirm. Run:
-   `npm run e2e -- commercial-freeze`.
-4. **Which specs join the standing job?** `e2e/product-rename`,
-   `e2e/commercial-freeze` and `e2e/customers-sort` sit outside
-   `npm run e2e:quotation` (now thirty-four tests) until the owner has seen them
-   green. **Recommendation:** add product-rename and commercial-freeze to that
-   job once they pass — a regression guard nobody runs rots — and leave
-   customers-sort out until it has been seen green too.
+1. **`e2e/product-rename.spec.mjs`** — owner saw `1 passed`; now in
+   `e2e:quotation`.
+2. **`customer-card` + `delivered-status-correction`** — re-run after the
+   save-button selector sweep; `customer-card` needed fold / hint-title / merge
+   alias-poll repairs, then `7 passed` / `1 skipped`.
+3. **`e2e/commercial-freeze.spec.mjs` (§6)** — owner saw `1 passed`; now in
+   `e2e:quotation`.
+4. **Standing job** — `product-rename` and `commercial-freeze` joined
+   `npm run e2e:quotation` (sixteen specs, thirty-six tests).
+   `e2e/customers-sort` stays out until the owner has seen it green.
 5. **No browser spec for the weekly ads ledger, and I recommend none.** Ads never
    reach `pieceCost`, a rate set or a saved quote, so a browser test would prove
    that a form persists, which a `pg:dev` probe already showed (week, amount,

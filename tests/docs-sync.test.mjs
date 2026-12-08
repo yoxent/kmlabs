@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { QUOTATION_SPECS } from "../e2e/quotation-job.mjs";
 
 /* Documentation drifts silently. Nothing fails when a doc names a command that was
    renamed, and the person who finds out is whoever follows it and gets "missing
@@ -74,7 +75,7 @@ const SPEC_FILE = /e2e\/[\w-]+\.spec\.mjs/g;
 const COUNT_WORDS = new Map([
   ["one", 1], ["two", 2], ["three", 3], ["four", 4], ["five", 5], ["six", 6],
   ["seven", 7], ["eight", 8], ["nine", 9], ["ten", 10], ["eleven", 11], ["twelve", 12], ["thirteen", 13],
-  ["fourteen", 14],
+  ["fourteen", 14], ["fifteen", 15], ["sixteen", 16],
 ]);
 
 /* Reads "five" or "5" out of one line. A count written some other way fails
@@ -98,7 +99,14 @@ function statedSpecs(where, file, text, pattern) {
 test("the docs count and name the browser specs that e2e:quotation runs", async () => {
   const verify = await readFile(".github/workflows/verify.yml", "utf8");
   const script = pkg.scripts["e2e:quotation"] || "";
-  const specNames = new Set(script.match(SPEC_FILE) || []);
+  /* The job list lives in `e2e/quotation-job.mjs`; the npm script only points at
+     the wrapper. Parsing package.json for `e2e/*.spec.mjs` would read nothing. */
+  assert.match(
+    script,
+    /scripts\/e2e\.mjs --quotation/,
+    "e2e:quotation must run through scripts/e2e.mjs --quotation (catalogue seed)",
+  );
+  const specNames = new Set(QUOTATION_SPECS);
   const specCount = specNames.size;
 
   const claims = [
@@ -114,12 +122,12 @@ test("the docs count and name the browser specs that e2e:quotation runs", async 
     wrong,
     [],
     "the docs state a browser-spec count the CI script does not run:\n"
-      + wrong.map((c) => `  ${c.at}  ${c.where} says ${c.count}; package.json names ${specCount}`).join("\n")
-      + "\nCount the `e2e/*.spec.mjs` entries in `e2e:quotation` and say that number.",
+      + wrong.map((c) => `  ${c.at}  ${c.where} says ${c.count}; quotation-job names ${specCount}`).join("\n")
+      + "\nCount the entries in e2e/quotation-job.mjs and say that number.",
   );
-  /* Guards the guard: an empty script makes every count look wrong, and a pattern
+  /* Guards the guard: an empty list makes every count look wrong, and a pattern
      that stopped matching makes every count look right. */
-  assert.ok(specCount > 0, "the e2e:quotation script names at least one spec");
+  assert.ok(specCount > 0, "quotation-job names at least one spec");
 
   /* The AGENTS.md line also spells the specs out by name, which is where a rename
      goes stale while the count stays right. The slice runs between the two anchors
@@ -143,6 +151,6 @@ test("the docs count and name the browser specs that e2e:quotation runs", async 
     [],
     "AGENTS.md's spec list and e2e:quotation disagree:\n"
       + drift.join("\n")
-      + "\nList exactly the `e2e/*.spec.mjs` files `e2e:quotation` runs.",
+      + "\nList exactly the `e2e/*.spec.mjs` files in e2e/quotation-job.mjs.",
   );
 });
