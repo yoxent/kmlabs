@@ -157,7 +157,13 @@ test("a catalog rename reaches the buyer paper and the calendar without a reload
   /* --- the calendar names the old title before the rename ---------------- */
   await page.evaluate(() => window.KM.setTab("calendar"));
   await expect(page.locator("[data-calendar-panel]")).toBeVisible();
-  const chip = page.locator(`[data-cal-day="${iso}"] [data-cal-quote="${quoteId}"]`);
+  /* The chip is named by its kind, not just its quote. A quote can have a
+     delivery chip on the day it is also produced (delivery today clears both
+     windows when `soonDays` is 0), and a two-element locator would then fail on
+     strict mode with a message about the rename, not about the calendar. */
+  const chip = page.locator(
+    `[data-cal-day="${iso}"] [data-cal-quote="${quoteId}"][data-cal-kind="production"]`,
+  );
   await expect(chip, "the scheduled set lands on today's chip").toHaveCount(1);
   await expect(chip).toHaveAttribute("title", new RegExp(escapeRe(oldName)));
 
