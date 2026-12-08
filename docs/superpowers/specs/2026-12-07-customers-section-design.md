@@ -83,6 +83,7 @@ still true — this form writes a quote, not a customer.
 |---|---|
 | Grouping, newest-field rule, test-quote exclusion, name order | `customerGroups` (`lib/shop-model.mjs`) |
 | Directory rows, row search, empty state | `customersView` (`lib/view-customers.mjs`) |
+| The haystack a customer search reads, on both screens | `customerSearchText` (`lib/shop-model.mjs`) |
 | Which buyer a filtered quote list belongs to | `customerFilter` + `visibleRecords` (`lib/view-orders.mjs`) |
 | View path state, fallback for a stale key, one write to switch sections | blob (`webapp/index.html`): `customerViewMode`, `requestCustomerView`, `showCustomerQuotes` |
 | Minting an id, starting the quote, asking before replacing a draft | blob: `customers.addCustomer` |
@@ -108,18 +109,28 @@ keeping the old id would leave the quote claiming a customer while showing
 another buyer's name; picking the filed row again re-files it. The free-text box
 and its name datalist are gone, so no typed name can become a customer.
 
-The search filters those rows by every cell a row carries: the name, the key
-(an id, or `name:<normalized>`, so a typed id still matches), the newest number,
-the newest address and each handle as `platform handle` — so `0917` and
-`lance.makes` both find their customer. It used to read only the name and the
-key, which left a shop holding a phone number unable to find the person on the
-one screen it was about to pick them from, while the directory above already
-searched the other cells. The rule is `customerPickMatches` /
-`filterCustomerPicks` in `lib/customer-search.mjs` (pure, React-shared, no
-prebuild entry), and the pins are in `tests/view-quotation.test.mjs` beside
-`customerPicksFor`, whose rows the filter reads: a number fragment, an address,
-a handle, a platform name and a typed id each land on the one customer, a blank
-search shows the directory, and a miss shows nothing.
+The search filters those rows by every cell a row carries: the name, the id,
+every number the customer has ever had, the address and each handle as
+`platform handle` — so `0917`, an old number and `lance.makes` all find their
+customer. It used to read only the name and the key, which left a shop holding a
+phone number unable to find the person on the one screen it was about to pick
+them from, while the directory above already searched the other cells.
+
+That fix first shipped as a second rule, and the two disagreed in three ways: a
+handle typed with a space between its words matched the picker and not the
+directory, the picker read only the newest number while the directory read all
+of them, and the picker also searched its `name:<normalized>` key. The haystack
+now has one owner — `customerSearchText` in `lib/shop-model.mjs`, beside
+`customerGroups`, which is the shape it reads — and the directory's
+`customerRowMatches` calls it too. `customerPickMatches` / `filterCustomerPicks`
+in `lib/customer-search.mjs` (pure, React-shared, no prebuild entry) own only the
+term: trimmed, lowercased, empty meaning every row. The pin is the agreement
+itself in `tests/view-quotation.test.mjs`: for each of a number fragment, an old
+number, an address, a handle, a spaced handle, a platform name and an id, the
+keys `customersView` returns and the keys `filterCustomerPicks` returns are the
+same list — so a rule of its own creeping back into either screen fails the
+test. Two named cases there keep two empty answers from agreeing by accident. A
+blank search still shows the whole directory and a miss shows nothing.
 
 Creating a customer is Customers → Add Customer and nowhere else: the list's
 last row, **New Customer**, opens `/customers/new`, and `newCustomerId()` is
@@ -332,7 +343,12 @@ answers it — which is what keeps the guard from blocking real work.
   `customerGroups`/`quoteIsCompleted` in the served `shop-model.mjs` (`import()`ed
   in the page) rather than from a key written in the spec, so a seed whose
   spellings fold together or carry an alias cannot hand the test a row with
-  something still open in it.
+  something still open in it. Each candidate name is then put to the guard's own
+  `findCustomerMatch`, and the scan takes the `quoteId` that answer carries
+  rather than computing a newest quote of its own — with the group accepted only
+  when its name resolves back to it, which is also what settles a namesake. So
+  the id the spec asserts is the quote the press will open, and there is no
+  parallel rule left to drift from it.
 - The filed-buyer join is `e2e/customer-card.spec.mjs` too: a closed name-only
   buyer is filed under a customer from its **by name** row, the customer's row
   then holds both quotes under its `data-customer-id`, the name row is gone, the

@@ -243,45 +243,80 @@ test("the card offers the customer's newer number and address without writing th
 });
 
 /* The directory's own grouping, asked of the model the page is already running
-   rather than copied here: `/shop-model.mjs` is the file the blob imports, so two
-   spellings it folds into one customer, an alias that joins a name row to a filed
-   customer, and a test quote it leaves out all resolve the way All Customers
-   resolves them. A hand-rolled key could put an open quote in a row this spec
-   believes is closed, and then fail for a reason the feature is not about. */
+   rather than copied here: the file the blob imports is the one this spec reads,
+   so two spellings it folds into one customer, an alias that joins a name row to
+   a filed customer, and a test quote it leaves out all resolve the way All
+   Customers resolves them. A hand-rolled key could put an open quote in a row
+   this spec believes is closed, and then fail for a reason the feature is not
+   about. */
 async function directoryGroups(page) {
   await openOrders(page);
   await expect
     .poll(() => page.evaluate(() => window.KM.orders.records().length), { timeout: 30_000 })
     .toBeGreaterThan(0);
   return page.evaluate(async () => {
-    const model = await import("/shop-model.mjs");
+    /* The specifier the page itself loaded, never a guessed path: prebuild owns
+       both the location and the `?v=` hash, so a module that moves must reach
+       this spec as the URL the blob asked for. Resource timing already names
+       every module the page fetched; the blob's own import block is the
+       fallback for a page whose entries were cleared. Either miss throws here,
+       naming what it looked for, instead of arriving as a module-not-found
+       inside an assertion about customers. */
+    const loaded = performance
+      .getEntriesByType("resource")
+      .map((entry) => entry.name)
+      .filter((name) => /\/shop-model\.mjs(\?|$)/.test(name));
+    let specifier = loaded[0] || "";
+    if (!specifier) {
+      const script = [...document.scripts].find((el) => el.src && /kmlabs\.js/.test(el.src));
+      const source = script ? await (await fetch(script.src)).text() : "";
+      const block = /from\s+["']([^"']*shop-model\.mjs[^"']*)["']/.exec(source);
+      if (!block) {
+        throw new Error(
+          "the page names no shop-model.mjs (checked resource timing and the client's import block)",
+        );
+      }
+      specifier = new URL(block[1], location.href).href;
+    }
+    const model = await import(specifier);
     const state = window.KM.state();
-    const groups = model.customerGroups(
-      window.KM.orders.records(),
-      state.customerNames,
-      state.customerAliases,
-    );
+    const book = window.KM.orders.records();
+    const names = state.customerNames;
+    const aliases = state.customerAliases;
+    const groups = model.customerGroups(book, names, aliases);
     return groups.map((group) => {
       const quotes = (group.quotes || []).filter((q) => q && q.id && q.isTest !== true);
       const closed = quotes.filter((q) => model.quoteIsCompleted(q));
-      const newest = closed
-        .slice()
-        .sort((a, b) => String(a.savedAt || "").localeCompare(String(b.savedAt || "")))
-        .pop();
+      /* The guard itself, asked the way the browser asks it — the name typed
+         into Add Customer. Its answer is the quote that press will open, so the
+         id this spec asserts is the guard's own pick: no second newest-rule and
+         no namesake guess that could hand back a different quote. */
+      const offered = model.findCustomerMatch(
+        book,
+        names,
+        { buyer: String(group.displayName || "") },
+        aliases,
+      );
       return {
         key: group.key,
         customerId: String(group.customerId || ""),
         name: String(group.displayName || ""),
         quoteCount: quotes.length,
         closedCount: closed.length,
-        newestClosedId: newest ? newest.id : "",
+        offeredKey: offered ? String(offered.key || "") : "",
+        offeredId: offered ? String(offered.quoteId || "") : "",
       };
     });
   });
 }
 
-/* One group with nothing left open, so the only way out of the guard is a locked
-   order. `unfiled` keeps the File spec to a name row the directory still shows. */
+/* One group with nothing left open, and the guard's own answer for its name
+   landing on that very group — so the only way out of the guard is the locked
+   order this spec then asserts. `offeredKey === group.key` is also what settles
+   a namesake: two groups can carry one spelling, and the guard answers the first
+   in the directory's order, so a group whose own name resolves somewhere else
+   is one this spec cannot be sure of and skips. `unfiled` keeps the File spec to
+   a name row the directory still shows. */
 function closedGroup(groups, options) {
   const unfiled = !!(options && options.unfiled);
   return groups.find(
@@ -289,7 +324,8 @@ function closedGroup(groups, options) {
       group.name &&
       group.quoteCount > 0 &&
       group.closedCount === group.quoteCount &&
-      group.newestClosedId &&
+      group.offeredId &&
+      group.offeredKey === group.key &&
       (!unfiled || !group.customerId),
   ) || null;
 }
@@ -310,7 +346,7 @@ test("a closed name-only buyer is filed under a customer, and both quotes follow
 
   const group = closedGroup(await directoryGroups(page), { unfiled: true });
   test.skip(!group, "this record has no unfiled buyer whose every quote is closed");
-  const found = { buyer: group.name, quoteId: group.newestClosedId };
+  const found = { buyer: group.name, quoteId: group.offeredId };
 
   /* The directory shows that buyer as its own "by name" row. */
   await openCustomers(page);
@@ -358,7 +394,7 @@ test("a closed name-only buyer is filed under a customer, and both quotes follow
 test("a customer whose orders are all closed opens that locked quote", async ({ page }) => {
   const group = closedGroup(await directoryGroups(page));
   test.skip(!group, "this record has no buyer whose every quote is closed");
-  const found = { buyer: group.name, quoteId: group.newestClosedId };
+  const found = { buyer: group.name, quoteId: group.offeredId };
 
   await openCustomers(page);
   await page
