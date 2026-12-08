@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { quoteDownPaymentDue } from "../lib/shop-model.mjs";
 import { quotationView } from "../lib/view-quotation.mjs";
+import { customersView } from "../lib/view-customers.mjs";
 import { filterCustomerPicks } from "../lib/customer-search.mjs";
 
 function sampleQuote(overrides) {
@@ -287,7 +288,7 @@ test("the buyer picker lists the directory and marks the quote's row", () => {
   assert.equal(empty.customerPick, "");
 });
 
-test("the buyer picker's search reads every field its rows carry", () => {
+test("the buyer picker and the directory answer one search with one rule", () => {
   const opts = { saveLabel: "Save quote", folds: {}, lineOpen: {}, completedLocked: false };
   const state = {
     quotes: [
@@ -299,6 +300,18 @@ test("the buyer picker's search reads every field its rows carry", () => {
         contact: "0917 111",
         address: "1 Lance St",
         socials: [{ platform: "Instagram", handle: "lance.makes" }],
+      }),
+      /* The same customer's older quote carries the number it used before. The
+         directory has always searched every number a customer has had; a rule
+         of its own made the picker read only the newest one. */
+      sampleQuote({
+        id: "a-old",
+        buyer: "Lance Cruz",
+        customerId: "c-00000001",
+        savedAt: "2026-12-01",
+        contact: "0916 222",
+        address: "",
+        socials: [],
       }),
       /* Blank details on purpose: the shared fixture carries a number, an
          address and a handle, and a row that holds them would match a search
@@ -320,21 +333,34 @@ test("the buyer picker's search reads every field its rows carry", () => {
     { ...state, current: sampleQuote({ buyer: "", customerId: "" }) },
     opts,
   ).customerPicks;
-  const keys = (term) => filterCustomerPicks(picks, term).map((p) => p.key);
+  const pickKeys = (term) => filterCustomerPicks(picks, term).map((p) => p.key);
+  const rowKeys = (term) =>
+    customersView(state, { custDirSearch: term }).rows.map((row) => row.key);
 
-  /* The name and the key still match, which is all the picker used to read. */
-  assert.deepEqual(keys("lance"), ["c-00000001"]);
-  assert.deepEqual(keys("c-00000002"), ["c-00000002"]);
-  /* And now the cells the directory already searches: number, address, handles. */
-  assert.deepEqual(keys("0917"), ["c-00000001"]);
-  assert.deepEqual(keys("lance st"), ["c-00000001"]);
-  assert.deepEqual(keys("lance.makes"), ["c-00000001"]);
-  assert.deepEqual(keys("instagram"), ["c-00000001"]);
-  /* A name-only row has no stored details, so only its name can find it. */
-  assert.deepEqual(keys("zzz"), []);
+  /* The pin is the agreement itself: each term has to find the same customers
+     on both screens, so a second rule cannot creep back into one of them. */
+  for (const term of [
+    "lance",
+    "0917",
+    "0916 222",
+    "lance st",
+    "lance.makes",
+    "Instagram lance.makes",
+    "instagram",
+    "c-00000002",
+    "zzz",
+  ]) {
+    assert.deepEqual(pickKeys(term), rowKeys(term), `"${term}" finds one set of customers`);
+  }
+
+  /* Named cases, so two rules that agree by finding nothing cannot pass. */
+  assert.deepEqual(pickKeys("0916 222"), ["c-00000001"]);
+  assert.deepEqual(pickKeys("Instagram lance.makes"), ["c-00000001"]);
+  assert.deepEqual(pickKeys("c-00000002"), ["c-00000002"]);
+  assert.deepEqual(pickKeys("zzz"), []);
   /* The list opens as the whole directory: no term hides nothing. */
   assert.equal(filterCustomerPicks(picks, "   ").length, picks.length);
-  /* The row carries the handles the search reads, not only the name. */
+  /* The row carries the handles a pick loads, not only the text it searches. */
   assert.deepEqual(picks.find((p) => p.key === "c-00000001").socials, [
     { platform: "Instagram", handle: "lance.makes" },
   ]);

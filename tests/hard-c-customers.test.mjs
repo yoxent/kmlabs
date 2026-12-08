@@ -203,3 +203,24 @@ test("the section mounts both panels, and its vanilla surface is peeled", async 
   assert.match(html, /html\[data-customers-react="1"\]\s*#customersVanillaSurface/);
   assert.match(html, /renderCustomers\(\)/, "the vanilla surface is painted, not blank");
 });
+
+/* One search rule, two screens. The directory and the Buyer card's pick list read
+   the same `customerGroups` rows, so both filter on `customerSearchText` in the
+   model; a haystack built inside either view is how they came to disagree on a
+   spaced handle and on a customer's older numbers. */
+test("both customer searches read the one haystack in the model", async () => {
+  const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
+  const model = await read("../lib/shop-model.mjs");
+  const rows = await read("../lib/view-customers.mjs");
+  const picks = await read("../lib/view-quotation.mjs");
+  const search = await read("../lib/customer-search.mjs");
+
+  assert.match(model, /export function customerSearchText\(group\)/,
+    "the haystack has one owner, beside the grouping it reads");
+  assert.match(rows, /customerSearchText\(group\)/, "the directory filters on it");
+  assert.match(picks, /text: customerSearchText\(group\)/, "and every pick carries it");
+  assert.doesNotMatch(rows, /\.concat\(group\.contacts\)/,
+    "the directory builds no haystack of its own");
+  assert.doesNotMatch(search, /platform|socials/,
+    "the picker's module owns the term only, not the cells");
+});
