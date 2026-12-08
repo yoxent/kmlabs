@@ -48,6 +48,15 @@ export default defineConfig({
   /* One worker: every test drives the same shared shop record, and two at once
      would fight over the same orders. */
   workers: 1,
+  /* Above the fixture's own mount wait (`e2e/fixtures.mjs` waits 30 s for
+     `window.KM`). Left at Playwright's 30 s default, the two budgets are the same
+     number, so a cold copy — the first load of the e2e directory compiling `/`
+     after a source sync — fails as "Test timeout of 30000ms exceeded while
+     setting up page" with the spec's own work never begun. That is a setup that
+     ran out of clock, not a shop that would not boot: the same fixture mounts in
+     about 2.4 s once the copy is warm. 60 s leaves the wait room to expire first,
+     so a page that truly never mounts still fails with the fixture's message. */
+  timeout: 60_000,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : [["list"]],
