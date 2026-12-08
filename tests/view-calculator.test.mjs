@@ -33,6 +33,35 @@ function sampleState(inputOverrides) {
   return { inputs: sampleInputs(inputOverrides) };
 }
 
+test("the ads card pairs a month's spend with that month's sales", () => {
+  const rates = deriveRates(sampleInputs());
+  const state = {
+    inputs: sampleInputs(),
+    adWeeks: [{ id: "w1", start: "2026-11-03", end: "2026-11-09", amount: 1000 }],
+  };
+  /* Ads but nothing collected that month: no percentage to state, and a 0%
+     would read as "the ads cost nothing". */
+  const bare = calculatorView(state, {}, { rates }).ads.months[0];
+  assert.equal(bare.sales, 0);
+  assert.equal(bare.shareLabel, "no sales yet");
+
+  const sold = calculatorView(
+    {
+      ...state,
+      quotes: [{
+        id: "q1",
+        lines: [{ qty: 1, unitPrice: 4000 }],
+        statusDates: { payment: { "DP paid": "2026-11-10" } },
+      }],
+    },
+    {},
+    { rates },
+  ).ads.months[0];
+  assert.equal(sold.sales, 4000);
+  assert.equal(sold.sharePct, 25);
+  assert.equal(sold.shareLabel, "25.0% of sales");
+});
+
 test("view-calculator exports only calculatorView", async () => {
   const src = await readFile(new URL("../lib/view-calculator.mjs", import.meta.url), "utf8");
   const exports = [...src.matchAll(/^export (?:async )?(?:function|const|let|var|class) ([A-Za-z0-9_$]+)/gm)].map(

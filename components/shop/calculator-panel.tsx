@@ -72,6 +72,10 @@ type AdsMonth = {
   total: number;
   totalLabel: string;
   weeksLabel: string;
+  /** That month's sales, the same figure the Orders header shows. */
+  salesLabel: string;
+  /** Ads as a share of those sales, or "no sales yet" when there are none. */
+  shareLabel: string;
 };
 
 type AdsSnap = {
@@ -373,12 +377,20 @@ function AdsCard({ ads }: { ads: AdsSnap }) {
             {ads.months.map((month) => (
               <li
                 key={month.month}
-                className="inline-flex items-baseline gap-1 rounded-full border border-border px-2.5 py-1 text-xs"
+                className="inline-flex flex-col gap-0.5 rounded-lg border border-border px-2.5 py-1.5 text-xs"
                 data-ads-month={month.month}
               >
-                <span className="text-muted-foreground">{month.label}</span>
-                <b className="font-semibold tabular-nums">{month.totalLabel}</b>
-                <span className="text-muted-foreground">· {month.weeksLabel}</span>
+                <span className="inline-flex items-baseline gap-1">
+                  <span className="text-muted-foreground">{month.label}</span>
+                  <b className="font-semibold tabular-nums">{month.totalLabel}</b>
+                  <span className="text-muted-foreground">· {month.weeksLabel}</span>
+                </span>
+                {/* Sales are read from the quotes at render; only the weeks are
+                    stored. A month with no sales says so rather than printing a
+                    percentage of nothing. */}
+                <span className="text-muted-foreground" data-ads-share>
+                  {month.salesLabel} sales · {month.shareLabel}
+                </span>
               </li>
             ))}
           </ul>

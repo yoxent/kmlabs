@@ -54,9 +54,29 @@ spans a month end is the case the rule exists for.
 - `scripts/prebuild.mjs` — serving `domain-ads.mjs` to the client.
 - `tests/domain-ads.test.mjs` — the rules and the merge.
 
+## Ads against sales (added 2026-12-08)
+
+Each month chip on the Ads card now carries that month's sales and the share:
+`November 2026 ₱3,600.00 · 3 weeks` / `₱43,805.00 sales · 8.2% of sales`.
+
+- **Sales are read, never stored.** `quoteSalesByDpMonth(quotes)` in
+  `lib/shop-model.mjs` keys each quote's `quoteGrandTotal` by the month its first
+  payment landed in — the same key `customerBookByDpMonth` gives the Orders
+  header, so the two screens cannot disagree about what a month earned. A test
+  quote is never money, and a quote with no payment date falls into no month.
+- **The percentage is one rule:** `adsSharePct(ads, sales)` in
+  `lib/domain-ads.mjs`, percent to one decimal, `0` when the month has no sales.
+  That `0` is never printed as a percentage — the chip says **no sales yet**,
+  because an infinite ratio is the truth and `0%` would read as "the ads were
+  free".
+- A stale month total is impossible by construction: both sides are recomputed at
+  render from `state.adWeeks` and `state.quotes`.
+
+Measured on `pg:dev`: the November chip read `₱43,610.00 sales · 8.3%`, and after
+one quote was given a November `DP paid` date it read `₱43,805.00 sales · 8.2%`
+with no stored ads change — the sales side moving is the proof it is derived.
+
 ## Open
 
-- No per-month report line pairs ads with sales yet. The weeks are stored and
-  grouped; showing "ads vs sales for the month" beside the Orders monthly total
-  is the next slice, and it was not part of this one.
 - The Notion hub still needs this recorded as an accepted decision.
+- Ads are not shown on the Orders screen; the pair lives only on the Calculator.
