@@ -25,54 +25,11 @@
    The copy is a real `app_state` and the other specs add quotes to it, so nothing
    here asserts a total: each test compares the stored count with itself. */
 
-import { test, expect, addCustomerQuote, openQuotation, ensurePalette, reloadShop } from "./fixtures.mjs";
+import {
+  test, expect, addCustomerQuote, openQuotation, ensurePalette, ensureTwoPartProduct, reloadShop,
+} from "./fixtures.mjs";
 
 const HOST = "#quotationReactHost";
-
-/* A copy with no two-part product (the CI seed holds one one-part product) gets
-   one: the first one-part product with a palette, cloned with a second part. It
-   is added through the state API with `baseRevision` and retried on a 409, the way
-   the inventory spec seeds its order. A copy that already has a two-part product
-   with a palette is left exactly as it is, so a real shop copy is never padded.
-   Returns true when it wrote one. */
-async function ensureTwoPartProduct(page) {
-  for (let attempt = 0; attempt < 6; attempt++) {
-    const reply = await page.request.get("/api/state");
-    const { state, revision } = await reply.json();
-    const withPalette = new Set(
-      (state.inputs?.filaments || []).filter((f) => (f.colors || []).length).map((f) => f.id),
-    );
-    const colorable = (p) => (p.materialRequirements || []).filter((r) => withPalette.has(r.materialId));
-    const products = state.products || [];
-    if (products.some((p) => colorable(p).length === 2)) return false;
-    const template = products.find((p) => colorable(p).length === 1);
-    expect(template, "no one-part product with a palette to build a two-part one from").toBeTruthy();
-
-    const clone = JSON.parse(JSON.stringify(template));
-    const materialId = colorable(template)[0].materialId;
-    clone.id = "p-e2e-two-part";
-    clone.name = "E2E Two Part";
-    clone.parts = [
-      { ...clone.parts[0], id: "t-e2e-two-body", name: "Body" },
-      { ...clone.parts[0], id: "t-e2e-two-lid", name: "Lid" },
-    ];
-    clone.materialRequirements = [
-      { id: "m-e2e-two-body", grams: 20, label: "Body", materialId, measurementBasis: "per_unit" },
-      { id: "m-e2e-two-lid", grams: 20, label: "Lid", materialId, measurementBasis: "per_unit" },
-    ];
-    clone.otherCosts = [{ id: "o-e2e-two", name: "", amount: 0 }];
-    clone.otherCostNames = { "o-e2e-two": "" };
-
-    const write = await page.request.post("/api/state/write", {
-      headers: { "content-type": "application/json" },
-      data: { ...state, products: [...products, clone], baseRevision: revision },
-    });
-    if (write.status() === 409) continue;
-    expect(write.ok(), "writing the two-part product failed: " + write.status()).toBe(true);
-    return true;
-  }
-  throw new Error("could not add the two-part product: the revision kept moving");
-}
 
 /* Products whose parts can take a color, found from the copy rather than named,
    so the test follows the shop's own catalog. A part whose material has no palette

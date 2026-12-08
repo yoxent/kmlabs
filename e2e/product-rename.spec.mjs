@@ -26,7 +26,10 @@ import {
   test,
   expect,
   addCustomerQuote,
-  addLineAndColor,
+  colorTheLine,
+  ensurePalette,
+  ensureTwoPartProduct,
+  reloadShop,
   expectProductsSection,
   expectProductionSection,
 } from "./fixtures.mjs";
@@ -86,8 +89,26 @@ function productionTitle(page, quoteId, iso) {
 }
 
 test("a catalog rename reaches the buyer paper and the calendar without a reload", async ({ page }) => {
-  const product = await page.evaluate(() => window.KM.state().products[0] || null);
-  test.skip(!product, "the copy has no product to quote");
+  /* The calendar chip this spec reads is a production one, and a production chip
+     needs a colour set: a one-part line has none (`colorwaySetsFor` synthesises a
+     set only from two or more parts), so a one-part product schedules nothing and
+     the test would skip. The CI seed holds exactly one one-part product, so seed
+     the two-part one, reload to read it, and quote that product by id. */
+  await ensurePalette(page);
+  const twoPartId = await ensureTwoPartProduct(page);
+  await reloadShop(page);
+  /* A reload reads the server again, but the page pulls after it mounts, so a
+     single read right after `reloadShop` can still be the state without it. */
+  await expect
+    .poll(() => page.evaluate((id) => window.KM.state().products.some((p) => p.id === id), twoPartId), {
+      timeout: 20_000,
+    })
+    .toBe(true);
+  const product = await page.evaluate(
+    (id) => window.KM.state().products.find((p) => p.id === id) || null,
+    twoPartId,
+  );
+  test.skip(!product, "the seeded two-part product never reached the page");
   const oldName = String(product.name || "").trim();
   test.skip(!oldName, "the copy's product has no name to change");
 
@@ -97,11 +118,16 @@ test("a catalog rename reaches the buyer paper and the calendar without a reload
 
   /* --- an order for that product, dated so the board can schedule it ----- */
   await addCustomerQuote(page, { buyer: `E2E Rename ${stamp}` });
-  const lined = await addLineAndColor(page);
-  test.skip(!lined, "the copy has no product to add to a quote");
+  await page.evaluate((pid) => window.KM.quotation.addLine(pid, 1), product.id);
+  await colorTheLine(page);
+  await settle(page);
 
-  await page.locator("#qDeliveryDate").fill(dayIso(1));
-  await page.locator("#btnSaveQuote").click();
+  /* The React editor is the one on screen; the vanilla inputs of the same name
+     are the hidden surface, and Save is the bridge that presses it for us. */
+  /* The heads-up window (three days by default) leaves production no later than
+     delivery minus three, so a delivery a day away has no bookable day at all. */
+  await page.locator("#qDeliveryDateReact").fill(dayIso(3));
+  await page.evaluate(() => window.KM.quotation.save());
   await settle(page);
   const quoteId = await page.evaluate(() => window.KM.quotation.current().id);
   expect(quoteId, "the quote saved and has an id").toMatch(/^q/);
@@ -111,8 +137,10 @@ test("a catalog rename reaches the buyer paper and the calendar without a reload
   const printKeys = await setKeysFor(page, quoteId);
   test.skip(!printKeys.length, "the board painted no colour set for this quote");
 
+  /* The board's own action, the one its date box calls; `KM` is the verification
+     surface and has no production namespace. */
   await page.evaluate(
-    ([id, keys, date]) => window.KM.production.setSetDate(id, keys, date),
+    ([id, keys, date]) => window.__kmlabsShop.production.setSetDate(id, keys, date),
     [quoteId, printKeys, iso],
   );
   await settle(page);
@@ -138,7 +166,9 @@ test("a catalog rename reaches the buyer paper and the calendar without a reload
   await expectProductsSection(page);
   const header = page.locator(`[data-product-card="${product.id}"] > button`).first();
   if ((await header.getAttribute("aria-expanded")) !== "true") await header.click();
-  const nameBox = page.locator(`#pn-${product.id}`);
+  /* The React card and the hidden vanilla row both carry `#pn-<id>`; the panel's
+     is the one on screen, so name it by its surface. */
+  const nameBox = page.locator(`[data-products-panel] #pn-${product.id}`);
   await expect(nameBox).toBeVisible();
   await nameBox.fill(newName);
   await nameBox.blur();
@@ -168,7 +198,7 @@ test("a catalog rename reaches the buyer paper and the calendar without a reload
   /* --- leave the copy as it was found ----------------------------------- */
   await page.evaluate(() => window.KM.setTab("products"));
   await expectProductsSection(page);
-  const backBox = page.locator(`#pn-${product.id}`);
+  const backBox = page.locator(`[data-products-panel] #pn-${product.id}`);
   const reopened = page.locator(`[data-product-card="${product.id}"] > button`).first();
   if ((await reopened.getAttribute("aria-expanded")) !== "true") await reopened.click();
   await backBox.fill(oldName);

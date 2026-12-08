@@ -393,6 +393,59 @@ export async function holdNextWrite(page, { holdMs = 0, rival = null, edit = nul
     release: () => page.unroute("**/api/state/write"),
   };
 }
+/* A copy with no two-part product (the CI seed holds one one-part product) gets
+   one: the first one-part product with a palette, cloned with a second part. It
+   is added through the state API with `baseRevision` and retried on a 409, the way
+   the inventory spec seeds its order. A copy that already has a two-part product
+   with a palette is left exactly as it is, so a real shop copy is never padded.
+
+   A one-part line has no colour set at all (`colorwaySetsFor` synthesises one only
+   from two or more parts), and a quote with no set has no print keys, no
+   `set-date` node on the Production board and so no production chip on the
+   Calendar. A spec that needs to schedule work therefore needs two parts.
+
+   Returns that product's id, so the caller can quote the product it seeded rather
+   than whichever one happens to be first. */
+export async function ensureTwoPartProduct(page) {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const reply = await page.request.get("/api/state");
+    const { state, revision } = await reply.json();
+    const withPalette = new Set(
+      (state.inputs?.filaments || []).filter((f) => (f.colors || []).length).map((f) => f.id),
+    );
+    const colorable = (p) => (p.materialRequirements || []).filter((r) => withPalette.has(r.materialId));
+    const products = state.products || [];
+    const existing = products.find((p) => colorable(p).length === 2);
+    if (existing) return existing.id;
+    const template = products.find((p) => colorable(p).length === 1);
+    expect(template, "no one-part product with a palette to build a two-part one from").toBeTruthy();
+
+    const clone = JSON.parse(JSON.stringify(template));
+    const materialId = colorable(template)[0].materialId;
+    clone.id = "p-e2e-two-part";
+    clone.name = "E2E Two Part";
+    clone.parts = [
+      { ...clone.parts[0], id: "t-e2e-two-body", name: "Body" },
+      { ...clone.parts[0], id: "t-e2e-two-lid", name: "Lid" },
+    ];
+    clone.materialRequirements = [
+      { id: "m-e2e-two-body", grams: 20, label: "Body", materialId, measurementBasis: "per_unit" },
+      { id: "m-e2e-two-lid", grams: 20, label: "Lid", materialId, measurementBasis: "per_unit" },
+    ];
+    clone.otherCosts = [{ id: "o-e2e-two", name: "", amount: 0 }];
+    clone.otherCostNames = { "o-e2e-two": "" };
+
+    const write = await page.request.post("/api/state/write", {
+      headers: { "content-type": "application/json" },
+      data: { ...state, products: [...products, clone], baseRevision: revision },
+    });
+    if (write.status() === 409) continue;
+    expect(write.ok(), "writing the two-part product failed: " + write.status()).toBe(true);
+    return clone.id;
+  }
+  throw new Error("could not add the two-part product: the revision kept moving");
+}
+
 /* Setup for a seed whose spool has no colors. A spec that depends on a color
    palette existing (the quote color guard only fires for a part with something to
    pick) makes sure the spool has one through the app's own Add color dialog, and
