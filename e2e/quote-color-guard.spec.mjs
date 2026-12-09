@@ -189,6 +189,14 @@ test("Duplicate of a finished order with a gap leaves an unsaved copy to fix, no
      The button refuses to make one, so the test hook builds it. */
   const buyer = `E2e Finished ${Date.now()}`;
   await newDraft(page, one.id, 1, buyer);
+  /* A new draft keeps Fulfillment folded, so it paints no status box until the
+     fold opens. Open it the way a person does. */
+  const showFulfillment = page
+    .locator(`${HOST} button`)
+    .filter({ hasText: /^Show$/ })
+    .first();
+  if (await showFulfillment.count()) await showFulfillment.click();
+  await expect(page.locator("#qOrderStatusReact")).toBeVisible();
   await page.locator("#qOrderStatusReact").selectOption("Quote Sent");
   await page.locator("#qPayStatusReact").selectOption("Fully Paid");
   /* Delivered asks when production is still open (§10). Cancel would leave

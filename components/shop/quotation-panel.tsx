@@ -790,10 +790,12 @@ export function QuotationPanel() {
         >
           <span className="inline-flex items-center gap-1.5">
             {snap.saveLabel}
+            {/* A dot, not words: the button's own title says "Unsaved changes",
+                and a labelled dot would put that phrase inside the button's name. */}
             {snap.draftDirty ? (
               <span
                 className="size-1.5 shrink-0 rounded-full bg-amber-500"
-                aria-label="Unsaved changes"
+                aria-hidden="true"
               />
             ) : null}
           </span>
