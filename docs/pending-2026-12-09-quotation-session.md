@@ -147,8 +147,9 @@ Measured in Chromium through Playwright on a bare page, with no app: Escape in a
 handler wrote. `CustomerPicker`'s change handler reads that `input` as typing and
 calls `setOpen(true)`, so the list reopened as the Escape branch closed it. Focus
 was never on `body`; that theory was wrong. Fix: `e.preventDefault()` in the
-Escape branch, pinned in `tests/hard-c-quotation.test.mjs`. No browser has run
-that fixed panel yet.
+Escape branch, pinned in `tests/hard-c-quotation.test.mjs` (`bb50d83`). The
+owner's `npm run e2e -- customer-pick` then passed both tests, so this red is
+closed.
 
 `quote-color-guard` reported no failure in that run, and the spec has no
 `test.skip`, so its delivered step is green. Nothing proves the guarded re-read in
