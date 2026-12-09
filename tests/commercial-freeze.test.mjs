@@ -99,8 +99,27 @@ test("a React-peel save keeps draft statuses instead of re-reading vanilla selec
   assert.match(save, /q\.deliveryStatus = qEls\.qDeliveryStatus\.value/);
   /* writeIt also paints vanilla so a mirror-based reader cannot revive the old value. */
   const writeItAt = html.indexOf("var writeIt = function () {");
-  const writeIt = html.slice(writeItAt, writeItAt + 800);
+  const writeIt = html.slice(writeItAt, html.indexOf("};", writeItAt));
   assert.match(writeIt, /paintQuoteEditorFields\(q\)/);
+});
+
+test("a status confirm stamps the live draft, not the copy it opened on", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  /* Mark delivered waits in a dialog, and a sync pull can replace the live draft
+     with a fresh copy while that dialog is open. The old body stamped the object
+     captured before the dialog, so the editor repainted from the live draft and
+     the box fell back to Pending. */
+  const writeItAt = html.indexOf("var writeIt = function () {");
+  assert.ok(writeItAt >= 0, "quotationSetStatus has its confirm callback");
+  const writeIt = html.slice(writeItAt, html.indexOf("};", writeItAt));
+  assert.match(writeIt, /var live = ensureCurrentQuote\(\);/);
+  assert.match(writeIt, /if \(live !== q && \(!live \|\| !q \|\| live\.id !== q\.id\)\) return;/);
+  assert.match(writeIt, /q = live;/);
+  /* The swap has to come before the stamp, or the stamp still hits the stale copy. */
+  assert.ok(
+    writeIt.indexOf("q = live;") < writeIt.indexOf("setQuoteTrackStatus(q,"),
+    "the live draft is taken before the status is written",
+  );
 });
 
 test("copy and download ask before Quote Sent, and Yes is the only stamp", async () => {

@@ -55,9 +55,13 @@ Do not treat this file as accepted product decisions — it is a handoff list.
 - **Save's dirty dot is `aria-hidden`.** The button's name stays `Save quote`; its
   `title` still says "Unsaved changes".
 - **Production board starts on All.**
-- **The delivered confirm keeps its captured draft.** A re-read inside `writeIt`
-  was tried for the CI red and dropped: no test showed it was needed, and it could
-  stamp the answer onto a different quote.
+- **The delivered confirm re-reads the live draft (revision of the earlier drop).**
+  A re-read inside `writeIt` was tried for the CI red and dropped, because it could
+  stamp the answer onto a different quote. It is back with that hole closed: the
+  dialog's object is used only when the live draft is the same quote, otherwise
+  the write is dropped. Not verified — no browser run. Pin: "a status confirm
+  stamps the live draft, not the copy it opened on" in
+  `tests/commercial-freeze.test.mjs`.
 
 ---
 
@@ -123,6 +127,21 @@ when it is open (the title is asserted first), then continue. Each stage is also
 
 Not seen: no browser run of the fixed spec yet. It waits on the owner's
 `npm run e2e -- commercial-freeze`.
+
+Four more spec fixes from the owner's next run (35 passed, 1 skipped, 6 failed)
+are committed as `7d44977` and are **unverified**: `commercial-freeze` puts the
+qty box's `disabled` back after the stale-tab stage (the reopen handler answers
+only a disabled control, so an enabled box opened nothing), `customer-card` reads
+`#qAddressReact` instead of a placeholder "Address" the Buyer card does not have,
+`customer-pick` presses Escape on `#qCustomerSearchReact` (a pull re-render can
+leave focus on `body`), and `color-rename` turns on Show colors before it expects
+a colour line on the paper. No browser has run any of them.
+
+`quote-color-guard`'s delivered step is still open and has no proven cause: the
+draft reads Pending after **Mark delivered** on both attempts. The guarded re-read
+in `writeIt` (see above) is the candidate fix, not an explanation — the sync pull
+that would replace the draft while the dialog is open has not been seen in a
+trace.
 
 That earlier run was red in `quote-color-guard` too. Its line 192 (the status box sat in
 the now-folded Fulfillment card) and line 240 (the dirty dot put "Unsaved
@@ -330,8 +349,11 @@ on the full ink colour).
 
 ## Suggested next session order
 
-1. Re-run the CI job on the three new commits; watch the `quote-color-guard`
-   delivered step if it fails again
+1. Run the browser suite on the tree as it stands:
+   `npm run e2e:quotation` (twenty specs, forty-two tests). If
+   `quote-color-guard` fails on the delivered step again, take its
+   `error-context.md` snapshot; if it passes, the guard on the re-read is what
+   saved it and the doc's open item closes
 2. Look at the folded Fulfillment summary line and the Completed pill
 3. Watch the reload-on-`clientSrc` change on a hot tab (new blob, clean tree →
    reload; unsaved draft, focused text field, or open confirm → no reload)

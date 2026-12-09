@@ -7190,6 +7190,14 @@
     if (completedOrderBlocksEdit(q)) { buildQuotationShopView(); return; }
     var next = spec.field === "productionStatus" ? normalizeProductionStatus(value) : String(value || "");
     var writeIt = function () {
+      /* The dialog stays open while a sync pull can replace the live draft with a
+         fresh copy. A stamp written into the captured object would land on a
+         draft nothing shows, so the box stays Pending. Write the live draft when
+         it is still this quote; if the pull moved to another quote, drop the
+         write rather than stamp a stranger. */
+      var live = ensureCurrentQuote();
+      if (live !== q && (!live || !q || live.id !== q.id)) return;
+      q = live;
       setQuoteTrackStatus(q, spec.track, next, todayISO());
       /* The editor's Production dropdown and the board's checkboxes are the same
          state: Done ticks every print here too. */
