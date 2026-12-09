@@ -198,8 +198,8 @@ const rowFor = (page, seeded) =>
     has: page.getByRole("button", { name: `Adjust ${seeded.color.name} ${seeded.spool.name}`, exact: true }),
   });
 
-/* Narrow the board to this buyer, show every order (a ticked set is scheduled, so
-   the default Waiting view would drop it), and give back the one set checkbox. */
+/* Narrow the board to this buyer, make sure every order shows (a ticked set is
+   scheduled, so Waiting would drop it), and give back the one set checkbox. */
 async function productionCheck(page, seeded) {
   await page.evaluate(() => window.KM.setTab("production"));
   await expectProductionSection(page);
@@ -239,8 +239,12 @@ test("receive, tick, count and the ledger agree, and the server keeps them", asy
   await expect(page.getByRole("button", { name: "Set", exact: true })).toBeDisabled();
   await expect(rowFor(page, seeded), "nothing is counted before a Receive").toHaveCount(0);
 
-  await page.getByRole("button", { name: "Receive", exact: true }).click();
-  const sheet = page.getByRole("dialog", { name: "Receive weight" });
+  /* Scoped: the Products panel has its own Add buttons in the page. */
+  await page
+    .locator("[data-inventory-panel]")
+    .getByRole("button", { name: "Add", exact: true })
+    .click();
+  const sheet = page.getByRole("dialog", { name: "Add weight" });
   await expect(sheet).toBeVisible();
   await sheet.locator("#invReceiveSpool").selectOption(seeded.spool.id);
   await sheet.locator("#invReceiveColor").selectOption(seeded.color.id);
@@ -249,7 +253,7 @@ test("receive, tick, count and the ledger agree, and the server keeps them", asy
     "the sheet starts at the spool's net weight from Materials",
   ).toHaveValue(String(Math.round(Number(seeded.spool.netGrams) || 1000)));
   await sheet.locator("#invReceiveGrams").fill(String(RECEIVED));
-  await sheet.getByRole("button", { name: "Receive", exact: true }).click();
+  await sheet.getByRole("button", { name: "Add", exact: true }).click();
   await expect(sheet).toBeHidden();
 
   const row = rowFor(page, seeded);
@@ -395,7 +399,7 @@ test("receive, tick, count and the ledger agree, and the server keeps them", asy
 
   await goInventory(page, "overview");
   const block = page.locator("[data-inventory-not-deducted]");
-  await expect(block).toContainText("1 ticked piece could not be deducted");
+  await expect(block).toContainText("This piece was not deducted");
   const undeducted = page.locator("[data-inventory-not-deducted-row]");
   await expect(undeducted, "the count has exactly one row behind it").toHaveCount(1);
   await expect(undeducted.first(), "the row names the order").toContainText(skippedOrder.buyer, {

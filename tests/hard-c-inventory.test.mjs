@@ -158,6 +158,32 @@ test("panels portal into the one host and tolerate an older snapshot", async () 
   }
 });
 
+test("History: every day's table shares one fixed column grid", async () => {
+  const history = await read("components/shop/inventory-history-panel.tsx");
+  assert.match(history, /table-fixed/, "without a fixed layout each day's columns size themselves");
+  const cols = history.match(/<col(\s|\/)/g) || [];
+  assert.equal(cols.length, 6, "one <col> per column: Time, Color, Kind, Change, Order, By");
+  assert.doesNotMatch(history, /<th className="w-16 py-2 text-left">Time<\/th>/, "the width lives in the colgroup only");
+});
+
+test("History: every cell names its own alignment, because the shop sheet right-aligns all th and td", async () => {
+  /* webapp/index.html's `th,td{text-align:right}` rule reaches the peel too, and it
+     is a direct rule on the cell: the table's `text-left` never overrides it. A
+     cell that carries no alignment class therefore reads right-aligned under a
+     left-aligned header (seen on the History page). */
+  const history = await read("components/shop/inventory-history-panel.tsx");
+  const cells = [...history.matchAll(/<td className="([^"]*)"/g)].map((m) => m[1]);
+  assert.equal(cells.length, 6, "one <td> per column: Time, Color, Kind, Change, Order, By");
+  cells.forEach((cls, i) => {
+    assert.match(cls, /\btext-(left|right)\b/, "cell " + (i + 1) + " must set its alignment");
+  });
+  assert.match(cells[3], /text-right/, "Change sits under a right-aligned header");
+  const headers = [...history.matchAll(/<th className="([^"]*)"/g)].map((m) => m[1]);
+  headers.forEach((cls, i) => {
+    assert.match(cls, /\btext-(left|right)\b/, "header " + (i + 1) + " must set its alignment");
+  });
+});
+
 test("the threshold writes only from the Set button, never from typing", async () => {
   const src = await read("components/shop/inventory-panel.tsx");
   const calls = src.match(/setWarnGrams\(/g) || [];

@@ -37,6 +37,14 @@ export type MaterialsSnapshot = {
   rows: MaterialRow[];
 };
 
+/* The shared confirm dialog fills its body as HTML, so a name from the library
+   is escaped before it goes in. */
+function escHtml(text: string) {
+  return String(text).replace(/[&<>"']/g, (ch) =>
+    ch === "&" ? "&amp;" : ch === "<" ? "&lt;" : ch === ">" ? "&gt;" : ch === '"' ? "&quot;" : "&#39;",
+  );
+}
+
 const SORT_COLUMNS: { key: string; label: string; aria: string; align?: "right" }[] = [
   { key: "name", label: "Name", aria: "Sort by material name" },
   { key: "price", label: "Spool price", aria: "Sort by spool price", align: "right" },
@@ -361,7 +369,25 @@ export function MaterialsPanel() {
                                   variant="destructive"
                                   className="size-6"
                                   aria-label={`Remove ${color.name}`}
-                                  onClick={() => materials?.removeColor(row.id, color.id)}
+                                  onClick={() => {
+                                    /* The × sits beside the chip that opens the
+                                       editor; a delete cannot be undone, so it
+                                       asks first in the page's shared dialog. */
+                                    const bridge = getKmlabsShop() as
+                                      | { openConfirm?: (o: Record<string, unknown>) => void }
+                                      | undefined;
+                                    const remove = () => materials?.removeColor(row.id, color.id);
+                                    if (!bridge?.openConfirm) {
+                                      if (window.confirm(`Delete "${color.name}" from ${row.name}?`)) remove();
+                                      return;
+                                    }
+                                    bridge.openConfirm({
+                                      title: "Delete color?",
+                                      body: `Delete <strong>${escHtml(color.name)}</strong> from <strong>${escHtml(row.name)}</strong>?`,
+                                      confirmLabel: "Delete color",
+                                      onConfirm: remove,
+                                    });
+                                  }}
                                 >
                                   ×
                                 </Button>

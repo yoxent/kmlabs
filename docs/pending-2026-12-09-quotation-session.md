@@ -52,7 +52,7 @@ safe, because dropping work is worse than one stale tab. Safe means all three:
   radios and selects commit on change, so focus alone on those still reloads
 - no open overlay — a painted `.modal-overlay` (confirm card, order item,
   demand, cost, colour, calendar, line colour), a painted `[role="dialog"]`
-  (Base UI sheets: Receive weight, Customize, mobile sidebar), or `dialog[open]`
+  (Base UI sheets: Add weight, Customize, mobile sidebar), or `dialog[open]`
 
 Still not covered: a dropdown opened from a focused select, a drag in progress,
 and the browser’s own find bar. Each only loses a pointer gesture, not data, so
@@ -245,7 +245,14 @@ gone. The table rules follow the theme too: the header rule, the balance rule an
 the rule above the notes take `--line`, and the hairline between item rows takes
 `--line-2` (a color-mix, which canvas paints as a real grey: `rgb(238, 239, 241)`
 against `--line`'s `rgb(227, 231, 232)`). Only the white page keeps its own
-value. Both sides of the pin were seen red: a fill and a stroke. Pin: "the image takes its greys from the
+value. Both sides of the pin were seen red: a fill and a stroke.
+
+The image also matches the paper's weights now: item names and the row amounts
+share one `ROW_WEIGHT` of 400 (the wrap is measured with the same value, so the
+ink can never outgrow its measured row), the line total is 400, and a fee or
+payment line's label is 500 as `.qcharge-item .lab` has it. The fee amount stays
+600. Pin: "the image draws names, line totals and fee labels at the paper's
+weights" (seen red when the constant goes back to 600). Pin: "the image takes its greys from the
 shop theme".
 
 The sheet is always white, so the image must take the **light** theme's ink even

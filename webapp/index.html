@@ -9383,7 +9383,22 @@
       if (delColor) {
         var colorRow = delColor.closest("[data-color-panel]");
         var delFilId = colorRow ? colorRow.getAttribute("data-color-panel") : "";
-        removeMaterialColor(delFilId, delColor.getAttribute("data-color-del"));
+        var delColorId = delColor.getAttribute("data-color-del");
+        var delFil = findFilament(delFilId);
+        var delCol = delFil && Array.isArray(delFil.colors)
+          ? delFil.colors.filter(function (c) { return c.id === delColorId; })[0] : null;
+        /* The × sits beside the chip that opens the editor; a delete is final,
+           so it asks in the shared dialog first. */
+        openConfirm({
+          trigger: delColor,
+          title: "Delete color?",
+          body: "Delete <strong>" + esc(delCol && delCol.name ? delCol.name : "this color")
+            + "</strong> from <strong>" + esc(delFil && delFil.name ? delFil.name : "this material") + "</strong>?",
+          confirmLabel: "Delete color",
+          onConfirm: function () {
+            removeMaterialColor(delFilId, delColorId);
+          }
+        });
         return;
       }
       /* A swatch is a span, which does not fire click on Enter or Space by

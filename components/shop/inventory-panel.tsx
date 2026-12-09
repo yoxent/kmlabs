@@ -139,7 +139,7 @@ function ReceiveSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent>
         <SheetHeader>
-          <SheetTitle>Receive weight</SheetTitle>
+          <SheetTitle>Add weight</SheetTitle>
           <SheetDescription>
             Add the weight of a new spool to a color. Only colors in the Materials
             library can be received.
@@ -181,7 +181,7 @@ function ReceiveSheet({
           </div>
           {spool && spool.noColors ? (
             <p className="text-sm text-muted-foreground">
-              This spool has no colors yet. Add colors in Materials first, then receive
+              This spool has no colors yet. Add colors in Materials first, then add
               weight here.
             </p>
           ) : (
@@ -229,7 +229,7 @@ function ReceiveSheet({
             </p>
           ) : null}
           <Button type="submit" disabled={!canSubmit}>
-            Receive
+            Add
           </Button>
         </form>
       </SheetContent>
@@ -330,7 +330,7 @@ function OverviewBody({ view }: { view: OverviewSnapshot }) {
         <div className="flex flex-wrap items-end gap-3">
           <ThresholdField warnGrams={view.warnGrams} />
           <Button type="button" onClick={() => setReceiveOpen(true)}>
-            Receive
+            Add
           </Button>
         </div>
       </div>
@@ -348,10 +348,8 @@ function OverviewBody({ view }: { view: OverviewSnapshot }) {
         >
           <p>
             {view.notDeducted === 1
-              ? "1 ticked piece could not be deducted"
-              : `${view.notDeducted} ticked pieces could not be deducted`}{" "}
-            (its product was deleted, or its color has not been received here). Unticking
-            the piece clears it.
+              ? "This piece was not deducted: no stock matched its color. Untick it to clear this."
+              : `These ${view.notDeducted} pieces were not deducted: no stock matched their colors. Untick them to clear this.`}
           </p>
           {notDeductedRows.length > 0 ? (
             <ul className="mt-1.5 flex list-disc flex-col gap-0.5 pl-4">

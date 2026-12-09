@@ -241,24 +241,25 @@ Playbook: may jump **Pending → Delivered** when courier tracking lives elsewhe
 
 | Still editable after Quote Sent | Frozen until status returns to Pending (with confirm) |
 | --- | --- |
-| Payments, pay status | Lines (product, qty, discount) |
-| Production ticks / prod status | Colors, print text, custom-print fees |
-| Delivery status + dates | Rate slot change that rewrites unit prices |
-| Packing / rush / shipping / non-print special requests | Buyer identity (customer pick) — already sensitive |
-| Calendar delivery chip | |
+| Pay / delivery / production status + dates | Lines (product, qty, discount) |
+| Production ticks | Colors, print text, custom-print fees |
+| Buyer notes | Rate slot, buyer pick |
+| Calendar delivery chip | Packing / rush / shipping, special requests, payments |
+| | Copy image / Download PNG: confirm, file the paper, then Quote Sent + today |
 
-- UI: frozen fields disabled with a one-line note: **“Quote sent — reopen order
-  status to Pending to change lines.”**
-- Moving Quote Sent → Pending asks confirm: **“Buyers may hold the old paper.
-  Edit lines anyway?”**
+- UI: frozen fields disabled with a one-line note: **“Quote sent — click a
+  locked field to reopen and edit.”** A click on a locked field (or Quote Sent
+  → Pending) opens the same confirm.
+- Reopen confirm: **“Edit a sent quote?”** / customer may still have the old
+  version / **Reopen and edit**.
 - Completion lock (Quote Sent + Fully Paid + Delivered) still wins over this —
   completed stays fully locked as today.
 
 **Built as:** `quoteSentFrozen(q)` in `lib/shop-model.mjs` (false for a completed
 order, whose lock is stricter and has no reopen path). The blob's
 `sentQuoteBlocksEdit()` reads the **stored** record, like the completed lock, so a
-stale draft cannot rewrite a paper the buyer holds; it toasts *“Quote sent — set
-order status back to Pending to change lines”* and refuses. Writers covered:
+stale draft cannot rewrite a paper the buyer holds; it opens the reopen confirm
+(*“Edit a sent quote?”*) and refuses the write until Pending. Writers covered:
 `quotationSetLineField` (qty, unit price, discount, and line notes, since they
 ride the same writer), `setLineProduct`, the five colour writers, the print
 preset / text / fee writers, `setRateSet`, `pickCustomer`, and add / remove line.
@@ -266,11 +267,11 @@ Payments, production ticks and status, delivery status and dates, packing / rush
 / shipping and special requests keep their writes. `buildQuotationShopView` sets
 `snap.frozen`, and the panel disables exactly the paper's half (rate slot, buyer
 pick, line product / qty / unit price / discount, colours, print text and fee)
-with one line above the lines: **“Quote sent — reopen order status to Pending to
-change lines.”** Choosing Pending while frozen opens `openConfirm` — *“Buyers may
-hold the old paper.”* / *“Reopen this order and edit the lines anyway?”* / confirm
-**Reopen order** — and the status write lives in that callback, so Cancel leaves
-Quote Sent and the freeze in place. Gap, accepted: the server checks neither
+with one line above the lines: **“Quote sent — click a locked field to reopen
+and edit.”** Choosing Pending while frozen, or clicking a locked field, opens
+`openConfirm` — *“Edit a sent quote?”* / confirm **Reopen and edit** — and the
+status write lives in that callback, so Cancel leaves Quote Sent and the freeze
+in place. Gap, accepted: the server checks neither
 field, so a page running an older blob can still write a sent quote's lines; the
 guard is the same client-side posture as the colour and print guards. Tests:
 `tests/commercial-freeze.test.mjs`.
@@ -310,18 +311,10 @@ consequence obvious on Quotation:
 
 No new data model — `isPrintText` remains the single switch.
 
-### 9. Packing / rush / shipping on first quote — **Built 2026-12-08**
+### 9. Packing / rush / shipping on first quote — **Removed 2026-12-09**
 
-**Recommendation:** after first Save, if all three fee fields are 0, show a
-dismissible inline hint once per quote (device-local per quote id):
-
-> **Fees are zero — add packing, rush, or shipping if this paper needs them.**
-
-Not a Save block. Hint gone after any fee &gt; 0 or dismiss. Special requests
-unchanged.
-
-Why not defaults: meeting quotes vary; inventing ₱ packing trains the wrong
-total. A nudge beats a silent 0.
+The dismissible zero-fee hint is gone. Empty fee boxes (no leading 0) are
+enough; inventing packing still trains the wrong total.
 
 ### 10. Done vs completed — **Built 2026-12-08**
 
@@ -522,6 +515,13 @@ Closed 2026-12-08: custom-print fee default — one shop-wide **₱15** (see §1
   preset words lose the fee, custom words take `max(0, fee) || 15`
   (`DEFAULT_CUSTOM_PRINT_FEE`), so a stale tab cannot drop the charge and there is
   no gap branch. Goods = `quoteDownPaymentBase`, which now adds
+  `quoteCustomPrintTotal`; the buyer's copy lists a `feeGroup` labelled Custom
+  print with the part and a 24-character peek. The reconcile check gained its own
+  term and is now "value = lines + special requests + custom print + fees", so
+  the arithmetic still closes (`scripts/inspect.mjs`). An emptied fee box is
+  refused rather than read as ₱0 — the box shows the stored figure again.
+  Tests: `tests/custom-print-fee.test.mjs` (writer, normalize, totals, charge
+  group).
 - 2026-12-09: §1 revised (bug). A typed `0` was a stored fee, and the buyer's copy
   lists the Custom print `feeGroup` only when the fee is above zero: typing `30`
   through `0` made the row vanish under Special requests, then return. `setLinePrintFee`
@@ -538,7 +538,7 @@ Closed 2026-12-08: custom-print fee default — one shop-wide **₱15** (see §1
   pin in `tests/custom-print-fee.test.mjs` holds the two together.
 - 2026-12-09: §1 revised (owner request). The paper no longer prints a Custom
   print charge group under the items. Each print row shows under the line's colour
-  set: a preset phrase as its own words, a custom phrase as `Custom: <words>`.
+  set: a preset phrase as its own words, a custom phrase as `Custom Text: <words>`.
   The custom fee prints as its own amount on that same print line, right-aligned
   in the Total column (`quoteLineCustomPrintFee`, summed by
   `quoteCustomPrintTotal`) — a separate figure, parallel with the words, never
@@ -547,13 +547,6 @@ Closed 2026-12-08: custom-print fee default — one shop-wide **₱15** (see §1
   Orders keep the line's own price. `customPrintChargeRows` and its
   `feeGroup` are gone; the zero-fee guard stays, because a typed ₱0 would drop the
   charge from the item total mid-type.
-  `quoteCustomPrintTotal`; the buyer's copy lists a `feeGroup` labelled Custom
-  print with the part and a 24-character peek. The reconcile check gained its own
-  term and is now "value = lines + special requests + custom print + fees", so
-  the arithmetic still closes (`scripts/inspect.mjs`). An emptied fee box is
-  refused rather than read as ₱0 — the box shows the stored figure again.
-  Tests: `tests/custom-print-fee.test.mjs` (writer, normalize, totals, charge
-  group).
 - 2026-12-08: §7 built. `linePrintFoldSummary` in the blob is the one collapsed
   reader for both the Print fold head and the line peek: a preset contributes its
   words, a custom part contributes its fee instead of its words, and several
@@ -580,6 +573,14 @@ Closed 2026-12-08: custom-print fee default — one shop-wide **₱15** (see §1
   the lines, and Quote Sent → Pending asks “Buyers may hold the old paper.” before
   it writes. Completed stays fully locked (the freeze answers false). Client-side
   only, like the other guards.
+- 2026-12-09: §6 revised. The copy confirm used to write the status to the record
+  only, so a quote with unsaved edits said Quote Sent with the lines last filed.
+  Yes now runs `saveQuoteFromButton(null, true)`, the same path as the Save /
+  Update button (the listener is `saveQuoteFromButton(this, false)`), so there is
+  one guard list (buyer, colors, print text) and one changed-buyer Overwrite
+  question, not a second copy of either. `saveQuote` stamps Quote Sent just before
+  the snapshot. One write, so the record and the copy carry the same lines. A
+  refused save writes nothing and does not freeze.
 - 2026-12-08: §10 built. `quotationSetStatus` intercepts Delivered on the delivery
   track: if any print is unticked or Production is not Done it opens `openConfirm`
   (“Production still has N open pieces. Mark delivered anyway?”, confirm label

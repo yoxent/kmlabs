@@ -44,6 +44,26 @@ test("ShopShell mounts MaterialsPanel when materials section", async () => {
   assert.match(src, /dataset\.materialsReact/);
 });
 
+test("Deleting a color asks first, on both surfaces", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  const from = html.indexOf('var delColor = t.closest("[data-color-del]")');
+  assert.ok(from > 0, "the palette's × still goes through one branch");
+  const branch = html.slice(from, html.indexOf("/* A swatch is a span", from));
+  assert.match(branch, /openConfirm\(\{/, "the vanilla × asks before it deletes");
+  assert.match(branch, /title: "Delete color\?"/);
+  assert.match(branch, /removeMaterialColor\(delFilId, delColorId\)/, "the confirm still deletes");
+  const bareDelete = html.indexOf('removeMaterialColor(delFilId, delColor.getAttribute("data-color-del"))');
+  assert.equal(bareDelete, -1, "no bare delete is left beside the button");
+
+  const panel = await readFile(new URL("../components/shop/materials-panel.tsx", import.meta.url), "utf8");
+  const at = panel.indexOf("aria-label={`Remove ${color.name}`}");
+  assert.ok(at > 0, "the React × is still the Remove button");
+  const onClick = panel.slice(at, panel.indexOf("</Button>", at));
+  assert.match(onClick, /openConfirm/, "the React × asks by way of the page's shared dialog");
+  assert.match(onClick, /title: "Delete color\?"/);
+  assert.doesNotMatch(onClick, /onClick=\{\(\) => materials\?\.removeColor/, "no bare delete is left beside the button");
+});
+
 test("materials vanilla surface wrapper and react peel CSS", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   assert.match(html, /id="materialsVanillaSurface"/);

@@ -164,7 +164,11 @@ test("Overview: the Receive dialog lists spools, library colors with an id, and 
   const pla = o.receive.spools.find((s) => s.id === "s1");
   const petg = o.receive.spools.find((s) => s.id === "s2");
   assert.equal(pla.netGrams, 1000);
-  assert.deepEqual(pla.colors.map((c) => c.id), ["c1", "c2"], "a color with no id cannot be received");
+  assert.deepEqual(
+    pla.colors.map((c) => c.id),
+    ["c2", "c1"],
+    "colors read alphabetically (Blue before Red), and one with no id cannot be received",
+  );
   assert.equal(pla.noColors, false);
   assert.equal(petg.noColors, true);
   assert.deepEqual(petg.colors, []);
@@ -194,6 +198,30 @@ test("History: newest first under day headings, all four kinds with signed gram 
   assert.equal(h.total, 4);
   assert.equal(h.shown, 4);
   assert.equal(h.empty, null);
+});
+
+test("History: the Spool filter reads alphabetically, not in library order", () => {
+  const st = {
+    inputs: {
+      filaments: [
+        spool("s1", "Zeta", [color("c1", "Red")]),
+        spool("s2", "Alpha", [color("c2", "Blue")]),
+        spool("s3", "Unused", [color("c3", "Green")]),
+      ],
+    },
+    inventory: {
+      warnGrams: 250,
+      movements: [
+        move("a", "receive", "s1", "c1", 100),
+        move("b", "receive", "s2", "c2", 100),
+      ],
+      skipped: [],
+    },
+    quotes: [],
+  };
+  const h = history(st);
+  assert.deepEqual(h.spools.map((s) => s.name), ["Alpha", "Zeta"], "the library's own order is Zeta first");
+  assert.deepEqual(h.spools.map((s) => s.id), ["s2", "s1"]);
 });
 
 test("History: the day follows the viewer's zone, not UTC", () => {

@@ -126,10 +126,20 @@ function HistoryBody({ view }: { view: HistorySnapshot }) {
             <section key={day.key} aria-label={day.heading}>
               <h3 className="mb-1 text-sm font-semibold text-muted-foreground">{day.heading}</h3>
               <div className="overflow-x-auto rounded-xl border border-border">
-                <table className="w-full min-w-[34rem] border-collapse text-left text-sm [&_td]:px-2.5 [&_th]:px-2.5 [&_th]:normal-case">
+                {/* One fixed grid for every day, so the columns of one day sit
+                    over the columns of the next instead of each table sizing itself. */}
+                <table className="w-full min-w-[34rem] table-fixed border-collapse text-left text-sm [&_td]:px-2.5 [&_th]:px-2.5 [&_th]:normal-case">
+                  <colgroup>
+                    <col className="w-16" />
+                    <col className="w-[30%]" />
+                    <col className="w-[12%]" />
+                    <col className="w-[12%]" />
+                    <col />
+                    <col className="w-[11%]" />
+                  </colgroup>
                   <thead>
                     <tr className="border-b border-border bg-muted/40 text-xs font-semibold text-muted-foreground">
-                      <th className="w-16 py-2 text-left">Time</th>
+                      <th className="py-2 text-left">Time</th>
                       <th className="py-2 text-left">Color</th>
                       <th className="py-2 text-left">Kind</th>
                       <th className="py-2 text-right">Change</th>
@@ -144,8 +154,8 @@ function HistoryBody({ view }: { view: HistorySnapshot }) {
                         className="border-b border-border last:border-0"
                         data-inventory-history-row={row.kind}
                       >
-                        <td className="py-2 tabular-nums text-muted-foreground">{row.time}</td>
-                        <td className="py-2">
+                        <td className="py-2 text-left tabular-nums text-muted-foreground">{row.time}</td>
+                        <td className="py-2 text-left">
                           <span className="inline-flex flex-wrap items-center gap-2">
                             <ColorDot hex={row.hex} />
                             <span className="font-medium">{row.colorName}</span>
@@ -157,12 +167,12 @@ function HistoryBody({ view }: { view: HistorySnapshot }) {
                             ) : null}
                           </span>
                         </td>
-                        <td className="py-2">
+                        <td className="py-2 text-left">
                           <TonePill tone={row.tone}>{row.kindLabel}</TonePill>
                         </td>
                         <td className="py-2 text-right tabular-nums">{row.change}</td>
-                        <td className="py-2">{row.order}</td>
-                        <td className="py-2 text-muted-foreground">{row.role}</td>
+                        <td className="py-2 text-left">{row.order}</td>
+                        <td className="py-2 text-left text-muted-foreground">{row.role}</td>
                       </tr>
                     ))}
                   </tbody>
