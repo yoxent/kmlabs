@@ -9,13 +9,15 @@ Pattern: `docs/superpowers/specs/2026-12-03-hard-c-view-model-react-design.md`
 
 Whole **Calculator** tab surface as hard-C peel #5 (after Customers, Production,
 Materials, Products). Same seam: pure `calculatorView` snapshot, React
-`CalculatorPanel` paints and emits intents, blob owns writes. Mount in soft-C
-shell when `section === "calculator"` (Products/Customers style — **not** a
-Materials portal host).
+`CalculatorPanel` paints and emits intents, blob owns writes. Soft-C mounts
+the panel when `section === "calculator"` (3D); the panel **portals** into
+`#calculatorReactHost` inside `#panel-calculator`, under the shared
+`#rateHeader` (Materials pattern — rate-editing peels stay below the bar).
+Cricut/Laser placeholders stay shell-inline (rate bar hidden for those kinds).
 
 **Peel-as-today:** intro note, rate-strip chips, Machine / Production Loss /
-Pricing cards with scalar fields and printer library. No redesign of rate-slot
-chrome or sticky bar placement.
+Pricing cards with scalar fields and printer library. Rate-slot chrome stays
+blob `#rateHeader` above the peel.
 
 ## In (React from snapshot)
 

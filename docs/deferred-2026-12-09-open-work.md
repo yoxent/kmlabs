@@ -48,16 +48,9 @@ Shipped and staying: measured draw + product-card kWh; weekly ads ledger on the
 Calculator Ads card (`lib/domain-ads.mjs` / `mergeAdWeeks`). Reopen only on the
 trigger named.
 
-1. **Monthly print kWh** — formula shipped as `printEnergyByMonth` /
-   `printEnergyKwh` in `shop-model` (logged `production[].minutes` ×
-   `printerDrawWatts` → kWh only; no tariff). **Not painted** on Calculator
-   (UI removed 2026-12-10 — not needed on Machine). Costing stays Machine
-   **₱/kWh** (`inputs.kwh`). Reopen UI only if the shop asks for an on-screen
-   month total again.
-
-2. **Ads on the Orders screen** — ledger + share stay on Calculator only.
+1. **Ads on the Orders screen** — ledger + share stay on Calculator only.
    Reopen if the shop looks for ad spend while working an order.
-3. **§5.2 note** — file `docs/bugs/` only if `onHandGrams` reads null for a
+2. **§5.2 note** — file `docs/bugs/` only if `onHandGrams` reads null for a
    colour the ledger has tracked. Still not observed; no bug file.
 
 ---

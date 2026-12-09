@@ -51,15 +51,15 @@ test("calculator vanilla surface wrapper and react peel CSS", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   assert.match(html, /id="calculatorVanillaSurface"/);
   assert.match(html, /html\[data-calculator-react="1"\]\s*#calculatorVanillaSurface/);
+  const rate = html.indexOf('id="rateHeader"');
+  const host = html.indexOf('id="calculatorReactHost"');
   const surface = html.indexOf('id="calculatorVanillaSurface"');
   const strip = html.indexOf('id="rateStrip"');
   const close = html.indexOf("<!-- ============ MATERIALS");
+  assert.ok(rate >= 0 && host > rate && surface > host, "react host sits under the rate bar, outside the vanilla surface");
   assert.ok(surface >= 0 && strip > surface, "rateStrip sits inside the vanilla surface");
   assert.ok(strip < close, "calculator surface ends before materials");
-});
-
-test("CalculatorPanel does not paint a print-energy block on Machine", async () => {
-  const src = await readFile(new URL("../components/shop/calculator-panel.tsx", import.meta.url), "utf8");
-  assert.doesNotMatch(src, /data-print-energy/);
-  assert.doesNotMatch(src, /printEnergy/);
+  const panel = await readFile(new URL("../components/shop/calculator-panel.tsx", import.meta.url), "utf8");
+  assert.match(panel, /createPortal/);
+  assert.match(panel, /calculatorReactHost/);
 });

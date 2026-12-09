@@ -48,7 +48,6 @@ a saved quote keeps its `costSnapshot.unitCost`, and a recost recomputes them.
 
 ## Open
 
-- None for this slice. Monthly **print** kWh helpers (`printEnergyByMonth`)
-  live in `shop-model` (logged production × draw, quantity only; no
-  `inputs.kwh`). Not painted on Calculator — see
-  `docs/deferred-2026-12-09-open-work.md`.
+- None for this slice. A Calculator monthly print-kWh readout was tried and
+  fully removed 2026-12-10 (not needed on Machine). Product-card kWh and
+  `inputs.kwh` costing stay as built.
