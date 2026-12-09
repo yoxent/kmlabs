@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { appearanceBootSource } from "@/lib/appearance.mjs";
 import { ScrollToTop } from "@/components/scroll-to-top";
 
-const inter = Inter({subsets:['latin'],variable:'--font-sans'});
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist" });
 const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
 

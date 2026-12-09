@@ -38,6 +38,7 @@ const ACCENTS = ["neutral", "blue", "violet", "green", "teal", "amber", "orange"
 const RADII = ["0", "0.3", "0.5", "0.65", "0.75", "1"] as const;
 
 const FONT_OPTIONS = [
+  ["inter", "Inter"],
   ["geist", "Geist"],
   ["system", "System"],
   ["serif", "Serif"],
