@@ -29,6 +29,7 @@ import {
   absorbRemainderIntoLastWay,
   colorwayIsComplete,
   colorwayColorText,
+  liveColorRecord,
   hexToRgb,
   rgbToHex,
   rgbToHsl,
@@ -2674,6 +2675,37 @@ test("a part key with no matching label still reads as itself", () => {
     ],
   }, 0);
   assert.equal(colorwayColorText(way, CASE_AND_CURVE), "Case Black, ghost Gold");
+});
+
+test("a renamed library colour reads live in flat text; a record with no id keeps its copy", () => {
+  const spools = [
+    { id: "pla", name: "PLA", colors: [{ id: "c1", name: "Black Charcoal", hex: "#101010" }] },
+  ];
+  const findFilament = (id) => spools.find((f) => f.id === id) || null;
+  const way = normalizeColorway({
+    qty: 1,
+    colors: [{ part: "case", materialId: "pla", colorId: "c1", name: "Black", hex: "#342e2e" }],
+  }, 0);
+  assert.equal(colorwayColorText(way, undefined, findFilament), "Black Charcoal");
+  assert.equal(
+    liveColorRecord(findFilament, { materialId: "pla", colorId: "c1", name: "Black", hex: "#342e2e" }).hex,
+    "#101010",
+    "the hex follows the library too",
+  );
+  /* No id: the record was saved before ids were stored, so its own copy prints. */
+  const orphan = normalizeColorway({
+    qty: 1,
+    colors: [{ part: "case", name: "Black", hex: "#342e2e" }],
+  }, 0);
+  assert.equal(colorwayColorText(orphan, undefined, findFilament), "Black");
+  /* The id names a colour the library no longer has: keep the stored copy. */
+  const gone = normalizeColorway({
+    qty: 1,
+    colors: [{ part: "case", materialId: "pla", colorId: "c9", name: "Black", hex: "#342e2e" }],
+  }, 0);
+  assert.equal(colorwayColorText(gone, undefined, findFilament), "Black");
+  /* No lookup at all (an older caller): the stored copy prints. */
+  assert.equal(colorwayColorText(way, undefined), "Black");
 });
 
 test("a way with no chosen colours reads as empty, not as stray commas", () => {

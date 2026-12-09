@@ -305,6 +305,25 @@ test("quotation peel exposes saved and product combobox intents", async () => {
   assert.match(html, /quotationProductPickSnap/);
 });
 
+test("Quotation and Production name the live library colour, not the stored copy", async () => {
+  /* A stored line record keeps a copy of the colour's name and hex. The display
+     reads the library by materialId + colorId so a rename shows everywhere; the
+     tick key (`piecePrintKey`) still reads the stored copy. */
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.match(html, /liveColorRecord\(findFilament, findColorwayColor/);
+  assert.match(html, /liveColorRecord\(findFilament, lineColorFor/);
+  assert.match(
+    html,
+    /findFilament: findFilament,[\s\S]{0,80}getLogo: function/,
+    "the paper renderer reads the live library",
+  );
+  assert.match(
+    html,
+    /findFilament: findFilament,\s*\}\);\s*shopViews\.calendar/,
+    "the calendar tooltip gets the library too",
+  );
+});
+
 test("quotation peel colors fold opens every part via openLineColor", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   assert.match(html, /quotationLineColorsSnap/);

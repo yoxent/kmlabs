@@ -6966,7 +6966,7 @@
       var dots = [];
       var names = [];
       parts.forEach(function (part) {
-        var c = grouped ? findColorwayColor(way, part.key) : lineColorFor(line, part.key);
+        var c = liveColorRecord(findFilament, grouped ? findColorwayColor(way, part.key) : lineColorFor(line, part.key));
         var hex = c && c.hex ? String(c.hex) : "";
         dots.push(hex);
         if (hex) names.push(parts.length > 1 ? part.label + " " + c.name : String(c.name || ""));
@@ -6978,7 +6978,7 @@
       };
     }
     if (!grouped) {
-      var only = lineColorFor(line, parts[0].key);
+      var only = liveColorRecord(findFilament, lineColorFor(line, parts[0].key));
       if (!only || !only.hex) return empty;
       var one = chipFromWay(null, line.qty);
       one.text = String(only.name || "Chosen");
@@ -7021,7 +7021,7 @@
       waysSnap = shown.sets.map(function (way, i) {
         var missing = missingColorwayParts(way, parts);
         var picks = parts.map(function (part) {
-          var c = findColorwayColor(way, part.key);
+          var c = liveColorRecord(findFilament, findColorwayColor(way, part.key));
           var swatch = c && c.hex ? String(c.hex) : "";
           var name = c && c.name ? String(c.name) : (c && c.colorId ? "Chosen" : "Pick");
           return {
@@ -7047,7 +7047,7 @@
       });
     } else if (parts.length === 1) {
       var only = parts[0];
-      var chosenOne = lineColorFor(line, only.key);
+      var chosenOne = liveColorRecord(findFilament, lineColorFor(line, only.key));
       var fil = findFilament(only.materialId);
       /* A one-part line says nothing while it is being built. Only after a save
          was refused does it name the part, the way a colour set always has. */
@@ -7588,6 +7588,7 @@
       /* Same piece builder the vanilla chip hover uses — setKey must match piecePrintKey. */
       lineColorPieces: lineColorPieces,
       findProduct: findProduct,
+      findFilament: findFilament,
     });
     shopViews.calendar = snap;
     notifyShopView("calendar");
@@ -12468,6 +12469,8 @@
     lineColorParts(l).forEach(function (p) { valid[p.key] = true; });
     var list = (Array.isArray(l.colors) ? l.colors : []).filter(function (c) {
       return c && valid[c.part];
+    }).map(function (c) {
+      return liveColorRecord(findFilament, c);
     });
     /* A line whose colours are all unset says so in the head, so the collapsed
        row never looks as if it has a colour that is merely not drawn. */
@@ -12502,6 +12505,7 @@
         if (c.id === chosen.colorId && c.inStock === false) chosenOut = true;
       });
     }
+    chosen = liveColorRecord(findFilament, chosen);
     var label = chosen && chosen.hex ? chosen.name : "Choose color";
     return "<button class=\"line-color-pick" + (chosen && chosen.hex ? "" : " is-empty") + (chosenOut ? " is-out" : "") + "\" type=\"button\""
       + " data-line-color-open=\"" + esc(lineId) + "\""
@@ -12536,7 +12540,7 @@
     var dots = "";
     var names = [];
     parts.forEach(function (part) {
-      var c = findColorwayColor(way, part.key);
+      var c = liveColorRecord(findFilament, findColorwayColor(way, part.key));
       var hex = c && c.hex ? c.hex : "";
       dots += "<i" + (hex ? " style=\"background:" + esc(hex) + "\"" : " class=\"is-empty\"") + "></i>";
       if (hex) names.push(parts.length > 1 ? part.label + " " + c.name : c.name);
@@ -12688,7 +12692,7 @@
     if (ways.length === 1) {
       var names = [];
       parts.forEach(function (part) {
-        var c = findColorwayColor(ways[0], part.key);
+        var c = liveColorRecord(findFilament, findColorwayColor(ways[0], part.key));
         if (c && c.hex) names.push(parts.length > 1 ? part.label + " " + c.name : c.name);
       });
       if (!names.length) return "<span class=\"color-none\">No colors</span>";
@@ -13968,6 +13972,8 @@
         findProduct: findProduct,
         quoteDisplayNumber: quoteDisplayNumber,
         createCanvas: function () { return document.createElement("canvas"); },
+        // The live library: a renamed colour prints under its new name.
+        findFilament: findFilament,
         getLogo: function () { return quoteLogoImg; }
       });
     }
@@ -16067,7 +16073,11 @@
         /* Line + colour-way keep Case Black for one set from completing the
            same Case Black on a different set or a different line. */
         lineId: lineId,
-        wayId: wayId || ""
+        wayId: wayId || "",
+        /* Which library colour this piece was picked as. Not part of
+           piecePrintKey, so the tick key is unchanged; the calendar and the
+           product breakdown read it to show the live name. */
+        colorId: chosen && typeof chosen.colorId === "string" ? chosen.colorId : ""
       };
     }
     /* Same rule as the summary: a lone set is the whole line, so its pieces are
@@ -16160,8 +16170,13 @@
           if (!piece.qty) return;
           var mid = piece.materialId || "unlisted";
           var share = shareById[mid] || null;
-          var colorName = piece.hex ? (piece.name || piece.hex) : "";
-          var colorKey = (piece.hex || "") + "\t" + colorName + "\n" + mid;
+          var storedName = piece.hex ? (piece.name || piece.hex) : "";
+          /* The panel names the colour the library holds now; the grouping key
+             keeps the stored name so one render never splits a colour in two. */
+          var colorName = piece.hex
+            ? (liveColorRecord(findFilament, piece).name || storedName)
+            : "";
+          var colorKey = (piece.hex || "") + "\t" + storedName + "\n" + mid;
           if (!product.colors[colorKey]) {
             product.colors[colorKey] = {
               key: colorKey,
@@ -16439,9 +16454,10 @@
         var named = 0;
         var namedDone = 0;
         parts.forEach(function (part) {
-          var chosen = findColorwayColor(way, part.key);
+          var stored = findColorwayColor(way, part.key);
+          var chosen = liveColorRecord(findFilament, stored);
           var hex = chosen && chosen.hex ? chosen.hex : "";
-          var done = partPrintDone(q, line, part, chosen, way);
+          var done = partPrintDone(q, line, part, stored, way);
           var swatchClass = (hex ? "" : "is-empty") + (done ? " is-done" : "");
           dots += "<i" + (hex ? " style=\"background:" + esc(hex) + "\"" : "")
             + (swatchClass ? " class=\"" + swatchClass.trim() + "\"" : "") + "></i>";

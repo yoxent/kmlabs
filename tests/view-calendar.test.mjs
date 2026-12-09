@@ -211,6 +211,51 @@ test("production setKey tooltips use injected lineColorPieces + piecePrintKey", 
   assert.match(prod.title, /Case · Black/);
 });
 
+test("a renamed colour shows its live name in the set tooltip, and the stored key still matches", () => {
+  const printKey = [
+    "line-1",
+    "way-1",
+    "Case",
+    "#111111",
+    "Black",
+    "mat-1",
+    "",
+  ].join("\u001f");
+  const snap = calendarView(
+    sampleState([
+      sampleQuote({
+        id: "q-rename",
+        deliveryDate: "2026-12-20",
+        production: [{ date: "2026-12-10", minutes: 60, setKey: printKey }],
+        lines: [{ id: "line-1", name: "Case", qty: 1 }],
+      }),
+    ]),
+    {
+      year: 2026,
+      month: 11,
+      todayIso: "2026-12-04",
+      lineColorPieces: () => [
+        {
+          lineId: "line-1",
+          wayId: "way-1",
+          part: "Case",
+          hex: "#111111",
+          name: "Black",
+          materialId: "mat-1",
+          colorId: "c1",
+          text: "",
+        },
+      ],
+      findFilament: (id) => (id === "mat-1"
+        ? { id: "mat-1", colors: [{ id: "c1", name: "Forest Charcoal", hex: "#101010" }] }
+        : null),
+    },
+  );
+  const prod = snap.days.find((d) => d.iso === "2026-12-10").events.find((e) => e.kind === "production");
+  assert.match(prod.title, /Case · Forest Charcoal/, "the tooltip names the library's current colour");
+  assert.doesNotMatch(prod.title, /Black/);
+});
+
 test("without lineColorPieces, setKey tooltips stay empty rather than inventing colors", () => {
   const snap = calendarView(
     sampleState([

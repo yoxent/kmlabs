@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createUi } from "../lib/presentation-state.mjs";
-import { productionView } from "../lib/view-production.mjs";
+import { productionView, stockPiecesForLine } from "../lib/view-production.mjs";
 
 test("view-production formats through display-format, not a local copy", async () => {
   const src = await readFile(new URL("../lib/view-production.mjs", import.meta.url), "utf8");
@@ -406,6 +406,37 @@ function filamentsState(quotes) {
     },
   };
 }
+
+test("a renamed colour shows its live name on the board, and the tick key keeps the stored one", () => {
+  const product = colorProduct("p-color");
+  const line = colorLine("l1", "p-color");
+  line.colors = [
+    { part: "case", materialId: "fil1", colorId: "c1", name: "Forest Green", hex: "#228B22" },
+  ];
+  const q = openQuote("q-rename", { lines: [line] });
+  const state = filamentsState([q]);
+  state.inputs.filaments[0].colors = [{ id: "c1", name: "Forest Charcoal", hex: "#101010" }];
+  const opts = baseOpts({ findProduct: (id) => (id === "p-color" ? product : null) });
+  const ui = Object.assign(createUi(), { prodView: "all", prodGroup: "color" });
+
+  const panel = findNodes(productionView(state, ui, opts).board.open, "color-panel")[0];
+  assert.ok(panel, "one colour panel");
+  assert.equal(panel.title, "Forest Charcoal", "the board names the library's current colour");
+  assert.equal(panel.hex, "#101010");
+
+  /* The tick, its `completedPrints` key and the stock movement id are built from
+     the stored record, so a rename must never change them. */
+  const findFilament = (id) => state.inputs.filaments.find((f) => f.id === id) || null;
+  const pieces = stockPiecesForLine(
+    line,
+    () => [{ key: "case", label: "Shell", materialId: "fil1" }],
+    opts.findProduct,
+    findFilament,
+  );
+  assert.equal(pieces.length, 1);
+  assert.match(pieces[0].key, /Forest Green/);
+  assert.doesNotMatch(pieces[0].key, /Forest Charcoal/);
+});
 
 function findNodes(nodes, kind) {
   const out = [];

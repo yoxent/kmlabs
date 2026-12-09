@@ -64,6 +64,28 @@ function fakeCanvas() {
   };
 }
 
+test("the paper prints the colour's live name and hex, not the stored copy", () => {
+  const parts = [{ key: "case", label: "Shell", materialId: "pla" }];
+  const spools = [
+    { id: "pla", name: "PLA", colors: [{ id: "c1", name: "Black Charcoal", hex: "#101010" }] },
+  ];
+  const renderer = createQuoteRenderer(stubDeps({
+    lineColorParts: () => parts,
+    findFilament: (id) => spools.find((f) => f.id === id) || null,
+  }));
+  const rows = renderer.quoteRows({
+    lines: [{
+      id: "l1",
+      name: "Case",
+      qty: 1,
+      unitPrice: 100,
+      colors: [{ part: "case", materialId: "pla", colorId: "c1", name: "Black", hex: "#342e2e" }],
+    }],
+  });
+  assert.match(rows[0].colors, /Black Charcoal/);
+  assert.doesNotMatch(rows[0].colors, /\bBlack\b(?! Charcoal)/);
+});
+
 function sampleQuote(overrides) {
   return {
     number: "KM00042",

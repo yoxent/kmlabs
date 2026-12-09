@@ -28,7 +28,8 @@ Returns (at least):
 
 **Deps (injected):** blob-coupled helpers — `lineColorParts`, `lineProduction`,
 `linePrintShown`, `tightUnits`, `quoteDisplayNumber`, `createCanvas`,
-`getLogo` (optional; omit → no logo draw). Formatting/math imported from
+`getLogo` (optional; omit → no logo draw), `findFilament` (optional; omit →
+a stored colour prints its own copy). Formatting/math imported from
 `dom.mjs` / `shop-model.mjs` / `domain-colorways.mjs` inside the module.
 
 **Parity** = same **content model** (columns, numbers, color-line breaks,
