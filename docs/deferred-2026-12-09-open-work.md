@@ -1,15 +1,15 @@
-# Deferred open work (gathered 2026-12-09)
+# Deferred open work
 
-Still-valid leftovers after syncing against shipped code on
-`refactor/blob-responsibility-split`. Not accepted product decisions until acted
-on. Sources folded here: Quotation session follow-ups, unanswered first-order
-items, blob split slices 4.3–4.4 (4.2 shipped), and the edit-conflict reopen list.
+Re-synced **2026-12-10** against the shipped tree (branch
+`ops/live-migrate-009`; blob split plan complete through 4.4). Not accepted
+product decisions until acted on. Sources: Quotation session follow-ups,
+first-order close-out, edit-conflict reopen list.
 
-Living merge / gap **reference** stays in `docs/deferred-edit-conflicts.md`
-(AGENTS cites it). Built first-order behaviour stays in
-`docs/superpowers/specs/2026-12-08-first-order-flow-tightening.md`. Blob done
-log stays in
-`docs/superpowers/plans/2026-12-05-blob-responsibility-split.history.md`.
+Living merge / gap **reference**: `docs/deferred-edit-conflicts.md` (AGENTS
+cites it). Built first-order behaviour:
+`docs/superpowers/specs/2026-12-08-first-order-flow-tightening.md`. Blob status:
+`docs/superpowers/plans/2026-12-05-blob-responsibility-split.md` (complete;
+stop rule there).
 
 ---
 
@@ -17,13 +17,15 @@ log stays in
 
 ### Payments frozen after Quote Sent
 
-Intentional after the paper-half freeze. Recording DP after send needs
-reopen → Pending first. Revisit only if that friction is wrong for the shop.
+Still true in code: `quoteSentFrozen` / `sentQuoteBlocksEdit` lock fees,
+specials, and payments with the paper half (`tests/commercial-freeze.test.mjs`,
+`e2e/commercial-freeze.spec.mjs`). Recording DP after send needs reopen →
+Pending first. Revisit only if that friction is wrong for the shop.
 
 ### Paper → own invoice menu
 
-The paper stays beside the Quotation editor. Moving it into its own invoice
-menu needs a **new go-ahead** — do not start from this list alone.
+Not built. The paper stays beside the Quotation editor. Moving it into its own
+invoice menu needs a **new go-ahead** — do not start from this list alone.
 
 ### Optional: `impeccable detect` / shot
 
@@ -32,32 +34,34 @@ is optional, not required to keep the critique closed.
 
 ### App version update banner (related, not Quotation)
 
-`AppScript` reload-on-`clientSrc` is the built answer to
+Still not built. `AppScript` reload-on-`clientSrc` remains the shipped answer to
 `docs/superpowers/specs/2026-12-01-app-version-update-banner-design.md`. The
-banner / `appVersion` stamp were never built; that spec stays open only if a
-prompt is wanted instead of a reload.
+banner / `appVersion` stamp exist only in that spec — reopen only if a prompt
+is wanted instead of a reload.
 
 ---
 
 ## First-order / Calculator (accepted deferrals — not build tickets)
 
 From `2026-12-08-first-order-flow-tightening.md` close-out / Notion page 02.
-Reopen only on the trigger named.
+Shipped and staying: measured draw + product-card kWh; weekly ads ledger on the
+Calculator Ads card (`lib/domain-ads.mjs` / `mergeAdWeeks`). Reopen only on the
+trigger named.
 
 1. **Monthly kWh total** — wait for a real electricity bill (or a tariff change
-   that makes the comparison worth redoing). Measured draw + product-card kWh
-   stay as built.
-2. **Ads on the Orders screen** — ledger + share stay on the Calculator Ads
-   card only. Reopen if the shop looks for ad spend while working an order.
+   that makes the comparison worth redoing).
+2. **Ads on the Orders screen** — ledger + share stay on Calculator only.
+   Reopen if the shop looks for ad spend while working an order.
 3. **§5.2 note** — file `docs/bugs/` only if `onHandGrams` reads null for a
-   colour the ledger has tracked. Not observed.
+   colour the ledger has tracked. Still not observed; no bug file.
 
 ---
 
 ## Edit conflicts / concurrency
 
-Living gap text: `docs/deferred-edit-conflicts.md`. Mechanism confirmed;
-product `rev` **not** built. **Deferred again 2026-12-08** until two people
+Living gap text: `docs/deferred-edit-conflicts.md`. Mechanism confirmed in
+`writeState` / `createSync`; product field `rev` **not** built (no product
+`rev` field in `shop-model`). **Deferred again 2026-12-08** until two people
 edit products in the same week or a loss is reported.
 
 ### Product field-level concurrency (`rev`) — decisions before any code
@@ -75,11 +79,12 @@ edit products in the same week or a loss is reported.
 
 ### Doc sync on `deferred-edit-conflicts.md` (still valid)
 
-Shipped merges the living doc does not yet name in "What protects edits today":
+Shipped merges the living doc's "What protects edits today" still does not name
+(verified present in code / `lib/state.ts` write path):
 
-- `mergeCategories` (write-list-wins)
-- `mergeCustomerNames` / `mergeCustomerAliases` (Customers directory)
-- `mergeAdWeeks` (`lib/domain-ads.mjs`; keep unread weeks)
+- `mergeCategories` (write-list-wins) — `shop-model.mjs`
+- `mergeCustomerNames` / `mergeCustomerAliases` — `shop-model.mjs`
+- `mergeAdWeeks` — `lib/domain-ads.mjs` (keep unread weeks)
 - Quote helpers already used in AGENTS: `mergeQuoteCostSnapshots`,
   `mergeStatusDates`, and the inventory pairing notes
 
@@ -95,29 +100,17 @@ trigger (~1 MB). Preset-text resurrection already **accepted no fix**
 
 ---
 
-## Blob responsibility split — slices 4.3–4.4
+## Blob responsibility split — closed
 
-**4.2 shipped 2026-12-10:** `lib/quote-print.mjs` in `PREBUILD_MODULES` +
-`buildApp`; blob local `normalizePrintTexts` / `migrateLegacyPrintText`
-deleted; client auto-imports both; pins in `tests/custom-print-fee.test.mjs`
-+ `tests/quote-print.test.mjs`. Plan:
-`docs/superpowers/plans/2026-12-05-blob-responsibility-split.md`.
+Slices **1–3 + 4.1–4.4** shipped 2026-12-10 (4.4 = docs close). Living status +
+stop rule:
+`docs/superpowers/plans/2026-12-05-blob-responsibility-split.md`. Done log:
+`docs/superpowers/plans/2026-12-05-blob-responsibility-split.history.md`.
 
-Still open (blob still has `normalizeQuote`; no `lib/quote-model.mjs`):
+**Do not reopen from this list.** Rate slots, preset texts, production/calendar
+scaffolding, and quote-records stay in the blob unless a concrete bug or second
+consumer appears.
 
-1. **4.3** Add `lib/quote-model.mjs` — `todayISO`, cost/colour/overflow
-   normalizers, `lineDiscountText`, `normalizeQuote(q, uid)`,
-   `normalizeQuoteLine(l, uid)`; call sites pass `uid`; `createSync` gets
-   `q => normalizeQuote(q, uid)`; `tests/quote-model.test.mjs`. Do **not**
-   export `normalizePrintTexts` from `quote-model` (name collision with
-   `quote-print`).
-2. **4.4** Docs: AGENTS module list; close plan into history.
-
-**Stop after 4.4.** Rate slots, preset texts, production/calendar scaffolding,
-quote-records stay in the blob unless a concrete bug or second consumer
-appears.
-
-Gate: hashed prebuild write, rewrite guards, `npm test`, live `pg:dev` :3999.
-Parity: stub `uid` + fixed `todayISO`, diff vs HEAD over
-`test-data/shop-copy.json` + legacy matrix. Pay-off left: **`normalizeQuote`
-schema tests**.
+Also shipped this arc (not open work): Inventory nav label **Stock**; shared
+`RowActionsMenu` kebabs; Add Customer field chrome; calendar grab only when
+`is-draggable` + peel `#calGrid` clear.

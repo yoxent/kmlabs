@@ -12,15 +12,15 @@ test("blob bridge exposes quotation view channel", async () => {
 
 /* Slice 2 of the customer-identity plan. `normalizeQuote` rebuilds every quote
    from an explicit list, so a key it does not name is dropped on the next
-   open-and-save. These are source checks: the client script has no module
-   boundary to import, and the failure is "a key is not in a list". */
+   open-and-save. Owner is lib/quote-model.mjs (blob 4.3). */
 
 const clientHtml = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+const quoteModelSrc = await readFile(new URL("../lib/quote-model.mjs", import.meta.url), "utf8");
 
 const quoteNormalizer = (() => {
-  const start = clientHtml.indexOf("var out = {", clientHtml.indexOf("function normalizeQuote(q)"));
+  const start = quoteModelSrc.indexOf("var out = {", quoteModelSrc.indexOf("export function normalizeQuote"));
   assert.ok(start > 0, "normalizeQuote still builds the stored shape explicitly");
-  return clientHtml.slice(start, start + 6000);
+  return quoteModelSrc.slice(start, start + 6000);
 })();
 
 test("normalizeQuote keeps a picked customer", () => {

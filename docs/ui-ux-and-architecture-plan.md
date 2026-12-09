@@ -5,10 +5,10 @@
 | | |
 |---|---|
 | Created | 2026-11-29 |
-| Last rev | **2026-12-09** (ledger sync vs shipped; e2e job + post-Inventory pointer) |
+| Last rev | **2026-12-10** (blob extract closed through 4.4) |
 | Status | **Roadmap complete.** Stages, Phase 2 steps 1–8, seven peels, #8 renderer, typography/cascade, payment ledger, safety rails, Inventory — done. This file is **not** the product backlog. Open on *this* ledger: optional **#9 bundle** only |
 | Specs | Inventory (built) · prior: safety-rails, typography-cascade, quote-renderer. Post-Inventory product specs live under `docs/superpowers/specs/` (first-order, ads, measured draw, …) — not queued here |
-| Last plan on this roadmap | `docs/superpowers/plans/2026-12-07-inventory.md` (built). Blob extract continuation: `docs/superpowers/plans/2026-12-05-blob-responsibility-split.md` (1–3 + 4.1 + 4.2 shipped; 4.3–4.4 in open-work) |
+| Last plan on this roadmap | `docs/superpowers/plans/2026-12-07-inventory.md` (built). Blob extract: `docs/superpowers/plans/2026-12-05-blob-responsibility-split.md` (**complete** through 4.4; stop rule on that file) |
 | History | `docs/ui-ux-and-architecture-plan.history.md` |
 | Deferred product / ops | `docs/deferred-2026-12-09-open-work.md` |
 

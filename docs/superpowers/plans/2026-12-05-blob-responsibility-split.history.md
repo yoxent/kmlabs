@@ -1,8 +1,7 @@
 # Blob responsibility split — done history
 
-**Load only when verifying what already landed.** Shipped status:
-`docs/superpowers/plans/2026-12-05-blob-responsibility-split.md`. Open
-4.2–4.4: `docs/deferred-2026-12-09-open-work.md`.
+**Load only when verifying what already landed.** Shipped status (complete):
+`docs/superpowers/plans/2026-12-05-blob-responsibility-split.md`.
 
 ---
 
@@ -16,12 +15,14 @@
 | Slice 3 | `lib/view-product-breakdown.mjs` (`breakdownRowsFor`, `productDisplayTotals`) + `lib/status-tone.mjs`; view copies deleted |
 | Slice 4.1 | Quote number helpers exported from `shop-model.mjs` (`formatQuoteNumber`, `migrateQuoteNumber`, `quoteNumberValue`, `nextSeriesNumberFor`); five view copies + blob locals deleted. Blob keeps `nextSeriesNumber(test, exceptId)` → `nextSeriesNumberFor(state.quotes, …)`. Verified in tree 2026-12-08. |
 | Slice 4.2 | Served `lib/quote-print.mjs` (`normalizePrintTexts`, `migrateLegacyPrintText`); blob mirrors deleted; client auto-import via `%%MODULE_IMPORTS%%`. 2026-12-10. |
+| Slice 4.3 | Served `lib/quote-model.mjs` (`todayISO`, cost/colour/overflow helpers, `normalizeQuote`/`normalizeQuoteLine` with `uid`, `lineDiscountText`); blob copies deleted; `createSync` wraps `normalizeQuote(q, uid)`; pins `tests/quote-model.test.mjs`. 2026-12-10. |
+| Slice 4.4 | Docs close: `AGENTS.md` names `quote-model` + print-helper collision rule + peel stop; plan marked complete; deferred open-work drops the open 4.4 ticket. 2026-12-10. |
 
 ### Why slice 4 was narrowed (kept with 4.1)
 
 Moving the whole quotation-model block was ~2% of the blob with one consumer.
 What paid: six drifted number-helper copies → one `shop-model` export (4.1);
-`normalizeQuote` still lacks a direct suite (open 4.3). Factory wrapping for
+then `normalizeQuote` schema suite on `quote-model` (4.3). Factory wrapping for
 `uid` was rejected — pass `uid` at call sites instead.
 
 ---

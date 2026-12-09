@@ -51,6 +51,7 @@ out/
 /public/quote-renderer.mjs
 /public/quotation-social.mjs
 /public/quote-print.mjs
+/public/quote-model.mjs
 /public/calculator-access.mjs
 
 # production

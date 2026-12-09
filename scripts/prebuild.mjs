@@ -150,6 +150,7 @@ export const PREBUILD_MODULES = [
   "lib/quote-renderer.mjs",
   "lib/quotation-social.mjs",
   "lib/quote-print.mjs",
+  "lib/quote-model.mjs",
 ];
 
 /* Everything whose change makes the generated output stale: the markup, the
@@ -235,6 +236,7 @@ const viewQuotationSource = await readFile("lib/view-quotation.mjs", "utf8");
 const quoteRendererSource = await readFile("lib/quote-renderer.mjs", "utf8");
 const quotationSocialSource = await readFile("lib/quotation-social.mjs", "utf8");
 const quotePrintSource = await readFile("lib/quote-print.mjs", "utf8");
+const quoteModelSource = await readFile("lib/quote-model.mjs", "utf8");
 const modelHash = createHash("sha256").update(modelSource).digest("hex").slice(0, 12);
 const domHash = createHash("sha256").update(domSource).digest("hex").slice(0, 12);
 const displayFormatHash = createHash("sha256")
@@ -301,6 +303,7 @@ const viewQuotationHash = createHash("sha256").update(viewQuotationSource).diges
 const quoteRendererHash = createHash("sha256").update(quoteRendererSource).digest("hex").slice(0, 12);
 const quotationSocialHash = createHash("sha256").update(quotationSocialSource).digest("hex").slice(0, 12);
 const quotePrintHash = createHash("sha256").update(quotePrintSource).digest("hex").slice(0, 12);
+const quoteModelHash = createHash("sha256").update(quoteModelSource).digest("hex").slice(0, 12);
 
 if (!js.includes("/* %%MODULE_IMPORTS%% */")) {
   console.error("prebuild: shop script is missing /* %%MODULE_IMPORTS%% */");
@@ -384,7 +387,8 @@ const imports =
     quotationSocialHash,
     exportNames(quotationSocialSource),
   ) +
-  moduleImportBlock("/quote-print.mjs", quotePrintHash, exportNames(quotePrintSource));
+  moduleImportBlock("/quote-print.mjs", quotePrintHash, exportNames(quotePrintSource)) +
+  moduleImportBlock("/quote-model.mjs", quoteModelHash, exportNames(quoteModelSource));
 
 const clientJs = js.replace("/* %%MODULE_IMPORTS%% */", imports);
 const version = createHash("sha256").update(clientJs).digest("hex").slice(0, 12);
@@ -811,6 +815,48 @@ if (!quotationSocialPublic.includes("dom.mjs?v=")) {
 await writeAtomic("public/quotation-social.mjs", quotationSocialPublic);
 /* quote-print has no sibling imports; serve the source as-is. */
 await writeAtomic("public/quote-print.mjs", quotePrintSource);
+const quoteModelPublic = rewriteShopModelImport(quoteModelSource, "quote-model.mjs")
+  .replace(
+    /from\s+["']\.\/dom\.mjs["']/,
+    `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
+  )
+  .replace(
+    /from\s+["']\.\/domain-production-prints\.mjs["']/,
+    `from ${JSON.stringify("./domain-production-prints.mjs?v=" + domainProductionPrintsHash)}`,
+  )
+  .replace(
+    /from\s+["']\.\/quotation-social\.mjs["']/,
+    `from ${JSON.stringify("./quotation-social.mjs?v=" + quotationSocialHash)}`,
+  )
+  .replace(
+    /from\s+["']\.\/quote-print\.mjs["']/,
+    `from ${JSON.stringify("./quote-print.mjs?v=" + quotePrintHash)}`,
+  )
+  .replace(
+    /from\s+["']\.\/presentation-state\.mjs["']/,
+    `from ${JSON.stringify("./presentation-state.mjs?v=" + presentationHash)}`,
+  );
+if (!quoteModelPublic.includes("dom.mjs?v=")) {
+  console.error("prebuild: quote-model.mjs must import ./dom.mjs");
+  process.exit(1);
+}
+if (!quoteModelPublic.includes("domain-production-prints.mjs?v=")) {
+  console.error("prebuild: quote-model.mjs must import ./domain-production-prints.mjs");
+  process.exit(1);
+}
+if (!quoteModelPublic.includes("quotation-social.mjs?v=")) {
+  console.error("prebuild: quote-model.mjs must import ./quotation-social.mjs");
+  process.exit(1);
+}
+if (!quoteModelPublic.includes("quote-print.mjs?v=")) {
+  console.error("prebuild: quote-model.mjs must import ./quote-print.mjs");
+  process.exit(1);
+}
+if (!quoteModelPublic.includes("presentation-state.mjs?v=")) {
+  console.error("prebuild: quote-model.mjs must import ./presentation-state.mjs");
+  process.exit(1);
+}
+await writeAtomic("public/quote-model.mjs", quoteModelPublic);
 await writeAtomic("app/globals.css", css);
 await writeAtomic("public/kmlabs.js", clientJs);
 await writeAtomic(
