@@ -31,7 +31,7 @@ test("createUi returns the shop presentation defaults", () => {
   assert.equal(ui.custDirSearch, "");
   assert.equal(ui.custDirSort, "", "the directory opens in the grouping's name order");
   assert.equal(ui.custKey, "");
-  assert.equal(ui.prodView, "waiting");
+  assert.equal(ui.prodView, "all");
   assert.equal(ui.prodGroup, "owner");
   assert.equal(ui.prodShowCompleted, true);
   assert.equal(ui.prodSearch, "");

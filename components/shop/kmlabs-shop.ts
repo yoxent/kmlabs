@@ -199,15 +199,14 @@ export type KmlabsShopBridge = {
     previewImage: () => void;
     copyImage: () => void;
     downloadPng: () => void;
-    printPdf: () => void;
     setField: (key: string, raw: string) => void;
     /** File this quote under one customer directory row: id and name in one write. */
     pickCustomer: (key: string) => void;
     setFold: (name: string, open: boolean) => void;
     setStatus: (kind: string, value: string) => void;
     setStatusDate: (kind: string, value: string) => void;
-    /** Silences the zero-fees hint for this quote on this device. */
-    dismissFeeHint: () => void;
+    /** Opens the reopen-sent confirm (same path as Quote Sent → Pending). */
+    offerReopen: () => boolean;
     /** Leaves this draft for another section (Inventory, Calendar). */
     openSection: (id: string) => void;
     setDownPaymentDue: (raw: string) => void;

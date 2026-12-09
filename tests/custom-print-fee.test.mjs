@@ -118,7 +118,7 @@ test("the goods total carries the print fees, and so does the grand total", () =
   assert.equal(quoteGrandTotal(q), 265);
 });
 
-/* The paper names a custom print on the item itself: "Custom: <words>" under the
+/* The paper names a custom print on the item itself: "Custom Text: <words>" under the
    colour set, with the fee inside that item's Total. A preset phrase stands alone
    and costs nothing extra, so there is no separate Custom print charge group. */
 function stubRenderer(overrides) {
@@ -144,7 +144,7 @@ test("the paper puts a custom print on its item row, not in a charge group", () 
   };
   assert.deepEqual(quoteChargeLines(q), [], "no Custom print row under the items");
   const row = paperRows(q)[0];
-  assert.deepEqual(row.printLines, [{ text: "Custom: " + long, fee: 15 }], "the words are named, not peeked");
+  assert.deepEqual(row.printLines, [{ text: "Custom Text: " + long, fee: 15 }], "the words are named, not peeked");
   assert.equal(row.total, 10, "the item total stays the line's own price");
 });
 
@@ -174,7 +174,7 @@ test("the paper's HTML puts the fee span inside its custom print line", () => {
   });
   assert.match(
     html,
-    /<span class="qprod qprint"><span class="qprintfee">\u20b115\.00<\/span>Custom: HELLO<\/span>/,
+    /<span class="qprod qprint"><span class="qprintfee">\u20b115\.00<\/span>Custom Text: HELLO<\/span>/,
     "the fee span sits inside the print line span, on the line the words start"
   );
   assert.match(html, /<td class="r">\u20b1200\.00<\/td>/, "the Total cell holds the item total alone");
@@ -195,7 +195,7 @@ test("the PNG draws the fee on its print line, not inside the item total", () =>
     showProduction: false, showDiscount: false, showNotes: false, showPayments: false,
     lines: [{ qty: 1, unitPrice: 200, printTexts: [{ part: "Case", text: "HELLO", customFee: 15 }] }],
   });
-  const words = drawn.find((d) => d.text === "Custom: HELLO");
+  const words = drawn.find((d) => d.text === "Custom Text: HELLO");
   const fee = drawn.find((d) => d.text === "₱15.00");
   const total = drawn.find((d) => d.text === "₱200.00");
   assert.ok(words && fee && total, "the words, the fee and the item total are all drawn");

@@ -310,8 +310,8 @@ test("junk prodView normalizes once for toolbar, filter, and empty", () => {
     Object.assign(createUi(), { prodView: "junk" }),
     baseOpts(),
   );
-  assert.equal(snap.toolbar.view, "waiting");
-  assert.equal(snap.empty?.kind, "all-scheduled");
+  assert.equal(snap.toolbar.view, "all", "an unknown view reads as All");
+  assert.notEqual(snap.empty?.kind, "all-scheduled", "All shows the scheduled quote");
 });
 
 test("material share name and color piece search hit; remaining-minutes helpers wired", async () => {
@@ -436,6 +436,62 @@ test("a renamed colour shows its live name on the board, and the tick key keeps 
   assert.equal(pieces.length, 1);
   assert.match(pieces[0].key, /Forest Green/);
   assert.doesNotMatch(pieces[0].key, /Forest Charcoal/);
+});
+
+test("a renamed colour shows its live name in a multi-part set's bits", () => {
+  /* A set is picked part by part, so each part's bit names the colour it points
+     at. Both come from the library, not from the stored line record. */
+  const product = {
+    id: "p-two",
+    name: "Case",
+    parts: [
+      { id: "part1", name: "Shell", materialId: "fil1", minutes: 60 },
+      { id: "part2", name: "Curve", materialId: "fil1", minutes: 30 },
+    ],
+    materialRequirements: [
+      { id: "case", label: "Shell", materialId: "fil1" },
+      { id: "curve", label: "Curve", materialId: "fil1" },
+    ],
+  };
+  const line = colorLine("l1", "p-two");
+  line.colors = [
+    { part: "case", materialId: "fil1", colorId: "c1", name: "Forest Green", hex: "#228B22" },
+    { part: "curve", materialId: "fil1", colorId: "c2", name: "Sun Yellow", hex: "#f5c400" },
+  ];
+  const q = openQuote("q-two", { lines: [line] });
+  const state = filamentsState([q]);
+  state.inputs.filaments[0].colors = [
+    { id: "c1", name: "Forest Charcoal", hex: "#101010" },
+    { id: "c2", name: "Sun Gold", hex: "#e0a800" },
+  ];
+  const opts = baseOpts({ findProduct: (id) => (id === "p-two" ? product : null) });
+  const ui = Object.assign(createUi(), { prodView: "all", prodGroup: "owner" });
+
+  const set = findNodes(productionView(state, ui, opts).board.open, "color-set")[0];
+  assert.ok(set, "one colour set on the board");
+  assert.equal(set.bits.length, 2, "one bit per part");
+  assert.deepEqual(set.bits.map((b) => b.name), ["Forest Charcoal", "Sun Gold"], "each bit names the live colour");
+  assert.deepEqual(set.bits.map((b) => b.hex), ["#101010", "#e0a800"], "and takes the live hex");
+});
+
+test("a renamed colour shows its live name in a plain line's colour text", () => {
+  /* One part: the line's colours are one flat list, not a set. The bit text still
+     reads the library. */
+  const product = colorProduct("p-color");
+  const line = colorLine("l1", "p-color");
+  line.colors = [
+    { part: "case", materialId: "fil1", colorId: "c1", name: "Forest Green", hex: "#228B22" },
+  ];
+  const q = openQuote("q-plain", { lines: [line] });
+  const state = filamentsState([q]);
+  state.inputs.filaments[0].colors = [{ id: "c1", name: "Forest Charcoal", hex: "#101010" }];
+  const opts = baseOpts({ findProduct: (id) => (id === "p-color" ? product : null) });
+  const ui = Object.assign(createUi(), { prodView: "all", prodGroup: "owner" });
+
+  const set = findNodes(productionView(state, ui, opts).board.open, "color-set")[0];
+  assert.ok(set, "one colour row on the board");
+  assert.deepEqual(set.bits.map((b) => b.name), ["Forest Charcoal"], "the text names the live colour");
+  assert.equal(set.bits[0].hex, "#101010", "and takes the live hex");
 });
 
 function findNodes(nodes, kind) {

@@ -35,7 +35,9 @@ test("money and the courier do not unfreeze the paper", () => {
 test("the blob stops every frozen writer and says why", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   assert.match(html, /function sentQuoteBlocksEdit\(\) \{\r?\n    var q = ensureCurrentQuote\(\);\r?\n    var existing = findRecord\(q && q\.id\);\r?\n    if \(!existing \|\| !quoteSentFrozen\(existing\)\) return false;/);
-  assert.match(html, /toast\("Quote sent — set order status back to Pending to change lines"\)/);
+  assert.match(html, /confirmReopenSentQuote\(reopenSentQuoteToPending\)/);
+  assert.match(html, /offerReopen: function \(\) \{ return offerReopenSentQuote\(\); \}/);
+  assert.doesNotMatch(html, /toast\("Quote sent — set order status back to Pending to change lines"\)/);
 
   /* Line fields, product, colours, print text / fee / preset, rate slot, buyer. */
   assert.match(html, /function quotationSetLineField\(id, field, raw\) \{\r?\n    var q = ensureCurrentQuote\(\);\r?\n    if \(sentQuoteBlocksEdit\(\)\) return;/);
@@ -58,17 +60,30 @@ test("the blob stops every frozen writer and says why", async () => {
   assert.match(html, /pickCustomer: function \(key\) \{\r?\n        var q = ensureCurrentQuote\(\);\r?\n        if \(completedOrderBlocksEdit\(q\) \|\| sentQuoteBlocksEdit\(\)\)/);
   assert.match(html, /addLine: function \(\) \{\r?\n        var q = ensureCurrentQuote\(\);\r?\n        if \(sentQuoteBlocksEdit\(\)\) return;/);
   assert.match(html, /removeLine: function \(id\) \{\r?\n        var q = ensureCurrentQuote\(\);\r?\n        if \(sentQuoteBlocksEdit\(\)\) return;/);
+  assert.match(html, /addSpecial: function \(\) \{\r?\n        var q = ensureCurrentQuote\(\);\r?\n        if \(sentQuoteBlocksEdit\(\)\) return;/);
+  assert.match(html, /addPayment: function \(\) \{\r?\n        var q = ensureCurrentQuote\(\);\r?\n        if \(completedOrderBlocksEdit\(q\) \|\| sentQuoteBlocksEdit\(\)\)/);
+  assert.match(html, /key === "packing" \|\| key === "rushFee" \|\| key === "shipping"\) && sentQuoteBlocksEdit\(\)/);
+  assert.match(html, /function markQuoteSentFromCopy\(\)/);
 });
 
 test("the blob asks before Quote Sent goes back to Pending", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   assert.match(html, /spec\.field === "orderStatus" && next === "Pending" && quoteSentFrozen\(q\)/);
-  assert.match(html, /title: "Buyers may hold the old paper"/);
-  assert.match(html, /confirmLabel: "Reopen order"/);
-  /* The status write lives in the confirm's callback, so Cancel writes nothing. */
-  const gate = html.indexOf('title: "Buyers may hold the old paper"');
-  const block = html.slice(gate, html.indexOf("return;", gate));
-  assert.match(block, /onConfirm: writeIt/);
+  assert.match(html, /title: "Edit a sent quote\?"/);
+  assert.match(html, /confirmLabel: "Reopen and edit"/);
+  assert.match(html, /confirmReopenSentQuote\(reopenSentQuoteToPending\)/);
+  /* The freeze reads the stored record, so the reopen writes Pending there too.
+     Draft only = the dialog closes and every edit is still refused until Update. */
+  const reopenAt = html.indexOf("function reopenSentQuoteToPending()");
+  const reopen = html.slice(reopenAt, html.indexOf("function offerReopenSentQuote()", reopenAt));
+  assert.match(reopen, /var rec = findRecord\(q\.id\);/);
+  assert.match(reopen, /setQuoteTrackStatus\(q, "order", "Pending", todayISO\(\)\)/);
+  assert.match(reopen, /setQuoteTrackStatus\(rec, "order", "Pending", todayISO\(\)\)/);
+  /* Copy image can freeze the draft before Update files the record; a locked
+     field must still offer the way back. */
+  const offerAt = html.indexOf("function offerReopenSentQuote()");
+  const offer = html.slice(offerAt, html.indexOf("function sentQuoteBlocksEdit()", offerAt));
+  assert.match(offer, /if \(!quoteSentFrozen\(q\) && \(!existing \|\| !quoteSentFrozen\(existing\)\)\) return false;/);
 });
 
 test("a React-peel save keeps draft statuses instead of re-reading vanilla selects", async () => {
@@ -88,25 +103,70 @@ test("a React-peel save keeps draft statuses instead of re-reading vanilla selec
   assert.match(writeIt, /paintQuoteEditorFields\(q\)/);
 });
 
+test("copy and download ask before Quote Sent, and Yes is the only stamp", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.match(html, /function askQuoteSent\(\) \{/);
+  assert.match(html, /title: "Set this quote to Quote Sent\?"/);
+  assert.match(html, /confirmLabel: "Set Quote Sent"/);
+  assert.match(html, /onConfirm: markQuoteSentFromCopy/);
+  /* The question is the only way either hand-off reaches the stamp. */
+  for (const fn of ["function copyQuoteImage()", "function downloadQuotePng()"]) {
+    const at = html.indexOf(fn);
+    assert.ok(at > 0, fn + " is in the blob");
+    const body = html.slice(at, html.indexOf("\n  function ", at + 10));
+    assert.match(body, /askQuoteSent\(\);/, fn + " asks first");
+    assert.doesNotMatch(body, /markQuoteSentFromCopy\(\)/, fn + " never stamps on its own");
+  }
+  /* Already Quote Sent: nothing would change, so no question. */
+  assert.match(html, /String\(q\.orderStatus \|\| ""\) === "Quote Sent"\) return;/);
+  /* Yes runs Save's own path, not a second copy of it: the buyer, colors and
+     print-text guards and the changed-buyer Overwrite question still stand. */
+  const stampAt = html.indexOf("function markQuoteSentFromCopy()");
+  const stamp = html.slice(stampAt, html.indexOf("function copyQuoteImage()", stampAt));
+  assert.match(stamp, /saveQuoteFromButton\(null, true\)/);
+  const saveFromAt = html.indexOf("function saveQuoteFromButton(trigger, markSent) {");
+  assert.ok(saveFromAt > 0, "one Save path serves the button and the send confirm");
+  /* Top level, beside saveQuote. Inside wireQuote the send confirm cannot see it:
+     that shipped once and Yes threw "saveQuoteFromButton is not defined". */
+  assert.ok(saveFromAt > html.indexOf("async function saveQuote(opts)"), "defined after saveQuote");
+  assert.ok(saveFromAt < html.indexOf("function loadRecord(id)"), "and outside the button wiring");
+  const saveFrom = html.slice(saveFromAt, saveFromAt + 1400);
+  assert.match(saveFrom, /if \(!requireBuyer\(\)\) return;/);
+  assert.match(saveFrom, /if \(!requireColors\(\)\) return;/);
+  assert.match(saveFrom, /if \(!requirePrintTexts\(\)\) return;/);
+  assert.match(saveFrom, /void saveQuote\(\{ markSent: mark \}\)/);
+  assert.match(saveFrom, /void saveQuoteAsNew\(\{ markSent: mark \}\)/);
+  assert.match(html, /saveQuoteFromButton\(this, false\)/, "the button runs the same path");
+  /* saveQuote stamps the status in the same record write, after every field read. */
+  const sentAt = html.indexOf("if (opts.markSent) {");
+  assert.ok(sentAt > 0, "saveQuote stamps the status it files");
+  const sent = html.slice(sentAt, sentAt + 400);
+  assert.match(sent, /setQuoteTrackStatus\(q, "order", "Quote Sent", todayISO\(\)\)/);
+  assert.match(sent, /qEls\.qOrderStatus\.value = q\.orderStatus/);
+  assert.match(sent, /syncStatusDateFields\(q\)/);
+});
+
 test("the snapshot carries the freeze, and the panel disables only the paper's half", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   assert.match(html, /snap\.frozen = quoteSentFrozen\(q\);/);
 
   const panel = await readFile(new URL("../components/shop/quotation-panel.tsx", import.meta.url), "utf8");
   assert.match(panel, /const frozen = !!snap\.frozen;/);
-  assert.match(panel, /data-quote-frozen[\s\S]{0,120}?Quote sent — reopen order status to Pending to change lines\./);
+  assert.match(panel, /data-quote-frozen[\s\S]{0,120}?Quote sent — click a locked field to reopen and edit\./);
+  assert.match(panel, /offerReopen/);
   const locked = (panel.match(/snap\.completedLocked \|\| frozen/g) || []).length;
   assert.ok(locked >= 15, "every frozen control carries the freeze (" + locked + " found)");
   /* The rate slot is money: a different slot rewrites unit prices. */
   assert.match(panel, /rateSets\.find\(\(r\) => r\.selected\)\?\.id \|\| ""\}[\s\S]{0,60}?disabled=\{frozen\}/);
 
-  /* Fulfillment stays open: payment rows, special requests. */
-  const payment = panel.slice(
-    panel.indexOf('aria-label="Payment amount"') - 700,
-    panel.indexOf('aria-label="Payment amount"') + 400,
-  );
-  assert.match(payment, /disabled=\{snap\.completedLocked\}/);
-  assert.doesNotMatch(payment, /frozen/, "payments are not part of the freeze");
-  const special = panel.slice(panel.indexOf('aria-label="Special request amount"') - 200, panel.indexOf('aria-label="Special request amount"'));
-  assert.doesNotMatch(special, /frozen/, "special requests are not part of the freeze");
+  /* Fees, specials, and payments sit on the paper — locked with the freeze.
+     Notes for the buyer stay open (completed lock only). */
+  assert.match(panel, /disabled=\{snap\.completedLocked \|\| frozen\}\s*\n\s*aria-label="Payment amount"/);
+  assert.match(panel, /disabled=\{snap\.completedLocked \|\| frozen\}\s*\n\s*aria-label="Special request amount"/);
+  assert.match(panel, /disabled=\{snap\.completedLocked \|\| frozen\}\s*\n\s*aria-label=\{key === "rushFee"/);
+  const notesAt = panel.indexOf("value={snap.notes}");
+  assert.ok(notesAt > 0, "buyer notes textarea is in the panel");
+  const notes = panel.slice(notesAt - 120, notesAt + 80);
+  assert.match(notes, /disabled=\{snap\.completedLocked\}/);
+  assert.doesNotMatch(notes, /frozen/, "buyer notes stay editable while frozen");
 });

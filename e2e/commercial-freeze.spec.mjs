@@ -1,10 +1,9 @@
 /* §6 commercial freeze, on a paper that is already out.
 
-   A sent quote keeps its buyer-facing half still — line product / qty,
-   colours, print text and fee, the rate slot and the buyer pick are disabled —
-   while the fulfillment half keeps moving: packing, rush, shipping, payments,
-   production and delivery. Reopening is the way back to editable lines, and it
-   asks first because the buyer may still be holding the old paper.
+   A sent quote keeps its buyer-facing half still — lines, colours, print,
+   rate slot, buyer, fees, specials and payments are disabled — while
+   production, delivery, and buyer notes keep moving. Reopening is the way
+   back, and it asks first because the buyer may still be holding the old paper.
 
    A disabled control is not the rule, so one step goes past it: the spec drops
    the qty box's `disabled` attribute and types, and the writer refuses the value.
@@ -73,7 +72,7 @@ test("a sent quote freezes its lines, keeps its fulfillment writable, and asks b
   /* The note and the frozen half. */
   await expect(page.locator("[data-quote-frozen]")).toBeVisible();
   await expect(page.locator("[data-quote-frozen]")).toHaveText(
-    "Quote sent — reopen order status to Pending to change lines.",
+    "Quote sent — click a locked field to reopen and edit.",
   );
   await expect(page.getByPlaceholder("Search a product")).toBeDisabled();
   await expect(page.locator('#quotationReactHost .litem-nums input[type="number"]').first()).toBeDisabled();
@@ -92,34 +91,39 @@ test("a sent quote freezes its lines, keeps its fulfillment writable, and asks b
   await page.waitForTimeout(400);
   expect(await page.evaluate(() => window.KM.quotation.current().lines[0].qty)).toBe(before);
 
-  /* Packing moves. */
+  /* Fees and payments sit on the paper — locked until reopen. */
   await page.getByRole("button", { name: /Packing, rush fee & shipping/ }).click();
-  const packing = page.locator("#quotationReactHost").getByLabel("Packing");
-  await expect(packing).toBeEnabled();
-  await packing.fill("50");
-  await expect
-    .poll(() => page.evaluate(() => Number(window.KM.quotation.current().packing)))
-    .toBe(50);
+  await expect(page.locator("#quotationReactHost").getByLabel("Packing")).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Add payment", exact: true })).toBeDisabled();
 
-  /* Payments move. */
-  const addPayment = page.getByRole("button", { name: "Add payment", exact: true });
-  await expect(addPayment).toBeEnabled();
-  await addPayment.click();
-  await expect.poll(() => page.evaluate(() => (window.KM.quotation.current().payments || []).length)).toBe(1);
+  /* Delivery still moves (fulfillment, not the paper). */
+  const fulfillment = page.getByRole("button", { name: /^Show$|^Hide$/ }).first();
+  if ((await fulfillment.textContent()) === "Show") await fulfillment.click();
+  await page.selectOption("#qDeliveryStatusReact", "Booking");
+  await expect
+    .poll(() => page.evaluate(() => window.KM.quotation.current().deliveryStatus))
+    .toBe("Booking");
 
   /* Cancel keeps the freeze: the write lives in the confirm's callback. */
   await page.selectOption("#qOrderStatusReact", "Pending");
   await expect(page.locator("#confirmOverlay")).toBeVisible();
-  await expect(page.locator("#confirmTitle")).toHaveText("Buyers may hold the old paper");
+  await expect(page.locator("#confirmTitle")).toHaveText("Edit a sent quote?");
   await page.locator("#confirmCancel").click();
   await expect(page.locator("#confirmOverlay")).toBeHidden();
   await expect(page.locator("[data-quote-frozen]")).toBeVisible();
   await expect(page.locator("#qOrderStatusReact")).toHaveValue("Quote Sent");
 
+  /* A locked field opens the same reopen dialog — no trip through Fulfillment. */
+  await page.locator('#quotationReactHost .litem-nums input[type="number"]').first().click({ force: true });
+  await expect(page.locator("#confirmOverlay")).toBeVisible();
+  await expect(page.locator("#confirmTitle")).toHaveText("Edit a sent quote?");
+  await page.locator("#confirmCancel").click();
+  await expect(page.locator("#confirmOverlay")).toBeHidden();
+
   /* Confirming reopens the paper, and the fees it collected stay. */
   await page.selectOption("#qOrderStatusReact", "Pending");
   await expect(page.locator("#confirmOverlay")).toBeVisible();
-  await expect(page.locator("#confirmOk")).toHaveText("Reopen order");
+  await expect(page.locator("#confirmOk")).toHaveText("Reopen and edit");
   await page.locator("#confirmOk").click();
   await expect(page.locator("#confirmOverlay")).toBeHidden();
   /* Confirm writes the draft first; wait for that before Update, so a save that
@@ -139,5 +143,6 @@ test("a sent quote freezes its lines, keeps its fulfillment writable, and asks b
   await expect(page.getByPlaceholder("Search a product")).toBeEnabled();
   await expect(page.locator("#qRateSetReact")).toBeEnabled();
   await expect(page.locator("#qCustomerSearchReact")).toBeEnabled();
-  await expect(page.locator("#quotationReactHost").getByLabel("Packing")).toHaveValue("50");
+  await expect(page.locator("#quotationReactHost").getByLabel("Packing")).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Add payment", exact: true })).toBeEnabled();
 });

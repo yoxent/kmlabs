@@ -53,16 +53,10 @@ test("§8 the Print text switch says what it asks of a quotation", () => {
   assert.match(products, /\{line\.isPrintText \? \(/);
 });
 
-test("§9 a saved zero-fee quote asks once, and one press silences it", () => {
-  assert.match(html, /var FEE_HINT_KEY = "kmlabs-fee-hint-";/);
-  assert.match(html, /function feeHintDismissed\(id\) \{/);
-  assert.match(
-    html,
-    /Fees are zero — add packing, rush, or shipping if this paper needs them\./,
-  );
-  assert.match(html, /snap\.feeHint = !saved \|\| quoteFeesTotal\(q\) > 0 \|\| feeHintDismissed\(q\.id\)/);
-  assert.match(html, /dismissFeeHint: function \(\) \{ dismissFeeHint\(\); \},/);
-  assert.match(panel, /\{snap\.feeHint \? \(/);
+test("§9 the zero-fee hint is gone — empty fee boxes are enough", () => {
+  assert.doesNotMatch(html, /FEE_HINT_KEY/);
+  assert.doesNotMatch(html, /Fees are zero — add packing/);
+  assert.doesNotMatch(panel, /feeHint/);
 });
 
 test("§10 Delivered asks before it is written while production is open", () => {

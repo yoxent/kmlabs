@@ -95,7 +95,7 @@ test("module source has no DOM APIs", async () => {
 test("snapshot carries toolbar, buyer, and preview flags", () => {
   const snap = quotationView(sampleState(), {
     saveLabel: "Update quote",
-    folds: { quote: true, buyer: true, client: true, special: false, fee: true },
+    folds: { quote: true, buyer: true, client: true, special: false, fee: true, fulfillment: true },
     lineOpen: { "line-1": true },
     completedLocked: false,
   });
@@ -109,6 +109,19 @@ test("snapshot carries toolbar, buyer, and preview flags", () => {
   assert.equal(snap.socialsComplete, true);
   assert.equal(snap.folds.fee, true);
   assert.equal(snap.folds.special, false);
+  assert.equal(snap.folds.fulfillment, true);
+});
+
+test("a draft Quote no. matches the next free series code, not KM00001", () => {
+  const state = {
+    current: sampleQuote({ id: "draft-new", number: "", isDraft: true, buyer: "New" }),
+    quotes: [sampleQuote({ id: "a", number: "KM00001" }), sampleQuote({ id: "b", number: "KM00019" })],
+    rateSets: [],
+    inputs: {},
+  };
+  const snap = quotationView(state, { saveLabel: "Save quote", folds: {}, lineOpen: {} });
+  assert.equal(snap.numberLabel, "KM00002");
+  assert.equal(snap.folds.fulfillment, false);
 });
 
 test("a blank social row reports the list as incomplete", () => {
@@ -147,6 +160,28 @@ test("completed lock and rate slot options", () => {
   assert.equal(snap.completedLocked, true);
   assert.equal(snap.rateSets.length, 2);
   assert.equal(snap.rateSets.find((r) => r.id === "rates-a").selected, true);
+});
+
+test("a folded Fulfillment card summarises the milestones that left Pending", () => {
+  const snap = quotationView(
+    sampleState(
+      sampleQuote({
+        deliveryStatus: "Booking",
+        productionStatus: "Done",
+        /* Paid at the down payment, so the ledger derives DP paid. */
+        payments: [{ id: "pay1", amount: 200, date: "2026-12-01" }],
+      }),
+    ),
+    { saveLabel: "Save quote", folds: { fulfillment: false }, lineOpen: {}, completedLocked: false },
+  );
+  /* Folded, the header line carries the status: the four milestones in the
+     order the card lists them, minus any that is still Pending. */
+  assert.equal(snap.fulfillmentSummary, "Quote Sent · DP paid · Booking · Done");
+  const blank = quotationView(
+    sampleState(sampleQuote({ orderStatus: "Pending", payments: [] })),
+    { saveLabel: "Save quote", folds: {}, lineOpen: {}, completedLocked: false },
+  );
+  assert.equal(blank.fulfillmentSummary, "");
 });
 
 test("payments and specials appear as descriptors", () => {

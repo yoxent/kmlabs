@@ -112,6 +112,7 @@ import {
   quoteNumberValue,
   formatQuoteNumber,
   migrateQuoteNumber,
+  quoteDisplayNumberFor,
   nextSeriesNumberFor,
   testQuoteNumberOf,
   isTestQuoteCode,
@@ -4889,6 +4890,17 @@ test("one place formats, migrates and finds the next free quote code", () => {
   assert.equal(nextSeriesNumberFor(quotes, true), "KT00001");
   /* The quote being moved gives its own number back to the pool. */
   assert.equal(nextSeriesNumberFor(quotes, false, "b"), "KM00002");
+});
+
+test("quoteDisplayNumberFor matches next series on drafts and kept codes on saved", () => {
+  const quotes = [
+    { id: "a", number: "KM00001" },
+    { id: "b", number: "KM00003" },
+  ];
+  assert.equal(quoteDisplayNumberFor({ id: "draft", isDraft: true, number: "" }, quotes), "KM00002");
+  assert.equal(quoteDisplayNumberFor({ id: "missing", number: "" }, quotes), "KM00002");
+  assert.equal(quoteDisplayNumberFor({ id: "a", number: "KM00001" }, quotes), "KM00001");
+  assert.equal(quoteDisplayNumberFor({ id: "t", isDraft: true, isTest: true, number: "" }, quotes), "KT00001");
 });
 
 test("older code forms still give a number", () => {

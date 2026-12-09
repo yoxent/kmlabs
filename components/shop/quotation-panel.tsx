@@ -144,7 +144,7 @@ type LineSnap = {
   unitPriceReadOnly: boolean;
   discountMode: string;
   discountScope: string;
-  discount: number;
+  discount: number | "";
   lineTotalLabel: string;
   productionLabel: string;
   notes: string;
@@ -166,6 +166,8 @@ type ProductPickRow = { id: string; name: string; active: boolean };
 
 export type QuotationSnapshot = {
   saveLabel: string;
+  /** Unsaved draft mark for the toolbar — label text stays Save/Update. */
+  draftDirty?: boolean;
   numberLabel: string;
   date: string;
   deliveryDate: string;
@@ -198,8 +200,6 @@ export type QuotationSnapshot = {
   packing: string;
   rushFee: string;
   shipping: string;
-  /** Set only after the quote is saved with all three fees at zero. */
-  feeHint: string;
   /** What this draft would take off a tracked colour, worded; "" when nothing is at risk. */
   stockWarn: string;
   /** "Start by … to make …" after the first save; "" when the scheduler has no day. */
@@ -233,12 +233,15 @@ export type QuotationSnapshot = {
   payStatusDate: string;
   deliveryStatusDate: string;
   productionStatusDate: string;
+  /** Folded Fulfillment line: the milestones that left Pending, "" when none. */
+  fulfillmentSummary: string;
   folds: {
     quote: boolean;
     buyer: boolean;
     client: boolean;
     special: boolean;
     fee: boolean;
+    fulfillment?: boolean;
   };
   lines: LineSnap[];
   lineCountLabel: string;
@@ -304,6 +307,132 @@ function MoneyField({
     <div className={cn("ctl money", className)}>
       <span className="pre">₱</span>
       {children}
+    </div>
+  );
+}
+
+/* Local draft while focused so clear-and-retype works: the writer refuses an
+   empty fee, and a controlled value bound only to the stored number snapped
+   back to 15 on every delete. Commit a figure above zero as you type so the
+   invoice moves with the box. A zero is not committed — the paper charges the
+   fee inside the item's own total, so it would drop out mid-type — and blur
+   with no real figure restores the stored one. */
+function feeAboveZero(raw: string): boolean {
+  return raw.trim() !== "" && Number.isFinite(Number(raw)) && Number(raw) > 0;
+}
+function PrintFeeField({
+  id,
+  ariaLabel,
+  fee,
+  defaultFee,
+  disabled,
+  onCommit,
+}: {
+  id: string;
+  ariaLabel: string;
+  fee?: number | null;
+  defaultFee?: number;
+  disabled?: boolean;
+  onCommit: (raw: string) => void;
+}) {
+  const stored = fee ?? defaultFee ?? 15;
+  const [focused, setFocused] = React.useState(false);
+  const [draft, setDraft] = React.useState(String(stored));
+  React.useEffect(() => {
+    if (!focused) setDraft(String(fee ?? defaultFee ?? 15));
+  }, [fee, defaultFee, focused]);
+  return (
+    <MoneyField>
+      <input
+        id={id}
+        type="text"
+        inputMode="decimal"
+        className={cn(moneyFieldClass, "line-print-fee")}
+        value={focused ? draft : String(stored)}
+        disabled={disabled}
+        aria-label={ariaLabel}
+        onFocus={() => {
+          setFocused(true);
+          setDraft(String(fee ?? defaultFee ?? 15));
+        }}
+        onChange={(e) => {
+          const raw = e.target.value;
+          setDraft(raw);
+          if (feeAboveZero(raw)) onCommit(raw);
+        }}
+        onBlur={() => {
+          setFocused(false);
+          if (feeAboveZero(draft)) onCommit(draft);
+          else setDraft(String(fee ?? defaultFee ?? 15));
+        }}
+      />
+    </MoneyField>
+  );
+}
+
+function ContactNumberField({
+  value,
+  suggestions,
+  disabled,
+  onChange,
+}: {
+  value: string;
+  suggestions: string[];
+  disabled?: boolean;
+  onChange: (next: string) => void;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const needle = value.trim().toLowerCase();
+  const picks = suggestions
+    .filter((n) => n && (!needle || n.toLowerCase().includes(needle) || needle.includes(n.toLowerCase())))
+    .filter((n, i, all) => all.indexOf(n) === i)
+    .slice(0, 8);
+  const show = open && !disabled && picks.length > 0;
+  return (
+    <div className="relative">
+      <input
+        id="qContactReact"
+        type="tel"
+        className={fieldClass}
+        value={value}
+        disabled={disabled}
+        autoComplete="off"
+        aria-autocomplete="list"
+        aria-expanded={show}
+        aria-controls={show ? "qContactSuggestionList" : undefined}
+        onChange={(e) => {
+          onChange(e.target.value);
+          setOpen(true);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => {
+          /* Clicking a pick fires before blur settles; delay the close. */
+          window.setTimeout(() => setOpen(false), 120);
+        }}
+      />
+      {show ? (
+        <ul
+          id="qContactSuggestionList"
+          role="listbox"
+          className="absolute left-0 right-0 top-full z-20 mt-1 max-h-40 overflow-auto rounded-md border border-border bg-popover p-1 text-sm shadow-md"
+        >
+          {picks.map((number) => (
+            <li key={number} role="option">
+              <button
+                type="button"
+                className="flex w-full rounded-sm px-2 py-1.5 text-left hover:bg-muted"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  onChange(number);
+                  setOpen(false);
+                }}
+              >
+                {number}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }
@@ -406,18 +535,21 @@ function StatusField({
 }
 
 /* The Buyer card's customer control: a search that filters the directory and a
-   list that opens on focus or typing. What is typed here is only a filter — the
-   quote's buyer is the row picked, so a name that is not a customer cannot be
-   saved onto it. Creating one is the list's last row, Customers → Add Customer. */
+   list that opens on focus or typing. Closed, the box shows the picked name;
+   open, what is typed is only a filter — the quote's buyer is the row picked,
+   so a name that is not a customer cannot be saved onto it. Creating one is the
+   list's first row, Customers → Add Customer. */
 function CustomerPicker({
   picks,
   current,
+  currentLabel,
   disabled,
   onPick,
   onNewCustomer,
 }: {
   picks: { key: string; name: string; isName: boolean }[];
   current: string;
+  currentLabel: string;
   disabled: boolean;
   onPick: (key: string) => void;
   onNewCustomer: () => void;
@@ -428,6 +560,8 @@ function CustomerPicker({
      handles — so a shop can find a customer here the way it finds one in the
      directory. The rule is the view layer's, pinned by a unit test. */
   const shown = filterCustomerPicks(picks, search);
+  const pickedLabel =
+    picks.find((p) => p.key === current)?.name || currentLabel || "";
   const choose = (key: string) => {
     onPick(key);
     setSearch("");
@@ -449,9 +583,12 @@ function CustomerPicker({
         aria-expanded={open}
         aria-controls="qCustomerList"
         aria-autocomplete="list"
-        value={search}
+        value={open ? search : pickedLabel}
         disabled={disabled}
-        onFocus={() => setOpen(true)}
+        onFocus={() => {
+          setSearch("");
+          setOpen(true);
+        }}
         onBlur={() => setOpen(false)}
         onChange={(e) => {
           setSearch(e.target.value);
@@ -474,6 +611,21 @@ function CustomerPicker({
             aria-label="Customers"
             className="m-0 flex max-h-56 list-none flex-col gap-0.5 overflow-y-auto p-0"
           >
+            <li role="none">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="mb-1 w-full"
+                data-new-customer
+                onClick={() => {
+                  setOpen(false);
+                  onNewCustomer();
+                }}
+              >
+                New Customer
+              </Button>
+            </li>
             {shown.map((pick) => (
               <li key={pick.key} role="none">
                 <button
@@ -493,21 +645,6 @@ function CustomerPicker({
                 </button>
               </li>
             ))}
-            <li role="none">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="mt-1 w-full"
-                data-new-customer
-                onClick={() => {
-                  setOpen(false);
-                  onNewCustomer();
-                }}
-              >
-                New Customer
-              </Button>
-            </li>
           </ul>
           {shown.length ? null : (
             <p className="m-0 px-2 py-1 text-xs text-muted-foreground">No customer matches that search.</p>
@@ -561,6 +698,7 @@ export function QuotationPanel() {
   const editorHost = useHost("quotationReactHost");
   const toolbarHost = useHost("quotationToolbarHost");
   const settingsHost = useHost("quotationPreviewSettingsHost");
+  const paperActionsHost = useHost("quotationPaperActionsHost");
   const snap = useQuotationSnapshot();
 
   /* Vanilla .litem-head uses align-items:start + index padding for peeks; the
@@ -586,9 +724,34 @@ export function QuotationPanel() {
      typing overwrites the stored figure — by blur there is nothing to go back to. */
   const committedRef = React.useRef<Record<string, { text: string; had: boolean }>>({});
 
+  /* Disabled paper fields swallow clicks; capture on the editor + toolbar
+     opens the same reopen dialog as Quote Sent → Pending, so the shop does
+     not dig into Fulfillment just to unlock. */
+  React.useEffect(() => {
+    if (!snap?.frozen || snap.completedLocked) return;
+    const roots = [editorHost, toolbarHost].filter(Boolean) as HTMLElement[];
+    if (!roots.length) return;
+    const onDown = (e: PointerEvent) => {
+      const el = e.target as Element | null;
+      if (!el || typeof el.closest !== "function") return;
+      const control = el.closest("input, select, textarea, button") as
+        | HTMLInputElement
+        | HTMLSelectElement
+        | HTMLTextAreaElement
+        | HTMLButtonElement
+        | null;
+      if (!control || !control.disabled) return;
+      e.preventDefault();
+      e.stopPropagation();
+      getKmlabsShop()?.quotation?.offerReopen?.();
+    };
+    roots.forEach((root) => root.addEventListener("pointerdown", onDown, true));
+    return () => roots.forEach((root) => root.removeEventListener("pointerdown", onDown, true));
+  }, [editorHost, toolbarHost, snap?.frozen, snap?.completedLocked]);
+
   if (!snap || !editorHost) return null;
-  /* A frozen order keeps packing / rush / shipping, payments, production,
-     delivery and special requests alive; only the paper's promise stops. */
+  /* A frozen order keeps production, delivery, and buyer notes alive.
+     Lines, fees, specials, and payments sit on the paper and stay locked. */
   const frozen = !!snap.frozen;
   const q = getKmlabsShop()?.quotation;
   /* The blob builds this snapshot from its own copy of view-quotation.mjs, so an
@@ -612,57 +775,75 @@ export function QuotationPanel() {
 
   const toolbar =
     toolbarHost ? (
-      <>
-        <div className="quote-actions" data-quotation-toolbar>
-          <Button type="button" variant="outline" onClick={() => q?.newQuote()}>
-            New quote
-          </Button>
-          {/* Marked, so a spec reads the button a person presses. The hidden
-              vanilla toolbar keeps its own `#btnSaveQuote` with the same label. */}
-          <Button type="button" data-quotation-save onClick={() => q?.saveQuote()}>
+      <div className="quote-actions" data-quotation-toolbar>
+        <Button type="button" variant="outline" onClick={() => q?.newQuote()}>
+          New quote
+        </Button>
+        {/* Marked, so a spec reads the button a person presses. The hidden
+            vanilla toolbar keeps its own `#btnSaveQuote` with the same label. */}
+        <Button
+          type="button"
+          data-quotation-save
+          data-draft-dirty={snap.draftDirty ? "1" : undefined}
+          title={snap.draftDirty ? "Unsaved changes" : undefined}
+          onClick={() => q?.saveQuote()}
+        >
+          <span className="inline-flex items-center gap-1.5">
             {snap.saveLabel}
-          </Button>
-          <div className="rate-set-pick">
-            <label htmlFor="qRateSetReact" className="rate-set-lab">
-              Rate slot
-            </label>
-            <select
-              id="qRateSetReact"
-              aria-label="Which rate slot this order costs at"
-              value={snap.rateSets.find((r) => r.selected)?.id || ""}
-              disabled={frozen}
-              onChange={(e) => q?.setRateSet(e.target.value)}
-            >
-              {snap.rateSets.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.label}
-                </option>
-              ))}
-            </select>
-          </div>
+            {snap.draftDirty ? (
+              <span
+                className="size-1.5 shrink-0 rounded-full bg-amber-500"
+                aria-label="Unsaved changes"
+              />
+            ) : null}
+          </span>
+        </Button>
+        <div className="rate-set-pick">
+          <label htmlFor="qRateSetReact" className="rate-set-lab">
+            Rate slot
+          </label>
+          <select
+            id="qRateSetReact"
+            aria-label="Which rate slot this order costs at"
+            value={snap.rateSets.find((r) => r.selected)?.id || ""}
+            disabled={frozen}
+            onChange={(e) => q?.setRateSet(e.target.value)}
+          >
+            {snap.rateSets.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.label}
+              </option>
+            ))}
+          </select>
         </div>
-        <div className="preview-actions" data-quotation-toolbar>
-          <Button type="button" variant="outline" onClick={() => q?.previewImage()}>
-            Preview image
-          </Button>
-          <Button type="button" onClick={() => q?.copyImage()}>
-            Copy image
-          </Button>
-          <Button type="button" variant="outline" onClick={() => q?.downloadPng()}>
-            Download PNG
-          </Button>
-          <Button type="button" variant="outline" onClick={() => q?.printPdf()}>
-            Save as PDF
-          </Button>
-        </div>
-      </>
+      </div>
+    ) : null;
+
+  /* The paper actions sit beside the paper they hand out, above #qPreview, not in
+     the editor bar: they do not edit the quote. */
+  const paperActions =
+    paperActionsHost ? (
+      <div className="preview-actions">
+        <Button type="button" variant="outline" onClick={() => q?.previewImage()}>
+          Preview image
+        </Button>
+        {/* Copy and Download wear the Save fill, because answering Yes freezes
+            the paper: the same weight says the same consequence. Preview image
+            stays quiet — it sends nothing and freezes nothing. */}
+        <Button type="button" onClick={() => q?.copyImage()}>
+          Copy image
+        </Button>
+        <Button type="button" onClick={() => q?.downloadPng()}>
+          Download PNG
+        </Button>
+      </div>
     ) : null;
 
   const editor = (
     <div className={cn("mb-4 flex min-w-0 flex-col gap-3", shopThTd)} data-quotation-panel>
       <div className="qeditor stack flex flex-col gap-3">
-        <section className={cn("card rounded-lg border border-border p-3", !snap.folds.quote && "opacity-90")}>
-          <div className="mb-2 flex items-center justify-between gap-2">
+        <section className={cn("card rounded-lg border border-border", snap.folds.quote ? "p-3" : "px-3 py-2")}>
+          <div className={cn("flex items-center justify-between gap-2", snap.folds.quote && "mb-2")}>
             <h2 className={cardHeadClass}>Quote</h2>
             <Button type="button" variant="ghost" size="sm" onClick={() => q?.setFold("quote", !snap.folds.quote)}>
               {snap.folds.quote ? "Fold" : "Unfold"}
@@ -790,6 +971,42 @@ export function QuotationPanel() {
                 />
                 Test quote
               </label>
+              {/* Folded, the card still says where the order stands, and a
+                  completed quote is marked so "done" reads without unfolding. */}
+              <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-3">
+                <div className="flex min-w-0 items-center gap-2">
+                  <h3 className={cn(fieldLabelClass, "m-0")}>Fulfillment &amp; payments</h3>
+                  {snap.completedLocked ? (
+                    <span
+                      data-quote-completed
+                      className="rounded-full border border-border px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground"
+                    >
+                      Completed
+                    </span>
+                  ) : null}
+                </div>
+                <div className="flex min-w-0 items-center gap-2">
+                  {!snap.folds.fulfillment && snap.fulfillmentSummary ? (
+                    <span
+                      data-fulfillment-summary
+                      className="truncate text-xs text-muted-foreground"
+                      title={snap.fulfillmentSummary}
+                    >
+                      {snap.fulfillmentSummary}
+                    </span>
+                  ) : null}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => q?.setFold("fulfillment", !snap.folds.fulfillment)}
+                  >
+                    {snap.folds.fulfillment ? "Hide" : "Show"}
+                  </Button>
+                </div>
+              </div>
+              {snap.folds.fulfillment ? (
+              <>
               {/* One column: the quote editor is roughly 370px wide beside the
                   preview, and two columns left each status select ~50px — too
                   narrow for "Quote Sent" once the date took its 7.5rem track. */}
@@ -866,7 +1083,7 @@ export function QuotationPanel() {
                             type="number"
                             className={moneyFieldClass}
                             value={p.amountText}
-                            disabled={snap.completedLocked}
+                            disabled={snap.completedLocked || frozen}
                             aria-label="Payment amount"
                             onFocus={(e) => {
                               /* Remember the committed figure before a keystroke
@@ -918,7 +1135,7 @@ export function QuotationPanel() {
                           type="date"
                           className={fieldClass}
                           value={p.date}
-                          disabled={snap.completedLocked}
+                          disabled={snap.completedLocked || frozen}
                           aria-label="Payment date"
                           onFocus={() => q?.setPaymentFocus(true)}
                           onBlur={() => q?.setPaymentFocus(false)}
@@ -930,7 +1147,7 @@ export function QuotationPanel() {
                         variant="destructive"
                         size="sm"
                         className="h-8 w-8 shrink-0 px-0"
-                        disabled={snap.completedLocked}
+                        disabled={snap.completedLocked || frozen}
                         aria-label="Remove payment"
                         onClick={() => q?.removePayment(p.id)}
                       >
@@ -944,21 +1161,24 @@ export function QuotationPanel() {
                   variant="outline"
                   size="sm"
                   className="self-start w-auto"
-                  disabled={snap.completedLocked || !snap.canAddPayment}
+                  disabled={snap.completedLocked || frozen || !snap.canAddPayment}
                   onClick={() => q?.addPayment()}
                 >
                   Add payment
                 </Button>
-                <p className="payment-balance m-0 text-xs text-muted-foreground">
-                  Remaining balance <b>{snap.paymentBalanceLabel}</b>
+                <p className="payment-balance m-0 text-sm text-muted-foreground">
+                  Remaining balance{" "}
+                  <b className="tabular-nums text-foreground">{snap.paymentBalanceLabel}</b>
                 </p>
               </div>
+              </>
+              ) : null}
             </div>
           ) : null}
         </section>
 
-        <section className="card rounded-lg border border-border p-3">
-          <div className="mb-2 flex items-center justify-between gap-2">
+        <section className={cn("card rounded-lg border border-border", snap.folds.buyer ? "p-3" : "px-3 py-2")}>
+          <div className={cn("flex items-center justify-between gap-2", snap.folds.buyer && "mb-2")}>
             <h2 className={cardHeadClass}>Buyer</h2>
             <Button type="button" variant="ghost" size="sm" onClick={() => q?.setFold("buyer", !snap.folds.buyer)}>
               {snap.folds.buyer ? "Fold" : "Unfold"}
@@ -970,6 +1190,7 @@ export function QuotationPanel() {
                 <CustomerPicker
                   picks={customerPicks}
                   current={customerPick}
+                  currentLabel={snap.buyer || ""}
                   disabled={snap.completedLocked || frozen}
                   onPick={(key) => q?.pickCustomer(key)}
                   onNewCustomer={() => getKmlabsShop()?.customers?.openAdd()}
@@ -1012,22 +1233,14 @@ export function QuotationPanel() {
                     <label className={fieldLabelClass} htmlFor="qContactReact">
                       Contact number
                     </label>
-                    <input
-                      id="qContactReact"
-                      type="tel"
-                      className={fieldClass}
+                    {/* Own list under the field — native <datalist> draws in the
+                        viewport, not the input, once the quote editor scrolls. */}
+                    <ContactNumberField
                       value={snap.contact}
-                      list="qContactSuggestions"
+                      suggestions={contactSuggestions}
                       disabled={snap.completedLocked}
-                      onChange={(e) => q?.setField("contact", e.target.value)}
+                      onChange={(next) => q?.setField("contact", next)}
                     />
-                    {/* Narrowed to the buyer typed above, so a name pick leaves
-                        the numbers saved for that buyer. */}
-                    <datalist id="qContactSuggestions">
-                      {contactSuggestions.map((number) => (
-                        <option key={number} value={number} />
-                      ))}
-                    </datalist>
                     <CustomerHint
                       field="contact"
                       label="Using an old contact number"
@@ -1036,13 +1249,18 @@ export function QuotationPanel() {
                       onTake={(value) => q?.setField("contact", value)}
                     />
                   </div>
-                  <textarea
-                    className={cn(fieldClass, "min-h-16 py-2")}
-                    placeholder="Address"
-                    value={snap.address}
-                    disabled={snap.completedLocked}
-                    onChange={(e) => q?.setField("address", e.target.value)}
-                  />
+                  <div className="field">
+                    <label className={fieldLabelClass} htmlFor="qAddressReact">
+                      Address
+                    </label>
+                    <textarea
+                      id="qAddressReact"
+                      className={cn(fieldClass, "min-h-16 py-2")}
+                      value={snap.address}
+                      disabled={snap.completedLocked}
+                      onChange={(e) => q?.setField("address", e.target.value)}
+                    />
+                  </div>
                   <CustomerHint
                     field="address"
                     label="Using an old address"
@@ -1121,10 +1339,15 @@ export function QuotationPanel() {
           </div>
           {frozen ? (
             <p className="mb-2 text-xs text-muted-foreground" data-quote-frozen>
-              Quote sent — reopen order status to Pending to change lines.
+              Quote sent — click a locked field to reopen and edit.
             </p>
           ) : null}
           <div className="lineitems flex flex-col gap-2">
+            {snap.lines.length === 0 ? (
+              <p className="m-0 text-sm text-muted-foreground" data-quote-lines-empty>
+                Add a catalog line to price this quote.
+              </p>
+            ) : null}
             {snap.lines.map((line) => (
               <div key={line.id} className={cn("litem", !line.open && "is-collapsed")}>
                 <div className="litem-head">
@@ -1534,20 +1757,14 @@ export function QuotationPanel() {
                                       >
                                         Custom print fee
                                       </label>
-                                      <MoneyField>
-                                        <input
-                                          id={"pf-react-" + line.id + "-" + row.partId}
-                                          type="text"
-                                          inputMode="decimal"
-                                          className={cn(fieldClass, "line-print-fee")}
-                                          value={row.customFee ?? line.print?.customFeeDefault ?? 15}
-                                          disabled={snap.completedLocked || frozen}
-                                          aria-label={"Custom print fee for " + row.partName}
-                                          onChange={(e) =>
-                                            q?.setPrintFee(line.id, row.partName, e.target.value)
-                                          }
-                                        />
-                                      </MoneyField>
+                                      <PrintFeeField
+                                        id={"pf-react-" + line.id + "-" + row.partId}
+                                        ariaLabel={"Custom print fee for " + row.partName}
+                                        fee={row.customFee}
+                                        defaultFee={line.print?.customFeeDefault}
+                                        disabled={snap.completedLocked || frozen}
+                                        onCommit={(raw) => q?.setPrintFee(line.id, row.partName, raw)}
+                                      />
                                     </div>
                                   ) : null}
                                 </div>
@@ -1600,12 +1817,18 @@ export function QuotationPanel() {
               </button>
             </div>
           ) : null}
-          <div className="mt-3">
-            <Button type="button" variant="ghost" size="sm" className="w-auto" onClick={() => q?.setFold("special", !snap.folds.special)}>
-              Special requests · {snap.specialSummary}
-            </Button>
+          <div className="mt-3 rounded-md border border-border">
+            <button
+              type="button"
+              className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm font-medium"
+              aria-expanded={!!snap.folds.special}
+              onClick={() => q?.setFold("special", !snap.folds.special)}
+            >
+              <span>Special requests · {snap.specialSummary}</span>
+              <span className="text-xs text-muted-foreground">{snap.folds.special ? "Hide" : "Show"}</span>
+            </button>
             {snap.folds.special ? (
-              <div className="special-rows mt-2">
+              <div className="special-rows space-y-2 border-t border-border px-3 py-2">
                 {snap.specials.map((s) => (
                   <div key={s.id} className="special-row">
                     <div className="field">
@@ -1614,7 +1837,7 @@ export function QuotationPanel() {
                           type="number"
                           className={moneyFieldClass}
                           value={s.amount}
-                          disabled={snap.completedLocked}
+                          disabled={snap.completedLocked || frozen}
                           aria-label="Special request amount"
                           onChange={(e) => q?.setSpecial(s.id, "amount", e.target.value)}
                         />
@@ -1625,7 +1848,7 @@ export function QuotationPanel() {
                         type="text"
                         className={fieldClass}
                         value={s.note}
-                        disabled={snap.completedLocked}
+                        disabled={snap.completedLocked || frozen}
                         aria-label="Special request note"
                         onChange={(e) => q?.setSpecial(s.id, "note", e.target.value)}
                       />
@@ -1635,7 +1858,7 @@ export function QuotationPanel() {
                       variant="destructive"
                       size="sm"
                       className="size-7 shrink-0 px-0"
-                      disabled={snap.completedLocked}
+                      disabled={snap.completedLocked || frozen}
                       aria-label="Remove special request"
                       onClick={() => q?.removeSpecial(s.id)}
                     >
@@ -1648,7 +1871,7 @@ export function QuotationPanel() {
                   variant="outline"
                   size="sm"
                   className="self-start w-auto"
-                  disabled={snap.completedLocked}
+                  disabled={snap.completedLocked || frozen}
                   onClick={() => q?.addSpecial()}
                 >
                   Add special request
@@ -1656,26 +1879,18 @@ export function QuotationPanel() {
               </div>
             ) : null}
           </div>
-          <div className="mt-2">
-            <Button type="button" variant="ghost" size="sm" onClick={() => q?.setFold("fee", !snap.folds.fee)}>
-              Packing, rush fee & shipping · {snap.feeSummary}
-            </Button>
-            {/* Not a default and not a block: a ₱0 paper may be meant, so this
-                only asks, and one press silences it for this quote. */}
-            {snap.feeHint ? (
-              <div className="mt-2 flex items-start justify-between gap-2 rounded-md border border-border bg-muted/40 px-2 py-1.5 text-xs text-muted-foreground">
-                <span>{snap.feeHint}</span>
-                <button
-                  type="button"
-                  className="shrink-0 underline"
-                  onClick={() => q?.dismissFeeHint()}
-                >
-                  Dismiss
-                </button>
-              </div>
-            ) : null}
+          <div className="mt-2 rounded-md border border-border">
+            <button
+              type="button"
+              className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm font-medium"
+              aria-expanded={!!snap.folds.fee}
+              onClick={() => q?.setFold("fee", !snap.folds.fee)}
+            >
+              <span>Packing, rush fee & shipping · {snap.feeSummary}</span>
+              <span className="text-xs text-muted-foreground">{snap.folds.fee ? "Hide" : "Show"}</span>
+            </button>
             {snap.folds.fee ? (
-              <div className="mt-2 grid gap-2 md:grid-cols-3">
+              <div className="grid gap-2 border-t border-border px-3 py-2 md:grid-cols-3">
                 {(["packing", "rushFee", "shipping"] as const).map((key) => (
                   <div key={key}>
                     <label className="mb-1 block text-xs capitalize text-muted-foreground">{key === "rushFee" ? "Rush fee" : key}</label>
@@ -1688,7 +1903,7 @@ export function QuotationPanel() {
                         min={0}
                         className={moneyFieldClass}
                         value={snap[key]}
-                        disabled={snap.completedLocked}
+                        disabled={snap.completedLocked || frozen}
                         aria-label={key === "rushFee" ? "Rush fee" : key.charAt(0).toUpperCase() + key.slice(1)}
                         onChange={(e) => q?.setField(key, e.target.value)}
                       />
@@ -1700,7 +1915,9 @@ export function QuotationPanel() {
           </div>
           <div className="gt mt-3 flex items-center justify-between border-t border-border pt-2">
             <span className="lab text-sm">Grand total</span>
-            <span className="val text-base font-semibold">{snap.grandLabel}</span>
+            {/* Size/weight come from shop `.gt .val` (figure step); utilities here
+                previously forced 16px and demoted the money hierarchy. */}
+            <span className="val">{snap.grandLabel}</span>
           </div>
         </section>
 
@@ -1744,6 +1961,7 @@ export function QuotationPanel() {
   return (
     <>
       {toolbarHost && toolbar ? createPortal(toolbar, toolbarHost) : null}
+      {paperActionsHost && paperActions ? createPortal(paperActions, paperActionsHost) : null}
       {createPortal(editor, editorHost)}
       {settings}
     </>

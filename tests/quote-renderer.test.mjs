@@ -532,6 +532,23 @@ test("the image is a white sheet in dark mode too", () => {
   }
 });
 
+/* The paper draws item names and line totals at the regular weight (the shared
+   `.qpaper` face) and a fee line's label at the mid weight. The image used 600
+   and 400, so the same sheet read heavier in one and lighter in the other. */
+test("the image draws names, line totals and fee labels at the paper's weights", () => {
+  const drawn = [];
+  const r = createQuoteRenderer(stubDeps({ createCanvas: () => recordingCanvas(drawn) }));
+  r.drawCanvas(sampleQuote({ packing: 120 }), { scale: 1 });
+  const font = (text) => {
+    const hit = drawn.find((d) => d.text === text);
+    assert.ok(hit, `${text} is drawn`);
+    return hit.font;
+  };
+  assert.match(font("Case"), /^400 /, "item names are regular, as the paper draws them");
+  assert.match(font("\u20b1180.00"), /^400 /, "line totals are regular too");
+  assert.match(font("Packing"), /^500 /, "a fee label is mid weight, as the paper draws it");
+});
+
 /* A canvas that records every draw with the alignment it was drawn in. */
 function recordingCanvas(drawn) {
   const ctx = {
@@ -548,7 +565,7 @@ function recordingCanvas(drawn) {
     }),
     fillRect() {},
     fillText(text, x, y) {
-      drawn.push({ text: String(text), x, y, align: this.textAlign, fill: this.fillStyle });
+      drawn.push({ text: String(text), x, y, align: this.textAlign, fill: this.fillStyle, font: this.font });
     },
     stroke() {
       drawn.push({ kind: "stroke", color: this.strokeStyle, width: this.lineWidth });

@@ -480,7 +480,7 @@ npm run e2e -- payments-ledger              # one spec (any e2e/<name>.spec.mjs)
 npm run e2e -- 4011 layout -g "text origin" # one test; flags and their values go last
 npm run e2e -- --dry                        # print the command the wrapper would run
 npm run e2e:ui                              # the interactive runner, for writing a new one
-npm run e2e:quotation                       # the seventeen shop browser specs (CI job; catalogue seed via e2e.mjs)
+npm run e2e:quotation                       # the eighteen shop browser specs (CI job; catalogue seed via e2e.mjs)
 ```
 
 `scripts/e2e.mjs` is what `npm run e2e` runs. It picks a free port from 4010 when
@@ -631,7 +631,7 @@ The same gate runs on every push and pull request as the GitHub Actions check
 **`verify`** (workflow + job name). Put that exact name in a branch ruleset required
 status check.
 
-A second job, **`e2e-quotation`**, runs seventeen browser specs (quotation, payments, customers including directory sort, the completed-order lock, the three conflict specs — a refused product filing, a refused shared calculator input and a behind page's product edit — inventory stock, the quote color guard, product rename labels, and commercial freeze)
+A second job, **`e2e-quotation`**, runs eighteen browser specs (quotation, payments, customers including directory sort, the completed-order lock, the three conflict specs — a refused product filing, a refused shared calculator input and a behind page's product edit — inventory stock, the quote color guard, product rename labels, commercial freeze, and the send-confirm filing)
 against the committed synthetic catalogue via `scripts/e2e.mjs --quotation` (forces
 `e2e/fixtures/catalogue.json`, so a local `test-data/shop-copy.json` cannot leak
 print-enabled live products into the button-Save path). It is deliberately

@@ -18,7 +18,7 @@ jobs:
       - run: npm ci
       - run: npm run verify
 
-  # The seventeen shop browser specs in a real browser, on the
+  # The eighteen shop browser specs in a real browser, on the
   # catalogue: `npm run e2e:quotation` → `scripts/e2e.mjs --quotation` forces
   # `e2e/fixtures/catalogue.json` (list in `e2e/quotation-job.mjs`), so a local
   # shop-copy cannot leak into the job.
