@@ -67,6 +67,43 @@ test("AppScript marks the document for the shop shell", async () => {
   assert.match(src, /dataset\.shopShell\s*=\s*["']1["']/);
 });
 
+/* The reload gate is source-only: a dropped condition still compiles and the
+   loss shows up as one lost draft, not a red build. Pin the three holds, the
+   fields that count as text, and the overlay selector, so a later edit that
+   removes one has to remove an assertion on purpose. */
+test("AppScript reload gate holds on unsaved sync, text field and overlay", async () => {
+  const src = await readFile(new URL("../app/AppScript.tsx", import.meta.url), "utf8");
+  assert.match(
+    src,
+    /return unsavedEdit\(\) \|\| fieldInProgress\(document\.activeElement\) \|\| overlayOpen\(\)/,
+  );
+
+  // Unsaved sync: the dirty flag, read from the bridge, not from a local copy.
+  assert.match(src, /sync\?\.dirty/);
+  assert.match(src, /return res\?\.flag !== false/);
+  // No bridge means no draft in this tab; holding would trap a failed blob.
+  assert.match(src, /typeof dirty !== "function"\) return false/);
+
+  // Focused text field: textarea, text-like input, contenteditable.
+  assert.match(src, /el\.tagName === "TEXTAREA"/);
+  assert.match(src, /TEXT_ENTRY\.has\(\(el as HTMLInputElement\)\.type\.toLowerCase\(\)\)/);
+  assert.match(src, /isContentEditable === true/);
+  for (const type of ["text", "search", "email", "password", "number", "date"]) {
+    assert.match(src, new RegExp(`"${type}"`), `TEXT_ENTRY must keep ${type}`);
+  }
+
+  // Open overlay: blob modal shells plus Base UI sheets, judged by a painted box.
+  assert.match(
+    src,
+    /querySelectorAll\("\.modal-overlay[^"]*\[role='dialog'\]"\)/,
+  );
+  assert.match(src, /getClientRects\(\)\.length > 0/);
+
+  // The gate is what the 2 s retry loop asks, not a function nobody calls.
+  assert.match(src, /if \(holdReload\(\)\)/);
+  assert.match(src, /window\.setTimeout\(check, 2000\)/);
+});
+
 test("shop layout wraps ShopUI in ShopShell", async () => {
   const src = await readFile(
     new URL("../app/(shop)/layout.tsx", import.meta.url),
