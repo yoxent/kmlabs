@@ -15374,6 +15374,11 @@
 
     /* keep the draft pointing at the record, so the next Save updates it */
     state.current = normalizeQuote(JSON.parse(JSON.stringify(snapshot)));
+    /* A first save turns the draft into a stored quote without changing its id,
+       so the fold rule (`quotationFoldFor.fulfillment !== q.id`) never runs for
+       it again and the card would stay shut. Open it here, once; an Update
+       leaves whatever the person set. */
+    if (!isUpdate) quotationFolds.fulfillment = true;
     /* Weight on the shelf follows the prints this save newly ticked (Production
        set to Done in the editor ticks every print on the draft) and gives back
        the ones it removed. Same commit as the quote; an unsaved draft has written

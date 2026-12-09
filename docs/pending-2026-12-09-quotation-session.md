@@ -46,8 +46,10 @@ Do not treat this file as accepted product decisions — it is a handoff list.
   the old name back in a `finally`. It joins the CI job: nineteen specs, forty
   tests.
 - **A new draft keeps Fulfillment folded.** The fold opens on the first paint of a
-  stored quote or a non-Pending milestone, so `quote-color-guard` presses the
-  `Show` button before it selects a status.
+  stored quote or a non-Pending milestone, and the first save opens it too: the
+  rule runs once per quote id, and a save keeps the id, so a saved-in-place draft
+  would otherwise stay shut. An Update leaves the person's choice. `quote-color-guard`
+  presses `Show` before it selects a status.
 - **Save's dirty dot is `aria-hidden`.** The button's name stays `Save quote`; its
   `title` still says "Unsaved changes".
 - **Production board starts on All.**
