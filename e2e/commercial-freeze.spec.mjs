@@ -7,7 +7,10 @@
 
    A disabled control is not the rule, so one step goes past it: the spec drops
    the qty box's `disabled` attribute and types, and the writer refuses the value.
-   That is the stale-tab case — the shop has a sent paper open in another tab. */
+   That is the stale-tab case — the shop has a sent paper open in another tab.
+
+   Each stage is its own `test.step`, so a 60s timeout in the HTML report or the
+   trace names the stage that never finished. */
 
 import { test, expect, addCustomerQuote, addLineAndColor } from "./fixtures.mjs";
 
@@ -64,85 +67,105 @@ async function waitForStoredStatus(page, value) {
 }
 
 test("a sent quote freezes its lines, keeps its fulfillment writable, and asks before reopening", async ({ page }) => {
-  await savedQuote(page, "Freeze " + Date.now());
-  await openTheLine(page);
-
-  await setOrderStatus(page, "Quote Sent");
-
-  /* The note and the frozen half. */
-  await expect(page.locator("[data-quote-frozen]")).toBeVisible();
-  await expect(page.locator("[data-quote-frozen]")).toHaveText(
-    "Quote sent — click a locked field to reopen and edit.",
-  );
-  await expect(page.getByPlaceholder("Search a product")).toBeDisabled();
-  await expect(page.locator('#quotationReactHost .litem-nums input[type="number"]').first()).toBeDisabled();
-  await expect(page.locator("#qRateSetReact")).toBeDisabled();
-  await expect(page.locator("#qCustomerSearchReact")).toBeDisabled();
-
-  /* The disabled attribute is not the rule. A stale tab or a script can drop it
-     and type, so the spec does exactly that and reads the record back: the write
-     is refused inside the writer, not merely by the control. */
-  const qty = page.locator('#quotationReactHost .litem-nums input[type="number"]').first();
-  const before = await page.evaluate(() => window.KM.quotation.current().lines[0].qty);
-  await page.evaluate(() => {
-    document.querySelector('#quotationReactHost .litem-nums input[type="number"]').removeAttribute("disabled");
+  await test.step("save a quote with one coloured line", async () => {
+    await savedQuote(page, "Freeze " + Date.now());
+    await openTheLine(page);
   });
-  await qty.fill("9");
-  await page.waitForTimeout(400);
-  expect(await page.evaluate(() => window.KM.quotation.current().lines[0].qty)).toBe(before);
 
-  /* Fees and payments sit on the paper — locked until reopen. */
-  await page.getByRole("button", { name: /Packing, rush fee & shipping/ }).click();
-  await expect(page.locator("#quotationReactHost").getByLabel("Packing")).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Add payment", exact: true })).toBeDisabled();
-
-  /* Delivery still moves (fulfillment, not the paper). */
-  const fulfillment = page.getByRole("button", { name: /^Show$|^Hide$/ }).first();
-  if ((await fulfillment.textContent()) === "Show") await fulfillment.click();
-  await page.selectOption("#qDeliveryStatusReact", "Booking");
-  await expect
-    .poll(() => page.evaluate(() => window.KM.quotation.current().deliveryStatus))
-    .toBe("Booking");
-
-  /* Cancel keeps the freeze: the write lives in the confirm's callback. */
-  await page.selectOption("#qOrderStatusReact", "Pending");
-  await expect(page.locator("#confirmOverlay")).toBeVisible();
-  await expect(page.locator("#confirmTitle")).toHaveText("Edit a sent quote?");
-  await page.locator("#confirmCancel").click();
-  await expect(page.locator("#confirmOverlay")).toBeHidden();
-  await expect(page.locator("[data-quote-frozen]")).toBeVisible();
-  await expect(page.locator("#qOrderStatusReact")).toHaveValue("Quote Sent");
-
-  /* A locked field opens the same reopen dialog — no trip through Fulfillment. */
-  await page.locator('#quotationReactHost .litem-nums input[type="number"]').first().click({ force: true });
-  await expect(page.locator("#confirmOverlay")).toBeVisible();
-  await expect(page.locator("#confirmTitle")).toHaveText("Edit a sent quote?");
-  await page.locator("#confirmCancel").click();
-  await expect(page.locator("#confirmOverlay")).toBeHidden();
-
-  /* Confirming reopens the paper, and the fees it collected stay. */
-  await page.selectOption("#qOrderStatusReact", "Pending");
-  await expect(page.locator("#confirmOverlay")).toBeVisible();
-  await expect(page.locator("#confirmOk")).toHaveText("Reopen and edit");
-  await page.locator("#confirmOk").click();
-  await expect(page.locator("#confirmOverlay")).toBeHidden();
-  /* Confirm writes the draft first; wait for that before Update, so a save that
-     raced the callback cannot re-read Quote Sent off a stale control. */
-  await expect
-    .poll(() => page.evaluate(() => window.KM.quotation.current().orderStatus))
-    .toBe("Pending");
-  /* A status box writes the draft; Update is what puts it on the record. Pressing
-     it proves the reopened paper can be saved, and that the freeze guard lets the
-     write through once the order is Pending again. */
-  await page.evaluate(async () => {
-    await window.KM.quotation.save();
+  await test.step("mark the quote Quote Sent", async () => {
+    await setOrderStatus(page, "Quote Sent");
   });
-  await waitForStoredStatus(page, "Pending");
-  await expect(page.locator("[data-quote-frozen]")).toBeHidden();
-  await expect(page.locator("#qOrderStatusReact")).toHaveValue("Pending");
-  await expect(page.getByPlaceholder("Search a product")).toBeEnabled();
-  await expect(page.locator("#qRateSetReact")).toBeEnabled();
-  await expect(page.locator("#qCustomerSearchReact")).toBeEnabled();
-  await expect(page.locator("#quotationReactHost").getByLabel("Packing")).toBeEnabled();
-  await expect(page.getByRole("button", { name: "Add payment", exact: true })).toBeEnabled();
+
+  await test.step("the frozen half is disabled and says so", async () => {
+    await expect(page.locator("[data-quote-frozen]")).toBeVisible();
+    await expect(page.locator("[data-quote-frozen]")).toHaveText(
+      "Quote sent — click a locked field to reopen and edit.",
+    );
+    await expect(page.getByPlaceholder("Search a product")).toBeDisabled();
+    await expect(page.locator('#quotationReactHost .litem-nums input[type="number"]').first()).toBeDisabled();
+    await expect(page.locator("#qRateSetReact")).toBeDisabled();
+    await expect(page.locator("#qCustomerSearchReact")).toBeDisabled();
+  });
+
+  await test.step("a typed value on a frozen line is refused", async () => {
+    /* The disabled attribute is not the rule. A stale tab or a script can drop it
+       and type, so the spec does exactly that and reads the record back: the write
+       is refused inside the writer, not merely by the control. */
+    const qty = page.locator('#quotationReactHost .litem-nums input[type="number"]').first();
+    const before = await page.evaluate(() => window.KM.quotation.current().lines[0].qty);
+    await page.evaluate(() => {
+      document.querySelector('#quotationReactHost .litem-nums input[type="number"]').removeAttribute("disabled");
+    });
+    await qty.fill("9");
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => window.KM.quotation.current().lines[0].qty)).toBe(before);
+    /* The write is refused by opening the reopen dialog, so clear it here: it
+       covers the page and the fee card below cannot be clicked behind it. */
+    if (await page.locator("#confirmOverlay").isVisible()) {
+      await expect(page.locator("#confirmTitle")).toHaveText("Edit a sent quote?");
+      await page.locator("#confirmCancel").click();
+      await expect(page.locator("#confirmOverlay")).toBeHidden();
+    }
+  });
+
+  await test.step("fees and payments are locked", async () => {
+    await page.getByRole("button", { name: /Packing, rush fee & shipping/ }).click();
+    await expect(page.locator("#quotationReactHost").getByLabel("Packing")).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Add payment", exact: true })).toBeDisabled();
+  });
+
+  await test.step("delivery still moves", async () => {
+    const fulfillment = page.getByRole("button", { name: /^Show$|^Hide$/ }).first();
+    if ((await fulfillment.textContent()) === "Show") await fulfillment.click();
+    await page.selectOption("#qDeliveryStatusReact", "Booking");
+    await expect
+      .poll(() => page.evaluate(() => window.KM.quotation.current().deliveryStatus))
+      .toBe("Booking");
+  });
+
+  await test.step("Cancel keeps the freeze", async () => {
+    await page.selectOption("#qOrderStatusReact", "Pending");
+    await expect(page.locator("#confirmOverlay")).toBeVisible();
+    await expect(page.locator("#confirmTitle")).toHaveText("Edit a sent quote?");
+    await page.locator("#confirmCancel").click();
+    await expect(page.locator("#confirmOverlay")).toBeHidden();
+    await expect(page.locator("[data-quote-frozen]")).toBeVisible();
+    await expect(page.locator("#qOrderStatusReact")).toHaveValue("Quote Sent");
+  });
+
+  await test.step("a locked field opens the reopen dialog", async () => {
+    /* No trip through Fulfillment: the click itself asks. */
+    await page.locator('#quotationReactHost .litem-nums input[type="number"]').first().click({ force: true });
+    await expect(page.locator("#confirmOverlay")).toBeVisible();
+    await expect(page.locator("#confirmTitle")).toHaveText("Edit a sent quote?");
+    await page.locator("#confirmCancel").click();
+    await expect(page.locator("#confirmOverlay")).toBeHidden();
+  });
+
+  await test.step("Reopen unlocks the paper and keeps its fees", async () => {
+    await page.selectOption("#qOrderStatusReact", "Pending");
+    await expect(page.locator("#confirmOverlay")).toBeVisible();
+    await expect(page.locator("#confirmOk")).toHaveText("Reopen and edit");
+    await page.locator("#confirmOk").click();
+    await expect(page.locator("#confirmOverlay")).toBeHidden();
+    /* Confirm writes the draft first; wait for that before Update, so a save that
+       raced the callback cannot re-read Quote Sent off a stale control. */
+    await expect
+      .poll(() => page.evaluate(() => window.KM.quotation.current().orderStatus))
+      .toBe("Pending");
+    /* A status box writes the draft; Update is what puts it on the record. Pressing
+       it proves the reopened paper can be saved, and that the freeze guard lets the
+       write through once the order is Pending again. */
+    await page.evaluate(async () => {
+      await window.KM.quotation.save();
+    });
+    await waitForStoredStatus(page, "Pending");
+    await expect(page.locator("[data-quote-frozen]")).toBeHidden();
+    await expect(page.locator("#qOrderStatusReact")).toHaveValue("Pending");
+    await expect(page.getByPlaceholder("Search a product")).toBeEnabled();
+    await expect(page.locator("#qRateSetReact")).toBeEnabled();
+    await expect(page.locator("#qCustomerSearchReact")).toBeEnabled();
+    await expect(page.locator("#quotationReactHost").getByLabel("Packing")).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Add payment", exact: true })).toBeEnabled();
+  });
 });

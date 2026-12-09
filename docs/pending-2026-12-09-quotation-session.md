@@ -105,12 +105,26 @@ miss. Built:
 Owner still owes a look in the browser: neither the line nor the pill has been
 seen on screen yet.
 
-### 3. Owner e2e for tonight’s freeze change — green in CI 2026-12-09
+### 3. Owner e2e for tonight’s freeze change — red on a leftover dialog, fix waits on a run
 
-The CI job ran and `commercial-freeze` passed: packing / payments disabled while
-Quote Sent, delivery still moves, a locked-field click opens *Edit a sent quote?*.
+`commercial-freeze` passed in one CI run, then a later run went red three times
+(1.0m, then two retries) on the same test. The job was cancelled at its 20-minute
+cap before Playwright printed a failure block, so that log named no step. A local
+single-spec run did: `locator.click` on the fee card (line 95) timed out with an
+open *Edit a sent quote?* overlay in front of it.
 
-That run was red in `quote-color-guard` only. Its line 192 (the status box sat in
+Cause: the stale-tab step drops the qty box's `disabled` and types. The writer
+refuses the value by opening the reopen dialog. The spec checked the qty but never
+dismissed the dialog, so the next click hit the overlay, not the fee card.
+
+Fix in `e2e/commercial-freeze.spec.mjs`: after the qty check, cancel the dialog
+when it is open (the title is asserted first), then continue. Each stage is also a
+`test.step`, so the HTML report and the trace name the stage that never finished.
+
+Not seen: no browser run of the fixed spec yet. It waits on the owner's
+`npm run e2e -- commercial-freeze`.
+
+That earlier run was red in `quote-color-guard` too. Its line 192 (the status box sat in
 the now-folded Fulfillment card) and line 240 (the dirty dot put "Unsaved
 changes" inside the Save button's name) are fixed. Line 203 failed once with the
 draft still Pending, and no fix explains it: watch the next run, and take the
