@@ -57,3 +57,9 @@ test("calculator vanilla surface wrapper and react peel CSS", async () => {
   assert.ok(surface >= 0 && strip > surface, "rateStrip sits inside the vanilla surface");
   assert.ok(strip < close, "calculator surface ends before materials");
 });
+
+test("CalculatorPanel does not paint a print-energy block on Machine", async () => {
+  const src = await readFile(new URL("../components/shop/calculator-panel.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /data-print-energy/);
+  assert.doesNotMatch(src, /printEnergy/);
+});
