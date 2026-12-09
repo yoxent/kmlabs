@@ -1,5 +1,28 @@
 export type AccessRole = "kmlabs" | "eddyb";
 export type CalculatorKind = "3d" | "cricut" | "laser";
+export type InventoryViewId = "overview" | "history";
+export type CustomerViewId = "all" | "new";
+/** Add Customer either starts a quote or says why it did not. */
+/** Add Customer's duplicate guard: the customer the typed fields already name. */
+export type CustomerMatch = {
+  key: string;
+  /**
+   * Empty when this is a by-name row the shop never filed: the form then offers
+   * to add the buyer as a customer, never to open one of that row's quotes.
+   */
+  customerId: string;
+  name: string;
+  quoteCount: number;
+  matchedBy: "contact" | "name";
+  /** That customer's newest quote — what the form offers to open instead. */
+  quoteId: string;
+
+};
+export type CustomerWriteResult =
+  | { ok: true; duplicate?: CustomerMatch }
+  | { ok: false; message: string };
+/** A stock write either lands or says why it did not; the panel shows the message. */
+export type InventoryWriteResult = { ok: true } | { ok: false; message: string };
 
 /** Bridge the React shell uses to talk to the vanilla shop blob. */
 export type KmlabsShopBridge = {
@@ -11,12 +34,53 @@ export type KmlabsShopBridge = {
   getCalculatorKind: () => CalculatorKind;
   subscribeCalculatorKind: (listener: (kind: CalculatorKind) => void) => () => void;
   requestCalculatorKind: (kind: string, trigger?: Element | null) => void;
+  getInventoryView: () => InventoryViewId;
+  subscribeInventoryView: (listener: (view: InventoryViewId) => void) => () => void;
+  requestInventoryView: (view: string, trigger?: Element | null) => void;
+  getCustomerView: () => CustomerViewId;
+  subscribeCustomerView: (listener: (view: CustomerViewId) => void) => () => void;
+  requestCustomerView: (view: string, trigger?: Element | null) => void;
   /** True once the access gate has revealed #appRoot. */
   isUnlocked: () => boolean;
   subscribeUnlocked: (listener: (unlocked: boolean) => void) => () => void;
   getView: (sectionId: string) => unknown | null;
   subscribeView: (sectionId: string, listener: (snap: unknown) => void) => () => void;
   customers: {
+    setSearch: (text: string) => void;
+    /** The directory column the shop pressed: `name`, `balance` or `activity`.
+     *  The blob owns the toggle, so neither table decides what a second press does. */
+    sortBy: (key: string) => void;
+    /** Open that buyer's quotes: switches to Orders with the row filter on. */
+    showCustomer: (key: string) => void;
+    /** Open the Add Customer submenu. */
+    openAdd: () => void;
+    /** Start a quote for a new buyer; mints the customer id and opens Quotation. */
+    addCustomer: (fields: {
+      buyer: string;
+      contact?: string;
+      address?: string;
+      /** Skip the duplicate guard: the shop chose to add a second customer. */
+      force?: boolean;
+    }) => CustomerWriteResult;
+    /** Open a saved quote on the Quotation tab (the duplicate guard's way out). */
+    openCustomerQuote: (id: string) => CustomerWriteResult;
+    /**
+     * File a name-only buyer under a customer that already exists: one map entry,
+     * no stored quote rewritten (a completed order cannot take an id).
+     */
+    file: (key: string, id: string) => CustomerWriteResult;
+    /** Undo one join: the row comes back, no stored quote is rewritten. */
+    unfile: (key: string) => CustomerWriteResult;
+    /**
+     * Merge one filed customer into another: every quote of `from` groups under
+     * `to` through the alias map, and `to` keeps its name.
+     */
+    merge: (from: string, to: string) => CustomerWriteResult;
+    /** Rename one customer: the id and its quotes stay, only the name changes. */
+    rename: (id: string, name: string) => CustomerWriteResult;
+  };
+  orders: {
+    clearCustomerFilter: () => void;
     setSearch: (text: string) => void;
     setSort: (key: string) => void;
     setShowCompleted: (on: boolean) => void;
@@ -54,11 +118,32 @@ export type KmlabsShopBridge = {
     setOpen: (id: string, open: boolean) => void;
     remove: (id: string, trigger?: Element | null) => void;
     openColor: (materialId: string, colorId: string, trigger?: Element | null) => void;
+    setColorsInStock: (materialId: string, inStock: boolean) => void;
     removeColor: (materialId: string, colorId: string) => void;
     clearSelectName: () => void;
   };
+  inventory: {
+    setSearch: (text: string) => void;
+    setStatus: (status: string) => void;
+    setHistSearch: (text: string) => void;
+    setHistSpool: (id: string) => void;
+    setHistKind: (kind: string) => void;
+    setHistFrom: (day: string) => void;
+    setHistTo: (day: string) => void;
+    clearHistFilters: () => void;
+    receive: (materialId: string, colorId: string, grams: string) => InventoryWriteResult;
+    adjust: (materialId: string, colorId: string, nextGrams: string) => InventoryWriteResult;
+    /* What Adjust would save for this text (a sum like "500-25" is evaluated), or
+       null where it refuses. Absent on a blob older than this panel. */
+    previewGrams?: (raw: string) => number | null;
+    setWarnGrams: (raw: string) => InventoryWriteResult;
+  };
   products: {
     setSearch: (text: string) => void;
+    filterCategory: (id: string) => void;
+    addCategory: (name: string) => boolean;
+    renameCategory: (id: string, name: string) => boolean;
+    removeCategory: (id: string) => boolean;
     toggleSort: () => void;
     toggleFoldAll: () => void;
     setOpen: (id: string, open: boolean) => void;
@@ -83,7 +168,7 @@ export type KmlabsShopBridge = {
     setTextDraft: (text: string) => void;
     addText: () => void;
     setText: (id: string, text: string) => void;
-    removeText: (id: string) => void;
+    removeText: (id: string, trigger?: Element | null) => void;
   };
   calculator: {
     setPanelOpen: (id: string, open: boolean) => void;
@@ -95,6 +180,10 @@ export type KmlabsShopBridge = {
     addPrinter: () => void;
     removePrinter: (id: string, trigger?: Element | null) => void;
     clearSelectPrinterName: () => void;
+    /** One ad week, starting today and running seven days, at zero. */
+    addAdWeek: () => void;
+    setAdWeekField: (id: string, field: string, raw: string) => void;
+    removeAdWeek: (id: string) => void;
   };
   calendar: {
     prevMonth: () => void;
@@ -110,11 +199,16 @@ export type KmlabsShopBridge = {
     previewImage: () => void;
     copyImage: () => void;
     downloadPng: () => void;
-    printPdf: () => void;
     setField: (key: string, raw: string) => void;
+    /** File this quote under one customer directory row: id and name in one write. */
+    pickCustomer: (key: string) => void;
     setFold: (name: string, open: boolean) => void;
     setStatus: (kind: string, value: string) => void;
     setStatusDate: (kind: string, value: string) => void;
+    /** Opens the reopen-sent confirm (same path as Quote Sent → Pending). */
+    offerReopen: () => boolean;
+    /** Leaves this draft for another section (Inventory, Calendar). */
+    openSection: (id: string) => void;
     setDownPaymentDue: (raw: string) => void;
     addPayment: () => void;
     removePayment: (id: string) => void;
@@ -122,6 +216,7 @@ export type KmlabsShopBridge = {
     setPaymentFocus: (on: boolean) => void;
     setSocial: (index: number, field: string, raw: string) => void;
     addSocial: () => void;
+    removeSocial: (index: number) => void;
     openSavedPicker: () => void;
     closeSavedPicker: (restore?: boolean) => void;
     setSavedSearch: (text: string) => void;
@@ -141,6 +236,7 @@ export type KmlabsShopBridge = {
     setLinePrintOpen: (lineId: string, open: boolean) => void;
     setPrintText: (lineId: string, partName: string, raw: string) => void;
     setPrintPreset: (lineId: string, partName: string, presetId: string) => void;
+    setPrintFee: (lineId: string, partName: string, fee: string) => void;
     openLineColor: (
       lineId: string,
       partKey: string,
@@ -152,6 +248,7 @@ export type KmlabsShopBridge = {
     removeColorway: (lineId: string, wayId: string) => void;
     setColorwayQty: (lineId: string, wayId: string, raw: string) => void;
     addSpecial: () => void;
+    removeSpecial: (id: string) => void;
     setSpecial: (id: string, field: string, raw: string) => void;
     setPreviewFlag: (key: string, on: boolean) => void;
   };

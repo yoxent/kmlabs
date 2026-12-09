@@ -11,8 +11,11 @@
 import {
   test,
   expect,
+  addCustomerQuote,
+  addLineAndColor,
   openQuotation,
-  openCustomers,
+  openOrders,
+  expectOrdersSection,
   expectCustomersSection,
   expectMaterialsSection,
   expectProductsSection,
@@ -24,55 +27,55 @@ test.describe("quotation", () => {
   test("a saved quote keeps its buyer and its number", async ({ page }) => {
     await openQuotation(page);
 
-    const buyer = `E2E buyer ${Date.now()}`;
+    /* Title-cased, because Save rewrites the name that way and the assertion
+       below is exact. */
+    const buyer = `E2e Buyer ${Date.now()}`;
+
+    /* A customer is created only in Customers → Add Customer now, and its form
+       opens the quote the buyer's name is saved with. */
+    await addCustomerQuote(page, { buyer });
+    test.skip(!(await addLineAndColor(page)), "the copy has no products to quote");
 
     /* Save through the app's own surface rather than by clicking a button whose
        label may change: this is the behaviour under test, not the wording. */
-    const saved = await page.evaluate(async (name) => {
-      const q = window.KM.quotation.current();
-      const products = window.KM.state().products;
-      if (!products.length) return null;
-      window.KM.quotation.addLine(products[0].id, 1);
-      const el = document.getElementById("qBuyerReact") || document.getElementById("qBuyer");
-      return { lineCount: window.KM.quotation.current().lines.length, name, hasBuyerField: !!el };
-    }, buyer);
-
-    test.skip(!saved || saved.lineCount === 0, "the copy has no products to quote");
-
-    /* Hard-C Quotation paints the buyer box in React; vanilla #qBuyer stays hidden. */
-    await page.locator("#qBuyerReact, #qBuyer").first().fill(buyer);
-    /* The buyer field writes on input; give the store a tick to record it. */
-    await page.waitForTimeout(150);
-    const record = await page.evaluate(() => window.KM.quotation.save());
-    expect(record).toBeTruthy();
+    /* `save()` answers with `{ record, created, message }`, not the draft. */
+    const saved = await page.evaluate(() => window.KM.quotation.save());
+    const id = saved?.record?.id;
+    expect(id, "the save produced a record").toBeTruthy();
 
     /* Reopening is the real test: the value has to survive a round trip through
        the record, not just sit in the input. */
-    const reopened = await page.evaluate((id) => {
-      const q = window.KM.quotation.open(id);
+    const reopened = await page.evaluate((quoteId) => {
+      const q = window.KM.quotation.open(quoteId);
       return q ? { buyer: q.buyer, number: q.number, lines: (q.lines || []).length } : null;
-    }, record.id ?? record);
+    }, id);
 
-    if (reopened) {
-      expect(reopened.buyer).toBe(buyer);
-      expect(reopened.lines).toBeGreaterThan(0);
-    }
+    expect(reopened, "the saved quote is still in the record").not.toBeNull();
+    expect(reopened.buyer).toBe(buyer);
+    expect(reopened.lines).toBeGreaterThan(0);
   });
 
   test("a line shows a cost mark once its cost is recorded", async ({ page }) => {
     await openQuotation(page);
+    const hasProducts = await page.evaluate(() => window.KM.state().products.length > 0);
+    test.skip(!hasProducts, "the copy has no products to quote");
 
-    const setup = await page.evaluate(() => {
+    /* A quote belongs to a customer, and a customer is only made in Customers →
+       Add Customer: saving a draft with no buyer would leave a nameless row in
+       the directory. The form opens the quote this test then lines and saves. */
+    const buyer = `E2e Cost Mark ${Date.now()}`;
+    await addCustomerQuote(page, { buyer });
+
+    const saved = await page.evaluate(async () => {
       const products = window.KM.state().products;
-      if (!products.length) return null;
-      const before = window.KM.quotation.current().lines.length;
       const added = window.KM.quotation.addLine(products[0].id, 2);
-      window.KM.quotation.save();
+      /* The save path itself (the hook skips the color guard), then reopen the
+         record — the round trip the snapshot below is about. */
+      await window.KM.quotation.save();
       window.KM.quotation.open(window.KM.quotation.current().id);
-      return { added: before + 1, lineId: added && added.id };
+      return { lineId: added && added.id };
     });
-
-    test.skip(!setup, "the copy has no products to quote");
+    expect(saved.lineId, "the line was added to the quote").toBeTruthy();
 
     /* A saved line's cost is captured at save, so after a round trip it has a
        snapshot. This is the seam that silently lost costs once. */
@@ -90,8 +93,10 @@ test.describe("section URLs", () => {
   const SECTIONS = [
     "products",
     "materials",
+    "inventory",
     "calculator",
     "quotation",
+    "orders",
     "customers",
     "production",
     "calendar",
@@ -105,8 +110,8 @@ test.describe("section URLs", () => {
       });
 
       await expect(page.locator("#appRoot")).toBeVisible();
-      if (section === "customers") {
-        await expectCustomersSection(page);
+      if (section === "orders") {
+        await expectOrdersSection(page);
       } else if (section === "materials") {
         await expectMaterialsSection(page);
       } else if (section === "products") {
@@ -115,6 +120,8 @@ test.describe("section URLs", () => {
         await expectCalculatorSection(page);
       } else if (section === "production") {
         await expectProductionSection(page);
+      } else if (section === "customers") {
+        await expectCustomersSection(page);
       } else {
         await expect(page.locator(`#panel-${section}`)).toBeVisible();
         await expect(page.locator("body")).toHaveAttribute("data-tab", section);
@@ -140,7 +147,9 @@ test.describe("section URLs", () => {
   test("setTab visits every section without a page error", async ({ page }) => {
     for (const section of SECTIONS) {
       await page.evaluate((id) => window.KM.setTab(id), section);
-      if (section === "customers") {
+      if (section === "orders") {
+        await expectOrdersSection(page);
+      } else if (section === "customers") {
         await expectCustomersSection(page);
       } else if (section === "materials") {
         await expectMaterialsSection(page);
@@ -159,15 +168,15 @@ test.describe("section URLs", () => {
   });
 });
 
-test.describe("customers", () => {
+test.describe("orders", () => {
   test("the four cards tell one consistent story", async ({ page }) => {
-    await openCustomers(page);
+    await openOrders(page);
 
     /* This is the invariant `npm run inspect -- reconcile` asserts at the model
        level, checked here against what is actually on screen: the cards have to
        agree with each other, not just with the data. */
     const cards = await page.evaluate(() => {
-      const snap = window.__kmlabsShop?.getView?.("customers");
+      const snap = window.__kmlabsShop?.getView?.("orders");
       if (!snap?.summary) return { value: null, cost: null, profit: null };
       const peso = (s) => Number(String(s).replace(/[^\d.-]/g, ""));
       return {
@@ -180,7 +189,9 @@ test.describe("customers", () => {
     expect(cards.value).not.toBeNull();
     expect(cards.cost).not.toBeNull();
     expect(cards.profit).not.toBeNull();
-    /* Rounded to centavos independently, so allow a cent of drift. */
-    expect(Math.abs(cards.value - cards.cost - cards.profit)).toBeLessThanOrEqual(0.01);
+    /* Rounded to centavos independently, so allow a cent of drift. Compared in
+       whole centavos: in pesos a one-cent drift subtracts to 0.010000000005675247. */
+    const centavos = (pesos) => Math.round(pesos * 100);
+    expect(Math.abs(centavos(cards.value) - centavos(cards.cost) - centavos(cards.profit))).toBeLessThanOrEqual(1);
   });
 });

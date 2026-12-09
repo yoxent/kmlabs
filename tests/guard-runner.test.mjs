@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -82,6 +82,71 @@ test("a judge that overruns its deadline is named in the log", async () => {
     assert.match(line.error, /200 ms/, "and for how long it was given");
     assert.deepEqual(line.skipped, ["guard-never.mjs"], "and what never got a turn");
     assert.equal(line.command, "echo hi");
+  } finally {
+    if (previous === undefined) delete process.env.KMLABS_GUARD_LOG;
+    else process.env.KMLABS_GUARD_LOG = previous;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/* A cold boot used to be charged to the first judge: the deadline was armed at
+   spawn, so a slow start wrote `judge timed out` for a judge that never ran. The
+   startup budget is what covers the boot, and the per-judge deadline only starts
+   once the worker says which judge it is on. This pins both halves. */
+test("a slow boot is charged to the startup budget, not to a judge", async () => {
+  const dir = scratch();
+  const log = join(dir, "guard.log");
+  const slow = join(dir, "slow-boot-worker.mjs");
+  writeFileSync(
+    slow,
+    'import { parentPort } from "node:worker_threads";\n'
+      + "const until = Date.now() + 400; while (Date.now() < until) {}\n"
+      + 'parentPort.postMessage({ type: "start", index: 0 });\n'
+      + 'parentPort.postMessage({ type: "result", index: 0, reason: null });\n'
+      + 'parentPort.postMessage({ type: "done" });\n',
+    "utf8",
+  );
+
+  const previous = process.env.KMLABS_GUARD_LOG;
+  process.env.KMLABS_GUARD_LOG = log;
+  try {
+    /* 50 ms per judge, far below the 400 ms boot: only a boot charged to the judge
+       can fail here. */
+    const answers = await askAll(slow, ["guard-quick.mjs"], "echo hi", dir, 50, 5000);
+    assert.deepEqual(answers, [null], "the judge answered");
+    assert.equal(existsSync(log), false, "a slow boot is not a judge timeout");
+  } finally {
+    if (previous === undefined) delete process.env.KMLABS_GUARD_LOG;
+    else process.env.KMLABS_GUARD_LOG = previous;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a runner that never reports a judge is named, with the startup budget", async () => {
+  const dir = scratch();
+  const log = join(dir, "guard.log");
+  const mute = join(dir, "mute-worker.mjs");
+  writeFileSync(mute, "while (true) {}\n", "utf8");
+
+  const previous = process.env.KMLABS_GUARD_LOG;
+  process.env.KMLABS_GUARD_LOG = log;
+  try {
+    const answers = await askAll(
+      mute,
+      ["guard-quick.mjs", "guard-slow.mjs"],
+      "echo hi",
+      dir,
+      100,
+      150,
+    );
+    assert.deepEqual(answers, [null, null], "everything unanswered fails open");
+
+    const lines = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    const line = lines.find((entry) => /did not report/.test(String(entry.error)));
+    assert.ok(line, "the startup budget must leave a line: " + JSON.stringify(lines));
+    assert.equal(line.guard, "guard-runner.mjs", "the runner is named, not the first judge");
+    assert.match(line.error, /within 150 ms/, "and the startup budget it was given");
+    assert.equal(line.skipped, undefined, "no judge had a turn, so none is blamed");
   } finally {
     if (previous === undefined) delete process.env.KMLABS_GUARD_LOG;
     else process.env.KMLABS_GUARD_LOG = previous;

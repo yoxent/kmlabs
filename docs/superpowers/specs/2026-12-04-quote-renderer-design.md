@@ -28,12 +28,19 @@ Returns (at least):
 
 **Deps (injected):** blob-coupled helpers — `lineColorParts`, `lineProduction`,
 `linePrintShown`, `tightUnits`, `quoteDisplayNumber`, `createCanvas`,
-`getLogo` (optional; omit → no logo draw). Formatting/math imported from
+`getLogo` (optional; omit → no logo draw), `findFilament` (optional; omit →
+a stored colour prints its own copy). Formatting/math imported from
 `dom.mjs` / `shop-model.mjs` / `domain-colorways.mjs` inside the module.
 
 **Parity** = same **content model** (columns, numbers, color-line breaks,
 fees/DP/balance, show flags) — **not** pixel-identical (HTML uses theme CSS;
 canvas keeps fixed hex / system font stack).
+
+**Row geometry (2026-12-09):** the canvas lays out a row from its ink, not from
+a text box: `rowPad` (12) under the last descender, the hairline, then `rowPad`
+up to the next cap. The header rule and the close of a charge group use the same
+pad, so no line of text touches a rule. Measured by
+`tests/quote-renderer.test.mjs` ("no rule crowds the text above or below it").
 
 ## In
 

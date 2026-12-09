@@ -1,5 +1,6 @@
 import { sql, transaction } from "./db";
-import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteCostSnapshots, mergeQuotePayments, mergeQuoteRecords, mergeRateSets, mergeSharedAssembly, mergeShowInOrderForm, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeStatusDates, mergeTextPresets, mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";import { isCompleted, type QuoteRecord } from "./record";
+import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteCostSnapshots, mergeQuotePayments, mergeQuoteRecords, mergeRateSets, mergeSharedAssembly, mergeShowInOrderForm, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeStatusDates,     mergeCategories, mergeCustomerNames, mergeCustomerAliases, mergeInventory, mergeTextPresets,     mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";import { mergeAdWeeks } from "./domain-ads.mjs";
+import { isCompleted, type QuoteRecord } from "./record";
 
 export const ROW_ID = "shared";
 
@@ -30,6 +31,36 @@ export type AppState = {
   /* Shop-wide preset printed texts ({ id, text }). A page that has never heard
      of the key sends none, and the merge keeps what is stored. */
   texts?: unknown[];
+  /* The shop's own category list ({ id, name }), and the only place a product's
+     filing comes from: a product holds a `categoryId`, so a rename costs one
+     write here. Same rule as `texts` — a list this write sends wins outright
+     (removing a category has to stick), and a page that sends no key keeps the
+     stored list. */
+  categories?: unknown[];
+  /* A customer's renamed name, keyed by its minted id. The name otherwise lives
+     on quotes, but a completed order is closed (its stored record is re-imposed),
+     so the rename needs one small map of its own. A map this write sends wins
+     outright; a page built before it sends no key and the merge keeps what is
+     stored. */
+  customerNames?: Record<string, string>;
+  /* A buyer filed under a customer, keyed by the grouping key the quotes
+     already have (`name:<normalized>`, or a minted id when two customers are
+     joined). A completed order cannot take an id, so the map is what joins the
+     histories; same rule as the names — a map this write sends wins, a page that
+     sends no key keeps the stored one, and an entry whose customer the merged
+     book no longer names is dropped. */
+  customerAliases?: Record<string, string>;
+  /* Advertising bought by the week ({ id, start, end, amount }). `start` is the
+     day it was paid and the day its month is read from, so a week that spans a
+     month end is billed once, to the month it began in. The weeks are the record
+     and a month's total is derived from them; there is no second stored total. */
+  adWeeks?: unknown[];
+  /* Weight on hand: a ledger of integer-gram movements, the skip entries for
+     pieces that could not be deducted, and the one shop-wide low-weight
+     threshold. Movements and skips only grow (a union by id, whatever the page
+     sends); only the threshold is last-write-wins. A page built before Inventory
+     sends no key, and the merge keeps what is stored. */
+  inventory?: unknown;
   [key: string]: unknown;
 };
 
@@ -240,6 +271,45 @@ export async function writeState(
       current?.state.texts,
       (clean as Record<string, unknown>).texts,
     );
+    merged.categories = mergeCategories(
+      current?.state.categories,
+      (clean as Record<string, unknown>).categories,
+    );
+    /* Advertising bought by the week, each week paid on its first day and
+       accounted to that day's month. Money records, so this merge is not the
+       write-list-wins the presets use: a week only one side holds is kept, and a
+       week both hold takes the copy this write carries. A page built before the
+       key sends none, and the stored weeks survive it. */
+    merged.adWeeks = mergeAdWeeks(
+      current?.state.adWeeks,
+      (clean as Record<string, unknown>).adWeeks,
+    );
+    /* A rename is a deliberate single edit, so a map this write sends wins. The
+       quote records cannot carry it: a completed order is re-imposed as stored.
+       `numbered` is the list being written, so a name whose customer has no quote
+       in it is dropped here — the map follows the book rather than holding ids
+       nothing left can group. */
+    merged.customerNames = mergeCustomerNames(
+      current?.state.customerNames,
+      (clean as Record<string, unknown>).customerNames,
+      numbered,
+    );
+    /* A filed buyer is a read-side join, so this map is pruned the same way the
+       names are: `numbered` is the list being written, and an alias whose
+       customer no quote carries any more points at nobody. */
+    merged.customerAliases = mergeCustomerAliases(
+      current?.state.customerAliases,
+      (clean as Record<string, unknown>).customerAliases,
+      numbered,
+    );
+    /* Stock on hand is the sum of these movements, so a save that is behind must
+       never remove one another page wrote. Stale `completedPrints` are no reason
+       to touch it either: nothing here diffs a tick, a consume is written only by
+       the intent that ticked. */
+    merged.inventory = mergeInventory(
+      current?.state.inventory,
+      (clean as Record<string, unknown>).inventory,
+    );
     /* `current` is each device's own draft, so it is not part of the shared
        dataset and must never be stored where another device could adopt it. */
     delete (merged as Record<string, unknown>).current;
@@ -329,6 +399,19 @@ export function validateState(body: unknown): { ok: true; state: AppState } | { 
       if (typeof id !== "string" || id.length === 0 || id.length > 80) {
         return { ok: false, message: "deletedProductIds must be a list of ids." };
       }
+    }
+  }
+  const inventory = (s as { inventory?: unknown }).inventory;
+  if (inventory !== undefined) {
+    if (!inventory || typeof inventory !== "object" || Array.isArray(inventory)) {
+      return { ok: false, message: "inventory must be an object." };
+    }
+    const { movements, skipped } = inventory as { movements?: unknown; skipped?: unknown };
+    if (movements !== undefined && (!Array.isArray(movements) || movements.length > 100_000)) {
+      return { ok: false, message: "inventory.movements must be a list." };
+    }
+    if (skipped !== undefined && (!Array.isArray(skipped) || skipped.length > 100_000)) {
+      return { ok: false, message: "inventory.skipped must be a list." };
     }
   }
   const quotes = s.quotes ?? [];

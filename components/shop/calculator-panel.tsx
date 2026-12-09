@@ -57,6 +57,38 @@ type PanelSnap = {
   warning?: null | { kind: "impossible" | "thinTake"; title: string; body: string };
 };
 
+type AdsWeek = {
+  id: string;
+  start: string;
+  end: string;
+  amount: number;
+  amountLabel: string;
+  startLabel: string;
+};
+
+type AdsMonth = {
+  month: string;
+  label: string;
+  total: number;
+  totalLabel: string;
+  weeksLabel: string;
+  /** That month's sales, the same figure the Orders header shows. */
+  salesLabel: string;
+  /** Ads as a share of those sales, or "no sales yet" when there are none. */
+  shareLabel: string;
+};
+
+type AdsSnap = {
+  title: string;
+  sub: string;
+  note: string;
+  addLabel: string;
+  emptyLabel: string;
+  totalLabel: string;
+  weeks: AdsWeek[];
+  months: AdsMonth[];
+};
+
 export type CalculatorSnapshot = {
   intro: string;
   strip: {
@@ -65,6 +97,7 @@ export type CalculatorSnapshot = {
     machineLabel: string;
   };
   panels: PanelSnap[];
+  ads: AdsSnap;
   selectPrinterNameId: string;
 };
 
@@ -326,6 +359,108 @@ function SectTip({ title, tipLines }: { title: string; tipLines: string[] }) {
   );
 }
 
+/* Ads are bought by the week and billed to the day they are paid, so the rows
+   keep both ends of the week while the money is read by the month of `start`.
+   Both are shown: a shop that has just paid wants to see the month it landed in,
+   and the range is what the money actually bought. */
+function AdsCard({ ads }: { ads: AdsSnap }) {
+  const calc = getKmlabsShop()?.calculator;
+  return (
+    <section className="overflow-hidden rounded-xl border border-border bg-card" data-calculator-ads>
+      <div className="px-4 py-3">
+        <h2 className="text-sm font-semibold">{ads.title}</h2>
+        <p className="mt-0.5 text-xs text-muted-foreground">{ads.sub}</p>
+      </div>
+      <div className="space-y-3 border-t border-border px-4 py-3">
+        {ads.months.length ? (
+          <ul className="flex flex-wrap gap-2" data-ads-months>
+            {ads.months.map((month) => (
+              <li
+                key={month.month}
+                className="inline-flex flex-col gap-0.5 rounded-lg border border-border px-2.5 py-1.5 text-xs"
+                data-ads-month={month.month}
+              >
+                <span className="inline-flex items-baseline gap-1">
+                  <span className="text-muted-foreground">{month.label}</span>
+                  <b className="font-semibold tabular-nums">{month.totalLabel}</b>
+                  <span className="text-muted-foreground">· {month.weeksLabel}</span>
+                </span>
+                {/* Sales are read from the quotes at render; only the weeks are
+                    stored. A month with no sales says so rather than printing a
+                    percentage of nothing. */}
+                <span className="text-muted-foreground" data-ads-share>
+                  {month.salesLabel} sales · {month.shareLabel}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">{ads.emptyLabel}</p>
+        )}
+        <div className="flex flex-col gap-2">
+          {ads.weeks.map((week) => (
+            <div key={week.id} className="grid items-end gap-2 sm:grid-cols-[1fr_1fr_7rem_auto]" data-ads-week={week.id}>
+              <label className="text-xs text-muted-foreground">
+                Week starts
+                <input
+                  type="date"
+                  className={fieldClass}
+                  value={week.start}
+                  aria-label="Week starts"
+                  onChange={(e) => calc?.setAdWeekField(week.id, "start", e.target.value)}
+                />
+              </label>
+              <label className="text-xs text-muted-foreground">
+                Week ends
+                <input
+                  type="date"
+                  className={fieldClass}
+                  value={week.end}
+                  aria-label="Week ends"
+                  onChange={(e) => calc?.setAdWeekField(week.id, "end", e.target.value)}
+                />
+              </label>
+              <label className="text-xs text-muted-foreground">
+                Amount
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  className={fieldClass}
+                  value={week.amount}
+                  aria-label="Ad amount"
+                  onChange={(e) => calc?.setAdWeekField(week.id, "amount", e.target.value)}
+                />
+              </label>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-label={"Remove the week of " + week.start}
+                onClick={() => calc?.removeAdWeek(week.id)}
+              >
+                Remove
+              </Button>
+              <p className="text-xs text-muted-foreground sm:col-span-4">{week.startLabel}</p>
+            </div>
+          ))}
+        </div>
+        <p className="text-sm text-muted-foreground">{ads.note}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" size="sm" variant="outline" onClick={() => calc?.addAdWeek()}>
+            {ads.addLabel}
+          </Button>
+          {ads.weeks.length ? (
+            <span className="text-xs text-muted-foreground">
+              All weeks <b className="font-semibold tabular-nums">{ads.totalLabel}</b>
+            </span>
+          ) : null}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function CalcPanelCard({ panel }: { panel: PanelSnap }) {
   const calc = getKmlabsShop()?.calculator;
   const bodyId = "calc-panel-" + panel.id;
@@ -438,7 +573,11 @@ export function CalculatorPanel() {
           {machine ? <CalcPanelCard panel={machine} /> : null}
           {loss ? <CalcPanelCard panel={loss} /> : null}
         </div>
-        <div className="flex flex-col gap-4">{pricing ? <CalcPanelCard panel={pricing} /> : null}</div>
+        <div className="flex flex-col gap-4">
+          {pricing ? <CalcPanelCard panel={pricing} /> : null}
+          {/* An older blob's snapshot has no ads block; the card waits for one. */}
+          {snap.ads ? <AdsCard ads={snap.ads} /> : null}
+        </div>
       </div>
     </div>
   );

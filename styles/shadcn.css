@@ -160,6 +160,20 @@
 @layer utilities {
   .litem .field label{font-size:var(--text-xs)}
   .prod-extras .field label{font-size:var(--text-xs);line-height:1.5}
+
+  /* React panel selects are 2rem tall (`h-8`), but the shop sheet pads every
+     select for the taller vanilla field: 8px top and bottom. In a 32px box that
+     leaves 14px for a 12.5px line, so descenders were clipped at the bottom.
+     The `px-2` utility also cut the sheet's 32px caret gutter down to 8px, so a
+     long option ran under the arrow. Keep the caret clearance, drop the
+     vertical padding, and let the native control centre its text. `.app-main`
+     keeps this off the order-form and gate screens, which are not shop chrome. */
+  .app-main select.h-8 {
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-right: 1.5rem;
+    line-height: 1.25;
+  }
 }
 
 /* Back to top. Sits in the corner, and lifts above the compact result bar

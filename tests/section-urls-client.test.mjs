@@ -13,6 +13,8 @@ test("client wires section path helpers and popstate", async () => {
   assert.match(html, /pathForCalculator/);
   assert.match(html, /calculatorKindFromPathname/);
   assert.match(html, /canAccessCalculatorKind/);
+  assert.match(html, /pathForCustomers/);
+  assert.match(html, /customersViewFromPathname/);
   /* Stay on a rate-draft popstate must advance history, not replace the prior entry. */
   assert.match(html, /history\.go\(\s*1\s*\)/);
 });

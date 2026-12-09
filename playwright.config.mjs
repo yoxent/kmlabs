@@ -18,31 +18,54 @@
       browser download is needed. */
 
 import { defineConfig, devices } from "@playwright/test";
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { resolveSeed } from "./e2e/seed.mjs";
 
 /* A port of its own so a `pg:dev` someone is already using on 3999 is not
    disturbed, and so this suite cannot attach itself to the wrong server. */
 const PORT = Number(process.env.KMLABS_E2E_PORT || 3998);
 const BASE_URL = `http://localhost:${PORT}`;
-const COPY_DIR = ".pglite-e2e";
+/* A directory of its own per run: two sessions on one tree must not share a
+   copy (Next locks `.next/dev` per directory, and the copy is that session's
+   throwaway shop). Default is the single-session directory; a second run sets
+   KMLABS_E2E_DIR next to KMLABS_E2E_PORT (README "Browser tests"). */
+const COPY_DIR = process.env.KMLABS_E2E_DIR || ".pglite-e2e";
 
-/* Seeding is optional: with a copy, the checks run against real orders; without
-   one they run against an empty shop, where a card shows ₱0.00 and a "is it
-   aligned" check would pass for the wrong reason. So the copy is required when
-   the tests that need figures are going to run, and its absence is reported
-   loudly rather than silently producing a green run. */
-const SEED = "test-data/shop-copy.json";
-const seedArgs = existsSync(resolve(SEED)) ? ` --seed ${SEED}` : "";
+/* Which record the copy is seeded from: a file named by KMLABS_E2E_SEED, else
+   the copy of the real book, else the committed synthetic catalogue, else
+   nothing. The order and its reasons live in `e2e/seed.mjs`, so this file and
+   the guard test read one rule rather than keeping a second opinion. */
+const SEED = resolveSeed();
+/* Quoted: KMLABS_E2E_SEED may name a path with a space (a Windows user
+   folder, a checkout under My Projects), which the shell would otherwise split
+   into two arguments and the server would report the truncated first half. */
+const seedArgs = SEED ? ` --seed "${SEED}"` : "";
 
 export default defineConfig({
   testDir: "./e2e",
+  /* Compile every route once, outside any test's budget; see the file. */
+  globalSetup: "./e2e/global-setup.mjs",
   fullyParallel: false,
   /* One worker: every test drives the same shared shop record, and two at once
      would fight over the same orders. */
   workers: 1,
+  /* Above the fixture's own mount wait (`e2e/fixtures.mjs` waits 30 s for
+     `window.KM`). Left at Playwright's 30 s default, the two budgets are the same
+     number, so a cold copy — the first load of the e2e directory compiling `/`
+     after a source sync — fails as "Test timeout of 30000ms exceeded while
+     setting up page" with the spec's own work never begun. That is a setup that
+     ran out of clock, not a shop that would not boot: the same fixture mounts in
+     about 2.4 s once the copy is warm. 60 s leaves the wait room to expire first,
+     so a page that truly never mounts still fails with the fixture's message. */
+  timeout: 60_000,
+  /* Stop the whole run inside the job's 20-minute cap, so Playwright quits by
+     itself and writes its report and traces. A job killed at `timeout-minutes`
+     loses both, which is why the cause of a timed-out e2e job was never known. */
+  globalTimeout: process.env.CI ? 15 * 60_000 : 0,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
+  /* One retry, not two: a test that fails without a timeout now costs about
+     12 s per attempt, so two retries on a systemic break is another eight
+     minutes of the job's budget. */
+  retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : [["list"]],
 
   use: {
@@ -55,6 +78,12 @@ export default defineConfig({
     /* A fixed viewport keeps layout deterministic; tests that need a phone set
        their own with test.use({ viewport }). */
     viewport: { width: 1280, height: 900 },
+    /* Without this, a click on a control that never appears waits out the whole
+       60 s test, and CI retries twice: one miss can cost three minutes and a
+       job can reach its 20-minute cap without a single clear failure. Ten
+       seconds is far more than the mounted panel needs (the copy warms in
+       about 2.4 s), on a runner too. */
+    actionTimeout: 10_000,
   },
 
   projects: [

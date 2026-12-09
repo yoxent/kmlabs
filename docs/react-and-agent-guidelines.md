@@ -73,7 +73,7 @@ per-section hooks layer.
 Three layers, in dependency order:
 
 1. **View-model — `lib/view-*.mjs`** (e.g. `view-products.mjs`,
-   `view-customers.mjs`, `view-quotation.mjs`). A pure builder:
+   `view-orders.mjs`, `view-quotation.mjs`). A pure builder:
    `someView(state, ui, opts) -> snapshot`.
    - No DOM, no `document`, no React, no `fetch`.
    - Input: shop `state`, presentation fields (`custSearch`, `custSort`, …), and

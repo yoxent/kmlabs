@@ -52,12 +52,12 @@ function root() {
   };
 }
 
-test("default appearance is Auto, Neutral, 0.65, Geist, floating, icon, full width", () => {
+test("default appearance is Light, Neutral, 0.65, Inter, floating, icon, full width", () => {
   assert.deepEqual(DEFAULT_APPEARANCE, {
-    mode: "system",
+    mode: "light",
     accent: "neutral",
     radius: "0.65",
-    font: "geist",
+    font: "inter",
     sidebar: "floating",
     collapse: "icon",
     content: "full",
@@ -66,8 +66,9 @@ test("default appearance is Auto, Neutral, 0.65, Geist, floating, icon, full wid
   applyAppearance(el, {}, false);
   assert.equal(el.props.get("--primary"), "oklch(0.205 0 0)");
   assert.equal(el.props.get("--radius"), "0.65rem");
-  assert.match(el.props.get("--font-sans"), /--font-geist/);
-  assert.equal(el.dataset.font, "geist");
+  assert.match(el.props.get("--font-sans"), /--font-inter/);
+  assert.equal(el.dataset.font, "inter");
+  assert.equal(el.classes.has("dark"), false);
   assert.equal(el.dataset.content, undefined);
   const text = appearanceConfigText(DEFAULT_APPEARANCE, false);
   assert.match(text, /stored on this device only/);
@@ -114,7 +115,7 @@ test("appearance is stored locally and ignores junk", () => {
   assert.equal(written.accent, "rose");
   assert.equal(JSON.parse(mem.getItem(APPEARANCE_KEY)).accent, "rose");
   assert.equal(mem.getItem(THEME_KEY), "dark");
-  assert.deepEqual(normalizeAppearance({ mode: "nope", content: "centered" }).mode, "system");
+  assert.deepEqual(normalizeAppearance({ mode: "nope", content: "centered" }).mode, "light");
 });
 
 test("boot script reads local storage and does not call the shop", () => {
@@ -137,6 +138,6 @@ test("centered content and font land on the document element", () => {
   assert.match(el.props.get("--font-sans"), /ui-serif/);
   applyAppearance(el, DEFAULT_APPEARANCE, false);
   assert.equal(el.dataset.content, undefined);
-  assert.equal(el.dataset.font, "geist");
-  assert.match(el.props.get("--font-sans"), /--font-geist/);
+  assert.equal(el.dataset.font, "inter");
+  assert.match(el.props.get("--font-sans"), /--font-inter/);
 });

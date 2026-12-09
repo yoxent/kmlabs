@@ -185,7 +185,7 @@ test("the client prices a line from its slot after the slot is applied", () => {
   assert.ok(syncAt > slotAt, "the preview price follows the slot that was just chosen");
   assert.equal(body.includes("save()"), false, "the preview is not written");
   assert.equal(body.includes("commit()"), false, "the preview is not committed");
-  assert.equal(body.includes("renderCustomers()"), false, "the Customers totals stay as they are");
+  assert.equal(body.includes("renderOrders()"), false, "the Orders totals stay as they are");
 });
 
 test("Update quote is what records the previewed slot", () => {

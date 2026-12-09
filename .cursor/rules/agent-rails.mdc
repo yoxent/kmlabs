@@ -23,7 +23,7 @@ Typecheck alone is not enough for load-bearing merge/cost/UI claims.
 | --- | --- |
 | Chore (typo, copy, tiny CSS) | Thin/fast; single pass |
 | Bug | Workhorse + systematic-debugging; reproduce before patch |
-| Feature / hard-C peel / merge / costing | Plan-first (spec/plan); stronger model/depth; gap-check after mid/big |
+| Feature / hard-C peel / merge / costing | Plan-first (spec/plan); stronger model/depth; gap-check after the plan is written and again after mid/big code |
 
 Do not treat every ticket identically. Do not invent a ticket→CI→ship factory.
 
@@ -33,5 +33,6 @@ Do not treat every ticket identically. Do not invent a ticket→CI→ship factor
 | Shop read/write / UI verify | Always `pg:dev` `:3999`, unlock `test`. Never live `.env.local` |
 | Parallel / destructive branch | Git worktree — never junction `node_modules` into it, and unlink before any recursive delete |
 | Everyday chore in-tree | OK — sandbox is `pg:dev`, not a clone per task |
+| Browser (e2e) spec | **Hand the owner `npm run e2e -- <spec-name>` (one spec per command); do not run it.** The runner seeds the throwaway catalogue, picks a free port from 4010 and restores the seed after; never `:3999`, never a shared `:3998` (sessions run in parallel; `reuseExistingServer` would attach to another session's data). Rules: AGENTS.md "Never test against the live shop". |
 
 `guard-live-db` + PGlite are the backbone; agents must not bypass them.

@@ -14,9 +14,11 @@ import path from "node:path";
      - a backticked filename or path must exist on disk
      - a backticked camelCase / PascalCase / snake_case name must appear as a
        word somewhere in code or config
-   Everything else is left alone: CSS snippets, `merge*`-style patterns, prose,
-   external tools (`Copy-Item`, `StrReplace`) and deliberate "do not invent X"
-   counterexamples are not claims about this repo.
+     - in DESIGN.md, a backticked design token (`--weight-strong`, `text-md`)
+       must be declared somewhere in code or config
+   Everything else is left alone in every doc: CSS snippets, `merge*` patterns,
+   prose, external tools (`Copy-Item`, `StrReplace`) and deliberate "do not
+   invent X" counterexamples are not claims about this repo.
 
    What it cannot catch: a name that still exists but now means something else
    (`laborRate` survived in `inputs.laborRate` after the product field became
@@ -32,7 +34,18 @@ const DOCS = [
   "docs/ui-component-vocabulary.md",
   "docs/ui-ux-and-architecture-plan.md",
   "docs/deferred-edit-conflicts.md",
+  "DESIGN.md",
 ];
+
+/* DESIGN.md quotes the visual system as tokens, so most of its backticks are
+   hyphenated or `--`-prefixed. Only this doc is judged that way: the prose docs
+   backtick hyphenated words that are not declarations (`btn-secondary` in a
+   plan, `inspect-script` as a test file's stem), and the rule would flag those. */
+const TOKEN_DOC = "DESIGN.md";
+
+/* `--focus`, `text-md`, `tabular-nums`: a custom property or a hyphenated name.
+   Bare lowercase words (`th`, `td`) are element names, not tokens, so they stay out. */
+const DESIGN_TOKEN = /^(?:--[a-z0-9-]+|[a-z0-9]+(?:-[a-z0-9]+)+)$/;
 
 /* Built output and ignored scratch are not the repo's source of truth. `public/`
    is regenerated from `webapp/` + `lib/`, and `test-data/` only exists after
@@ -67,7 +80,8 @@ const PATH_IN_DOC =
   /^[\w./~-]+\.(md|mjs|js|cjs|ts|tsx|html|css|sql|json|mdc|yml|yaml)$/;
 
 /* Names that are backticked on purpose but are not repo identifiers. Keep this
-   short and explain each entry: a name added here stops being checked. */
+   short and explain each entry: a name added here stops being checked. A token
+   documented before the sheet declares it belongs here too. */
 const NOT_REPO_CODE = new Set([
   /* A prohibition, not a reference: "no `CostingService`". */
   "CostingService",
@@ -75,7 +89,10 @@ const NOT_REPO_CODE = new Set([
   "backgroundColor",
 ]);
 
-const nameSet = new Set();
+/* One set for the whole corpus, dashes kept. `notifyShopView` and `backgroundColor`
+   arrive whole, and so do `text-md` and `--focus`, which the bare-name rule would
+   split into words it no longer asks for. */
+const identifiers = new Set();
 const relPaths = new Set();
 const baseNames = new Set();
 
@@ -96,7 +113,7 @@ async function walk(dir) {
     } catch {
       continue;
     }
-    for (const m of text.matchAll(/[A-Za-z_$][A-Za-z0-9_$]*/g)) nameSet.add(m[0]);
+    for (const m of text.matchAll(/[A-Za-z_$][\w$-]*|--[\w-]+/g)) identifiers.add(m[0]);
   }
 }
 
@@ -146,6 +163,14 @@ test("every backticked identifier in the living docs exists in the repo", async 
         continue;
       }
 
+      if (doc === TOKEN_DOC && DESIGN_TOKEN.test(token)) {
+        checked += 1;
+        if (!identifiers.has(token) && !NOT_REPO_CODE.has(token)) {
+          missing.push(`${doc}:${line}  ${token}`);
+        }
+        continue;
+      }
+
       const name = bareName(token);
       /* Lowercase-only words are prose: `state`, `commit`, `payload`. Requiring
          them would turn the check into a spell-checker for English. */
@@ -153,14 +178,14 @@ test("every backticked identifier in the living docs exists in the repo", async 
       if (NOT_REPO_CODE.has(name)) continue;
 
       checked += 1;
-      if (!nameSet.has(name)) missing.push(`${doc}:${line}  ${token}`);
+      if (!identifiers.has(name)) missing.push(`${doc}:${line}  ${token}`);
     }
   }
 
   assert.deepEqual(
     missing,
     [],
-    "these docs name code the repo no longer has:\n"
+    "these docs name things the repo does not have:\n"
       + missing.map((m) => `  ${m}`).join("\n")
       + "\nRename the doc to what exists, or add the name to NOT_REPO_CODE in "
       + "tests/docs-identifiers.test.mjs if it is deliberately not repo code.",
@@ -168,5 +193,5 @@ test("every backticked identifier in the living docs exists in the repo", async 
 
   /* Guards the guard: an empty or unreadable corpus would pass every check. */
   assert.ok(checked > 100, `only ${checked} doc identifiers were checked`);
-  assert.ok(nameSet.size > 1000, "the source walk collected identifiers");
+  assert.ok(identifiers.size > 1000, "the source walk collected identifiers");
 });

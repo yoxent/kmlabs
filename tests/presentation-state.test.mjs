@@ -10,6 +10,7 @@ import {
   defaultCustSortDir,
   compareCustomers,
   compareProduction,
+  nextCustomerSort,
   ORDER_STATUSES,
   PAY_STATUSES,
   DELIVERY_STATUSES,
@@ -27,7 +28,10 @@ test("createUi returns the shop presentation defaults", () => {
   assert.equal(ui.custSort, "date-asc");
   assert.equal(ui.custShowCompleted, false);
   assert.equal(ui.custDpMonthKey, "");
-  assert.equal(ui.prodView, "waiting");
+  assert.equal(ui.custDirSearch, "");
+  assert.equal(ui.custDirSort, "", "the directory opens in the grouping's name order");
+  assert.equal(ui.custKey, "");
+  assert.equal(ui.prodView, "all");
   assert.equal(ui.prodGroup, "owner");
   assert.equal(ui.prodShowCompleted, true);
   assert.equal(ui.prodSearch, "");
@@ -73,6 +77,46 @@ test("filterSortProducts filters by search and honors za", () => {
   ui.productSort = "za";
   const out = filterSortProducts(products, ui);
   assert.deepEqual(out.map((p) => p.id), ["b"]);
+});
+
+test("the category chip narrows the list by id and reaches the signature", () => {
+  const planters = "cat0000abcd";
+  const home = "cat0000beef";
+  const products = [
+    { id: "a", name: "Alpha Case", categoryId: planters },
+    { id: "b", name: "Beta Lid", categoryId: home },
+    { id: "c", name: "Gamma Tray", categoryId: "" },
+  ];
+  const ui = createUi();
+  assert.equal(ui.productCategory, "", "every product shows until a chip is picked");
+
+  ui.productCategory = planters;
+  assert.deepEqual(filterSortProducts(products, ui).map((p) => p.id), ["a"]);
+
+  /* A stray space around an id is still the same id once it is trimmed. */
+  ui.productCategory = "  " + planters + " ";
+  assert.deepEqual(filterSortProducts(products, ui).map((p) => p.id), ["a"]);
+
+  ui.productCategory = "cat0000dead";
+  assert.deepEqual(filterSortProducts(products, ui).map((p) => p.id), []);
+
+  ui.productCategory = planters;
+  assert.notEqual(
+    productViewSignature(ui, products, [], [], () => ""),
+    productViewSignature(createUi(), products, [], [], () => ""),
+    "picking a category redraws the list",
+  );
+  assert.notEqual(
+    productViewSignature(createUi(), [products[0]], [], [], () => ""),
+    productViewSignature(
+      createUi(),
+      [{ id: "a", name: "Alpha Case", categoryId: "" }],
+      [],
+      [],
+      () => "",
+    ),
+    "refiling a product redraws it, because its name comes from the list",
+  );
 });
 
 test("productViewSignature ignores typed field values (anti-flicker)", () => {
@@ -172,4 +216,11 @@ test("status list exports match the shop labels", () => {
   assert.deepEqual(ORDER_STATUSES, ["Pending", "Quote Sent"]);
   assert.deepEqual(PAY_STATUSES, ["Pending", "DP paid", "Fully Paid"]);
   assert.deepEqual(DELIVERY_STATUSES, ["Pending", "Booking", "In transit", "Delivered"]);
+});
+test("a pressed directory column opens on its first answer and then turns around", () => {
+  assert.equal(nextCustomerSort("", "balance"), "balance-desc", "a new column opens on its answer");
+  assert.equal(nextCustomerSort("balance-desc", "balance"), "balance-asc");
+  assert.equal(nextCustomerSort("balance-asc", "balance"), "balance-desc");
+  assert.equal(nextCustomerSort("balance-asc", "activity"), "activity-desc", "another column starts on its own answer");
+  assert.equal(nextCustomerSort("activity-desc", ""), "", "no column is the grouping's name order");
 });

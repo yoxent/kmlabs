@@ -34,6 +34,10 @@ npm run db:copy   # read-only copy of the real record (optional, see below)
 npm run pg:dev    # PGlite on :3999, beside the normal dev server
 ```
 
+`npm run pg:dev -- 4000` runs the same shop on :4000 instead, in its own directory
+(`.pglite-dev/port-4000`) so it can run beside the one on :3999. Extra flags such
+as `--fresh` go after the port.
+
 Open http://localhost:3999 and unlock with the code `test`. Your normal
 `npm run dev` on :3000 keeps running untouched.
 
@@ -56,6 +60,26 @@ directory is needed because Next refuses a second dev server in the same project
 --sync           copy the working tree in and regenerate, then exit
 ```
 
+To stop whatever is listening and start again on that port (the in-memory shop
+re-seeds from `test-data/shop-copy.json`):
+
+```powershell
+npm run pg:restart -- 4000
+npm run pg:kill -- 4000
+npm run pg:kill -- all
+npm run pg:list
+```
+
+`pg:list` prints each running PGlite shop as a port, a localhost URL, and the
+copy directory. `npm run dev` is not included.
+
+With no number, `pg:restart` restarts :3999 in `.pglite-dev/`. Any other port uses
+its own directory (`.pglite-dev/port-4000`) so it can run beside the one on :3999.
+`pg:kill` only stops the listener. It requires the port, so a bare
+`npm run pg:kill` cannot guess :3999 and take that server down. `pg:kill -- all`
+stops every shop `pg:list` shows (the e2e copy and other worktrees' shops too) and
+nothing else.
+
 ## Editing code while `pg:dev` is running
 
 `.pglite-dev/` is a **copy**, so it starts as a snapshot of the working tree. A
@@ -71,7 +95,21 @@ The watcher prints one line per batch it copies:
 ```
   ↻ lib/state.ts
   ↻ webapp/index.html → rebuilt the copy
+  - lib/proxy.ts removed from the copy
 ```
+
+A deletion reaches the copy as well, but the decision is taken after the debounce
+rather than on the event: `fs.watch` reports a delete and an editor's atomic save
+(a temp file renamed over the target) the same way, and deleting a live module
+for the half-second a save takes is how a page breaks for no reason. By flush
+time the save has its file back; a real deletion is still missing.
+
+A directory comes across as its own path, never as the files under it: one moved
+in is mirrored whole, and the copy's own modules under that name, which the tree
+no longer has, go with it; one deleted takes its subtree out in a single `rm -r`.
+A directory that arrives with its files in the same batch — a checkout, an
+archive extract, `cp -r` — names the directory *and* every file, so each file is
+copied once per batch rather than twice.
 
 It is `scripts/source-watch.mjs`, tested in `tests/source-watch.test.mjs`. Its
 skip list is the safety property, not a convenience: `.env.local`, `.env`,
@@ -83,9 +121,11 @@ caller passes in.
 **`npm run pg:sync` is still there** for the cases the watcher does not cover:
 
 - no server is running (a one-off refresh)
-- **a file was deleted** — the watcher copies changes but never removes, because
-  deleting a module under a live server breaks the page for no benefit. A sync or
-  `--fresh` settles deletions.
+- **a file was deleted and no server was running**, or it was deleted from
+  `public/` or `scripts/` — the watcher only follows the directories it copies,
+  and those two are refreshed at the next start. Every start and every `--sync`
+  prunes files the tree no longer has (and says which), which is also the
+  backstop for a copy that outlived the watcher.
 - the watcher could not start (a filesystem without recursive `watch` support)
 
 Prefer either over starting a second copy on another port, which rebuilds the
@@ -244,7 +284,10 @@ resolves against whatever directory the agent is in. Each guard exports
 is what lets the adapter call the four rules instead of starting them; Cursor still
 starts the four files on its own. It calls them inside a worker
 (`.cursor/hooks/guard-runner.mjs`), because a judge that never returns cannot be timed
-out from the thread it blocks — a `setTimeout` there never fires. `timeout` is 20
+out from the thread it blocks — a `setTimeout` there never fires. Each judge gets its own
+deadline, armed when the worker says which judge it is on; the worker's boot is covered by a
+separate startup budget (`STARTUP_MS`, 5 s), so a slow start cannot be logged as a judge
+timing out. `timeout` is 20
 rather than Cursor's 10 because one command runs four guards plus a `git status`, about
 93 ms measured here on a quiet machine (307 ms while they were spawned one after
 another, 160 ms when spawned at once, 74 ms with the worker start taken out);
@@ -358,7 +401,7 @@ node --test tests/shop-model.test.mjs   # one file, for a faster loop
 
 `npm run typecheck` is worth running first because it is the only check that
 covers the TypeScript half of the app — the API routes, `lib/auth.ts`,
-`lib/state.ts`, `proxy.ts` — which no unit test touches. It is clean today
+`lib/state.ts` — which no unit test touches. It is clean today
 and takes about a second, so a red result is a real finding rather than noise.
 
 Most of the suite is model and server logic, with `tests/shop-model.test.mjs`
@@ -431,21 +474,48 @@ same session exchange the unlock form makes.
 ## Browser tests
 
 ```powershell
-npm run e2e            # every spec, headless
-npm run e2e:ui         # the interactive runner, for writing a new one
-npx playwright test layout.spec.mjs -g "text origin"   # one test
+npm run e2e                                 # every spec, headless, on a free port
+npm run e2e -- 4011                         # on port 4011
+npm run e2e -- payments-ledger              # one spec (any e2e/<name>.spec.mjs)
+npm run e2e -- 4011 layout -g "text origin" # one test; flags and their values go last
+npm run e2e -- --dry                        # print the command the wrapper would run
+npm run e2e:ui                              # the interactive runner, for writing a new one
+npm run e2e:quotation                       # the twenty shop browser specs (CI job; catalogue seed via e2e.mjs)
 ```
+
+`scripts/e2e.mjs` is what `npm run e2e` runs. It picks a free port from 4010 when
+none is given and refuses one something is already listening on (Playwright reuses
+an existing server, so a run would otherwise test whatever that server compiled),
+seeds from `e2e/fixtures/catalogue.json` unless `KMLABS_E2E_SEED` says otherwise,
+and after the run restores the copy's seed. It removes `test-results/` and
+`playwright-report/` only when the run passed: a failure's screenshot, error
+context and trace are kept, with a line naming them, and the next passing run
+clears them. Two runs in
+one checkout cannot overlap: `.pglite-e2e/` is one directory (`COPY_DIR` in
+`playwright.config.mjs`), so a second session needs its own worktree.
 
 **Playwright, pointed at the Chrome already installed** (`channel: "chrome"`). It
 does not download its own browser: a different build's font metrics would answer a
 question nobody asked, and `e2e/layout.spec.mjs` measures exactly that. No
 `npx playwright install` is needed.
 
+**Several runs at once:** `npm run e2e` picks a free port from 4010 itself, so two
+runs do not share one server (pass a port only to pin it, as above). Playwright
+attaches to whatever already answers a port it was given, which is why a port is
+never shared between runs.
+
 **It never touches the live shop.** `playwright.config.mjs` starts its own
-`pglite-dev` copy on port 3998 in `.pglite-e2e/`, so that copy's `.env.local` has an
+`pglite-dev` copy on port 3998 in `.pglite-e2e/` (by default), so that copy's `.env.local` has an
 empty `POSTGRES_URL` and PGlite is selected. Nothing reads `.env.local` from the
 real tree. `tests/e2e-isolation.test.mjs` asserts that, because it is a property of
 the config that a later edit could quietly remove.
+
+**The dev server is warmed before the first test.** `e2e/global-setup.mjs` loads
+each section route once in Chrome, so Next's route and client compiles are paid
+outside any test's 30 s budget. Without it, whichever test
+ran first on a cold server paid for the whole compile and timed out (production's
+section boot, the first cascade probe). The setup only ever talks to the config's
+`baseURL`, the same copy the suite uses.
 
 What is worth writing as a browser test here: flows a person drives (save a quote,
 edit a product) and layout claims that need pixels. What is not: anything the model
@@ -560,6 +630,14 @@ npm run hooks:install   # make it run automatically before every commit
 The same gate runs on every push and pull request as the GitHub Actions check
 **`verify`** (workflow + job name). Put that exact name in a branch ruleset required
 status check.
+
+A second job, **`e2e-quotation`**, runs twenty browser specs (quotation, payments, customers including directory sort, the completed-order lock, the three conflict specs — a refused product filing, a refused shared calculator input and a behind page's product edit — inventory stock, the quote color guard, product rename labels, commercial freeze, the send-confirm filing, the colour rename, and the Fulfillment card a person shut before saving)
+against the committed synthetic catalogue via `scripts/e2e.mjs --quotation` (forces
+`e2e/fixtures/catalogue.json`, so a local `test-data/shop-copy.json` cannot leak
+print-enabled live products into the button-Save path). It is deliberately
+not a required check yet: it reports its own status, so a red run is visible on the
+pull request without blocking a merge until it has been green on a few pushes. Add
+`e2e-quotation` to the ruleset to promote it.
 
 `verify` runs the four things that can be checked mechanically, cheapest first, and
 stops at the first failure so the output stays short:

@@ -1,7 +1,13 @@
 # Deferred: per-record edit versions
 
-Written 2026-11-19. **Not implemented.** This is a note to pick up later, not a
-plan that has been agreed. Nothing here should be treated as decided.
+Written 2026-11-19. **Not implemented.** This is the living merge / gap
+**reference** (what protects edits today, inventory ledger, scalar LWW). Open
+reopen criteria and the four product-`rev` decisions live in
+`docs/deferred-2026-12-09-open-work.md` — pick that file up to act; keep this
+one for how merges behave.
+**Deferred again 2026-12-08** (first-order-flow close-out / Notion page 02):
+product `rev` stays unanswered until two people edit products in the same week
+or a loss is reported.
 
 The question that started it: two devices editing the same record at the same
 time. What actually happens today, what the risk is, and what the options are.
@@ -15,7 +21,17 @@ Two mechanisms, neither of which is a lock and neither of which is a CRDT:
 **1. `baseRevision` + 409 (optimistic concurrency).** A save carries the revision
 it read. If the stored revision moved, the write is refused with `409`, the
 client re-fetches, merges its own records into the reply, and retries once. This
-is in `lib/state.ts` (`writeState`) and `webapp/index.html` (`sendState`).
+is in `lib/state.ts` (`writeState`) and `lib/sync.mjs` (`sendState`). The refused
+write stays this device's: the products and inputs it changed, measured against
+the copy this page last pulled, are put back over the reply's (everything else is
+the reply's, because a page with unsaved work does not pull and so is behind), and
+a quote the reply also holds keeps whichever copy has the later `savedAt`.
+Both used to re-send the reply's copy when nothing had been typed since the
+request left, which dropped a payment row and a product filing that only the
+refused write carried (fixed 2026-12-07, proved by the conflict tests in
+`e2e/payments-ledger.spec.mjs` — a payment row, `e2e/category-chips.spec.mjs` — a
+filed product, `e2e/toolbar-save.spec.mjs` — a fee on the quote record, and
+`e2e/calculator-input-conflict.spec.mjs` — a shared calculator input).
 
 **2. Record-level merging.** `mergeProducts`, `mergeQuoteRecords`,
 `mergeSharedInputs`, `mergeSharedFilaments`, `mergeSharedPrinters`,
@@ -28,8 +44,16 @@ page that is *behind*:
   says, statuses and milestone dates included. A payload is not accepted just
   because it still reads as completed, and deleting the order is the only removal.
 - a scalar setting a page has never heard of is not erased (`mergeSharedInputs`)
-- material and printer libraries only grow (`mergeSharedFilaments`,
-  `mergeSharedPrinters`)
+- material and printer libraries: a page that sends **no** list keeps the stored
+  one (`mergeSharedFilaments`, `mergeSharedPrinters`); a list the write does send
+  wins, which is what lets a deleted spool, color or printer stay deleted. They do
+  **not** only grow on the server. The protection against a stale page lives in the
+  client instead: a conflict retry (`sendState`, dirty 409) puts back the spools,
+  colors and printers the server holds that this page never read
+  (`keepUnreadLibraryRows` / `noteLibraryRead`), and leaves a row it read and
+  removed removed. Gap: if device B deletes a spool and device A's stale copy still
+  has it, A's retry brings it back (a reappearing row, not a lost one). A server
+  tombstone list would close it; not built.
 - Show on order form changes only from the value the page read
   (`mergeShowInOrderForm`). A save that omits the flag, or that still has an
   older value, leaves the stored tick alone. That is one field, not a general
@@ -51,6 +75,95 @@ That is why the confirm dialog on removing a preset says "This cannot be undone.
 It is accurate about the one device in front of the person clicking, and about a
 saved order (the line holds its own copy of the words). It is not a promise
 against a second device resurrecting the row.
+
+**Owner decision (2026-12-07): accepted, no fix.** A resurrected phrase costs one
+more Remove — it is not lost data, and the list is one value that a stale save is
+entitled to rewrite under the rule the rest of this file describes. A tombstone
+list would add a second deletion mechanism for a nuisance, so there is none until
+the shop reports a phrase actually coming back. The dialog wording above therefore
+stays as is: it is a promise about this device, not about the workspace.
+
+## Inventory ledger (`state.inventory`)
+
+Added 2026-12-07 (spec `docs/superpowers/specs/2026-12-06-inventory-design.md`).
+Weight on hand is **never stored**: it is the sum of integer `deltaGrams` over
+`movements[]` per spool color, an append-only ledger that `mergeInventory` unions by
+`id`. So two devices that each append a movement lose neither. Movement ids are
+deterministic (`consume:{quote}:{key}:{n}`), so the same tick on two devices
+collapses to one movement, and a tick whose consume is already active writes nothing
+(a stale tab that erased a tick cannot make the next tick deduct twice). Stock is
+never derived by diffing `completedPrints` on the server; a movement exists only
+because an intent wrote it. A 409 retry carries the page's own Receive and Adjust
+always, and for a quote the server already holds it pairs the record with the
+ledger: a tick the resend still shows carries its consume, an untick it no longer
+shows carries its reverse, each only when the stored ledger does not already hold
+that id (`carryUnsentInventory`). Skip entries pair the same way — a `skip` rides
+with a tick the resend still shows, and its `unskip` travels only with that skip
+(alone it would cancel the next tick's skip on the active rule).
+Consume, reverse and skip for a quote the page re-adds go back whole with it.
+Pinned in `tests/inventory-merge.test.mjs`, `tests/inventory-409.test.mjs`, and the
+browser walk in `e2e/inventory.spec.mjs` (run green by the owner on the e2e copy).
+
+**Fixed 2026-12-07: a stale save erased a tick while its weight stayed deducted.**
+An open quote's `completedPrints` is not re-imposed by `mergeQuoteRecords` (only
+completed orders are), so a save from a page whose copy predated a Production tick
+removed that tick while the consume it wrote stayed on the ledger. Reproduced on
+`pg:dev` through the real `/api/state/write` route: device B ticked a print (consume
+-50 g); device A's stale save got 409 and its retry landed with the tick gone and no
+reverse written. `keepUnreversedTicks` now keeps such a tick, and the retry carries
+the reverse or consume that matches the record it sends, `skip` entries included.
+Pinned in `tests/inventory-409.test.mjs`, every direction shown red with its rule
+removed. The `saveQuote` diff was never the cause: it compares the page's own copy,
+which had no tick either.
+
+What is **not** covered (known, accepted for v1; each loses a redoable value or a
+click, never a movement):
+
+- **`warnGrams` is last-write-wins**, the same scalar gap as above. A threshold
+  change still waiting to send when a 409 lands can be overwritten by the other
+  device's value. Cheap to redo, so no fix.
+- **Opposite-direction race.** Device A ticks a piece while device B unticks it at the
+  same revision. **What the pairing closes:** a consume, a `skip` and an `unskip`
+  travel only when the resend's record agrees with them, so a retry can no longer
+  store a tick whose consume never went, or count a skip for a tick the record does
+  not show. No movement is lost on the retry either way. **What stays open:** the
+  record itself is still chosen by `savedAt`, and a Production tick or untick does
+  not stamp it (only **Save** / **Update quote** and the public order form do), so
+  every conflicted retry loses that tie: the other device's record stands and this
+  click is dropped — the adopt repaints it undone, and the retry toasts which click
+  was not kept (a consume the record does not show, a reverse whose tick it still
+  shows), so the loss is announced instead of looking like a stray repaint. What is
+  still lost is the click itself, not the knowledge of it. The ledger
+  follows whatever record wins, so nothing is left saying two things: the reverse
+  rides only while that record no longer shows the key ticked, the consume only
+  while it does, and a reverse whose record kept the tick is dropped with the click.
+  Stamping `savedAt` on the tick/untick save would let the later click win instead;
+  not built, and not cheap — the 409 merge takes the whole record by that stamp, so
+  a stale page's tick would then replace a payment row another device added. A
+  stamp compared only for `completedPrints` is the narrow version, also not built.
+  Presence is a warning, not a lock.
+- **Unbounded growth — accepted, with a trigger instead of a task (owner,
+  2026-12-07).** Every movement is kept in the one JSONB row, which every save
+  rewrites. At shop volume — a handful per order — that is small, so nothing is
+  pruned now and no job watches it: a scheduled archiver would be a second thing to
+  maintain for a problem that may never arrive. The trigger is a measurement, taken
+  when the shop feels slow or a save payload looks large, not a standing task:
+
+  ```sql
+  select pg_column_size(payload) as payload_bytes,
+         jsonb_array_length(payload->'inventory'->'movements') as movements
+  from app_state;
+  ```
+
+  Past roughly 1 MB of payload, archive old movements into a per-spool opening
+  balance — one `receive`-shaped row per colour dated the day of the cut — and keep
+  a recent window intact. Below that, leave it alone. The 1 MB figure is a working
+  threshold, not something measured against this shop; the number that would change
+  it is a save that has grown slow enough to notice.
+- **What writes stock.** Only the Production tick, `Done` (Production or
+  Quotation) and the `saveQuote` diff. A test quote writes no new consume or skip;
+  a completed order is refused. The public order form never writes stock. A
+  quantity edited after a piece was ticked is not reconciled (use Adjust).
 
 **Presence** (`app/api/presence`, `lib/edit-claim.mjs`) is separate and is only a
 warning. It tells the next person who has an order open. It does not arbitrate
@@ -107,36 +220,9 @@ Cheapest version that closes the gap, roughly half a day:
 The trade-off: a collision on one field rejects the whole product, so the user
 re-edits. Acceptable when collisions are rare; annoying if they are common.
 
-## Decisions needed before any code
+## Decisions / before building / cost estimate
 
-These are the reason this is deferred. Each is a product decision, not a technical
-one.
-
-1. **What happens on collision?** Reject the save and show both values side by
-   side, take the newer silently, or ask the user to choose?
-2. **Granularity.** Per product (cheap, coarse) or per field inside a product
-   (expensive: ripples into the quote, the preview, and the canvas renderer)?
-3. **Backfill.** Existing products have no `rev`. What value do they get, and is
-   the backfill safe while the app is running?
-4. **The failure path.** A refused save must not lose what the user typed. This is
-   the same discipline that the 401 handling needed — see the `dirty` flag and
-   `pullIsSafe` in `webapp/index.html`. Getting this wrong would be worse than the
-   bug being fixed.
-
-## Before building it
-
-**Prove it happens in the shop.** The mechanism is confirmed (above), but it needs
-two people on the same scalar at the same moment. Until someone actually reports
-losing a value, the fix is aimed at a real-but-unobserved risk. A cheap way to
-find out: note the revision number when someone says "my change didn't stick",
-and check whether another device saved in between.
-
-## Cost estimate
-
-Reading is small: `lib/state.ts` ~3k tokens, `lib/shop-model.mjs` ~13k,
-`lib/edit-claim.mjs` ~1k. `webapp/index.html` is ~107k and `public/kmlabs.js` ~93k,
-but neither is ever read whole — targeted search only. Writing and verifying:
-roughly 15–25k tokens, comparable to the tombstone fix.
-
-Start this in a fresh session. Most of the cost of the current work is the length
-of the conversation, not the work itself.
+Moved to `docs/deferred-2026-12-09-open-work.md` (product `rev` decisions,
+prove-it-in-the-shop gate, and a doc-sync note that the old token-size estimates
+here were stale). The proportionate `rev` sketch above stays so this file still
+explains the option without becoming the task list.

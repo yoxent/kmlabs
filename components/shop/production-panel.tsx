@@ -11,6 +11,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "cn";
+import { TonePill } from "@/components/shop/inventory-shared";
 
 type ProdEmpty =
   | { kind: "none" }
@@ -29,6 +30,8 @@ type StatusNode = {
   value: string;
   options: string[];
   scope?: string;
+  /* A completed order is closed; absent on a snapshot from an older blob. */
+  disabled?: boolean;
 };
 
 type CheckNode = {
@@ -38,6 +41,7 @@ type CheckNode = {
   checked: boolean;
   partial: boolean;
   label: string;
+  disabled?: boolean;
 };
 
 type SetDateNode = {
@@ -95,6 +99,14 @@ type ProdNode = {
   runCount?: number;
   minutesLabel?: string;
   materialId?: string;
+  /* Grams on hand for this spool colour; null or absent when the ledger has never
+     tracked it (an older blob's snapshot has no key at all). */
+  onHandGrams?: number | null;
+  /* The grams printed beside the colour name, and the Low/Out pill. Both are absent
+     when the ledger has never tracked the colour — an older blob's snapshot has
+     neither key at all. */
+  gramLabel?: string;
+  lowStock?: { label: string; tone: string } | null;
   productId?: string;
   material?: string;
   hex?: string;
@@ -229,11 +241,13 @@ function PartialCheck({
   checked,
   partial,
   label,
+  disabled,
   onChange,
 }: {
   checked: boolean;
   partial: boolean;
   label: string;
+  disabled?: boolean;
   onChange: (next: boolean) => void;
 }) {
   const ref = React.useRef<HTMLInputElement>(null);
@@ -247,6 +261,8 @@ function PartialCheck({
         type="checkbox"
         className="size-4 accent-primary"
         checked={checked}
+        disabled={!!disabled}
+        title={disabled ? "Completed orders cannot be changed" : undefined}
         aria-label={label || "Mark print complete"}
         onChange={(e) => onChange(e.target.checked)}
       />
@@ -301,6 +317,8 @@ function StatusSelect({ node }: { node: StatusNode }) {
         className="h-8 max-w-full rounded-lg border border-input bg-input/30 px-2 text-sm"
         aria-label="Production status"
         value={node.value}
+        disabled={!!node.disabled}
+        title={node.disabled ? "Completed orders cannot be changed" : undefined}
         onChange={(e) => production?.setProdStatus(node.quoteId, e.target.value)}
       >
         {(node.options || []).map((opt) => (
@@ -506,6 +524,7 @@ function ProdNodeView({ node }: { node: ProdNode }) {
         checked={!!check.checked}
         partial={!!check.partial}
         label={check.label || ""}
+        disabled={!!check.disabled}
         onChange={(next) =>
           production?.setPrints(check.printKeys || [], check.ownerIds || [], next)
         }
@@ -715,6 +734,17 @@ function ProdNodeView({ node }: { node: ProdNode }) {
                 style={node.hex ? { background: node.hex } : undefined}
               />
               {node.title || "No color"}
+              {node.gramLabel ? (
+                <span
+                  className="text-xs font-normal tabular-nums text-muted-foreground"
+                  title={`${node.gramLabel} on hand on this spool colour`}
+                >
+                  {node.gramLabel}
+                </span>
+              ) : null}
+              {node.lowStock ? (
+                <TonePill tone={node.lowStock.tone}>{node.lowStock.label}</TonePill>
+              ) : null}
             </span>
             <span className="text-xs text-muted-foreground">
               {node.material}

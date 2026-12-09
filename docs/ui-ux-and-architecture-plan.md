@@ -5,16 +5,16 @@
 | | |
 |---|---|
 | Created | 2026-11-29 |
-| Last rev | **2026-12-05** (safety rails landed) |
-| Status | **Roadmap complete.** All stages, all Phase 2 steps, all seven peels, #8 renderer, typography/cascade, payment ledger, safety rails — done. Open: only optional Inventory / #9 bundle, plus recorded e2e debt |
-| Specs | `docs/superpowers/specs/2026-12-05-safety-rails-design.md` (built) · prior: typography-cascade, quote-renderer |
-| Last plan | `docs/superpowers/plans/2026-12-05-safety-rails.md` |
+| Last rev | **2026-12-09** (ledger sync vs shipped; e2e job + post-Inventory pointer) |
+| Status | **Roadmap complete.** Stages, Phase 2 steps 1–8, seven peels, #8 renderer, typography/cascade, payment ledger, safety rails, Inventory — done. This file is **not** the product backlog. Open on *this* ledger: optional **#9 bundle** only |
+| Specs | Inventory (built) · prior: safety-rails, typography-cascade, quote-renderer. Post-Inventory product specs live under `docs/superpowers/specs/` (first-order, ads, measured draw, …) — not queued here |
+| Last plan on this roadmap | `docs/superpowers/plans/2026-12-07-inventory.md` (built). Blob extract continuation: `docs/superpowers/plans/2026-12-05-blob-responsibility-split.md` (1–3 + 4.1 shipped; 4.2–4.4 in open-work) |
 | History | `docs/ui-ux-and-architecture-plan.history.md` |
+| Deferred product / ops | `docs/deferred-2026-12-09-open-work.md` |
 
-**NEXT:** nothing required on this roadmap. The safety rails plan
-(`docs/superpowers/plans/2026-12-05-safety-rails.md`) is built — four shell guards
-replace the prose rules they duplicate. Otherwise optional: **Inventory**
-(greenfield Orbyn-style stock module) and/or **#9 bundle**.
+**NEXT:** nothing required on this roadmap. Inventory is built. Optional only:
+**#9 bundle** (if module count hurts). Pick product/ops leftovers from
+`docs/deferred-2026-12-09-open-work.md`, not from this file.
 
 ---
 
@@ -22,11 +22,12 @@ replace the prose rules they duplicate. Otherwise optional: **Inventory**
 
 | # | Item | Notes |
 |---|---|---|
-| e2e | Sparse flows | Path+`setTab` smoke exists; quotation/customers smokes thin; broader flows sparse. Current as of 2026-12-05: `smoke.spec.mjs -g "section URLs"` **9/9** (peel-aware section helpers) and `layout.spec.mjs` **4/4** (card origin, digit centring). Measurement narrative, traps and the remaining limits: `docs/ui-ux-and-architecture-plan.history.md` → *Customers summary layout spec*. |
-| 9 | Bundle | Optional; only if module count hurts. |
+| e2e | Outside the CI job | Path+`setTab` smoke and layout checks remain. `npm run e2e:quotation` is **twenty** specs / **forty-two** tests (`e2e/quotation-job.mjs`; includes inventory, Customers section, commercial freeze, color rename/guard, conflict retries, …) — hand-over only, owner pastes. Specs not on that list stay sparse. Smoke/layout narrative: history → *Customers summary layout spec*. |
+| 9 | Bundle | Optional; only if module count hurts. Unbundled `PREBUILD_MODULES` remains the rule (decision 3). |
 
 Done items (7a, soft-C, hard-C peels, #8 quote renderer, typography/cascade, payment
-ledger) moved to `docs/ui-ux-and-architecture-plan.history.md`.
+ledger, safety rails, Inventory) and the 2026-12-09 post-Inventory product wave
+note moved to `docs/ui-ux-and-architecture-plan.history.md`.
 
 ---
 
@@ -45,7 +46,16 @@ ledger) moved to `docs/ui-ux-and-architecture-plan.history.md`.
 ## Roadmap
 
 Complete. Stage A → 7a → soft-C → hard-C (7 peels) → #8 renderer → Look chrome →
-typography/cascade. Per-stage detail: `docs/ui-ux-and-architecture-plan.history.md`.
+typography/cascade → safety rails → Inventory. Per-stage detail:
+`docs/ui-ux-and-architecture-plan.history.md`.
+
+**After this roadmap (not stages of it):** on
+`refactor/blob-responsibility-split`, shop product kept landing without reopening
+this ledger — Customers as its own section (`/customers`), first-order flow
+tightening, commercial freeze, measured draw + kWh, weekly ads ledger, quotation
+paper/fee/picker polish, blob slices 1–3 + 4.1. Standing rules for those live in
+`AGENTS.md` and their specs; open leftovers in
+`docs/deferred-2026-12-09-open-work.md`.
 
 **Why soft-C won:** vanilla `view-*`×7 then React under Orbyn = double tax. Soft-C =
 chrome early; peels when justified. Soft-C ≠ reimplement costing. That decision is
@@ -87,7 +97,8 @@ in the browser, and `presentation-state` sits between them.
 
 - Rules in `shop-model.mjs` (portable: no `import`/`import.meta`/`process`/`require`); no `CostingService`
 - `presentation-state.mjs` **does** import `shop-model` (prebuild → `./shop-model.mjs?v=`)
-- Client = shell around model + presentation + domain + sync
+- Client = shell around model + presentation + domain + sync (+ served helpers such as `display-format`, `quotation-social`, `quote-renderer`, `domain-inventory`, `domain-ads`)
+- Sections: soft-C shell + hard-C peels; **Customers** is its own section (`/customers`, `/customers/new`), not an Orders mode; **Inventory** nested Overview/History; Calculator nest gated by access role
 - Notion *Architecture Principles* wrong: UI≠costing; hex palette regresses dark; `webapp/scripts/{tab}.js` = wrong shape; “CSS first” missed tokens+nav (both closed)
 
 ---
@@ -103,7 +114,7 @@ in the browser, and `presentation-state` sits between them.
 - Cost snapshots once: `captureLineCost`/`quoteLineCost`; quote costs at named rate slot
 - `targetMarkupPct` = markup on cost
 - Omitted status stamps survive; production dates per colour-set
-- Customers monthly: `statusDates.payment["DP paid"]`; `#custMonthPick` (+`No DP date`)
+- Orders months by `paymentMonthDay` (first payment milestone); vanilla `#custMonthPick` remains the Orders DP-month chip (+`No DP date`) — not the Customers directory
 
 ---
 
@@ -131,7 +142,7 @@ in the browser, and `presentation-state` sits between them.
 
 ## Verify / resume
 
-1. This file only (not history); roadmap complete — no queued work on this roadmap
+1. This file only (not history); roadmap complete — no queued product work here (`docs/deferred-2026-12-09-open-work.md` for leftovers)
 2. `npm test` — re-derive pass count (don't trust stale numbers)
 3. After routing/shell: `npm run e2e -- e2e/smoke.spec.mjs -g "section URLs"` — expect **9/9** (the peel-aware section helpers closed the five failures this step used to warn about; re-derive the number rather than trusting it)
 4. Hook changes: `npm run guard:test`. `guard-destructive-git` also refuses `git config` writes and `git init` whose cwd is inside this checkout, linked worktrees included — a worktree shares `.git/config`, and on 2026-12-05 a fixture command typed at the repo prompt set `core.bare = true`, after which every git command in the tree failed. Fixtures go under the system temp directory; `--get`/`--list` reads and `--global` writes still pass.
@@ -155,4 +166,4 @@ in the browser, and `presentation-state` sits between them.
 
 ## Tooling
 
-`pg:dev` mirrors tree → `.pglite-dev` (`source-watch.mjs`); skips `.env.local`; never deletes. Copy alone insufficient — `buildApp()` regenerates CSS/JS/markup.
+`pg:dev` mirrors tree → `.pglite-dev` (`source-watch.mjs`); skips `.env.local`; the watcher mirrors deletions too (a deleted directory takes its subtree), decided at flush (after the debounce) so an editor's atomic save cannot delete a live module, and a directory gained as one path is mirrored whole, and every start and `--sync` run `pruneCopy` as the backstop (a stale proxy.ts in the copy returned 500 for every page). Copy alone insufficient — `buildApp()` regenerates CSS/JS/markup.

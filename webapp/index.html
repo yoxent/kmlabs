@@ -395,9 +395,13 @@
   .field label{font-size:var(--text-sm);color:var(--km-muted);font-weight:var(--weight-mid);display:flex;align-items:center;gap:4px}
   .field label .tip{color:var(--muted-2);font-weight:var(--weight-regular)}
   .ctl{position:relative;display:flex;align-items:center}
+  /* A native input centres its own text a touch below the box centre, so a
+     prefix/suffix centred on the box (line-box centring) read ~1.5px high — the
+     ₱ floated above the digits instead of sitting on their baseline. The em
+     nudge rides along with the symbol's size. */
   .ctl .pre,.ctl .suf{
     position:absolute;font-size:var(--text-sm);color:var(--muted-2);pointer-events:none;
-    top:50%;transform:translateY(-50%);
+    top:50%;transform:translateY(calc(-50% + 0.125em));
   }
   .ctl .pre{left:10px}
   .ctl .suf{right:10px}
@@ -689,6 +693,7 @@
   html[data-shop-shell="1"] header.topbar{display:none !important}
   html[data-shop-shell="1"]{--topbar-h:0px}
   html[data-shop-shell="1"] .previewwrap{top:4rem}
+  html[data-orders-react="1"] #ordersVanillaSurface{display:none !important}
   html[data-customers-react="1"] #customersVanillaSurface{display:none !important}
   html[data-materials-react="1"] #materialsVanillaSurface{display:none !important}
   html[data-production-react="1"] #productionVanillaSurface{display:none !important}
@@ -704,7 +709,8 @@
   /* The toolbar used to span both grid columns via subgrid. It now lives inside
      the editor column, where there is no grid to inherit, so it wraps instead. */
   #quotationVanillaSurface{display:flex;flex-direction:column;gap:12px;min-width:0}
-  html[data-quotation-react="1"] #quotationToolbarHost > [data-quotation-vanilla-toolbar]{display:none !important}
+  html[data-quotation-react="1"] #quotationToolbarHost > [data-quotation-vanilla-toolbar],
+  html[data-quotation-react="1"] #quotationPaperActionsHost > [data-quotation-vanilla-toolbar]{display:none !important}
   /* The rail keeps the sideways scroll for the narrowest screens, where even
      four labels plus More can overflow. It is no longer the only way to reach a
      section, so it no longer has to fit them all. */
@@ -886,7 +892,9 @@
   /* the compact bar reports the batch calculator, so it stays on that tab */
   body[data-tab="products"] .sticky-result{display:none !important}
   body[data-tab="materials"] .sticky-result{display:none !important}
+  body[data-tab="inventory"] .sticky-result{display:none !important}
   body[data-tab="quotation"] .sticky-result{display:none !important}
+  body[data-tab="orders"] .sticky-result{display:none !important}
   body[data-tab="customers"] .sticky-result{display:none !important}
   body[data-tab="production"] .sticky-result{display:none !important}
   body[data-tab="calendar"] .sticky-result{display:none !important}
@@ -954,8 +962,15 @@
      words, quieter than something just typed. */
   .saved-pick input.is-idle{color:var(--ink-2)}
   .saved-empty{padding:9px;font-size:var(--text-sm);color:var(--km-muted);font-style:italic}
-  .quote-toolbar{grid-column:1 / -1;display:grid;grid-template-columns:subgrid;align-items:start}
-  .quote-actions,.preview-actions{display:flex;gap:8px;flex-wrap:nowrap;align-items:center;min-width:0}
+  /* The bar above the editor holds one group now, so it only guards the column
+     width and keeps the old row gap; the group itself wraps. */
+  .quote-toolbar{min-width:0;margin-bottom:12px}
+  .quote-actions,.preview-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center;min-width:0}
+  /* The bar holds three controls now, so the group takes the width and the rate
+     slot keeps its right edge. */
+  .quote-actions{flex:1 1 auto}
+  /* The paper actions sit above the paper, in the preview column. */
+  #quotationPaperActionsHost{margin-bottom:8px}
   .lineitems{display:flex;flex-direction:column;gap:10px}
   .litem{
     display:flex;flex-direction:column;gap:8px;
@@ -1110,11 +1125,12 @@
   .qpaper .qto .lab{font-size:var(--text-xs);letter-spacing:var(--tracking-caps-3);text-transform:uppercase;color:var(--km-muted);font-weight:var(--weight-strong);margin-bottom:2px;line-height:1}
   .qpaper .qto .who{font-size:var(--text-md);font-weight:var(--weight-strong);color:var(--ink)}
   .qpaper .who .ph{color:var(--muted-foreground);font-weight:var(--weight-mid)}
-  .qpaper table.qtable{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums}
-  /* name column wraps to two lines and never pushes the amounts */
+  .qpaper table.qtable{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums;position:relative}
+  /* The name column wraps to two lines and never pushes the amounts. It reads
+     from the left, as the PNG draws it: the shared `th,td` rule right-aligns
+     every cell, and the header above it is left, so the cell must say so. */
   .qpaper table.qtable td.qname{
-    overflow-wrap:anywhere;word-break:break-word;
-    padding-right:12px;
+    overflow-wrap:anywhere;word-break:break-word;text-align:left;
   }
   .qpaper table.qtable td.qname .qname-title{
     display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
@@ -1128,13 +1144,26 @@
   .qpaper table.qtable td.qname .qprint{
     overflow-wrap:anywhere;word-break:break-word;
   }
-  .qpaper table.qtable th.r,.qpaper table.qtable td.r{padding-left:12px}
+  /* The custom print fee sits on its own print line, at the Total column's right
+     edge: the table is the containing block, so `right:0` is that column and the
+     static top keeps it parallel with the words it pays for. The span comes
+     first in the line, so a wrapped phrase keeps the fee on the first line, where
+     the PNG draws it. It inherits the print line's type, so only its placement is
+     set here. */
+  .qpaper table.qtable .qprintfee{position:absolute;right:0;white-space:nowrap}
+  /* The gutter sits on the right of each cell, not the left. A column carries the
+     image's column plus the gutter after it, so the cell's content box starts at
+     the image's left edge and ends one gutter before the next column. 3% is the
+     image's own gutter (Q_GUTTER); a fixed 12px put the ink a little right of it
+     wherever the paper was not exactly 400px. */
   .qpaper table.qtable th{
     text-align:left;font-size:var(--text-xs);letter-spacing:var(--tracking-caps-2);text-transform:uppercase;color:var(--km-muted);
-    font-weight:var(--weight-strong);padding:0 0 9px;border-bottom:1px solid var(--line);
+    font-weight:var(--weight-strong);padding:0 3% 9px 0;border-bottom:1px solid var(--line);
   }
   .qpaper table.qtable th.r,.qpaper table.qtable td.r{text-align:right}
-  .qpaper table.qtable td{padding:9px 0;border-bottom:1px solid var(--line-2);vertical-align:top}
+  .qpaper table.qtable td{padding:9px 3% 9px 0;border-bottom:1px solid var(--line-2);vertical-align:top}
+  /* The last column ends the sheet, as the image's does: no gutter after it. */
+  .qpaper table.qtable th:last-child,.qpaper table.qtable td:last-child{padding-right:0}
   /* The last row has no hairline of its own; the subtotal's rule is the close.
      It keeps the same padding as the rows above, or the last line sits against
      that rule. */
@@ -1151,10 +1180,20 @@
   .qpaper .qcharge-item{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin-top:4px}
   .qpaper .qcharge-item .lab{font-size:var(--text-sm);letter-spacing:var(--tracking-normal);text-transform:none;font-weight:var(--weight-mid);color:var(--ink-2);max-width:70%}
   .qpaper .qcharge-item .val{font-size:var(--text-lg);font-weight:var(--weight-strong);color:var(--ink);font-variant-numeric:tabular-nums}
-  .qpaper .qsum{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin-top:14px;padding-top:14px;border-top:2px solid var(--ink)}
-  .qpaper .qsum .lab{font-size:var(--text-xs);letter-spacing:var(--tracking-caps-2);text-transform:uppercase;color:var(--km-muted);font-weight:var(--weight-black)}
-  .qpaper .qsum .val{font-size:var(--text-xl);font-weight:var(--weight-black);color:var(--ink);font-variant-numeric:tabular-nums}
-  .qpaper .qsum.settled .lab,.qpaper .qsum.settled .val,
+  /* The TOTAL line: its own table with the item table's columns, so the count ends
+     under Qty and the amount on the table's right edge. */
+  .qpaper table.qtotal{width:100%;table-layout:fixed;border-collapse:collapse;margin-top:14px;border-top:2px solid var(--ink)}
+  .qpaper table.qtotal td{padding:12px 0 0;vertical-align:baseline}
+  /* The label reads from the left edge: the shared `td` rule right-aligns it. */
+  .qpaper table.qtotal .qtotal-lab{text-align:left;font-size:var(--text-xs);letter-spacing:var(--tracking-caps-2);text-transform:uppercase;color:var(--km-muted);font-weight:var(--weight-black)}
+  /* Single figures: neither wraps. The count takes the item table's gutter on its
+     right, so it ends on the Qty amounts' edge (the image draws it there), not on
+     the column's outer edge. */
+  .qpaper table.qtotal .qtotal-qty{font-size:var(--text-lg);font-weight:var(--weight-bold);color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap;padding-right:3%}
+  .qpaper table.qtotal .qtotal-val{font-size:var(--text-xl);font-weight:var(--weight-black);color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .qpaper table.qtotal.settled .qtotal-lab,
+  .qpaper table.qtotal.settled .qtotal-qty,
+  .qpaper table.qtotal.settled .qtotal-val,
   .qpaper .qpay.settled .lab,.qpaper .qpay.settled .val,
   .qpaper .qcharge-item.settled .lab,.qpaper .qcharge-item.settled .val{text-decoration:line-through;text-decoration-thickness:1.5px}
   .qpaper .qpay{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin-top:8px}
@@ -1424,7 +1463,7 @@
     border-radius:var(--radius-lg);box-shadow:var(--shadow-float);
   }
 
-  /* ---------- customers ---------- */
+  /* ---------- orders ---------- */
   /* Lifetime book + monthly DP preview share one row: two equal panels. */
   .cust-overview{
     display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:0 0 14px;
@@ -1584,6 +1623,15 @@
   table.cust .th-sort:hover .th-arrow{opacity:.85}
   table.cust .th-sort.is-on{color:var(--ink)}
   table.cust .th-sort.is-on .th-arrow{opacity:1}
+  /* The directory's name is a button, not a bordered action: the row is the
+     control, and a padded `.btn` made every row a third taller than an Orders
+     row and pushed "by name" onto a line of its own. */
+  #custDirTable .cust-name{
+    appearance:none;border:0;background:transparent;color:inherit;font:inherit;padding:0;
+    font-weight:var(--weight-medium);text-align:left;cursor:pointer;
+  }
+  #custDirTable .cust-name:hover{text-decoration:underline}
+  #custDirTable .cust-name:focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:3px}
   table.cust td{padding:11px 14px;border-bottom:1px solid var(--line-2);font-size:var(--text-sm);vertical-align:middle}
   /* The marker column is a narrow gutter at the start of the row, so a row that
      needs attention is visible while scanning down the left edge. An order with
@@ -1962,6 +2010,7 @@
   }
   .line-color-pick-txt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .line-color-pick.is-empty .line-color-pick-txt{color:var(--km-muted)}
+  .line-color-pick.is-unavailable .line-color-pick-txt{color:var(--amber)}
   .line-color-pick .caret{margin:0;transform:rotate(90deg)}
   .color-empty-sm{font-size:var(--text-xs);color:var(--km-muted);font-style:italic}
   /* ---------- colorways ---------- */
@@ -2629,8 +2678,6 @@
   }
   @media (max-width:1120px){
     .quote-layout{grid-template-columns:1fr}
-    .quote-toolbar{grid-template-columns:1fr;row-gap:8px}
-    .quote-actions,.preview-actions{flex-wrap:wrap}
     .previewwrap{position:static}
   }
   @media (max-width:640px){
@@ -2736,7 +2783,7 @@
     }
     @page{margin:14mm}
     body{background:var(--surface)}
-    header.topbar,.tabbar,#toast,.sticky-result,.back-to-top,.quote-toolbar,.previewbar,.preview-settings,.qeditor,.qlib,#store,#gate,#panel-calendar,
+    header.topbar,.tabbar,#toast,.sticky-result,.back-to-top,.quote-toolbar,.previewbar,.preview-settings,#quotationPaperActionsHost,.qeditor,.qlib,#store,#gate,#panel-calendar,
     body > .wrap > .banner,#storageBanner,.qfoot-note,.modal-overlay,.img-preview{display:none !important}
     main{padding:0 !important}
     .wrap{padding:0 !important;max-width:none !important}
@@ -2763,8 +2810,9 @@
     .qpaper .qcharge-group > .lab{font-size:11px}
     .qpaper .qcharge-item .lab{font-size:12px}
     .qpaper .qcharge-item .val{font-size:15px}
-    .qpaper .qsum .lab{font-size:11px}
-    .qpaper .qsum .val{font-size:19px}
+    .qpaper table.qtotal .qtotal-lab{font-size:11px}
+    .qpaper table.qtotal .qtotal-qty{font-size:15px}
+    .qpaper table.qtotal .qtotal-val{font-size:19px}
     .qpaper .qpay .lab{font-size:11px}
     .qpaper .qpay .val{font-size:15px}
     .qpaper .qpay.subtotal .val{font-size:16px}
@@ -3079,6 +3127,13 @@
       </div>
     </section>
 
+    <!-- ============ INVENTORY ============
+         React-only: Overview and History both portal into #inventoryReactHost
+         (components/shop/inventory-panel.tsx, inventory-history-panel.tsx). -->
+    <section class="tabpanel" id="panel-inventory" role="tabpanel" aria-labelledby="tab-inventory" tabindex="0" hidden>
+      <div id="inventoryReactHost"></div>
+    </section>
+
     <!-- ============ PRODUCTS ============ -->
     <section class="tabpanel" id="panel-products" role="tabpanel" aria-labelledby="tab-products" tabindex="0">
       <div id="productsVanillaSurface">
@@ -3124,7 +3179,10 @@
     <!-- ============ QUOTATION ============ -->
     <section class="tabpanel" id="panel-quotation" role="tabpanel" aria-labelledby="tab-quotation" tabindex="0" hidden>
       <div class="quote-layout">
-        <!-- Toolbar is a direct child so subgrid can place preview-actions above #qPreview. -->
+        <div class="quote-editor-col">
+        <!-- The editor bar: New quote, Save and Rate slot. It sits inside the
+             editor column, so the grid keeps its two columns: editor and paper.
+             The paper actions sit with the paper, in #quotationPaperActionsHost. -->
         <div class="quote-toolbar" id="quotationToolbarHost">
           <div class="quote-actions" data-quotation-vanilla-toolbar>
             <button class="btn ghost" id="btnNewQuote" type="button">New quote</button>
@@ -3134,14 +3192,7 @@
               <select id="qRateSet" aria-label="Which rate slot this order costs at"></select>
             </div>
           </div>
-          <div class="preview-actions" data-quotation-vanilla-toolbar>
-            <button class="btn" id="btnPreviewImage" type="button">Preview image</button>
-            <button class="btn primary" id="btnCopyImage" type="button">Copy image</button>
-            <button class="btn" id="btnDownloadPng" type="button">Download PNG</button>
-            <button class="btn" id="btnPrintPdf" type="button">Save as PDF</button>
-          </div>
         </div>
-        <div class="quote-editor-col">
         <div id="quotationReactHost"></div>
         <div id="quotationVanillaSurface">
         <div class="qeditor stack">
@@ -3417,6 +3468,19 @@
         </div><!-- /.quote-editor-col -->
 
         <div class="previewwrap">
+          <!-- The paper actions sit beside the paper they hand out, not in the
+               editor bar: they do not edit the quote. This host is the first
+               thing in the paper column, so the paper starts level with the
+               editor bar — one header row, quote controls left, paper right. -->
+          <div id="quotationPaperActionsHost">
+            <div class="preview-actions" data-quotation-vanilla-toolbar>
+              <button class="btn" id="btnPreviewImage" type="button">Preview image</button>
+              <!-- Copy and Download carry Save's fill, because Yes freezes the
+                   paper. Preview image stays quiet: it sends nothing. -->
+              <button class="btn blue" id="btnCopyImage" type="button">Copy image</button>
+              <button class="btn blue" id="btnDownloadPng" type="button">Download PNG</button>
+            </div>
+          </div>
           <div class="qpaper" id="qPreview" aria-live="polite"></div>
           <div id="quotationPreviewSettingsHost">
           <div class="preview-settings">
@@ -3461,8 +3525,8 @@
     </section>
 
     <!-- ============ CUSTOMERS ============ -->
-    <section class="tabpanel" id="panel-customers" role="tabpanel" aria-labelledby="tab-customers" tabindex="0" hidden>
-      <div id="customersVanillaSurface">
+    <section class="tabpanel" id="panel-orders" role="tabpanel" aria-labelledby="tab-orders" tabindex="0" hidden>
+      <div id="ordersVanillaSurface">
       <div class="cust-overview">
         <div class="cust-summary">
           <div class="cust-stat has-action">
@@ -3546,7 +3610,7 @@
 
       <div class="products-head">
         <div>
-          <h2>Customer orders</h2>
+          <h2>Orders</h2>
           <p>Saved quotations, earliest quote date first. Load one to reopen it in the Quotation tab.</p>
         </div>
         <div class="toolbar">
@@ -3563,7 +3627,7 @@
             <button class="btn small seg-btn" type="button" data-cust-completed="on" aria-pressed="false">Show completed</button>
             <button class="btn small seg-btn is-on" type="button" data-cust-completed="off" aria-pressed="true">Hide completed</button>
           </div>
-          <input type="search" id="custSearch" placeholder="Search buyer, number, or contact" aria-label="Search customer orders" />
+          <input type="search" id="custSearch" placeholder="Search buyer, number, or contact" aria-label="Search orders" />
           <button class="btn" id="custRefresh" type="button" aria-live="polite">Refresh</button>
         </div>
       </div>
@@ -3592,7 +3656,7 @@
           </table>
         </div>
         <div class="cust-empty" id="custEmpty" hidden>
-          <div class="big">No customer orders yet</div>
+          <div class="big">No orders yet</div>
           <div class="sub2">Save a quote from the Quotation tab and it will appear here.</div>
         </div>
         <!-- What the filter is holding back, as a footer of the list itself.
@@ -3604,6 +3668,45 @@
           <span class="sync-note" id="custCompletedNote" aria-live="polite"></span>
         </div>
       </div>
+      </div>
+    </section>
+
+    <!-- ============ CUSTOMERS ============ -->
+    <section class="tabpanel" id="panel-customers" role="tabpanel" aria-labelledby="tab-customers" tabindex="0" hidden>
+      <div id="customersVanillaSurface">
+      <div class="products-head">
+        <div>
+          <h2>All Customers</h2>
+          <p>One row per buyer: filed under the customer the shop picked on a quote, else the saved name. Open a row to see that buyer's quotes. A customer is recorded by its quotes, so Add Customer starts a quote.</p>
+        </div>
+        <div class="toolbar">
+          <input type="search" id="custDirSearch" placeholder="Search name, contact, or social" aria-label="Search customers" />
+        </div>
+      </div>
+      <div class="cust-wrap">
+        <div class="cust-scroll">
+          <table id="custDirTable" class="cust">
+            <thead>
+              <tr>
+                <th><button class="th-sort" type="button" data-cust-dir-sort="name" aria-label="Sort by customer name"><span>Customer</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
+                <th>Quotes</th>
+                <th class="num">Value</th>
+                <th class="num"><button class="th-sort" type="button" data-cust-dir-sort="balance" aria-label="Sort by balance"><span>Balance</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
+                <th>Last quote</th>
+                <th><button class="th-sort" type="button" data-cust-dir-sort="activity" aria-label="Sort by last activity"><span>Last activity</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
+                <th>Contact</th>
+                <th>Address</th>
+              </tr>
+            </thead>
+            <tbody id="custDirBody"></tbody>
+          </table>
+        </div>
+        <div class="cust-empty" id="custDirEmpty" hidden>
+          <div class="big">No customers yet</div>
+          <div class="sub2">Save a quote with a buyer name and it will appear here.</div>
+        </div>
+      </div>
+      <p class="note">Test quotes are left out.</p>
       </div>
     </section>
 
@@ -3637,9 +3740,9 @@
             <button class="btn small seg-btn" type="button" data-prod-group="material" aria-pressed="false">By Product</button>
           </div>
           <div class="seg" id="prodFilter" role="group" aria-label="Which orders to show">
-            <button class="btn small seg-btn is-on" type="button" data-prod-view="waiting" aria-pressed="true">Waiting</button>
+            <button class="btn small seg-btn" type="button" data-prod-view="waiting" aria-pressed="false">Waiting</button>
             <button class="btn small seg-btn" type="button" data-prod-view="scheduled" aria-pressed="false">Scheduled</button>
-            <button class="btn small seg-btn" type="button" data-prod-view="all" aria-pressed="false">All</button>
+            <button class="btn small seg-btn is-on" type="button" data-prod-view="all" aria-pressed="true">All</button>
           </div>
           <div class="seg" id="prodCompleted" role="radiogroup" aria-label="Completed orders">
             <button class="btn small seg-btn is-on" type="button" role="radio" data-prod-completed="on" aria-checked="true">Show completed</button>
@@ -3858,6 +3961,10 @@
   /* %%MODULE_IMPORTS%% */
 
   var THEME_KEY = "kmlabs-theme";
+  /* The local date the Low-stock dialog was last muted. Any other value (including a
+     stale one) simply stops muting; it is device-local because a shared tablet must
+     not silence the next person's warning. */
+  var LOW_STOCK_MUTED_KEY = "kmlabs-low-stock-muted";
   function themePreference() {
     try {
       var stored = localStorage.getItem(THEME_KEY);
@@ -3927,8 +4034,10 @@
   var TABS = [
     { id: "products",   label: "Products",   panel: "panel-products" },
     { id: "materials",  label: "Materials",  panel: "panel-materials" },
+    { id: "inventory",  label: "Inventory",  panel: "panel-inventory" },
     { id: "calculator", label: "Calculator", panel: "panel-calculator" },
     { id: "quotation",  label: "Quotation",  panel: "panel-quotation" },
+    { id: "orders",     label: "Orders",     panel: "panel-orders" },
     { id: "customers",  label: "Customers",  panel: "panel-customers" },
     { id: "production", label: "Production", panel: "panel-production" },
     { id: "calendar",   label: "Calendar",   panel: "panel-calendar" }
@@ -3942,46 +4051,6 @@
     for (var i = 0; i < TABS.length; i++) if (TABS[i].id === id) return true;
     return false;
   }
-
-  /* ---------------- formatting ---------------- */
-  function moneyOrDash(n) { return isFinite(Number(n)) ? money(n) : "—"; }
-
-  /* Display rounding: the shown breakdown must add up to the shown total.
-     Each line is rounded to cents, then the total is presented as the sum of
-     those rounded lines, so a reader adding the column gets the printed total.
-     The unrounded figures still drive all pricing — this only affects display. */
-  function cents(n) { return Math.round((Number(n) || 0) * 100) / 100; }
-  function displayedLines(values) {
-    var out = values.map(cents);
-    var sum = cents(out.reduce(function (a, v) { return a + v; }, 0));
-    return { lines: out, sum: sum };
-  }
-  function pctOrDash(n) { return isFinite(Number(n)) ? pct(n) : "—"; }
-  function gramsLoose(n) {
-    var r = roundTo(n, 2);
-    var d = Math.abs(r - Math.round(r)) < 1e-9 ? 0 : 2;
-    return nf(r, d) + " g";
-  }
-  /* Quote lines keep a short duration against its unit: 21g, 88min.
-     Hour and day forms keep their spaces. */
-  function quoteGrams(n) { return gramsLoose(n).replace(/ g$/, "g"); }
-  function quoteMinutes(n) {
-    var text = minutes(n);
-    if (text.indexOf(" h") >= 0 || text.indexOf(" d") >= 0) return text;
-    return text.replace(/ min$/, "min");
-  }
-  function tightUnits(text) {
-    return String(text || "").replace(/(\d[\d,]*(?:\.\d+)?)\s+(g|min)\b/gi, function (full, num, unit, offset, str) {
-      if (String(unit).toLowerCase() === "min" && /\b[hd]\s+$/i.test(str.slice(0, offset))) return full;
-      return num + unit;
-    });
-  }
-  /* Hours, with one decimal only when the value is not whole. */
-  function hoursShort(mins) {
-    var h = (Number(mins) || 0) / 60;
-    return nf(h, Math.abs(h - Math.round(h)) < 1e-9 ? 0 : 1);
-  }
-  function nnum(n, d) { return nf(n, d === undefined ? 2 : d); }
 
   /* ---------------- shared pricing ---------------- */
 
@@ -4025,6 +4094,16 @@
       /* Shop-wide preset printed texts. Empty until the shop adds one; the
          quotation's dropdown then offers only Custom text. */
       texts: [],
+      /* The shop's categories, the only place a product's filing name comes
+         from. Empty until one is added; every product then reads as unfiled. */
+      categories: [],
+      /* A renamed customer's name, keyed by its id. Empty until one is renamed;
+         until then every name comes from the newest quote of that customer. */
+      customerNames: {},
+      /* A buyer filed under a customer; empty until the shop files one. */
+      customerAliases: {},
+      /* Weight on hand: empty until the shop receives its first spool. */
+      inventory: normalizeInventory(null),
       inputs: Object.assign({}, DEFAULTS, {
         filaments: filamentsFromInputs(DEFAULTS),
         printers: printersFromInputs(DEFAULTS)
@@ -4161,6 +4240,9 @@
     return {
       id: typeof p.id === "string" && p.id ? p.id : uid("p"),
       name: typeof p.name === "string" && p.name.trim() ? p.name : "Untitled product",
+      /* The filing id, not a cost, and only a minted one: a save from a page that
+         never saw categories keeps a product unfiled instead of inventing a chip. */
+      categoryId: isCategoryId(p.categoryId) ? String(p.categoryId).trim() : "",
       laborCost: labor.cost,
       laborBasis: labor.basis,
       batchQuantity: batchPlan(p).planned,
@@ -4197,9 +4279,6 @@
 
   /* ---------------- quotation model ---------------- */
 
-  /* A social is a platform plus the handle on it. Facebook is the default so a
-     row saved before platforms existed keeps the link it always had. */
-  var SOCIAL_PLATFORMS = ["Facebook", "Instagram", "Threads", "Personal"];
   /* How the buyer gets the order. Alphabetical, and blank stays possible so a
      quote taken before this existed reads as "not chosen" rather than
      claiming Courier. */
@@ -4210,31 +4289,10 @@
   /* A real quote code is KM plus five digits. A test quote is KT plus five
      digits, so a practice order never takes a real number. The next code in
      either series is the lowest number not already saved there. */
-  function quoteNumberValue(s) {
-    return quoteNumberOf({ number: s });
-  }
-  function formatQuoteNumber(n) {
-    return "KM" + String(Math.max(1, Math.round(num(n, 1)))).padStart(5, "0");
-  }
-  /* Migrates an older real form (Q-0001, 0001, 4) to KM plus five digits, and
-     leaves a test code on the KT series. */
-  function migrateQuoteNumber(s) {
-    if (isTestQuoteCode(s)) return formatTestQuoteCode(testQuoteNumberOf(s));
-    var v = quoteNumberValue(s);
-    return formatQuoteNumber(v > 0 ? v : 1);
-  }
-  /* The next free number in one series. `exceptId` is the quote being moved,
-     so its old number is not counted. */
+  /* The next free number in one series. The scan itself lives in shop-model;
+     this wrapper is the only place that reads the saved quotes. */
   function nextSeriesNumber(test, exceptId) {
-    var values = [];
-    (state.quotes || []).forEach(function (q) {
-      if (!q || q.id === exceptId) return;
-      if ((q.isTest === true) !== !!test) return;
-      var n = test ? testQuoteNumberOf(q.number) : quoteNumberValue(q.number);
-      if (n > 0) values.push(n);
-    });
-    var n = lowestFreeQuoteNumber(values);
-    return test ? formatTestQuoteCode(n) : formatQuoteNumber(n);
+    return nextSeriesNumberFor(state.quotes, test, exceptId);
   }
   function nextQuoteNumber() {
     return nextSeriesNumber(false);
@@ -4402,7 +4460,15 @@
       var text = String(row.text == null ? "" : row.text).replace(/\r\n/g, "\n").trim();
       if (!text) return;
       var part = typeof row.part === "string" ? row.part.trim() : "";
-      out.push({ part: part, text: text });
+      /* Mirror of lib/quote-print.mjs: the fee rides on the row, so a normalize
+         (sync adopt, load, save snapshot) must keep it. Dropping it here hid the
+         fee on the paper the moment the write was acked. */
+      var next = { part: part, text: text };
+      if (row.customFee != null && String(row.customFee).trim() !== "") {
+        var fee = Number(row.customFee);
+        if (isFinite(fee) && fee >= 0) next.customFee = Math.round(fee * 100) / 100;
+      }
+      out.push(next);
     });
     return out;
   }
@@ -4477,6 +4543,11 @@
       date: /^\d{4}-\d{2}-\d{2}$/.test(String(q.date || "")) ? q.date : todayISO(),
       deliveryDate: /^\d{4}-\d{2}-\d{2}$/.test(String(q.deliveryDate || "")) ? q.deliveryDate : "",
       buyer: typeof q.buyer === "string" ? q.buyer : "",
+      /* Chosen in the Buyer card, never derived from the name or the phone.
+         This whitelist entry has to exist before anything writes the field:
+         the list below is the whole stored shape, so an unnamed key is dropped
+         on the next open-and-save. "" is every quote saved without a pick. */
+      customerId: typeof q.customerId === "string" ? q.customerId.trim() : "",
       contact: typeof q.contact === "string" ? q.contact : "",
       address: typeof q.address === "string" ? q.address : "",
       socials: socials,
@@ -4521,6 +4592,10 @@
          one part of one colour with one text. By Color, By Customer, By Product,
          and the calendar all read and write this list. Absent means none done. */
       completedPrints: normalizeCompletedPrints(q.completedPrints),
+      /* When each ticked print was ticked, keyed by a `completedPrints` entry. The
+         stock writer stamps it and deletes it on untick; the ledger audit is the only
+         reader, and a key the record does not tick keeps no stamp. */
+      printsAt: normalizePrintStamps(q.printsAt, q.completedPrints),
       /* marks a draft that has not been recorded yet, so its number is derived
          at display time rather than fixed at creation */
       isDraft: q.isDraft === true,
@@ -4576,6 +4651,7 @@
       number: formatQuoteNumber(1),
       date: todayISO(),
       buyer: "",
+      customerId: "",
       notes: "",
       lines: [],
       payments: [],
@@ -4585,11 +4661,11 @@
       isDraft: true
     });
   }
-  /* The number to display for a quote: its own once recorded, else the next. */
+  /* The number to display for a quote: its own once recorded, else the next.
+     Shared with the peel via quoteDisplayNumberFor so Quote no. and the paper
+     never disagree. */
   function quoteDisplayNumber(q) {
-    if (!q) return nextQuoteNumber();
-    if (q.isDraft || !findRecord(q.id)) return nextSeriesNumber(q.isTest === true);
-    return migrateQuoteNumber(q.number);
+    return quoteDisplayNumberFor(q, state.quotes);
   }
   /* The live quote being edited; created on demand so old saves upgrade cleanly. */
   function ensureCurrentQuote() {
@@ -4650,74 +4726,7 @@
     if (!q) return false;
     return !!(String(q.contact || "").trim() || String(q.address || "").trim() || quoteSocialFilled(q));
   }
-  /* One row per social. An older quote stored a single socialHandle, which becomes
-     the first row, and an even older row stored only a handle string with no
-     platform, which is the Facebook handle it was saved as. */
-  function quoteSocialList(q) {
-    var list = [];
-    var push = function (item) {
-      if (typeof item === "string") {
-        list.push({ platform: SOCIAL_PLATFORMS[0], handle: item });
-      } else if (item && typeof item === "object") {
-        var platform = SOCIAL_PLATFORMS.indexOf(item.platform) >= 0 ? item.platform : SOCIAL_PLATFORMS[0];
-        list.push({ platform: platform, handle: typeof item.handle === "string" ? item.handle : "" });
-      }
-    };
-    if (q && Array.isArray(q.socials)) {
-      q.socials.forEach(push);
-    } else if (q && typeof q.socialHandle === "string" && q.socialHandle) {
-      list.push({ platform: SOCIAL_PLATFORMS[0], handle: q.socialHandle });
-    }
-    if (!list.length) list.push({ platform: SOCIAL_PLATFORMS[0], handle: "" });
-    return list;
-  }
-  function quoteSocialFilled(q) {
-    var list = quoteSocialList(q);
-    for (var i = 0; i < list.length; i++) if (String(list[i].handle).trim()) return true;
-    return false;
-  }
-  /* Small monochrome marks for the customers table. Text would not fit in the
-     column, so each platform is an icon sized to the cell. */
-  function socialPlatformIconSvg(platform) {
-    var common = " viewBox=\"0 0 24 24\" aria-hidden=\"true\"";
-    if (platform === "Instagram") {
-      return "<svg" + common + " fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\""
-        + " stroke-linecap=\"round\" stroke-linejoin=\"round\">"
-        + "<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"5\"/>"
-        + "<circle cx=\"12\" cy=\"12\" r=\"4\"/>"
-        + "<circle cx=\"17.5\" cy=\"6.5\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/></svg>";
-    }
-    if (platform === "Threads") {
-      return "<svg" + common + " fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\""
-        + " stroke-linecap=\"round\" stroke-linejoin=\"round\">"
-        + "<path d=\"M15.7 7.4A5.2 5.2 0 0 0 12 6.2c-3.2 0-5.8 2.4-5.8 5.8S8.8 17.8 12 17.8c2.7 0 4.6-1.5 4.6-3.8 0-2.1-1.5-3.3-3.5-3.3-1.3 0-2.3.6-2.7 1.5\"/>"
-        + "<path d=\"M9.8 11.8c.5 2.8 2.3 4.3 4.7 4.3\"/></svg>";
-    }
-    if (platform === "Personal") {
-      return "<svg" + common + " fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\""
-        + " stroke-linecap=\"round\" stroke-linejoin=\"round\">"
-        + "<circle cx=\"12\" cy=\"8\" r=\"3.5\"/>"
-        + "<path d=\"M5 19.5c1.6-3.2 4-4.8 7-4.8s5.4 1.6 7 4.8\"/></svg>";
-    }
-    /* Facebook is the default mark for any other / legacy platform name. */
-    return "<svg" + common + " fill=\"currentColor\">"
-      + "<path d=\"M14.5 22v-8.2h2.8l.4-3.3h-3.2V8.4c0-.9.3-1.6 1.6-1.6H18V3.1C17.4 3 16.3 2.9 15 2.9c-2.8 0-4.7 1.7-4.7 4.9v2.7H7.5v3.3h2.8V22h4.2z\"/></svg>";
-  }
-  function customerSocialCell(q) {
-    var seen = {};
-    var icons = [];
-    quoteSocialList(q).forEach(function (s) {
-      var handle = String(s.handle || "").trim();
-      if (!handle) return;
-      var platform = SOCIAL_PLATFORMS.indexOf(s.platform) >= 0 ? s.platform : SOCIAL_PLATFORMS[0];
-      if (seen[platform]) return;
-      seen[platform] = true;
-      icons.push("<span class=\"social-icon\" title=\"" + esc(platform + ": " + handle) + "\""
-        + " aria-label=\"" + esc(platform) + "\">" + socialPlatformIconSvg(platform) + "</span>");
-    });
-    if (!icons.length) return "<span class=\"social-empty\">-</span>";
-    return "<span class=\"social-icons\">" + icons.join("") + "</span>";
-  }
+
   /* ---------------- customer orders ---------------- */
 
   /* A record is just a saved quote with a savedAt stamp; state.quotes holds them
@@ -4781,6 +4790,58 @@
     var existing = findRecord(q && q.id);
     if (!existing || !isCompleted(existing)) return false;
     toast("Completed order " + migrateQuoteNumber(existing.number) + " cannot be changed");
+    return true;
+  }
+  /* Same dialog for status → Pending and for a click on a frozen field. The
+     shop should not have to dig into Fulfillment just to unlock the paper. */
+  function confirmReopenSentQuote(onConfirm) {
+    if (modalState.open) return;
+    openConfirm({
+      trigger: null,
+      title: "Edit a sent quote?",
+      body: "Your customer may still have the version you sent. Reopen to change lines, prices, or buyer details.",
+      confirmLabel: "Reopen and edit",
+      quietConfirm: true,
+      warnText: "Any copy they already have will not match.",
+      onConfirm: onConfirm
+    });
+  }
+  /* Pending has to reach the stored record as well as the draft: the peel locks
+     from the draft and sentQuoteBlocksEdit reads the record, so a draft-only write
+     left every edit refused until Update quote. (The send confirm files the whole
+     draft through saveQuote instead.) */
+  function reopenSentQuoteToPending() {
+    var q = ensureCurrentQuote();
+    var rec = findRecord(q.id);
+    setQuoteTrackStatus(q, "order", "Pending", todayISO());
+    if (rec) setQuoteTrackStatus(rec, "order", "Pending", todayISO());
+    if (quotationReactPeelActive()) paintQuoteEditorFields(q);
+    commit();
+    buildQuotationShopView();
+    renderQuotePreview();
+    renderOrders();
+  }
+  function offerReopenSentQuote() {
+    var q = ensureCurrentQuote();
+    var existing = findRecord(q && q.id);
+    /* A never-saved draft has no record, so its own freeze still has to offer
+       the way back. */
+    if (!quoteSentFrozen(q) && (!existing || !quoteSentFrozen(existing))) return false;
+    confirmReopenSentQuote(reopenSentQuoteToPending);
+    return true;
+  }
+  /* §6: buyer-facing content is frozen while the paper is out. Read from the
+     stored record, like the completed lock, so a stale draft cannot rewrite what
+     the buyer already holds. Payments, production, delivery, packing / rush /
+     shipping and special requests stay open — the paper's promise is frozen, the
+     fulfillment is not. */
+  function sentQuoteBlocksEdit() {
+    var q = ensureCurrentQuote();
+    var existing = findRecord(q && q.id);
+    if (!existing || !quoteSentFrozen(existing)) return false;
+    confirmReopenSentQuote(reopenSentQuoteToPending);
+    if (quotationReactPeelActive()) buildQuotationShopView();
+    else { renderQuoteLines(); renderQuotePreview(); }
     return true;
   }
   function completedRecords() {
@@ -4981,11 +5042,36 @@
        dropped rather than trusted. An absent key is a normal upgrade from a
        record that predates the feature, and becomes an empty library. */
     var texts = normalizeTextPresets(raw.texts);
+    /* The shop's categories, named here or the first save's reply drops them: a
+       state this function rebuilds is what every later write sends back. One
+       label is one category: two rows differing only in case keep the first
+       row's spelling, and a product filed under the dropped row's id reads as
+       unfiled, like any id the list no longer holds. */
+    var categories = normalizeCategories(raw.categories);
+    /* A renamed customer's name, named here for the same reason: the state this
+       rebuilds is what the save's reply is adopted through. Only minted ids and
+       non-blank names survive, so the map cannot invent a customer. */
+    var customerNames = normalizeCustomerNames(raw.customerNames);
+    /* A filed buyer's join, named here for the same reason: a state this
+       rebuilds is what every later write sends back. */
+    var customerAliases = normalizeCustomerAliases(raw.customerAliases);
+    /* Weight on hand, named here for the same reason: a state this function
+       rebuilds is what every later write sends back, and the save's reply is
+       adopted through it. A record that predates Inventory becomes an empty
+       ledger at the default threshold. */
+    var inventory = normalizeInventory(raw.inventory);
+    /* Advertising weeks, named here for the same reason: this rebuilt state is
+       what every later write sends back, and a key missing from it would be
+       dropped on the first save after the shop entered a week. A record that
+       predates Ads becomes an empty ledger. */
+    var adWeeks = normalizeAdWeeks(raw.adWeeks);
 
     return {
       state: {
         version: shopVersion, tab: tab, inputs: inputs, products: products,
-        quotes: quotes, current: current, rateSets: rateSets, texts: texts
+        quotes: quotes, current: current, rateSets: rateSets, texts: texts,
+        categories: categories, customerNames: customerNames,
+        customerAliases: customerAliases, inventory: inventory, adWeeks: adWeeks
       },
       replaced: replaced
     };
@@ -5089,7 +5175,7 @@
     applyTab: function () { return applyTab(); },
     writeSectionPath: function (tab, mode) { return writeSectionPath(tab, mode); },
     renderQuote: function () { return renderQuote(); },
-    renderCustomers: function () { return renderCustomers(); },
+    renderOrders: function () { return renderOrders(); },
     render: function () { return render(); },
     toast: function (msg) { return toast(msg); },
     gateError: function (msg) { return gateError(msg); },
@@ -5473,7 +5559,7 @@
     state.rateDraft = null;
     commit();
     renderQuoteLines();
-    renderCustomers();
+    renderOrders();
     syncRateBar();
     syncRateSetPicker();
     return { captured: captured, recosted: followed.recosted, set: written.set };
@@ -5698,7 +5784,7 @@
      The tooltip carries what a one-line header cannot: when the slot was saved and
      how many orders cost at it, which is the number that tells you whether an
      Update has consequences. */
-  /* ---------------- customers refresh ---------------- */
+  /* ---------------- orders refresh ---------------- */
 
   /* While the page is visible, ask for the revision stamp every 3s. The full
      shop record, including the material library, is pulled only when another
@@ -5765,7 +5851,7 @@
         /* something changed: only now pull the full dataset */
         refreshPulls++;
         await syncPull();
-        renderCustomers();
+        renderOrders();
         return true;
       }
       return false;
@@ -5858,7 +5944,7 @@
       if (!changed && !localWriteBusy()) {
         refreshPulls++;
         did = await syncPull();
-        renderCustomers();
+        renderOrders();
       }
       if (did) setUpdatedLabel("done");
       return !!did;
@@ -5904,7 +5990,7 @@
   /* Which sections sit in the rail itself and which fold behind More. Order is
      the work order of a day: quote, look up a buyer, run the line. The rest are
      referenced, not lived in. */
-  var PRIMARY_TABS = ["quotation", "customers", "production", "calendar"];
+  var PRIMARY_TABS = ["quotation", "orders", "production", "calendar"];
 
   /* Only a narrow viewport folds. Above it every section is in the bar and More
      takes no room, so a desktop session reads exactly as it did before. */
@@ -5991,7 +6077,7 @@
      words for the button's accessible name and its tooltip. One table so the
      rail button, the More button and the menu row cannot drift apart. */
   function tabNoticeCount(id) {
-    if (id === "customers") return flaggedCustomerCount();
+    if (id === "orders") return flaggedCustomerCount();
     if (id === "products") return zeroLaborProductCount();
     return 0;
   }
@@ -6164,11 +6250,11 @@
     return n;
   }
 
-  /* The Customers tab carries the same signal as the row marks. Rebuilding the
-     bar wipes the chip, and so does a list render, so both call this. On a narrow
-     screen Customers is folded into More, so the same count has to reach that
-     button and its menu row — otherwise the warning disappears exactly where the
-     tab is hardest to find.
+  /* The Orders tab carries the same signal as the row marks. Rebuilding the bar
+     wipes the chip, and so does a list render, so both call this. On a narrow
+     screen Orders is folded into More, so the same count has to reach that button
+     and its menu row — otherwise the warning disappears exactly where the tab is
+     hardest to find.
 
      Products carries a chip for the same kind of reason: a product with no labor
      cost prices as if the work were free, and that is invisible until someone
@@ -6197,7 +6283,7 @@
   }
   function syncCustomerTabNotice() {
     syncTabMoreNotices();
-    syncTabNotice("customers");
+    syncTabNotice("orders");
     syncTabNotice("products");
   }
 
@@ -6214,7 +6300,10 @@
     if (id === "calculator" && !canAccessCalculatorKind(shopAccessRole, kind)) {
       kind = DEFAULT_CALCULATOR_KIND;
     }
-    var path = id === "calculator" ? pathForCalculator(kind) : pathForSection(id);
+    var path = id === "calculator" ? pathForCalculator(kind)
+      : id === "inventory" ? pathForInventory(inventoryViewMode)
+      : id === "customers" ? pathForCustomers(customerViewMode)
+      : pathForSection(id);
     if (!path) return;
     var cur = location.pathname;
     if (cur.length > 1 && cur.endsWith("/")) cur = cur.slice(0, -1);
@@ -6277,6 +6366,11 @@
     /* Keep asking the shared database for a newer shop record on every tab. */
     if (typeof refreshSync === "function") refreshSync();
     if (typeof presenceStart === "function" && state.current) presenceStart();
+    /* The snapshot is rebuilt on entry (Production ticks change the ledger while
+       this section is not on screen) and from render() while it is. */
+    if (active === "inventory") buildInventoryShopView();
+    /* The directory reads the same book; wire its surface once and repaint. */
+    if (active === "customers") { wireCustomers(); renderCustomers(); }
     notifyShopSection();
   }
 
@@ -6379,6 +6473,8 @@
         return;
       }
       if (id === "calculator") adoptCalculatorKindFromPath();
+      if (id === "inventory") adoptInventoryViewFromPath();
+      if (id === "customers") adoptCustomerViewFromPath();
       if (id === state.tab) return;
       var adopted = false;
       var go = function () {
@@ -6474,13 +6570,113 @@
     if (RATE_TABS.indexOf(state.tab) >= 0) guardRateDraft(trigger || null, adopt);
     else adopt();
   }
-  var shopViews = { customers: null, materials: null, production: null, products: null, calculator: null, calendar: null, quotation: null };
-  var shopViewListeners = { customers: [], materials: [], production: [], products: [], calculator: [], calendar: [], quotation: [] };
+
+  /* Inventory is nested like the Calculator: which view is client path state
+     (`/inventory` Overview, `/inventory/history` History), never stored. Both roles
+     see both, so there is no access check. */
+  var inventoryViewMode = DEFAULT_INVENTORY_VIEW;
+  var inventoryViewListeners = [];
+
+  function notifyInventoryView() {
+    for (var k = 0; k < inventoryViewListeners.length; k++) {
+      try { inventoryViewListeners[k](inventoryViewMode); } catch (e) { /* listener faults stay isolated */ }
+    }
+  }
+
+  /* URL → view. A path that is not an inventory path leaves the view alone. */
+  function adoptInventoryViewFromPath(silent) {
+    var view = inventoryViewFromPathname(location.pathname);
+    if (!view || view === inventoryViewMode) return;
+    inventoryViewMode = view;
+    notifyInventoryView();
+    if (!silent) applyTab();
+  }
+
+  function requestInventoryView(view, trigger) {
+    if (!isInventoryView(view)) return;
+    if (state.tab === "inventory" && inventoryViewMode === view) return;
+    var adopt = function () {
+      if (inventoryViewMode !== view) {
+        inventoryViewMode = view;
+        notifyInventoryView();
+      }
+      if (state.tab !== "inventory") setTab("inventory", { focus: false });
+      else {
+        applyTab();
+        writeSectionPath("inventory", "push");
+      }
+    };
+    if (RATE_TABS.indexOf(state.tab) >= 0) guardRateDraft(trigger || null, adopt);
+    else adopt();
+  }
+  /* Customers is nested like Inventory: which view is client path state
+     (`/customers` All Customers, `/customers/new` Add Customer), never stored.
+     Both roles see both, so there is no access check. */
+  var customerViewMode = DEFAULT_CUSTOMER_VIEW;
+  var customerViewListeners = [];
+
+  function notifyCustomerView() {
+    for (var cd = 0; cd < customerViewListeners.length; cd++) {
+      try { customerViewListeners[cd](customerViewMode); } catch (e) { /* listener faults stay isolated */ }
+    }
+  }
+
+  /* URL → view. A path that is not a customers path leaves the view alone. */
+  function adoptCustomerViewFromPath(silent) {
+    var view = customersViewFromPathname(location.pathname);
+    if (!view || view === customerViewMode) return;
+    customerViewMode = view;
+    notifyCustomerView();
+    if (!silent) applyTab();
+  }
+
+  function requestCustomerView(view, trigger) {
+    if (!isCustomerView(view)) return;
+    if (state.tab === "customers" && customerViewMode === view) return;
+    var adopt = function () {
+      if (customerViewMode !== view) {
+        customerViewMode = view;
+        notifyCustomerView();
+      }
+      if (state.tab !== "customers") setTab("customers", { focus: false });
+      else {
+        applyTab();
+        writeSectionPath("customers", "push");
+      }
+    };
+    if (RATE_TABS.indexOf(state.tab) >= 0) guardRateDraft(trigger || null, adopt);
+    else adopt();
+  }
+
+  var shopViews = { orders: null, customers: null, materials: null, inventory: null, production: null, products: null, calculator: null, calendar: null, quotation: null };
+  var shopViewListeners = { orders: [], customers: [], materials: [], inventory: [], production: [], products: [], calculator: [], calendar: [], quotation: [] };
   /* Quotation folds are device-local (React peel). Vanilla keeps its own on the
      card elements. Client / special / fee auto-open once per loaded quote, the
      way syncClientPanel / syncSpecialPanel / syncFeePanel do. */
-  var quotationFolds = { quote: true, buyer: true, client: false, special: false, fee: false };
-  var quotationFoldFor = { client: "", special: "", fee: "" };
+  var quotationFolds = {
+    quote: true,
+    buyer: true,
+    client: false,
+    special: false,
+    fee: false,
+    fulfillment: false,
+  };
+  var quotationFoldFor = { client: "", special: "", fee: "", fulfillment: "" };
+  /* The quote a person last opened or shut by hand. A by-hand choice outranks
+     the rule below for that quote, so a card shut before a save stays shut. */
+  var quotationFoldChosen = { fulfillment: "" };
+  /* New/Pending drafts keep fulfillment folded so Line items sit on the first
+     screen. A saved quote, or any non-Pending milestone, opens it. */
+  function quoteFulfillmentDefaultOpen(q) {
+    if (!q) return false;
+    if (findRecord(q.id)) return true;
+    if (String(q.orderStatus || "") !== "Pending") return true;
+    if (effectivePayStatus(q) !== "Pending") return true;
+    if (String(q.deliveryStatus || "") !== "Pending") return true;
+    if (productionStatusOf(q) !== "Pending") return true;
+    if (Array.isArray(q.payments) && q.payments.length) return true;
+    return false;
+  }
   /* A payment amount/date, or the product box, is mid-edit in React: an external
      repaint (sync pull) must not rebuild under the caret. */
   var quotationPaymentFocus = false;
@@ -6516,8 +6712,8 @@
       try { list[i](snap); } catch (e) { /* listener faults stay isolated */ }
     }
   }
-  function customersReactPeelActive() {
-    return document.documentElement.dataset.customersReact === "1";
+  function ordersReactPeelActive() {
+    return document.documentElement.dataset.ordersReact === "1";
   }
   function materialsReactPeelActive() {
     return document.documentElement.dataset.materialsReact === "1";
@@ -6568,15 +6764,27 @@
       quotationFoldFor.fee = q.id;
       quotationFolds.fee = quoteFeesTotal(q) > 0;
     }
+    /* The key carries the saved state, because a first save keeps the quote id
+       but turns the draft into a stored quote: without it the rule never runs
+       again and the card stays shut on a quote that was created new. */
+    var fulfillmentKey = q.id + (findRecord(q.id) ? ":saved" : ":draft");
+    if (quotationFoldFor.fulfillment !== fulfillmentKey) {
+      quotationFoldFor.fulfillment = fulfillmentKey;
+      if (quotationFoldChosen.fulfillment !== q.id) {
+        quotationFolds.fulfillment = quoteFulfillmentDefaultOpen(q);
+      }
+    }
     var saved = findRecord(q.id);
     var snap = quotationView(state, {
       saveLabel: quotationSaveLabel(),
+      findProduct: findProduct,
       folds: quotationFolds,
       lineOpen: LINE_ITEM_OPEN,
       completedLocked: loadedRecordIsCompleted(),
       deleteSavedVisible: !!saved,
       savedLabel: saved ? savedQuoteLabel(saved) : "",
       lineUnitPriceReadOnly: lineUnitPriceReadOnly,
+      draftDirty: !loadedRecordIsCompleted() && quoteDraftIsDirty(q, saved),
     });
     /* Mid-type text survives the round trip so "0." and a cleared box are not
        snapped back under the caret. */
@@ -6590,6 +6798,46 @@
     ["packing", "rushFee", "shipping"].forEach(function (key) {
       snap[key] = quotationDraftText("fee:" + key, Number(snap[key]) || 0, snap[key]);
     });
+    /* §6: the paper is out, so its buyer-facing content is frozen until the order
+       status returns to Pending. The completed lock is stricter and wins. */
+    snap.frozen = quoteSentFrozen(q);
+    /* Under the lines: what this draft would take off the shelf, and the last day
+       the schedule can still start. Both are advice — Save records the promise.
+       Stock asks only tracked colours (an untracked one is Inventory's skip) and
+       never a test quote, which moves no weight; the start date waits for the
+       first save, because an unsaved draft promises nothing yet. */
+    snap.stockWarn = "";
+    if (!loadedRecordIsCompleted() && !q.isTest) {
+      snap.stockWarn = stockPreflight(q.lines, {
+        piecesOf: function (line) {
+          return stockPiecesForLine(line, lineColorParts, findProduct, findFilament);
+        },
+        productOf: function (line) {
+          return line && line.productId ? findProduct(line.productId) : null;
+        },
+        filaments: ensureFilaments(),
+        inventory: state.inventory,
+        warnGrams: stockWarnGrams(),
+      }).text;
+    }
+    snap.startBy = "";
+    if (saved) {
+      var startNeed = productionNeed(q);
+      var startCap = capacityMinutes();
+      if (startNeed.minutes > 0 && startCap > 0 && isIsoDate(q.deliveryDate)) {
+        /* Other orders only: this quote's own scheduled minutes do not compete
+           with themselves. */
+        var startLoad = scheduleMinutesByDate(productionOrders().filter(function (other) {
+          return other && other.id !== q.id;
+        }));
+        var startLatest = latestStartFor(startNeed.minutes, q.deliveryDate, startLoad, startCap, todayISO(),
+          lastProductionDate(q.deliveryDate, state.inputs.productionSoonDays));
+        if (startLatest) {
+          snap.startBy = "Start by " + formatQuoteDate(startLatest) + " to make " +
+            formatQuoteDate(q.deliveryDate) + ".";
+        }
+      }
+    }
     delete quotationDrafts.dp;
     /* Slots live on state.rateSets and read by rateSetLabel, same as the vanilla
        picker. A quote on no slot shows "Not chosen" rather than the first one. */
@@ -6605,7 +6853,6 @@
     snap.productPick = quotationProductPickSnap();
     snap.lines.forEach(function (row) {
       var line = findLine(q, row.id);
-      row.productLabel = lineProductLabel(line);
       row.colors = quotationLineColorsSnap(line);
       row.print = quotationLinePrintSnap(line);
     });
@@ -6662,6 +6909,31 @@
       }),
     };
   }
+  /* The Print fold's collapsed summary, shared by the fold head and the line
+     peek. A preset shows its words, because that is what the shop recognises at
+     a glance. A custom part shows the fee instead of the words: the words are
+     the shop's own, and the thing a collapsed line must not hide is that the
+     part is charged. Two custom parts add up to one figure. */
+  function linePrintFoldSummary(line) {
+    var flagged = printTextPartsForLine(line);
+    if (!flagged.length) return "";
+    var presets = textPresetsByName(ensureTexts());
+    var words = [];
+    var blank = [];
+    var customFee = 0;
+    flagged.forEach(function (part) {
+      var name = typeof part.name === "string" && part.name.trim() ? part.name.trim() : "Part";
+      var val = printTextForPart(line, name);
+      /* A blank part is what Save refuses, so it is named rather than skipped:
+         a collapsed line must not look finished while the write is blocked. */
+      if (!String(val || "").trim()) { blank.push(name); return; }
+      if (findTextPreset(presets, val)) { words.push(String(val).trim()); return; }
+      customFee += Math.max(0, num(printTextFeeForPart(line, name), 0));
+    });
+    if (blank.length) words.unshift("Needs text · " + blank.join(" + "));
+    if (customFee > 0) words.push("Custom · " + money(customFee));
+    return words.join(" / ");
+  }
   function quotationLinePrintSnap(line) {
     var flagged = printTextPartsForLine(line);
     if (!flagged.length) return null;
@@ -6669,10 +6941,13 @@
     var presets = textPresetsByName(ensureTexts());
     return {
       open: isQuoteLinePrintOpen(line.id),
-      summary: linePrintShown(line),
+      summary: linePrintFoldSummary(line),
       presets: presets.map(function (p) {
         return { id: String(p.id), text: String(p.text || "") };
       }),
+      /* A custom row carries its fee (15 until the shop changes it); a preset row
+         carries none. `customFeeDefault` is the model's constant, not a UI literal. */
+      customFeeDefault: DEFAULT_CUSTOM_PRINT_FEE,
       rows: flagged.map(function (part) {
         var name = typeof part.name === "string" && part.name.trim() ? part.name.trim() : "Part";
         var val = printTextForPart(line, name);
@@ -6682,6 +6957,8 @@
           partName: name,
           text: val,
           presetId: matched ? String(matched.id) : "",
+          isCustom: !matched,
+          customFee: printTextFeeForPart(line, name),
         };
       }),
     };
@@ -6698,7 +6975,7 @@
       var dots = [];
       var names = [];
       parts.forEach(function (part) {
-        var c = grouped ? findColorwayColor(way, part.key) : lineColorFor(line, part.key);
+        var c = liveColorRecord(findFilament, grouped ? findColorwayColor(way, part.key) : lineColorFor(line, part.key));
         var hex = c && c.hex ? String(c.hex) : "";
         dots.push(hex);
         if (hex) names.push(parts.length > 1 ? part.label + " " + c.name : String(c.name || ""));
@@ -6710,7 +6987,7 @@
       };
     }
     if (!grouped) {
-      var only = lineColorFor(line, parts[0].key);
+      var only = liveColorRecord(findFilament, lineColorFor(line, parts[0].key));
       if (!only || !only.hex) return empty;
       var one = chipFromWay(null, line.qty);
       one.text = String(only.name || "Chosen");
@@ -6753,7 +7030,7 @@
       waysSnap = shown.sets.map(function (way, i) {
         var missing = missingColorwayParts(way, parts);
         var picks = parts.map(function (part) {
-          var c = findColorwayColor(way, part.key);
+          var c = liveColorRecord(findFilament, findColorwayColor(way, part.key));
           var swatch = c && c.hex ? String(c.hex) : "";
           var name = c && c.name ? String(c.name) : (c && c.colorId ? "Chosen" : "Pick");
           return {
@@ -6763,6 +7040,7 @@
             colorId: c && c.colorId ? String(c.colorId) : "",
             swatch: swatch,
             name: name,
+            noneInStock: !swatch && filamentColorsAllOut(findFilament(part.materialId)),
           };
         });
         return {
@@ -6778,16 +7056,21 @@
       });
     } else if (parts.length === 1) {
       var only = parts[0];
-      var chosenOne = lineColorFor(line, only.key);
+      var chosenOne = liveColorRecord(findFilament, lineColorFor(line, only.key));
       var fil = findFilament(only.materialId);
+      /* A one-part line says nothing while it is being built. Only after a save
+         was refused does it name the part, the way a colour set always has. */
+      var onlyUnpicked = colorGapAttempted(ensureCurrentQuote())
+        && materialHasColors(only.materialId)
+        && !(chosenOne && chosenOne.hex);
       waysSnap = [{
         id: "",
         index: 1,
         qty: Math.max(0, Math.round(num(line.qty, 0))),
         qtyEditable: false,
         qtyMax: Math.max(0, Math.round(num(line.qty, 0))),
-        incomplete: false,
-        missingLabel: "",
+        incomplete: onlyUnpicked,
+        missingLabel: onlyUnpicked ? ("Choose a color for " + only.label + ".") : "",
         picks: [{
           partKey: only.key,
           partLabel: only.label,
@@ -6797,6 +7080,7 @@
           name: chosenOne && chosenOne.hex
             ? String(chosenOne.name || "Chosen")
             : (fil ? String(fil.name || "No material") : "Choose color"),
+          noneInStock: !(chosenOne && chosenOne.hex) && filamentColorsAllOut(fil),
         }],
       }];
     }
@@ -6841,6 +7125,9 @@
     var q = ensureCurrentQuote();
     var v = raw == null ? "" : String(raw);
     var iso = /^\d{4}-\d{2}-\d{2}$/.test(v);
+    /* Fees sit on the paper; a sent quote must reopen before they move.
+       Notes stay open — they are the buyer's terms, not a priced promise. */
+    if ((key === "packing" || key === "rushFee" || key === "shipping") && sentQuoteBlocksEdit()) return;
     if (key === "date") {
       /* A cleared date keeps the old one, like the vanilla box. */
       if (!iso) { buildQuotationShopView(); return; }
@@ -6848,8 +7135,14 @@
     } else if (key === "deliveryDate") {
       q.deliveryDate = iso ? v : "";
     } else if (key === "buyer") {
+      /* The name is not the identity: editing it leaves `customerId` alone. */
       q.buyer = v;
       if (currentQuoteBuyer(q)) clearBuyerNeeded();
+    } else if (key === "customerId") {
+      /* Only the two shapes the field may hold, a minted id or none. Anything
+         else is refused rather than stored, and the card snaps back. */
+      if (v && !isCustomerId(v)) { buildQuotationShopView(); return; }
+      q.customerId = v ? v.trim() : "";
     } else if (key === "deliveryMode") {
       q.deliveryMode = DELIVERY_MODES.indexOf(v) >= 0 ? v : "";
     } else if (key === "contact") {
@@ -6873,7 +7166,7 @@
       }
       commit();
       renderQuote();
-      renderCustomers();
+      renderOrders();
       renderQuoteSavedList();
       renderProduction();
       renderCalendar();
@@ -6896,16 +7189,54 @@
     /* A completed order is closed; the field snaps back to the stored value. */
     if (completedOrderBlocksEdit(q)) { buildQuotationShopView(); return; }
     var next = spec.field === "productionStatus" ? normalizeProductionStatus(value) : String(value || "");
-    setQuoteTrackStatus(q, spec.track, next, todayISO());
-    /* The editor's Production dropdown and the board's checkboxes are the same
-       state: Done ticks every print here too. */
-    if (spec.field === "productionStatus" && q.productionStatus === "Done") {
-      completeAllPrints(q, quotePrintKeys(q));
+    var writeIt = function () {
+      /* The dialog stays open while a sync pull can replace the live draft with a
+         fresh copy. A stamp written into the captured object would land on a
+         draft nothing shows, so the box stays Pending. Write the live draft when
+         it is still this quote; if the pull moved to another quote, drop the
+         write rather than stamp a stranger. */
+      var live = ensureCurrentQuote();
+      if (live !== q && (!live || !q || live.id !== q.id)) return;
+      q = live;
+      setQuoteTrackStatus(q, spec.track, next, todayISO());
+      /* The editor's Production dropdown and the board's checkboxes are the same
+         state: Done ticks every print here too. */
+      if (spec.field === "productionStatus" && q.productionStatus === "Done") {
+        completeAllPrints(q, quotePrintKeys(q));
+      }
+      /* Keep the hidden vanilla selects in step so a save that still mirrors
+         them cannot revive the pre-confirm status. */
+      if (quotationReactPeelActive()) paintQuoteEditorFields(q);
+      commit();
+      buildQuotationShopView();
+      renderQuotePreview();
+      renderOrders();
+    };
+    /* §6: reopening a sent paper is the way back to editable lines, so it asks
+       first — same copy as a click on a frozen field. Cancel keeps Quote Sent. */
+    if (spec.field === "orderStatus" && next === "Pending" && quoteSentFrozen(q)) {
+      confirmReopenSentQuote(reopenSentQuoteToPending);
+      return;
     }
-    commit();
-    buildQuotationShopView();
-    renderQuotePreview();
-    renderCustomers();
+    /* Delivered is a promise the shop keeps off-app as often as not, so this asks
+       rather than blocks (spec §10). Cancel leaves the status untouched. */
+    if (spec.field === "deliveryStatus" && next === "Delivered") {
+      var left = openPrintPieces(q);
+      var notDone = productionStatusOf(q) !== "Done";
+      if (left > 0 || notDone) {
+        openConfirm({
+          trigger: null,
+          title: "Production still open",
+          body: left > 0
+            ? "Production still has <strong>" + left + "</strong> open piece" + (left === 1 ? "" : "s") + ". Mark delivered anyway?"
+            : "Production is not marked <strong>Done</strong>. Mark delivered anyway?",
+          confirmLabel: "Mark delivered",
+          onConfirm: writeIt
+        });
+        return;
+      }
+    }
+    writeIt();
   }
   function quotationSetStatusDate(kind, value) {
     var spec = QUOTATION_TRACKS[kind];
@@ -6919,6 +7250,7 @@
   }
   function quotationSetLineField(id, field, raw) {
     var q = ensureCurrentQuote();
+    if (sentQuoteBlocksEdit()) return;
     var line = findLine(q, id);
     if (!line) return;
     var v = raw == null ? "" : String(raw);
@@ -6962,8 +7294,8 @@
     if (!quotationReactPeelActive()) return;
     paintQuoteEditorFields(ensureCurrentQuote());
   }
-  function buildCustomersShopView() {
-    var snap = customersView(state, ui, {
+  function buildOrdersShopView() {
+    var snap = ordersView(state, ui, {
       findProduct: findProduct,
       rates: compute(state.inputs),
       todayYm: todayYearMonth(),
@@ -6972,8 +7304,8 @@
     if (snap && snap.month && snap.month.selectedKey) {
       ui.custDpMonthKey = snap.month.selectedKey;
     }
-    shopViews.customers = snap;
-    notifyShopView("customers");
+    shopViews.orders = snap;
+    notifyShopView("orders");
   }
   function prodFoldMap(kind) {
     if (kind === "card") return PROD_CARD_CLOSED;
@@ -6983,6 +7315,20 @@
     if (kind === "colorPanel") return PROD_COLOR_PANEL_CLOSED;
     if (kind === "colorProduct") return PROD_COLOR_PRODUCT_CLOSED;
     return null;
+  }
+  /* A fold is open unless the map holds an entry for it. Every fold mounts open and
+     a <details> fires a toggle event when it is created open, so the panel reports
+     one per fold each time the tab opens. A report that matches what the map already
+     holds changes nothing and must not rebuild the board (one rebuild per fold was
+     seconds of frozen page on a real book). */
+  function setProductionFold(kind, key, open) {
+    var map = prodFoldMap(kind);
+    if (!map || key == null || key === "") return;
+    var id = String(key);
+    if (!!map[id] === !open) return;
+    if (open) delete map[id];
+    else map[id] = true;
+    renderProduction();
   }
   function buildProductionShopView() {
     var snap = productionView(state, ui, {
@@ -7013,6 +7359,222 @@
     shopViews.materials = snap;
     notifyShopView("materials");
   }
+  function buildInventoryShopView() {
+    var snap = buildInventoryView(state, ui, { view: inventoryViewMode });
+    shopViews.inventory = snap;
+    notifyShopView("inventory");
+  }
+  function buildCustomersShopView() {
+    var snap = customersView(state, ui);
+    shopViews.customers = snap;
+    notifyShopView("customers");
+    return snap;
+  }
+  function customersReactPeelActive() {
+    return document.documentElement.dataset.customersReact === "1";
+  }
+  /* The React shell paints the directory; this is the same snapshot drawn without
+     it, so the section is never a blank panel. */
+  function renderCustomers() {
+    var snap = buildCustomersShopView();
+    if (customersReactPeelActive()) return;
+    var body = document.getElementById("custDirBody");
+    if (!body) return;
+    var rows = snap.rows || [];
+    body.innerHTML = rows.map(function (row) {
+      /* The minted id rides the row, never a chip beside the name: it is the join
+         key the maps share, not a number the shop reads. */
+      return "<tr data-customer=\"" + esc(row.key) + "\""
+        + (row.customerId
+          ? " data-customer-id=\"" + esc(row.customerId) + "\" title=\"Customer " + esc(row.customerId) + "\""
+          : "")
+        + ">"
+        + "<td><button class=\"cust-name\" type=\"button\" aria-label=\"Show quotes for " + esc(row.name) + "\">" + esc(row.name) + "</button>"
+        + (row.customerId ? "" : " <span class=\"note\">by name</span>") + "</td>"
+        + "<td class=\"num\">" + row.quoteCount + "</td>"
+        + "<td class=\"num\">" + esc(row.valueLabel) + "</td>"
+        /* What is still owed, and when any of their quotes last changed: the same
+           two columns the React panel paints, from the same snapshot, so a page
+           without the peel reads one directory rather than an older one. */
+        + "<td class=\"num\"" + (row.owed ? " data-customer-owed=\"yes\"" : " data-customer-owed=\"no\"") + ">"
+        + esc(row.balanceLabel) + "</td>"
+        + "<td>" + esc(row.lastQuoteLabel) + "</td>"
+        + "<td>" + esc(row.activityLabel) + "</td>"
+        + "<td>" + esc(row.contactLabel) + "</td>"
+        + "<td>" + esc(row.addressLabel) + "</td></tr>";
+    }).join("");
+    var table = document.getElementById("custDirTable");
+    if (table) table.hidden = rows.length === 0;
+    var empty = document.getElementById("custDirEmpty");
+    if (empty && snap.empty) {
+      empty.hidden = rows.length > 0;
+      var big = empty.querySelector(".big");
+      var sub = empty.querySelector(".sub2");
+      if (big && sub) {
+        if (snap.empty.kind === "no-match") {
+          big.textContent = "No customers match";
+          sub.textContent = "No saved customer matches \u201c" + snap.empty.search + "\u201d. Clear it to see them all.";
+        } else {
+          big.textContent = "No customers yet";
+          sub.textContent = "Save a quote with a buyer name and it will appear here.";
+        }
+      }
+    }
+    var search = document.getElementById("custDirSearch");
+    if (search && search.value !== (snap.search || "")) search.value = snap.search || "";
+    syncSortHeaders("#custDirTable", "data-cust-dir-sort", snap.sort && snap.sort.key ? snap.sort.key + "-" + snap.sort.dir : "", "name");
+  }
+
+  /* The directory's order, as the column the shop pressed. The toggle rule is
+     `nextCustomerSort` in the served model, so the React panel and this table
+     cannot disagree about what a second press does; the name column asks for the
+     grouping's own order, which is the empty mode. */
+  function sortCustomerDirectory(key) {
+    var wanted = String(key || "");
+    ui.custDirSort = wanted && wanted !== "name" ? nextCustomerSort(ui.custDirSort, wanted) : "";
+    renderCustomers();
+  }
+
+  /* Which column is on, painted from that table's own mode. One painter for both
+     sortable tables: the Orders quote list passes `ui.custSort`, whose default
+     `date-asc` is a real mode, so no column reads "on" for an empty one; the
+     customer directory passes the snapshot's `sort` as `key-dir`, and its empty
+     mode is the name order its Customer button stands for, which is why the
+     neutral column is a parameter rather than hard-coded here. The painted
+     contract is the same either way: `is-on`, `aria-pressed`, the arrow's
+     direction and `aria-sort` on the th. */
+  function syncSortHeaders(selector, attr, mode, neutralKey) {
+    mode = String(mode || "");
+    var buttons = document.querySelectorAll(selector + " .th-sort");
+    for (var i = 0; i < buttons.length; i++) {
+      var btn = buttons[i];
+      var key = btn.getAttribute(attr);
+      var on = mode ? (mode === key + "-asc" || mode === key + "-desc") : key === neutralKey;
+      var desc = mode === key + "-desc";
+      btn.classList.toggle("is-on", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      var arrow = btn.querySelector(".th-arrow");
+      if (arrow) arrow.setAttribute("data-dir", on ? (desc ? "desc" : "asc") : "both");
+      var th = btn.closest("th");
+      if (th) th.setAttribute("aria-sort", on ? (desc ? "descending" : "ascending") : "none");
+    }
+  }
+
+  function wireCustomers() {
+    var host = document.getElementById("customersVanillaSurface");
+    if (!host || host.getAttribute("data-wired") === "1") return;
+    host.setAttribute("data-wired", "1");
+    var search = document.getElementById("custDirSearch");
+    if (search) {
+      search.addEventListener("input", function () {
+        ui.custDirSearch = String(search.value || "");
+        renderCustomers();
+      });
+    }
+    /* The headers are pressed like the Orders table's: one delegated handler on
+       the table, so a repaint never has to re-bind them. */
+    var table = document.getElementById("custDirTable");
+    if (table) {
+      table.addEventListener("click", function (ev) {
+        var t = ev.target;
+        if (!(t instanceof Element)) return;
+        var btn = t.closest("[data-cust-dir-sort]");
+        if (btn) sortCustomerDirectory(btn.getAttribute("data-cust-dir-sort"));
+      });
+    }
+    var body = document.getElementById("custDirBody");
+    if (body) {
+      body.addEventListener("click", function (ev) {
+        var t = ev.target;
+        if (!(t instanceof Element)) return;
+        var row = t.closest("tr[data-customer]");
+        if (row) showCustomerQuotes(row.getAttribute("data-customer"));
+      });
+    }
+  }
+  /* A directory row opens that buyer's quotes: the Orders tab, filtered by the
+     grouping key the row was built from (the id when the shop filed it, the saved
+     name when it did not), with the search cleared because the row is the query.
+     Nothing is stored; the filter is presentation state. */
+  function showCustomerQuotes(key) {
+    var next = String(key || "");
+    if (!next) return;
+    ui.custKey = next;
+    ui.custSearch = "";
+    setTab("orders", { focus: false });
+    renderOrders();
+  }
+  /* A state from before Inventory has no ledger yet; the first write makes one. */
+  function ensureInventory() {
+    if (!state.inventory || typeof state.inventory !== "object") state.inventory = normalizeInventory(null);
+    if (!Array.isArray(state.inventory.movements)) state.inventory.movements = [];
+    return state.inventory;
+  }
+  /* Whole grams only, matching the ledger. Returns null for anything else. */
+  function inventoryWholeGrams(raw, min) {
+    var text = String(raw == null ? "" : raw).trim();
+    if (!/^\d+$/.test(text)) return null;
+    var n = Number(text);
+    return isFinite(n) && n >= min && n <= 1000000000 ? n : null;
+  }
+  /* A count may be typed as a sum ("500-25"); the result must be a whole number in
+     range. Only Adjust uses this: Receive and the limit stay plain digits. */
+  function inventoryGramsSum(raw, min) {
+    var n = evaluateGramsSum(raw);
+    return n !== null && n >= min && n <= 1000000000 ? n : null;
+  }
+  function inventoryReceive(materialId, colorId, raw) {
+    var grams = inventoryWholeGrams(raw, 1);
+    if (grams === null) return { ok: false, message: "Enter whole grams, 1 or more." };
+    var move = receiveMovement({
+      materialId: String(materialId || ""),
+      colorId: String(colorId || ""),
+      grams: grams,
+      filaments: ensureFilaments(),
+      role: shopAccessRole,
+      at: new Date().toISOString()
+    });
+    if (!move) return { ok: false, message: "That color is not in the Materials library any more. Pick another." };
+    ensureInventory().movements.push(move);
+    commit();
+    buildInventoryShopView();
+    toast(grams.toLocaleString("en-US") + " g received");
+    return { ok: true };
+  }
+  /* What the Adjust box would save for this text, or null where the save refuses.
+     The panel's live preview asks this so it can never disagree with the save. */
+  function inventoryPreviewGrams(raw) {
+    return inventoryGramsSum(raw, 0);
+  }
+  function inventoryAdjust(materialId, colorId, raw) {
+    var next = inventoryGramsSum(raw, 0);
+    if (next === null) return { ok: false, message: "Enter whole grams, 0 or more. You can add and subtract, like 500-25." };
+    var inv = ensureInventory();
+    var move = adjustMovement({
+      inventory: inv,
+      materialId: String(materialId || ""),
+      colorId: String(colorId || ""),
+      nextGrams: next,
+      filaments: ensureFilaments(),
+      role: shopAccessRole,
+      at: new Date().toISOString()
+    });
+    if (!move) return { ok: false, message: "That color is not in the library or the ledger." };
+    inv.movements.push(move);
+    commit();
+    buildInventoryShopView();
+    toast("Count saved: " + next.toLocaleString("en-US") + " g");
+    return { ok: true };
+  }
+  function inventorySetWarnGrams(raw) {
+    var n = inventoryWholeGrams(raw, 1);
+    if (n === null) return { ok: false, message: "Enter whole grams, 1 or more." };
+    ensureInventory().warnGrams = n;
+    commit();
+    buildInventoryShopView();
+    toast("Low weight set to " + n.toLocaleString("en-US") + " g");
+    return { ok: true };
+  }
   function buildProductsShopView() {
     var snap = productsView(state, ui, {
       rates: tabRates(),
@@ -7042,6 +7604,8 @@
       dragActive: !!(calDrag && calDrag.active),
       /* Same piece builder the vanilla chip hover uses — setKey must match piecePrintKey. */
       lineColorPieces: lineColorPieces,
+      findProduct: findProduct,
+      findFilament: findFilament,
     });
     shopViews.calendar = snap;
     notifyShopView("calendar");
@@ -7199,6 +7763,26 @@
       };
     },
     requestCalculatorKind: requestCalculatorKind,
+    getInventoryView: function () { return inventoryViewMode; },
+    subscribeInventoryView: function (fn) {
+      if (typeof fn !== "function") return function () {};
+      inventoryViewListeners.push(fn);
+      try { fn(inventoryViewMode); } catch (e) { /* listener faults stay isolated */ }
+      return function () {
+        inventoryViewListeners = inventoryViewListeners.filter(function (x) { return x !== fn; });
+      };
+    },
+    requestInventoryView: requestInventoryView,
+    getCustomerView: function () { return customerViewMode; },
+    subscribeCustomerView: function (fn) {
+      if (typeof fn !== "function") return function () {};
+      customerViewListeners.push(fn);
+      try { fn(customerViewMode); } catch (e) { /* listener faults stay isolated */ }
+      return function () {
+        customerViewListeners = customerViewListeners.filter(function (x) { return x !== fn; });
+      };
+    },
+    requestCustomerView: requestCustomerView,
     getView: function (sectionId) {
       if (Object.prototype.hasOwnProperty.call(shopViews, sectionId)) return shopViews[sectionId];
       return null;
@@ -7219,23 +7803,174 @@
         shopViewListeners[sectionId] = shopViewListeners[sectionId].filter(function (x) { return x !== fn; });
       };
     },
+    /* The Customers section: a read of the quote book plus the one write that
+       starts a quote for a new buyer. A customer is the `customerId` a quote
+       carries, so there is no separate record to store. */
     customers: {
       setSearch: function (text) {
-        ui.custSearch = String(text || "");
+        ui.custDirSearch = String(text || "");
         renderCustomers();
+      },
+      /* The directory's order: nothing stored, only how this device reads the
+         book. The key is the column the shop pressed, so the toggle lives in
+         `sortCustomerDirectory` and the panel and the no-peel table press with
+         the same rule. */
+      sortBy: function (key) {
+        sortCustomerDirectory(key);
+      },
+      showCustomer: function (key) { showCustomerQuotes(key); },
+      openAdd: function () { requestCustomerView("new"); },
+      /* Add Customer starts a quote for the buyer: the buyer card is where a
+         customer's details live, so the form fills it and the shop records the
+         customer by saving. Refuses without a name, and asks before replacing a
+         draft that has unsaved work. */
+      addCustomer: function (fields) {
+        var f = fields || {};
+        var buyer = String(f.buyer == null ? "" : f.buyer).trim();
+        if (!buyer) return { ok: false, message: "A customer needs a buyer name." };
+        /* A second id for a person the book already holds is the one split no
+           quote can repair, so the form is warned before an id is minted.
+           `force` is the shop's own answer: add the second customer anyway. */
+        var duplicate = f.force === true ? null : findCustomerMatch(state.quotes, state.customerNames, f, state.customerAliases);
+        if (duplicate) return { ok: true, duplicate: duplicate };
+        var start = function () {
+          var q = newQuote();
+          q.buyer = buyer;
+          q.contact = String(f.contact == null ? "" : f.contact).trim();
+          q.address = String(f.address == null ? "" : f.address).trim();
+          q.customerId = newCustomerId();
+          state.current = q;
+          setTab("quotation", { focus: false });
+          buildQuotationShopView();
+          renderQuote();
+          toast("Customer added — Save the quote to record it");
+          return { ok: true };
+        };
+        var draft = state.current;
+        var record = draft && draft.id ? findRecord(draft.id) : null;
+        if (draft && quoteDraftIsDirty(draft, record)) {
+          openConfirm({
+            title: "Replace the unsaved quote?",
+            body: "This customer starts a new quote. The open quote has changes that were never saved.",
+            confirmLabel: "Start the quote",
+            warn: false,
+            onConfirm: start,
+          });
+          return { ok: true };
+        }
+        return start();
+      },
+      /* The duplicate guard's way out: the customer's newest quote, open on the
+         Quotation tab, so the order is written against the customer the shop
+         already has instead of a second id. */
+      openCustomerQuote: function (id) {
+        var wanted = String(id == null ? "" : id).trim();
+        if (!wanted || !openSavedQuoteById(wanted)) {
+          return { ok: false, message: "That quote is no longer saved." };
+        }
+        setTab("quotation", { focus: false });
+        buildQuotationShopView();
+        renderQuote();
+        return { ok: true };
+      },
+      /* Rename one customer: the id stays, the name is what changes, so every
+         quote of that customer follows without moving. Stored once in
+         `customerNames` because a completed order is re-imposed as it was closed
+         and cannot carry the new spelling, and written onto the open quotes so a
+         fresh print carries it too. */
+      /* File a buyer the shop never filed under a customer that already exists.
+         A completed order cannot take an id (its stored record is re-imposed),
+         so the join is a map entry read at grouping time: no quote is
+         rewritten, and the directory, the Orders filter and the card's picker
+         all read it through `customerGroups`. */
+      file: function (key, id) {
+        var result = fileCustomerByName(state.quotes, state.customerAliases, key, id);
+        if (!result) return { ok: false, message: "That buyer could not be filed under that customer." };
+        state.customerAliases = result.aliases;
+        commit();
+        renderCustomers();
+        renderOrders();
+        buildQuotationShopView();
+        renderQuote();
+        toast("Buyer filed under the customer");
+        return { ok: true };
+      },
+      /* Undo one join: a name row comes back as its own buyer row, and a merged
+         customer comes back as its own row. No quote is rewritten either way,
+         because the map was the join. */
+      unfile: function (key) {
+        var result = unfileCustomer(state.customerAliases, key);
+        if (!result) return { ok: false, message: "That join is no longer there to undo." };
+        state.customerAliases = result.aliases;
+        commit();
+        renderCustomers();
+        renderOrders();
+        buildQuotationShopView();
+        renderQuote();
+        toast("Join undone");
+        return { ok: true };
+      },
+      /* Merge one filed customer into another: the source's quotes group under
+         the target through the same map, so no stored record moves. The target
+         keeps its name — the source's newest order can be newer, and the
+         customer the shop merged into is the one it named. */
+      merge: function (from, to) {
+        var result = mergeCustomers(state.quotes, state.customerNames, state.customerAliases, from, to);
+        if (!result) return { ok: false, message: "Those two customers could not be merged." };
+        state.customerNames = result.names;
+        state.customerAliases = result.aliases;
+        commit();
+        renderCustomers();
+        renderOrders();
+        buildQuotationShopView();
+        renderQuote();
+        toast("Customers merged");
+        return { ok: true };
+      },
+      rename: function (key, name) {
+        var result = renameCustomer(state.quotes, state.customerNames, key, name);
+        if (!result) return { ok: false, message: "A customer needs a name." };
+        state.customerNames = result.names;
+        state.quotes = result.quotes;
+        /* The open draft is not a saved record, so `renameCustomer` never saw it;
+           if it belongs to this customer, its buyer follows the rename or the
+           next save would write the old spelling back. */
+        var draft = state.current;
+        var trimmed = String(name).trim();
+        if (draft && String(draft.customerId || "") === String(key) && draft.buyer !== trimmed && !completedOrderBlocksEdit(draft)) {
+          draft.buyer = trimmed;
+          clearBuyerNeeded();
+        }
+        commit();
+        renderCustomers();
+        renderOrders();
+        buildQuotationShopView();
+        renderQuote();
+        toast("Customer renamed");
+        return { ok: true };
+      },
+    },
+    orders: {
+      setSearch: function (text) {
+        ui.custSearch = String(text || "");
+        renderOrders();
       },
       setSort: function (key) {
         ui.custSort = key || "date-asc";
-        renderCustomers();
+        renderOrders();
       },
       setShowCompleted: function (on) {
         ui.custShowCompleted = !!on;
         writeCustShowCompleted(ui.custShowCompleted);
-        renderCustomers();
+        renderOrders();
       },
       setMonth: function (key) {
         ui.custDpMonthKey = String(key || "");
-        renderCustomers();
+        renderOrders();
+      },
+      clearCustomerFilter: function () {
+        ui.custKey = "";
+        renderOrders();
       },
       refresh: function () { void manualRefresh(); },
       load: function (id) { loadRecord(id); },
@@ -7253,7 +7988,7 @@
         renderProduction();
       },
       setView: function (view) {
-        ui.prodView = String(view || "waiting");
+        ui.prodView = String(view || "all");
         markProdSeg("prodFilter", "data-prod-view", ui.prodView);
         renderProduction();
       },
@@ -7292,14 +8027,7 @@
         }
         renderProduction();
       },
-      setFold: function (kind, key, open) {
-        var map = prodFoldMap(kind);
-        if (!map || key == null || key === "") return;
-        var id = String(key);
-        if (open) delete map[id];
-        else map[id] = true;
-        renderProduction();
-      },
+      setFold: function (kind, key, open) { setProductionFold(kind, key, open); },
       setPrints: function (printKeys, ownerIds, checked) {
         setProductionPrints(printKeys, ownerIds, checked);
       },
@@ -7369,6 +8097,15 @@
       openColor: function (materialId, colorId, trigger) {
         openColorModal(materialId, colorId || null, trigger || null);
       },
+      /* e2e seam: one write sets every color of a spool, instead of one color
+         dialog round trip per color. The UI path stays the same for real use. */
+      setColorsInStock: function (materialId, inStock) {
+        var fil = findFilament(materialId);
+        if (!fil || !Array.isArray(fil.colors)) return;
+        fil.colors.forEach(function (c) { c.inStock = !!inStock; });
+        commit();
+        render();
+      },
       removeColor: function (materialId, colorId) { removeMaterialColor(materialId, colorId); },
       clearSelectName: function () {
         if (!materialSelectNameId) return;
@@ -7376,12 +8113,78 @@
         buildMaterialsShopView();
       },
     },
+    /* Filters are presentation state (where you are looking), so they build the
+       snapshot but never commit. Receive, Adjust and the threshold are the only
+       writes; each answers { ok } or { ok: false, message } for the panel to show. */
+    inventory: {
+      setSearch: function (text) {
+        ui.invSearch = String(text == null ? "" : text);
+        buildInventoryShopView();
+      },
+      setStatus: function (status) {
+        var next = String(status || "");
+        ui.invStatus = next === "in" || next === "low" || next === "out" ? next : "all";
+        buildInventoryShopView();
+      },
+      setHistSearch: function (text) {
+        ui.histSearch = String(text == null ? "" : text);
+        buildInventoryShopView();
+      },
+      setHistSpool: function (id) {
+        ui.histSpool = String(id == null ? "" : id);
+        buildInventoryShopView();
+      },
+      setHistKind: function (kind) {
+        var next = String(kind || "");
+        ui.histKind = next === "receive" || next === "adjust" || next === "consume" || next === "reverse" ? next : "all";
+        buildInventoryShopView();
+      },
+      setHistFrom: function (day) {
+        ui.histFrom = String(day == null ? "" : day);
+        buildInventoryShopView();
+      },
+      setHistTo: function (day) {
+        ui.histTo = String(day == null ? "" : day);
+        buildInventoryShopView();
+      },
+      clearHistFilters: function () {
+        ui.histSearch = "";
+        ui.histSpool = "";
+        ui.histKind = "all";
+        ui.histFrom = "";
+        ui.histTo = "";
+        buildInventoryShopView();
+      },
+      receive: function (materialId, colorId, grams) { return inventoryReceive(materialId, colorId, grams); },
+      adjust: function (materialId, colorId, nextGrams) { return inventoryAdjust(materialId, colorId, nextGrams); },
+      previewGrams: function (raw) { return inventoryPreviewGrams(raw); },
+      setWarnGrams: function (raw) { return inventorySetWarnGrams(raw); }
+    },
     products: {
       setSearch: function (text) {
         ui.search = String(text == null ? "" : text);
         var search = document.getElementById("search");
         if (search && search.value !== ui.search) search.value = ui.search;
         renderProducts(tabRates());
+      },
+      /* The category chips above the list. Presentation state only: no save, no
+         commit — a filter is where you are looking, not what the shop keeps. An
+         id the list no longer holds is clamped away where the products are
+         filtered, so the picker does not check the id first. */
+      filterCategory: function (id) {
+        ui.productCategory = id == null ? "" : String(id);
+        buildProductsShopView();
+      },
+      /* The list the shop manages. Each returns whether the write happened, so a
+         duplicate name can leave the typed draft in the box. */
+      addCategory: function (name) {
+        return addCategoryFromUi(name);
+      },
+      renameCategory: function (id, name) {
+        return renameCategoryFromUi(id, name);
+      },
+      removeCategory: function (id) {
+        return removeCategoryFromUi(id);
       },
       toggleSort: function () {
         ui.productSort = ui.productSort === "za" ? "az" : "za";
@@ -7512,7 +8315,7 @@
         renderTexts();
         buildProductsShopView();
       },
-      removeText: function (id) { removeTextPreset(id); buildProductsShopView(); },
+      removeText: function (id, trigger) { removeTextWithConfirm(id, trigger || null); },
     },
     calculator: {
       setPanelOpen: function (id, open) {
@@ -7548,6 +8351,39 @@
         printerSelectNameId = "";
         buildCalculatorShopView();
       },
+      /* Advertising is bought by the week and paid on the week's first day, so a
+         new week starts today and runs seven days; the month it lands in is read
+         from that start day, never from the end. Amounts are shop cost and never
+         reach a product's price or a saved quote. */
+      addAdWeek: function () {
+        var week = newAdWeek(todayISO());
+        if (!week) return;
+        week.id = uid("ad");
+        state.adWeeks = upsertAdWeek(state.adWeeks, week);
+        commit();
+        buildCalculatorShopView();
+      },
+      setAdWeekField: function (id, field, raw) {
+        var wanted = String(id || "");
+        if (!wanted) return;
+        var found = null;
+        (Array.isArray(state.adWeeks) ? state.adWeeks : []).forEach(function (week) {
+          if (!found && week && week.id === wanted) found = week;
+        });
+        if (!found) return;
+        var next = Object.assign({}, found);
+        if (field === "start" || field === "end") next[field] = String(raw == null ? "" : raw);
+        else if (field === "amount") next.amount = raw;
+        else return;
+        state.adWeeks = upsertAdWeek(state.adWeeks, next);
+        commit();
+        buildCalculatorShopView();
+      },
+      removeAdWeek: function (id) {
+        state.adWeeks = removeAdWeek(state.adWeeks, id);
+        commit();
+        buildCalculatorShopView();
+      },
     },
     calendar: {
       prevMonth: function () { shiftCalendarMonth(-1); },
@@ -7581,6 +8417,7 @@
       setRateSet: function (id) {
         var wanted = String(id || "");
         if (!wanted) return;
+        if (sentQuoteBlocksEdit()) return;
         if (ensureCurrentQuote().rateSetId === wanted) return;
         applyRateSetToQuote(wanted);
         buildQuotationShopView();
@@ -7588,19 +8425,60 @@
       previewImage: function () { void openImagePreview(); },
       copyImage: function () { void copyQuoteImage(); },
       downloadPng: function () { void downloadQuotePng(); },
-      printPdf: function () {
-        if (!requireBuyer()) return;
-        renderQuotePreview();
-        window.print();
-      },
       setField: function (key, raw) { quotationSetField(String(key || ""), raw); },
+      /* One pick, one write: the field is the customer's id and the buyer name is
+         that customer's. Nothing can be typed into the Buyer card — a customer
+         is created only by Customers → Add Customer, which opens a quote.
+
+         A `name:` row is a buyer no record files, so it carries no id: picking
+         one writes `customerId` as "", which unfiles a quote that had a
+         customer. That is the decision, not a slip — the row is a different
+         identity from the filed customer it resembles, and keeping the old id
+         would leave the quote claiming a customer while showing another buyer's
+         name. Picking the filed row again re-files it. */
+      pickCustomer: function (key) {
+        var q = ensureCurrentQuote();
+        if (completedOrderBlocksEdit(q) || sentQuoteBlocksEdit()) { buildQuotationShopView(); return; }
+        var k = String(key || "").trim();
+        var group = null;
+        customerGroups(state.quotes, state.customerNames, state.customerAliases).some(function (g) {
+          if (g.key === k) { group = g; return true; }
+          return false;
+        });
+        /* A draft's own id, minted by Add Customer, is not in the book until its
+           first save; there is nothing to re-file, so the quote stays as it is. */
+        if (!group) { buildQuotationShopView(); return; }
+        q.customerId = String(group.customerId || "");
+        if (group.displayName) {
+          q.buyer = String(group.displayName);
+          clearBuyerNeeded();
+        }
+        /* The pick loads what the customer is, not just the name: the row's
+           number, address and handles are the newest values any of that
+           customer's quotes holds. A field it has never had is left as typed,
+           so a pick can never blank work by accident. */
+        if (group.contact) q.contact = String(group.contact);
+        if (group.address) q.address = String(group.address);
+        if (Array.isArray(group.socials) && group.socials.length) {
+          q.socials = group.socials.map(function (row) {
+            return { platform: row.platform, handle: row.handle };
+          });
+        }
+        quotationEdited();
+      },
       setFold: function (name, open) {
         if (!Object.prototype.hasOwnProperty.call(quotationFolds, name)) return;
         quotationFolds[name] = !!open;
+        /* Fulfillment is the one fold the rule would also decide; a click here
+           is the person's answer for this quote, so the rule steps back. */
+        if (name === "fulfillment") quotationFoldChosen.fulfillment = ensureCurrentQuote().id;
         buildQuotationShopView();
       },
       setStatus: function (kind, value) { quotationSetStatus(String(kind || ""), value); },
       setStatusDate: function (kind, value) { quotationSetStatusDate(String(kind || ""), value); },
+      /* Peel: a click on a disabled paper field opens the reopen dialog. */
+      offerReopen: function () { return offerReopenSentQuote(); },
+      openSection: function (id) { requestShopSection(id); },
       setDownPaymentDue: function () {
         /* DP due is always half of goods — display-only; ignore edits. */
         delete quotationDrafts.dp;
@@ -7608,7 +8486,7 @@
       },
       addPayment: function () {
         var q = ensureCurrentQuote();
-        if (completedOrderBlocksEdit(q)) { buildQuotationShopView(); return; }
+        if (completedOrderBlocksEdit(q) || sentQuoteBlocksEdit()) { buildQuotationShopView(); return; }
         ensureQuotePaymentLedger(q);
         var list = paymentRowsForEditor(q);
         list.push({ id: uid("pay"), amount: 0, date: todayISO() });
@@ -7618,7 +8496,7 @@
       },
       removePayment: function (id) {
         var q = ensureCurrentQuote();
-        if (completedOrderBlocksEdit(q)) { buildQuotationShopView(); return; }
+        if (completedOrderBlocksEdit(q) || sentQuoteBlocksEdit()) { buildQuotationShopView(); return; }
         var list = paymentRowsForEditor(q);
         var next = list.filter(function (row) { return row.id !== id; });
         if (next.length === list.length) return;
@@ -7628,11 +8506,11 @@
         commit();
         buildQuotationShopView();
         renderQuotePreview();
-        renderCustomers();
+        renderOrders();
       },
       setPayment: function (id, field, raw) {
         var q = ensureCurrentQuote();
-        if (completedOrderBlocksEdit(q)) { buildQuotationShopView(); return; }
+        if (completedOrderBlocksEdit(q) || sentQuoteBlocksEdit()) { buildQuotationShopView(); return; }
         ensureQuotePaymentLedger(q);
         var list = paymentRowsForEditor(q);
         var row = null;
@@ -7666,7 +8544,7 @@
         if (quotationPaymentDirty) {
           quotationPaymentDirty = false;
           commit();
-          renderCustomers();
+          renderOrders();
         }
         buildQuotationShopView();
         renderQuotePreview();
@@ -7691,7 +8569,21 @@
         var list = quoteSocialList(q).map(function (s) {
           return { platform: s.platform, handle: s.handle };
         });
+        if (!socialRowsComplete(list)) return;
         list.push({ platform: SOCIAL_PLATFORMS[0], handle: "" });
+        writeSocials(q, list);
+        commit();
+        buildQuotationShopView();
+      },
+      removeSocial: function (index) {
+        var q = ensureCurrentQuote();
+        var list = quoteSocialList(q).map(function (s) {
+          return { platform: s.platform, handle: s.handle };
+        });
+        var at = Number(index);
+        if (!(at >= 0) || at >= list.length) return;
+        list.splice(at, 1);
+        if (!list.length) list.push({ platform: SOCIAL_PLATFORMS[0], handle: "" });
         writeSocials(q, list);
         commit();
         buildQuotationShopView();
@@ -7745,6 +8637,7 @@
       },
       addLine: function () {
         var q = ensureCurrentQuote();
+        if (sentQuoteBlocksEdit()) return;
         var first = state.products[0];
         var added = normalizeQuoteLine({
           id: uid("l"),
@@ -7761,6 +8654,7 @@
       },
       removeLine: function (id) {
         var q = ensureCurrentQuote();
+        if (sentQuoteBlocksEdit()) return;
         if (!removeQuoteLine(q, id).ok) return;
         quoteTouch();
       },
@@ -7838,10 +8732,12 @@
       },
       setPrintText: function (lineId, partName, raw) {
         var q = ensureCurrentQuote();
-        if (completedOrderBlocksEdit(q)) { buildQuotationShopView(); return; }
+        if (completedOrderBlocksEdit(q) || sentQuoteBlocksEdit()) { buildQuotationShopView(); return; }
         var line = findLine(q, lineId);
         if (!line) return;
-        setPrintTextForPart(line, String(partName || ""), raw == null ? "" : String(raw));
+        var part = String(partName || "");
+        setPrintTextForPart(line, part, raw == null ? "" : String(raw));
+        stampCustomPrintFeeForPart(line, part);
         var printed = findRecord(q.id);
         if (printed) {
           (printed.lines || []).forEach(function (saved) {
@@ -7853,18 +8749,45 @@
         }
         quotationEdited();
       },
+      /* The fee box on a custom print row. The writer refuses a row with no words
+         (it would be dropped), so an early keystroke on a blank row is a no-op and
+         the save's default covers it. */
+      setPrintFee: function (lineId, partName, fee) {
+        var q = ensureCurrentQuote();
+        if (completedOrderBlocksEdit(q) || sentQuoteBlocksEdit()) { buildQuotationShopView(); return; }
+        var line = findLine(q, lineId);
+        if (!line) return;
+        var res = setLinePrintFee(line, String(partName || ""), fee);
+        if (!res || res.ok !== true) return;
+        quotationEdited();
+      },
       setPrintPreset: function (lineId, partName, presetId) {
         var q = ensureCurrentQuote();
-        if (completedOrderBlocksEdit(q)) { buildQuotationShopView(); return; }
+        if (completedOrderBlocksEdit(q) || sentQuoteBlocksEdit()) { buildQuotationShopView(); return; }
         var line = findLine(q, lineId);
         if (!line) return;
         var picked = presetId ? findTextPresetById(String(presetId)) : null;
         if (!picked) {
-          /* Custom: keep current words; React focuses the textarea. */
+          /* Back to Custom text: when the words are already custom, re-stamp the
+             default fee (a typed amount is not remembered — decision 2026-12-08).
+             Words that still match a preset stay fee-free until the shop edits
+             them; the live stamp then applies. */
+          var part = String(partName || "");
+          stampCustomPrintFeeForPart(line, part);
+          var row = null;
+          (line.printTexts || []).forEach(function (r) {
+            if (r && r.part === part && String(r.text || "").trim()) row = r;
+          });
+          if (row && !findTextPreset(textPresetsByName(ensureTexts()), row.text)) {
+            setLinePrintFee(line, part, DEFAULT_CUSTOM_PRINT_FEE);
+          }
+          quotationEdited();
           buildQuotationShopView();
           return;
         }
-        setPrintTextForPart(line, String(partName || ""), picked.text);
+        /* A preset is a phrase from the library, not custom work, so it carries no
+           fee; `null` tells the writer to drop any the row still had. */
+        setPrintTextForPart(line, String(partName || ""), picked.text, null);
         var printed = findRecord(q.id);
         if (printed) {
           (printed.lines || []).forEach(function (saved) {
@@ -7913,6 +8836,7 @@
       },
       addSpecial: function () {
         var q = ensureCurrentQuote();
+        if (sentQuoteBlocksEdit()) return;
         var list = ensureSpecialRequests(q).slice();
         list.push({ id: uid("sr"), amount: 0, note: "" });
         writeSpecialRequests(q, list);
@@ -7923,6 +8847,7 @@
       },
       setSpecial: function (id, field, raw) {
         var q = ensureCurrentQuote();
+        if (sentQuoteBlocksEdit()) return;
         var list = ensureSpecialRequests(q).map(function (r) {
           return { id: r.id, amount: r.amount, note: r.note };
         });
@@ -7939,6 +8864,17 @@
         }
         writeSpecialRequests(q, list);
         quotationEdited();
+      },
+      removeSpecial: function (id) {
+        var q = ensureCurrentQuote();
+        if (sentQuoteBlocksEdit()) return;
+        var list = ensureSpecialRequests(q).slice();
+        var next = list.filter(function (r) { return r.id !== id; });
+        if (next.length === list.length) return;
+        writeSpecialRequests(q, next);
+        commit();
+        buildQuotationShopView();
+        renderQuotePreview();
       },
       setPreviewFlag: function (key, on) {
         if (QUOTATION_PREVIEW_FLAGS.indexOf(key) < 0) return;
@@ -8467,7 +9403,22 @@
       if (delColor) {
         var colorRow = delColor.closest("[data-color-panel]");
         var delFilId = colorRow ? colorRow.getAttribute("data-color-panel") : "";
-        removeMaterialColor(delFilId, delColor.getAttribute("data-color-del"));
+        var delColorId = delColor.getAttribute("data-color-del");
+        var delFil = findFilament(delFilId);
+        var delCol = delFil && Array.isArray(delFil.colors)
+          ? delFil.colors.filter(function (c) { return c.id === delColorId; })[0] : null;
+        /* The × sits beside the chip that opens the editor; a delete is final,
+           so it asks in the shared dialog first. */
+        openConfirm({
+          trigger: delColor,
+          title: "Delete color?",
+          body: "Delete <strong>" + esc(delCol && delCol.name ? delCol.name : "this color")
+            + "</strong> from <strong>" + esc(delFil && delFil.name ? delFil.name : "this material") + "</strong>?",
+          confirmLabel: "Delete color",
+          onConfirm: function () {
+            removeMaterialColor(delFilId, delColorId);
+          }
+        });
         return;
       }
       /* A swatch is a span, which does not fire click on Enter or Space by
@@ -8895,6 +9846,9 @@
     }
     var n = parseFloat(raw);
     if (field === "watts") printer.watts = !isFinite(n) || n < 0 ? 0 : n;
+    /* Blank or 0 clears the measurement, so the draw goes back to following the
+       nameplate instead of claiming a machine that draws nothing. */
+    if (field === "avgWatts") printer.avgWatts = !isFinite(n) || n <= 0 ? "" : n;
     if (field === "purchasePrice") printer.purchasePrice = !isFinite(n) || n < 0 ? 0 : n;
     if (field === "lifeHours") printer.lifeHours = !isFinite(n) || n < 1 ? 1 : n;
     if (field === "maintPerHour") printer.maintPerHour = !isFinite(n) || n < 0 ? 0 : n;
@@ -8974,6 +9928,7 @@
        is pending. A quote never reads this: it reads `ratesForQuote`. */
     var c = tabRates();
     syncFilamentLibrary();
+    if (state.tab === "inventory") buildInventoryShopView();
     syncPrinterLibrary();
     renderTexts();
     var materials = c.filaments || [];
@@ -9042,52 +9997,8 @@
     btn.setAttribute("aria-label", expand ? "Expand all products" : "Collapse all products");
   }
 
-  function breakdownRowsFor(t) {
-    var loss = !!(t && t.totalLoss);
-    var rows = [
-      ["Material", loss ? t.batchMaterial : t.material],
-      ["Electricity", loss ? t.batchElectricity : t.electricity],
-      ["Machine cost", loss ? t.batchMachineCost : t.machineCost],
-      ["Labor", loss ? t.batchLabor : t.labor]
-    ];
-    if (!loss) {
-      if (t.design) rows.push(["Design / setup", t.design]);
-      if (t.hardware) rows.push(["Hardware / inserts", t.hardware]);
-      if (t.finishing) rows.push(["Finishing / consumables", t.finishing]);
-      if (t.packaging) rows.push(["Packaging", t.packaging]);
-      var namedOther = t.otherLines && t.otherLines.length;
-      if (namedOther) {
-        t.otherLines.forEach(function (line) {
-          if (!line.amount) return;
-          var label = String(line.name || "").trim() || "Other";
-          rows.push([label, line.amount]);
-        });
-      } else if (t.other) {
-        rows.push(["Other", t.other]);
-      }
-    }
-    rows.push(["Failure allowance", loss ? t.batchFailure : t.failure]);
-    return rows;
-  }
-
-  /* Tones for the order/payment/delivery badges, so state reads at a glance. */
-  function statusTone(value, kind) {
-    var v = String(value || "");
-    if (v === "Fully Paid" || v === "Paid" || v === "Delivered" || v === "Quote Sent" || v === "Sent to buyer") return "on";
-    if (v === "Done") return "on";
-    if (v === "Started") return "mid";
-    if (v === "DP paid" || v === "In transit") return "mid";
-    return "off";
-  }
-
-  /* Product breakdown rows, rounded so the printed lines add up to the printed
-     totals. Shared by the initial render and the live patch so they cannot drift. */
-  function productDisplayTotals(t) {
-    var rows = breakdownRowsFor(t);
-    var shown = displayedLines(rows.map(function (r) { return r[1]; }));
-    var total = cents(shown.sum);
-    return { lines: shown.lines, total: total };
-  }
+  /* Product breakdown rows and their rounded totals live in
+     lib/view-product-breakdown.mjs, shared with the Products view. */
 
   function productBreakdownHtml(t) {
     var rows = breakdownRowsFor(t);
@@ -9216,6 +10127,26 @@
     toast("Text removed");
   }
 
+  /* One question for both the vanilla row and the React peel: a preset is gone
+     for good once removed, so the × asks first through the shared dialog. The
+     preset is read again here rather than trusted from the click, because the
+     row may have been renamed since it was drawn or already removed on another
+     device. */
+  function removeTextWithConfirm(id, trigger) {
+    var preset = findTextPresetById(id);
+    if (!preset) return;
+    openConfirm({
+      trigger: trigger || null,
+      title: "Remove text?",
+      body: "Remove <strong>" + esc(preset.text) + "</strong> from the preset texts?",
+      confirmLabel: "Remove text",
+      onConfirm: function () {
+        removeTextPreset(id);
+        buildProductsShopView();
+      }
+    });
+  }
+
   /* Mark one preset row's field while its words are refused, using the same
      invalid style the rest of the app uses for a rejected value. */
   function markTextRow(el, bad) {
@@ -9319,20 +10250,11 @@
          gone for good once removed — an emptied box already removes a row by
          itself, so a stray click must not do the same without asking. The
          question is the same one the Materials library asks; the words a saved
-         order holds are its own copy, so only the library is at stake.
-         The preset is read again here rather than trusted from the attribute:
-         the row may have been renamed since it was drawn, or already removed
-         on another device. `removeTextPreset` re-checks at commit time. */
+         order holds are its own copy, so only the library is at stake. The
+         helper re-reads the preset rather than trusting the attribute, so a row
+         already renamed or removed on another device asks nothing. */
       var presetId = del.getAttribute("data-del-text");
-      var preset = findTextPresetById(presetId);
-      if (!preset) return;
-      openConfirm({
-        trigger: del,
-        title: "Remove text?",
-        body: "Remove <strong>" + esc(preset.text) + "</strong> from the preset texts?",
-        confirmLabel: "Remove text",
-        onConfirm: function () { removeTextPreset(presetId); }
-      });
+      removeTextWithConfirm(presetId, del);
     });
     var card = $("#textsCard");
     var toggle = $("#textsToggle");
@@ -9525,11 +10447,26 @@
       + "</span>";
   }
 
+  /* Under the Products peel the React cards own `pn-<id>`. A list painted before
+     the peel flag was set would leave twin ids in the hidden vanilla surface;
+     empty the list whenever the peel is on so getElementById and labels hit one
+     node. data-sig is cleared so leaving the peel rebuilds a full vanilla list. */
+  function clearProductsVanillaListForPeel() {
+    var list = $("#plist");
+    if (!list) return;
+    if (!list.firstChild && !list.getAttribute("data-sig")) return;
+    list.innerHTML = "";
+    list.removeAttribute("data-sig");
+  }
+
   function renderProducts(c) {
     syncProductFoldButton();
     syncProductSortButton();
     buildProductsShopView();
-    if (productsReactPeelActive()) return;
+    if (productsReactPeelActive()) {
+      clearProductsVanillaListForPeel();
+      return;
+    }
     var list = $("#plist");
     if (!list) return;
     var sig = productViewSignature(
@@ -10547,7 +11484,7 @@
 
   function addProductFromUi() {
     var p = {
-      id: uid("p"), name: "_New product",
+      id: uid("p"), name: "_New product", categoryId: "",
       laborCost: DEFAULT_NEW_PRODUCT_LABOR, laborBasis: "per_unit", roundPrice: true,
       showInOrderForm: false,
       printerId: resolvePrinterId("", printersFromInputs(state.inputs)),
@@ -10596,6 +11533,43 @@
     });
   }
 
+  /* ---------------- categories ---------------- */
+
+  /* The shop's list is stored, not derived from the products. The rules live in
+     shop-model (`addCategory` / `renameCategory` / `removeCategory`): they refuse
+     a duplicate name, keep the id on rename and unfile a deleted category's
+     products. Each write is a whole-list commit(), and the server keeps a list the
+     save sends, so a removal sticks on the next reload. */
+  function addCategoryFromUi(name) {
+    var next = addCategory(state.categories, name);
+    if (!next) return false;
+    state.categories = next;
+    commit();
+    renderProducts(tabRates());
+    return true;
+  }
+
+  function renameCategoryFromUi(id, name) {
+    var next = renameCategory(state.categories, id, name);
+    if (!next) return false;
+    state.categories = next;
+    commit();
+    renderProducts(tabRates());
+    return true;
+  }
+
+  function removeCategoryFromUi(id) {
+    var removed = removeCategory(state.categories, id, state.products || []);
+    if (!removed) return false;
+    state.categories = removed.categories;
+    state.products = removed.products;
+    /* No filter reset here: the view clamps a filter id the list no longer
+       holds, so the deleted chip's filter reads as the whole catalog. */
+    commit();
+    renderProducts(tabRates());
+    return true;
+  }
+
   function applyReactProductField(path, raw) {
     if (!path) return;
     var bits = String(path).split(":");
@@ -10609,6 +11583,23 @@
         rateMarkEdited();
         commit();
         renderProducts(tabRates());
+        /* The catalog is the name of record, so the paper and the calendar repaint
+           with it. Both resolve a line's title by productId when they render, so
+           the new name is what they already read — but a product edit rebuilds
+           neither, and without this the open tab keeps the old title on screen
+           until something else happens to repaint it. */
+        renderQuote();
+        renderCalendar();
+        return;
+      }
+      /* Filing a product is not costing it: no rateMarkEdited, nothing recalced.
+         An id the list does not hold is refused rather than stored, so a stale
+         pick cannot file a product under a category nobody can see. */
+      if (bits[2] === "categoryId") {
+        var wanted = String(value == null ? "" : value).trim();
+        prod.categoryId = hasCategory(state.categories, wanted) ? wanted : "";
+        commit();
+        buildProductsShopView();
         return;
       }
       if (bits[2] === "showInOrderForm") {
@@ -10996,6 +11987,12 @@
     q.socialHandle = q.socials[0] ? q.socials[0].handle : "";
   }
 
+  /* Add stays off while any row has no handle. A second blank row is not a
+     place to write, and it would save a social with nothing in it. */
+  function syncSocialAdd(list) {
+    if (qEls.qAddSocial) qEls.qAddSocial.disabled = !socialRowsComplete(list);
+  }
+
   /* Rebuilds when the row count changes. Typing only updates that row's fields,
      so the caret stays put. */
   function renderSocials(q, opts) {
@@ -11003,6 +12000,7 @@
     var root = qEls.qSocials;
     if (!root) return;
     var list = quoteSocialList(q);
+    syncSocialAdd(list);
     var inputs = root.querySelectorAll("[data-social]");
     if (!opts.rebuild && inputs.length === list.length) {
       for (var i = 0; i < inputs.length; i++) {
@@ -11521,6 +12519,8 @@
     lineColorParts(l).forEach(function (p) { valid[p.key] = true; });
     var list = (Array.isArray(l.colors) ? l.colors : []).filter(function (c) {
       return c && valid[c.part];
+    }).map(function (c) {
+      return liveColorRecord(findFilament, c);
     });
     /* A line whose colours are all unset says so in the head, so the collapsed
        row never looks as if it has a colour that is merely not drawn. */
@@ -11555,6 +12555,7 @@
         if (c.id === chosen.colorId && c.inStock === false) chosenOut = true;
       });
     }
+    chosen = liveColorRecord(findFilament, chosen);
     var label = chosen && chosen.hex ? chosen.name : "Choose color";
     return "<button class=\"line-color-pick" + (chosen && chosen.hex ? "" : " is-empty") + (chosenOut ? " is-out" : "") + "\" type=\"button\""
       + " data-line-color-open=\"" + esc(lineId) + "\""
@@ -11589,7 +12590,7 @@
     var dots = "";
     var names = [];
     parts.forEach(function (part) {
-      var c = findColorwayColor(way, part.key);
+      var c = liveColorRecord(findFilament, findColorwayColor(way, part.key));
       var hex = c && c.hex ? c.hex : "";
       dots += "<i" + (hex ? " style=\"background:" + esc(hex) + "\"" : " class=\"is-empty\"") + "></i>";
       if (hex) names.push(parts.length > 1 ? part.label + " " + c.name : c.name);
@@ -11741,7 +12742,7 @@
     if (ways.length === 1) {
       var names = [];
       parts.forEach(function (part) {
-        var c = findColorwayColor(ways[0], part.key);
+        var c = liveColorRecord(findFilament, findColorwayColor(ways[0], part.key));
         if (c && c.hex) names.push(parts.length > 1 ? part.label + " " + c.name : c.name);
       });
       if (!names.length) return "<span class=\"color-none\">No colors</span>";
@@ -11777,7 +12778,7 @@
     var grouped = parts.length > 1;
     var html = "";
     html += grouped ? colorwayChipsHtml(l, parts) : lineColorSummaryHtml(l);
-    var print = linePrintShown(l);
+    var print = linePrintFoldSummary(l);
     if (print) {
       html += "<span class=\"litem-peek-print\" title=\"" + esc(print) + "\">" + esc(print) + "</span>";
     }
@@ -11861,9 +12862,34 @@
     return "";
   }
   /* Mutator in lib/domain-line-fields.mjs; this name stays because the preset
-     handler and its test both read it. */
-  function setPrintTextForPart(l, partName, text) {
-    setLinePrintText(l, partName, text);
+     handler and its test both read it. `customFee` is passed straight through:
+     undefined keeps the row's fee (typing), null drops it (a preset). */
+  function setPrintTextForPart(l, partName, text, customFee) {
+    setLinePrintText(l, partName, text, customFee);
+  }
+  /* After words change: a custom row without a fee takes ₱15 so the invoice
+     matches the fee box before Save; a preset phrase drops any leftover fee. */
+  function stampCustomPrintFeeForPart(l, partName) {
+    var part = String(partName || "");
+    var list = ensureLinePrintTexts(l);
+    var presets = textPresetsByName(ensureTexts());
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].part === part) {
+        ensureCustomPrintFee(list[i], presets);
+        return;
+      }
+    }
+  }
+  /* The fee stored beside a part's words, or null when it has none. */
+  function printTextFeeForPart(l, partName) {
+    var list = ensureLinePrintTexts(l);
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].part === partName) {
+        var n = Number(list[i].customFee);
+        return isFinite(n) && n >= 0 ? n : null;
+      }
+    }
+    return null;
   }
   function linePrintPanelHtml(l) {
     var flagged = printTextPartsForLine(l);
@@ -11910,6 +12936,14 @@
         + " data-qline=\"" + esc(l.id) + "\" data-lf=\"printTextPart\" data-part=\"" + esc(name) + "\""
         + " aria-label=\"Print text for " + esc(name) + "\" placeholder=\"Text printed on " + esc(name) + "\">"
         + esc(val) + "</textarea>"
+        + (matched ? ""
+          : "<div class=\"line-print-fee\">"
+            + "<label for=\"pf-" + esc(l.id) + "-" + esc(part.id) + "\">Custom print fee</label>"
+            + "<input type=\"text\" inputmode=\"decimal\" class=\"ctl money\""
+            + " id=\"pf-" + esc(l.id) + "-" + esc(part.id) + "\""
+            + " data-qline=\"" + esc(l.id) + "\" data-lf=\"printFee\" data-part=\"" + esc(name) + "\""
+            + " value=\"" + esc(String(printTextFeeForPart(l, name) == null ? DEFAULT_CUSTOM_PRINT_FEE : printTextFeeForPart(l, name))) + "\">"
+            + "</div>")
         + "</div>"
         + "</div>";
     });
@@ -11957,11 +12991,14 @@
 
   /* Sets or clears one part's colour on a line. Stock resolution stays here. */
   function applySetLineColor(lineId, partKey, materialId, colorId) {
+    if (sentQuoteBlocksEdit()) return;
     var line = findLine(ensureCurrentQuote(), lineId);
     if (!line) return;
     var picked = colorId ? resolveLineColor(materialId, colorId) : null;
     if (colorId && !picked) return;
-    if (!setLineColor(line, partKey, picked).ok) return;
+    /* A one-part line from the public form also holds this color as its one
+       stored set, which Production and the save guard read. */
+    if (!setOnlyPartColor(line, partKey, picked, lineColorParts(line)).ok) return;
     commit();
     if (quotationReactPeelActive()) {
       buildQuotationShopView();
@@ -11973,6 +13010,7 @@
   }
 
   function applyAddColorway(lineId) {
+    if (sentQuoteBlocksEdit()) return;
     var line = findLine(ensureCurrentQuote(), lineId);
     if (!line) return;
     if (!addColorway(line, lineColorParts(line), { newWayId: uid("cw") }).ok) return;
@@ -11987,6 +13025,7 @@
   }
 
   function applyRemoveColorway(lineId, wayId) {
+    if (sentQuoteBlocksEdit()) return;
     var line = findLine(ensureCurrentQuote(), lineId);
     if (!line) return;
     if (!removeColorway(line, wayId, lineColorParts(line), { newWayId: uid("cw") }).ok) return;
@@ -12001,6 +13040,7 @@
   }
 
   function applySetColorwayQty(lineId, wayId, value) {
+    if (sentQuoteBlocksEdit()) return;
     var line = findLine(ensureCurrentQuote(), lineId);
     if (!line) return;
     if (!setColorwayQty(line, wayId, value, lineColorParts(line), { newWayId: uid("cw") }).ok) return;
@@ -12015,6 +13055,7 @@
   }
 
   function applySetColorwayColor(lineId, wayId, partKey, materialId, colorId) {
+    if (sentQuoteBlocksEdit()) return;
     var line = findLine(ensureCurrentQuote(), lineId);
     if (!line) return;
     var picked = colorId ? resolveLineColor(materialId, colorId) : null;
@@ -12257,15 +13298,10 @@
      opening a second line closes the first. */
   var PRODUCT_PICK = { lineId: "", active: -1, rows: [] };
 
-  /* What the closed box says. The list only offers catalog products, so a line
-     with none yet keeps its own name until one is chosen. A removed product
-     does the same, rather than the box going blank. */
-  function lineProductLabel(line) {
-    if (!line) return "";
-    var p = line.productId ? findProduct(line.productId) : null;
-    if (p) return p.name || "Untitled";
-    return line.name || "";
-  }
+  /* What the closed box says comes from shop-model's `lineProductLabel`, imported
+     with the rest of the model: one resolve-by-productId rule for this editor, the
+     buyer paper and the calendar. A line whose catalog product was removed keeps
+     its own name, so the box does not go blank. */
 
   /* The catalog, A to Z. A typed query keeps a row only when its name contains
      those words. */
@@ -12314,7 +13350,7 @@
     if (!box) return;
     var line = null;
     ensureCurrentQuote().lines.forEach(function (l) { if (l.id === id) line = l; });
-    box.value = lineProductLabel(line);
+    box.value = lineProductLabel(line, findProduct);
     box.classList.add("is-idle");
   }
 
@@ -12403,6 +13439,7 @@
   /* Catalog lookups stay here; domain-quote-lines owns the record transition. */
   function setLineProduct(line, pid) {
     var q = ensureCurrentQuote();
+    if (sentQuoteBlocksEdit()) return;
     var productId = pid || "";
     var p = productId ? findProduct(productId) : null;
     var fields = {
@@ -12617,7 +13654,7 @@
         + "<input type=\"text\" data-product-search=\"" + esc(l.id) + "\" role=\"combobox\" autocomplete=\"off\""
         + " aria-expanded=\"false\" aria-controls=\"product-list-" + esc(l.id) + "\" aria-autocomplete=\"list\""
         + " aria-label=\"Product for line " + (i + 1) + "\" placeholder=\"Search a product\""
-        + " class=\"is-idle\" value=\"" + esc(lineProductLabel(l)) + "\" />"
+        + " class=\"is-idle\" value=\"" + esc(lineProductLabel(l, findProduct)) + "\" />"
         + "<button class=\"saved-pick-caret\" type=\"button\" data-product-toggle=\"" + esc(l.id) + "\""
         + " aria-label=\"Show the products\" aria-expanded=\"false\"><span class=\"caret\" aria-hidden=\"true\"></span></button>"
         + "<ul class=\"saved-pick-list\" id=\"product-list-" + esc(l.id) + "\" data-product-list role=\"listbox\" aria-label=\"Products\" hidden></ul>"
@@ -12982,9 +14019,11 @@
         lineColorParts: lineColorParts,
         lineProduction: lineProduction,
         linePrintShown: linePrintShown,
-        tightUnits: tightUnits,
+        findProduct: findProduct,
         quoteDisplayNumber: quoteDisplayNumber,
         createCanvas: function () { return document.createElement("canvas"); },
+        // The live library: a renamed colour prints under its new name.
+        findFilament: findFilament,
         getLogo: function () { return quoteLogoImg; }
       });
     }
@@ -13077,6 +14116,84 @@
     return true;
   }
 
+  /* A quote with a line that still has no color cannot be saved: production and
+     stock both work per color, so a blank one is a piece nobody can make.
+     `quoteColorGaps` (shop-model) decides what is missing. This is what the page
+     does with it: a refused save opens each offending line and its Colors panel,
+     names what is missing, and from then until the quote saves the panels keep
+     naming what is still unpicked. The mark is a reading aid for this device, so
+     it is not stored on the quote.
+
+     Only the Save / Update / Duplicate button asks. The `KM` test hooks call
+     saveQuote directly and are not people. */
+  var COLOR_GAP_ATTEMPT = "";
+  /* A colour the picker can offer. One that is out of stock is disabled there, so
+     a part whose spool lists only those has nothing to pick and must not block. */
+  function materialHasColors(materialId) {
+    return filamentHasPickableColor(findFilament(materialId));
+  }
+  function colorGapsFor(q) {
+    return quoteColorGaps(q, function (line) { return lineColorParts(line); }, materialHasColors);
+  }
+  function colorGapAttempted(q) {
+    return !!(q && COLOR_GAP_ATTEMPT && COLOR_GAP_ATTEMPT === q.id);
+  }
+  /* Print text is the colour guard's twin: a print-enabled part with nothing
+     written cannot go to the printer, so the button refuses and opens what is
+     missing. `quotePrintTextGaps` (shop-model) decides; this is what the page
+     does with it — open each offending line and its Print text fold, say which
+     part is blank, scroll to the first. Per line, not per colour set: the text
+     is stored on the line, so a set that makes no pieces asks for nothing.
+
+     Same posture as colours: only the Save / Update / Duplicate button asks. */
+  function printGapsFor(q) {
+    return quotePrintTextGaps(q, function (line) { return lineColorParts(line); });
+  }
+  function requirePrintTexts(lead) {
+    var q = ensureCurrentQuote();
+    var gaps = printGapsFor(q);
+    if (!gaps.length) return true;
+    gaps.forEach(function (gap) {
+      if (!gap.lineId) return;
+      setLineItemOpen(gap.lineId, true);
+      setQuoteLinePrintOpen(gap.lineId, true);
+    });
+    toast((lead || "Add the missing print text first.") + " " + gaps[0].text
+      + (gaps.length > 1 ? " (+" + (gaps.length - 1) + " more)" : ""));
+    buildQuotationShopView();
+    var first = gaps[0].lineId;
+    if (first) {
+      window.setTimeout(function () {
+        var el = document.querySelector("[data-line-print=\"" + first + "\"]");
+        if (el && el.scrollIntoView) el.scrollIntoView({ block: "center", behavior: "smooth" });
+      }, 60);
+    }
+    return false;
+  }
+
+  function requireColors(lead) {
+    var q = ensureCurrentQuote();
+    var gaps = colorGapsFor(q);
+    if (!gaps.length) { COLOR_GAP_ATTEMPT = ""; return true; }
+    COLOR_GAP_ATTEMPT = q.id;
+    gaps.forEach(function (gap) {
+      if (!gap.lineId) return;
+      setLineItemOpen(gap.lineId, true);
+      setQuoteLineColorsOpen(gap.lineId, true);
+    });
+    toast((lead || "Pick the missing colors first.") + " " + gaps[0].text
+      + (gaps.length > 1 ? " (+" + (gaps.length - 1) + " more)" : ""));
+    buildQuotationShopView();
+    var first = gaps[0].lineId;
+    if (first) {
+      window.setTimeout(function () {
+        var el = document.querySelector("[data-line-colors=\"" + first + "\"]");
+        if (el && el.scrollIntoView) el.scrollIntoView({ block: "center", behavior: "smooth" });
+      }, 60);
+    }
+    return false;
+  }
+
   function closeImagePreview() {
     var overlay = document.getElementById("imgPreview");
     if (!overlay || overlay.hidden) return;
@@ -13104,6 +14221,33 @@
     });
   }
 
+  /* Copying or downloading the paper is sending it, but only when the shop says
+     so: the status waits behind a question, and No changes nothing. */
+  function askQuoteSent() {
+    var q = ensureCurrentQuote();
+    if (!q || completedOrderBlocksEdit(q)) return;
+    /* Already sent: the status would not change, so there is nothing to ask. */
+    if (String(q.orderStatus || "") === "Quote Sent") return;
+    openConfirm({
+      title: "Set this quote to Quote Sent?",
+      body: "Saves this quote, then sets the status to <strong>Quote Sent</strong> "
+        + "with today's date. The lines, prices and buyer details lock until you reopen.",
+      confirmLabel: "Set Quote Sent",
+      cancelLabel: "Keep Pending",
+      quietConfirm: true,
+      warn: false,
+      onConfirm: markQuoteSentFromCopy
+    });
+  }
+  /* The confirmed half: the same Save path the button runs, so its questions
+     (buyer, colors, print text, Overwrite) still stand. The stamp lands inside
+     saveQuote, in the same record write, so the record and the copy cannot
+     disagree, and a refused save leaves the draft as it was. */
+  function markQuoteSentFromCopy() {
+    var q = ensureCurrentQuote();
+    if (!q || completedOrderBlocksEdit(q)) return;
+    saveQuoteFromButton(null, true);
+  }
   function copyQuoteImage() {
     if (!requireBuyer()) return Promise.resolve(false);
     var q = ensureCurrentQuote();
@@ -13112,17 +14256,22 @@
     return canvasToBlob(canvas).then(function (blob) {
       var canClipboardImage = navigator.clipboard && navigator.clipboard.write
         && typeof window.ClipboardItem === "function";
+      var afterOut = function (ok, message) {
+        if (ok) askQuoteSent();
+        toast(message);
+        return ok;
+      };
       if (!canClipboardImage) {
         downloadBlob(blob, quoteFileName(q, "png"));
-        toast("Clipboard images not available here — downloaded the PNG instead");
-        return false;
+        return afterOut(true, "Clipboard images not available here — downloaded the PNG instead");
       }
       return navigator.clipboard.write([new ClipboardItem({ "image/png": blob })])
-        .then(function () { toast("Quotation image copied — paste it in your chat"); return true; })
+        .then(function () {
+          return afterOut(true, "Quotation image copied — paste it in your chat");
+        })
         .catch(function () {
           downloadBlob(blob, quoteFileName(q, "png"));
-          toast("Clipboard refused the image — downloaded the PNG instead");
-          return false;
+          return afterOut(true, "Clipboard refused the image — downloaded the PNG instead");
         });
     }).catch(function () {
       toast("Could not build the image");
@@ -13139,6 +14288,7 @@
     return canvasToBlob(canvas).then(function (blob) {
       downloadBlob(blob, quoteFileName(q, "png"));
       toast("Quotation PNG downloaded");
+      askQuoteSent();
       return true;
     }).catch(function () { toast("Could not build the image"); return false; });
     });
@@ -13185,6 +14335,7 @@
     qEls.qAddSocial.addEventListener("click", function () {
       var q = ensureCurrentQuote();
       var list = readSocialRows();
+      if (!socialRowsComplete(list)) return;
       list.push({ platform: SOCIAL_PLATFORMS[0], handle: "" });
       writeSocials(q, list);
       commit();
@@ -13366,7 +14517,7 @@
                 refreshPayStatusFromLedger(q);
                 commit();
                 renderQuotePreview();
-                renderCustomers();
+                renderOrders();
               },
               onClose: function () {
                 if (keep) return;
@@ -13385,7 +14536,7 @@
         refreshPayStatusFromLedger(q);
         commit();
         renderQuotePreview();
-        renderCustomers();
+        renderOrders();
       }, true);
       qEls.qPaymentList.addEventListener("click", function (ev) {
         var btn = ev.target && ev.target.closest && ev.target.closest("[data-payment-del]");
@@ -13404,7 +14555,7 @@
         renderPayments(q, { rebuild: true, focus: Math.min(at, Math.max(0, list.length - 1)) });
         commit();
         renderQuotePreview();
-        renderCustomers();
+        renderOrders();
       });
     }
     if (qEls.qSpecialList) {
@@ -13499,7 +14650,7 @@
         }
         commit();
         renderQuote();
-        renderCustomers();
+        renderOrders();
         renderQuoteSavedList();
         renderProduction();
         renderCalendar();
@@ -13540,7 +14691,7 @@
         /* The table, the production line, and the day's load all read this
            value, so they repaint with it. */
         renderQuotePreview();
-        renderCustomers();
+        renderOrders();
       });
       var dateEl = qEls[pair[3]];
       if (!dateEl) return;
@@ -13611,10 +14762,17 @@
         commit();
         return;
       }
+      if (f === "printFee") {
+        setLinePrintFee(line, el.getAttribute("data-part") || "", el.value);
+        commit();
+        renderQuotePreview();
+        return;
+      }
       if (f === "printTextPart") {
         var partName = el.getAttribute("data-part") || "";
         var hadText = linePrintShown(line);
         setPrintTextForPart(line, partName, el.value || "");
+        stampCustomPrintFeeForPart(line, partName);
         var nowText = linePrintShown(line);
         var printed = findRecord(q.id);
         if (printed) {
@@ -13935,23 +15093,7 @@
     });
 
     document.getElementById("btnSaveQuote").addEventListener("click", function () {
-      if (!requireBuyer()) return;
-      if (loadedRecordIsCompleted()) { void duplicateCompletedQuote(); return; }
-      var swap = buyerSwapOnSavedQuote();
-      if (!swap) { void saveQuote(); return; }
-      var num = migrateQuoteNumber(swap.existing.number);
-      var meant = swap.prevBuyer || "no buyer";
-      openConfirm({
-        trigger: this,
-        title: "Overwrite this quote?",
-        body: "<strong>" + esc(num) + "</strong> is meant for <strong>" + esc(meant) + "</strong>. "
-          + "Create a new quote instead?",
-        warn: false,
-        altLabel: "New quote",
-        confirmLabel: "Overwrite",
-        onAlt: function () { void saveQuoteAsNew(); },
-        onConfirm: function () { void saveQuote(); }
-      });
+      saveQuoteFromButton(this, false);
     });
 
     /* The only way a recorded cost is replaced with today's. Ordinary saves never
@@ -13990,11 +15132,6 @@
       if (ev.key === "Escape") closeImagePreview();
     });
     document.getElementById("btnDownloadPng").addEventListener("click", downloadQuotePng);
-    document.getElementById("btnPrintPdf").addEventListener("click", function () {
-      if (!requireBuyer()) return;
-      renderQuotePreview();
-      window.print();
-    });
 
     qEls.qDeleteSaved.addEventListener("click", function (ev) {
       deleteRecordWithConfirm(findRecord(ensureCurrentQuote().id), ev.currentTarget, "Quote deleted");
@@ -14044,6 +15181,7 @@
      the same buyer, dated today, with every status back to Pending. */
   function duplicateCompletedQuote() {
     var q = ensureCurrentQuote();
+    /* The buyer and their `customerId` stay: a reorder is the same customer. */
     q.id = uid("q");
     q.isDraft = true;
     q.savedAt = "";
@@ -14056,6 +15194,7 @@
     q.productionStatus = normalizeProductionStatus("");
     q.statusDates = {};
     q.completedPrints = [];
+    q.printsAt = {};
     q.payments = [];
     delete q.downPaymentDue;
     /* A new order is costed fresh at its own first save; the previous order's
@@ -14072,12 +15211,29 @@
     if (qEls.qDeliveryStatus) qEls.qDeliveryStatus.value = DELIVERY_STATUSES[0];
     if (qEls.qProductionStatus) qEls.qProductionStatus.value = normalizeProductionStatus("");
     syncStatusDateFields(q);
+    /* The copy is an open quote, so its colors can be fixed even though the
+       finished order they came from cannot. A copy with a gap stays on screen as
+       an unsaved quote rather than being saved with the gap. */
+    if (colorGapsFor(q).length) {
+      commit();
+      renderQuote();
+      requireColors("This copy is not saved yet. Pick the missing colors, then save it.");
+      return Promise.resolve({ record: null, created: false, blocked: true, message: "Colors are still missing" });
+    }
+    /* The copy is open, so its print text can be fixed even though the finished
+       order it came from cannot. */
+    if (printGapsFor(q).length) {
+      commit();
+      renderQuote();
+      requirePrintTexts("This copy is not saved yet. Add the missing print text, then save it.");
+      return Promise.resolve({ record: null, created: false, blocked: true, message: "Print text is still missing" });
+    }
     return saveQuote();
   }
 
   /* The on-screen edits become their own record. The quote that was open stays
      saved under the previous buyer and number. */
-  function saveQuoteAsNew() {
+  function saveQuoteAsNew(opts) {
     var q = ensureCurrentQuote();
     q.id = uid("q");
     q.isDraft = true;
@@ -14089,7 +15245,7 @@
       l.costSnapshot = undefined;
       l.costHistory = [];
     });
-    return saveQuote();
+    return saveQuote(opts);
   }
 
   /* A line records what it cost the first time its quote is saved, and keeps
@@ -14181,9 +15337,17 @@
     q.showPayments = !!(qEls.qShowPayments && qEls.qShowPayments.checked);
     writeSpecialRequests(q, readSpecialRows());
     q.isTest = !!(qEls.qIsTest && qEls.qIsTest.checked);
-    q.orderStatus = qEls.qOrderStatus.value || ORDER_STATUSES[0];
-    q.deliveryStatus = qEls.qDeliveryStatus.value || DELIVERY_STATUSES[0];
-    q.productionStatus = normalizeProductionStatus(qEls.qProductionStatus && qEls.qProductionStatus.value);
+    /* React owns the status selects (`#q…StatusReact`). Confirm callbacks
+       (reopen Pending, Mark delivered) write the draft and rebuild the snap, but
+       they do not paint the hidden vanilla selects — and a save that re-reads
+       those selects then stomps the draft back to the pre-confirm value. Under
+       the peel the draft is the source of truth; vanilla is only mirrored for
+       the legacy path. */
+    if (!quotationReactPeelActive()) {
+      q.orderStatus = qEls.qOrderStatus.value || ORDER_STATUSES[0];
+      q.deliveryStatus = qEls.qDeliveryStatus.value || DELIVERY_STATUSES[0];
+      q.productionStatus = normalizeProductionStatus(qEls.qProductionStatus && qEls.qProductionStatus.value);
+    }
     /* DP due floats at half of goods; do not pin a custom amount from the field. */
     delete q.downPaymentDue;
     if (quoteUsesPaymentLedger(q) || (qEls.qPaymentList && qEls.qPaymentList.querySelector(".payment-row"))) {
@@ -14219,6 +15383,19 @@
        change afterwards cannot reach back into it. */
     captureMissingLineCosts(q);
 
+    /* Save-time fee rule, in the shop model: a preset phrase loses any fee, and a
+       custom row without one takes the default. Runs on the draft, so the screen
+       and the saved copy agree, and a stale tab cannot drop the charge. */
+    normalizeQuotePrintFees(q, textPresetsByName(ensureTexts()));
+    /* Copy image / Download PNG, answered Yes: the paper the buyer got is already
+       on screen, so the status goes on the draft just before it is filed, and the
+       record and the copy show the same lines. The hidden select and date box are
+       painted too, or the next vanilla save reads the old values back. */
+    if (opts.markSent) {
+      setQuoteTrackStatus(q, "order", "Quote Sent", todayISO());
+      if (qEls.qOrderStatus) qEls.qOrderStatus.value = q.orderStatus;
+      syncStatusDateFields(q);
+    }
     var snapshot = normalizeQuote(JSON.parse(JSON.stringify(q)));
     snapshot.savedAt = new Date().toISOString();
     snapshot.isDraft = false;
@@ -14232,9 +15409,14 @@
 
     /* keep the draft pointing at the record, so the next Save updates it */
     state.current = normalizeQuote(JSON.parse(JSON.stringify(snapshot)));
+    /* Weight on the shelf follows the prints this save newly ticked (Production
+       set to Done in the editor ticks every print on the draft) and gives back
+       the ones it removed. Same commit as the quote; an unsaved draft has written
+       nothing until here. `existing` is the record as it stood before this save. */
+    applyStockForSave(state, existing, snapshot, stockContext());
     commit();
     renderQuote();
-    renderCustomers();
+    renderOrders();
 
     /* When the server assigns numbers, the local number is provisional until the
        push returns. Await it so callers (and the toast) report the real one. */
@@ -14255,6 +15437,37 @@
     var msg = (isUpdate ? "Updated " : "Saved as ") + shown;
     if (!opts.silent) toast(msg);
     return { record: JSON.parse(JSON.stringify(final)), created: !isUpdate, message: msg };
+  }
+
+  /* Save quote / Update quote, and the send confirm's Yes: one path, so the same
+     guards and the same buyer-swap question answer both. `markSent` files the paper
+     as Quote Sent (saveQuote stamps it just before the snapshot, so a refused save
+     leaves the draft as it was). Top level on purpose: `markQuoteSentFromCopy`
+     runs outside `wireQuote`, and a copy inside that wiring could not see it. */
+  function saveQuoteFromButton(trigger, markSent) {
+    if (!requireBuyer()) return;
+    /* A finished order is only copied, and the copy checks its own colors in
+       duplicateCompletedQuote. Its lines are locked, so asking here would leave a
+       reorder with nothing the person could fix. */
+    if (loadedRecordIsCompleted()) { void duplicateCompletedQuote(); return; }
+    if (!requireColors()) return;
+    if (!requirePrintTexts()) return;
+    var mark = !!markSent;
+    var swap = buyerSwapOnSavedQuote();
+    if (!swap) { void saveQuote({ markSent: mark }); return; }
+    var num = migrateQuoteNumber(swap.existing.number);
+    var meant = swap.prevBuyer || "no buyer";
+    openConfirm({
+      trigger: trigger || null,
+      title: "Overwrite this quote?",
+      body: "<strong>" + esc(num) + "</strong> is meant for <strong>" + esc(meant) + "</strong>. "
+        + "Create a new quote instead?",
+      warn: false,
+      altLabel: "New quote",
+      confirmLabel: "Overwrite",
+      onAlt: function () { void saveQuoteAsNew({ markSent: mark }); },
+      onConfirm: function () { void saveQuote({ markSent: mark }); }
+    });
   }
 
   /* Loads a record back into the Quotation tab. An open order's unit price is
@@ -14351,7 +15564,7 @@
   }
   window.addEventListener("pagehide", presenceRelease);
 
-  /* ---------------- customers UI ---------------- */
+  /* ---------------- orders UI ---------------- */
 
   /* Whether finished orders are listed is a reading preference, not a shop
      setting: one person keeping the book tidy on their laptop should not hide
@@ -14378,7 +15591,7 @@
     if (!btn) return;
     ui.custShowCompleted = btn.getAttribute("data-cust-completed") === "on";
     writeCustShowCompleted(ui.custShowCompleted);
-    renderCustomers();
+    renderOrders();
   }
 
   /* "Completed" here is the same test the Quotation tab uses to lock a record:
@@ -14426,32 +15639,32 @@
   /* Finished orders are dropped here rather than inside the sort, so the
      empty-state message can tell "nothing matches" apart from "nothing open is
      left", and can point at Show completed when the search only found history. */
+  /* The customer the quote list is narrowed to, or "" for the whole book. A key no
+     saved customer quote holds is a stale pick (the quote behind it was deleted),
+     so it filters nothing: an empty list behind an invisible filter reads as lost
+     data. */
+  function customerFilterKey() {
+    var key = String(ui.custKey || "");
+    if (!key) return "";
+    if (!quotesForCustomerBook(state.quotes).some(function (q) { return customerKeyOf(q) === key; })) return "";
+    return key;
+  }
+
   function visibleRecords() {
     var term = String(ui.custSearch || "").trim().toLowerCase();
+    var key = customerFilterKey();
     var list = state.quotes.filter(function (q) {
       if (ui.custShowCompleted !== true && custIsCompleted(q)) return false;
+      /* A test quote sits outside the customer book, so the directory row never
+         counted it and the list it opens does not show it. */
+      if (key && (q.isTest === true || customerKeyOf(q) !== key)) return false;
       return customerMatchesSearch(q, term);
     });
     list.sort(function (a, b) { return compareCustomers(a, b, ui.custSort || "date-asc"); });
     return list;
   }
 
-  function syncCustSortHeaders() {
-    var mode = ui.custSort || "date-asc";
-    var buttons = document.querySelectorAll("#custTable .th-sort");
-    for (var i = 0; i < buttons.length; i++) {
-      var btn = buttons[i];
-      var key = btn.getAttribute("data-cust-sort");
-      var on = mode === key + "-asc" || mode === key + "-desc";
-      var desc = mode === key + "-desc";
-      btn.classList.toggle("is-on", on);
-      btn.setAttribute("aria-pressed", on ? "true" : "false");
-      var arrow = btn.querySelector(".th-arrow");
-      if (arrow) arrow.setAttribute("data-dir", on ? (desc ? "desc" : "asc") : "both");
-      var th = btn.closest("th");
-      if (th) th.setAttribute("aria-sort", on ? (desc ? "descending" : "ascending") : "none");
-    }
-  }
+
 
   /* ---------------- production line ---------------- */
 
@@ -14608,7 +15821,7 @@
 
   function productionVisible() {
     var term = String(ui.prodSearch || "").trim().toLowerCase();
-    var view = ui.prodView || "waiting";
+    var view = ui.prodView || "all";
     var load = scheduleMinutesByDate(productionOrders());
     var cap = capacityMinutes();
     var rows = productionBoardSource().map(function (q) { return productionRow(q, load, cap); }).filter(function (row) {
@@ -14910,7 +16123,11 @@
         /* Line + colour-way keep Case Black for one set from completing the
            same Case Black on a different set or a different line. */
         lineId: lineId,
-        wayId: wayId || ""
+        wayId: wayId || "",
+        /* Which library colour this piece was picked as. Not part of
+           piecePrintKey, so the tick key is unchanged; the calendar and the
+           product breakdown read it to show the live name. */
+        colorId: chosen && typeof chosen.colorId === "string" ? chosen.colorId : ""
       };
     }
     /* Same rule as the summary: a lone set is the whole line, so its pieces are
@@ -15003,8 +16220,13 @@
           if (!piece.qty) return;
           var mid = piece.materialId || "unlisted";
           var share = shareById[mid] || null;
-          var colorName = piece.hex ? (piece.name || piece.hex) : "";
-          var colorKey = (piece.hex || "") + "\t" + colorName + "\n" + mid;
+          var storedName = piece.hex ? (piece.name || piece.hex) : "";
+          /* The panel names the colour the library holds now; the grouping key
+             keeps the stored name so one render never splits a colour in two. */
+          var colorName = piece.hex
+            ? (liveColorRecord(findFilament, piece).name || storedName)
+            : "";
+          var colorKey = (piece.hex || "") + "\t" + storedName + "\n" + mid;
           if (!product.colors[colorKey]) {
             product.colors[colorKey] = {
               key: colorKey,
@@ -15282,9 +16504,10 @@
         var named = 0;
         var namedDone = 0;
         parts.forEach(function (part) {
-          var chosen = findColorwayColor(way, part.key);
+          var stored = findColorwayColor(way, part.key);
+          var chosen = liveColorRecord(findFilament, stored);
           var hex = chosen && chosen.hex ? chosen.hex : "";
-          var done = partPrintDone(q, line, part, chosen, way);
+          var done = partPrintDone(q, line, part, stored, way);
           var swatchClass = (hex ? "" : "is-empty") + (done ? " is-done" : "");
           dots += "<i" + (hex ? " style=\"background:" + esc(hex) + "\"" : "")
             + (swatchClass ? " class=\"" + swatchClass.trim() + "\"" : "") + "></i>";
@@ -15594,7 +16817,7 @@
     }
 
     var rows = productionVisible();
-    var view = ui.prodView || "waiting";
+    var view = ui.prodView || "all";
     var group = ui.prodGroup === "material" || ui.prodGroup === "color" ? ui.prodGroup : "owner";
     var hasAny = all.length > 0;
     prodEls.empty.hidden = rows.length > 0;
@@ -15803,20 +17026,27 @@
   function setProductionStatus(quoteId, value) {
     var q = findRecord(quoteId);
     if (!q) return;
+    /* A completed order is closed. Refused before anything moves, and the board
+       repaints so the select snaps back to the stored status. */
+    if (quoteIsCompleted(q)) { renderProduction(); return; }
     var next = normalizeProductionStatus(value);
     setQuoteTrackStatus(q, "production", next, todayISO());
     /* Choosing Done is a statement that the work is finished, so every print
-       is ticked with it. A quote with nothing to tick is left alone. */
-    if (next === "Done") completeAllPrints(q, quotePrintKeys(q));
+       is ticked with it, and the weight of the prints not yet ticked comes off
+       the shelf in this same commit. A quote with nothing to tick is left alone. */
+    if (next === "Done") completeAllPrintsWithStock(state, q, quotePrintKeys(q), stockContext());
     if (state.current && state.current.id === q.id && state.current !== q) {
       state.current.productionStatus = q.productionStatus;
       state.current.statusDates = normalizeStatusDates(q.statusDates);
-      if (next === "Done") state.current.completedPrints = normalizeCompletedPrints(q.completedPrints).slice();
+      if (next === "Done") {
+        state.current.completedPrints = normalizeCompletedPrints(q.completedPrints).slice();
+        state.current.printsAt = normalizePrintStamps(q.printsAt, q.completedPrints);
+      }
     }
     commit();
     renderProduction();
     renderCalendar();
-    renderCustomers();
+    renderOrders();
     renderQuote();
   }
 
@@ -15862,8 +17092,127 @@
   function quotePrintKeys(q) {
     return lineListPrintKeys(q && q.lines);
   }
+  /* Pieces the production line has not ticked. The Delivered confirm counts these
+     so "still open" is a figure the shop can check against the board. */
+  function openPrintPieces(q) {
+    var done = normalizeCompletedPrints(q && q.completedPrints);
+    return quotePrintKeys(q).filter(function (key) { return done.indexOf(key) < 0; }).length;
+  }
   function quoteHasPrint(q, key) {
     return !!key && normalizeCompletedPrints(q && q.completedPrints).indexOf(key) >= 0;
+  }
+  /* What Inventory needs to turn ticked prints into grams, handed to the pure
+     domain: the pieces come from the same builder the board ticks on
+     (stockPiecesForLine), so a ticked key can always find its pieces. */
+  function stockContext() {
+    return {
+      piecesOf: function (line) { return stockPiecesForLine(line, lineColorParts, findProduct, findFilament); },
+      productOf: function (line) { return line && line.productId ? findProduct(line.productId) : null; },
+      filaments: ensureFilaments(),
+      labelOf: function (q) {
+        var no = q && q.number ? migrateQuoteNumber(q.number) : "";
+        var who = q && q.buyer ? String(q.buyer) : "";
+        return no && who ? no + " \u00b7 " + who : (no || who);
+      },
+      role: shopAccessRole,
+      at: new Date().toISOString()
+    };
+  }
+  function escapeText(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function lowStockMutedToday() {
+    try {
+      return localStorage.getItem(LOW_STOCK_MUTED_KEY) === todayISO();
+    } catch (e) {
+      return false;
+    }
+  }
+  function readLowStockMute() {
+    var box = document.getElementById("lowStockMute");
+    if (!box || !box.checked) return;
+    try { localStorage.setItem(LOW_STOCK_MUTED_KEY, todayISO()); } catch (e) { /* memory only */ }
+  }
+  /* A tick that leaves a tracked colour Low or Out says so in a dialog: the shelf is
+     the next order's problem, and a toast is gone before it is read. It reads the
+     consumes the write just appended — the ledger's own record of what left the
+     shelf — so the answer does not depend on how the board happens to be grouped.
+     The write has committed, so this asks nothing: OK is the only button, and the
+     mute is a convenience, not consent. Test quotes and skipped colours write no
+     consume, so they say nothing. */
+  /* The shop-wide Low limit, guarded the way the ledger guards it: a whole number
+     of grams, at least 1. Anything else would turn every colour Low or none. */
+  function stockWarnGrams() {
+    var n = Number(state.inventory && state.inventory.warnGrams);
+    return isFinite(n) && Math.floor(n) === n && n >= 1 ? n : DEFAULT_WARN_GRAMS;
+  }
+  function noteLowStock(since) {
+    if (lowStockMutedToday()) return;
+    var moves = Array.isArray(state.inventory && state.inventory.movements)
+      ? state.inventory.movements
+      : [];
+    var fresh = moves.slice(Math.max(0, Number(since) || 0)).filter(function (m) {
+      return m && m.kind === "consume" && Number(m.deltaGrams) < 0;
+    });
+    if (!fresh.length) return;
+    var warn = stockWarnGrams();
+    var byPair = {};
+    var pairs = [];
+    fresh.forEach(function (m) {
+      var pair = String(m.materialId) + "\u001f" + String(m.colorId);
+      if (!byPair[pair]) {
+        byPair[pair] = {
+          materialId: m.materialId,
+          colorId: m.colorId,
+          colorName: m.colorName || "",
+          materialName: m.materialName || "",
+          need: 0
+        };
+        pairs.push(pair);
+      }
+      byPair[pair].need += Math.abs(Number(m.deltaGrams) || 0);
+    });
+    var rows = [];
+    pairs.forEach(function (pair) {
+      var r = byPair[pair];
+      var after = onHandGrams(moves, r.materialId, r.colorId);
+      var status = inventoryStatus(after, warn);
+      if (status.tone === "on") return;
+      rows.push({
+        name: r.colorName || r.materialName || "a colour",
+        need: r.need,
+        after: after,
+        before: after + r.need
+      });
+    });
+    if (!rows.length) return;
+    /* Plain words: the people who read this are printing, not reading the ledger.
+       A colour the print could not cover shows both figures (G12); one that stayed
+       above the low limit just says what is left. */
+    var lines = rows.map(function (r) {
+      var name = escapeText(r.name);
+      if (r.need > r.before) {
+        return name + " is out of stock: this print used " + r.need + " g, but only " +
+          r.before + " g was left";
+      }
+      if (r.after <= 0) return name + " is out of stock";
+      return name + " has " + r.after + " g left";
+    });
+    openConfirm({
+      title: "Filament is running low",
+      body: "<p>Saved. This is what is left:</p><ul style=\"margin:8px 0 0;padding-left:18px\">" +
+        lines.map(function (t) { return "<li>" + t + "</li>"; }).join("") + "</ul>" +
+        "<p style=\"margin-top:10px\">Add more filament in Inventory.</p>" +
+        "<label style=\"display:flex;align-items:center;gap:8px;margin-top:16px\">" +
+        "<input type=\"checkbox\" id=\"lowStockMute\"> Do not show this again today</label>",
+      confirmLabel: "OK",
+      quietConfirm: true,
+      hideCancel: true,
+      warn: false,
+      onConfirm: readLowStockMute
+    });
   }
   function setProductionPrints(keys, ownerIds, checked) {
     var list = (keys || []).filter(Boolean);
@@ -15889,12 +17238,20 @@
       });
     });
     if (!owners.length) return;
-    applyProductionPrints(state, { checked: !!checked, today: today, owners: owners });
+    var movesBefore = Array.isArray(state.inventory && state.inventory.movements)
+      ? state.inventory.movements.length
+      : 0;
+    /* The tick and its stock movements are written together, so one commit()
+       carries both. A completed order is skipped inside, untouched. */
+    applyProductionPrints(state, { checked: !!checked, today: today, owners: owners, stock: stockContext() });
     commit();
     renderProduction();
     renderCalendar();
-    renderCustomers();
+    renderOrders();
     renderQuote();
+    /* After the repaint: the dialog reads the board's own Low pills, so it can only
+       speak once they exist. */
+    if (checked) noteLowStock(movesBefore);
   }
 
   function setProductionSetDate(quoteId, printKeys, value) {
@@ -16225,10 +17582,14 @@
     if (byName) return byName;
     return quoteNumberRank(a) - quoteNumberRank(b);
   }
+  /* The chip's own track decides when it is done: a delivery chip is finished by
+     Delivered, a gear chip only by production Done. A delivered order with a
+     reprint still open must not strike its production days through (spec §10: the
+     shop can deliver while a piece is still on the printer). */
   function calendarChipDone(q, kind) {
     if (!q) return false;
-    if (q.deliveryStatus === "Delivered" || isCompleted(q)) return true;
-    return kind === "production" && productionStatusOf(q) === "Done";
+    if (kind === "production") return productionStatusOf(q) === "Done";
+    return q.deliveryStatus === "Delivered" || isCompleted(q);
   }
   function calendarDayProduction(iso) {
     /* Every booked production day stays on the grid, including Done and
@@ -16369,6 +17730,12 @@
     return "<section class=\"cal-sec\"><h3>" + esc(title) + "</h3><dl>" + facts.join("") + "</dl></section>";
   }
   function calendarSummaryHtml(q, kind) {
+    /* A gear chip schedules production and a plain chip promises delivery, so the
+       third pill shows that panel's own status: "Done" on the production date,
+       "Delivered" on the delivery date. Order and payment do not change with the
+       track, so those two pills stay as they are. */
+    var trackKind = kind === "production" ? "production" : "delivery";
+    var trackStatus = trackKind === "production" ? productionStatusOf(q) : q.deliveryStatus;
     var notes = String(q.notes || "").trim();
     var social = calendarSocialText(q);
     var schedule = [
@@ -16387,7 +17754,7 @@
       + "<div class=\"cal-detail-stats\">"
       + calendarStatusHtml(q.orderStatus, "order")
       + calendarStatusHtml(q.payStatus, "pay")
-      + calendarStatusHtml(q.deliveryStatus, "delivery")
+      + calendarStatusHtml(trackStatus, trackKind)
       + "</div></div>";
     var items = "<section class=\"cal-sec\"><h3>Items</h3><div class=\"cal-items\">"
       + calendarItemHtml(q, kind) + "</div>"
@@ -16477,7 +17844,7 @@
     /* The owner view is one card per order, so the line lands on this customer
        rather than a product buried under a spool. */
     ui.prodGroup = "owner";
-    var view = ui.prodView || "waiting";
+    var view = ui.prodView || "all";
     var scheduled = quoteHasSchedule(q);
     if (q.deliveryStatus === "Delivered" || !productionIsOpen(q)) view = "all";
     else if (view === "waiting" && scheduled) view = "scheduled";
@@ -17041,12 +18408,15 @@
     root.addEventListener("focusout", function () { clearPinTip(root); });
   }
 
-  function renderCustomers() {
+  function renderOrders() {
     renderCalendar();
     renderProduction();
     syncCustomerTabNotice();
+    buildOrdersShopView();
+    /* The directory is a read of the same quotes, so every save that repaints
+       Orders also refreshes the Customers section. */
     buildCustomersShopView();
-    if (customersReactPeelActive()) {
+    if (ordersReactPeelActive()) {
       if (demandModal.open) renderDemandSummary();
       if (costModal.open) renderCostBreakdown();
       return;
@@ -17106,14 +18476,19 @@
     if (demandModal.open) renderDemandSummary();
     if (costModal.open) renderCostBreakdown();
 
-    syncCustSortHeaders();
+    syncSortHeaders("#custTable", "data-cust-sort", ui.custSort || "date-asc", "");
     /* The figures above count the whole book, so the list has to say when it is
        showing less than that. Counting the difference here rather than phrasing
        it vaguely means the two numbers always reconcile.
-       Counted over every quote, including a test quote: the table lists test
-       quotes too, so a hidden one belongs in this number even though the
-       Recorded orders card leaves it out. */
-    var finishedCount = state.quotes.filter(custIsCompleted).length;
+       The scope is the list's own: the whole book, or the one customer a directory
+       row opened. Unfiltered it counts a test quote too, because the table lists
+       them even though the Recorded orders card leaves them out; a filtered list
+       shows none of them, so a hidden one is not a row to reveal. */
+    var bookKey = customerFilterKey();
+    var listedQuotes = bookKey
+      ? state.quotes.filter(function (q) { return q.isTest !== true && customerKeyOf(q) === bookKey; })
+      : state.quotes;
+    var finishedCount = listedQuotes.filter(custIsCompleted).length;
     var hiddenCount = ui.custShowCompleted === true ? 0 : finishedCount;
     if (cEls.custCompletedNote) {
       cEls.custCompletedNote.textContent = hiddenCount
@@ -17140,7 +18515,9 @@
          shown. This is the difference between "your search missed" and "your
          search only found history", and the message says which. */
       var hiddenMatch = !term ? 0 : state.quotes.filter(function (q) {
-        return custIsCompleted(q) && customerMatchesSearch(q, termLower);
+        return custIsCompleted(q)
+          && (!bookKey || (q.isTest !== true && customerKeyOf(q) === bookKey))
+          && customerMatchesSearch(q, termLower);
       }).length;
       if (!hasAny) {
         cEls.custEmpty.innerHTML = "<div class=\"big\">No customer orders yet</div>"
@@ -17164,7 +18541,7 @@
       } else if (term) {
         cEls.custEmpty.innerHTML = "<div class=\"big\">No matching orders</div>"
           + "<div class=\"sub2\">No open order matches that search."
-          + (hiddenCount ? " " + hiddenCount + " finished " + (hiddenCount === 1 ? "order is" : "orders are") + " hidden as well." : " Clear it to see all " + state.quotes.length + ".")
+          + (hiddenCount ? " " + hiddenCount + " finished " + (hiddenCount === 1 ? "order is" : "orders are") + " hidden as well." : " Clear it to see all " + listedQuotes.length + ".")
           + "</div>";
       } else {
         cEls.custEmpty.innerHTML = "<div class=\"big\">No customer orders yet</div>"
@@ -17397,7 +18774,7 @@
     if (trigger && typeof trigger.focus === "function") trigger.focus();
   }
 
-  function wireCustomers() {
+  function wireOrders() {
     wirePinTips(cEls.custBody);
     demandEls.overlay = document.getElementById("demandOverlay");
     demandEls.card = document.getElementById("demandCard");
@@ -17467,7 +18844,7 @@
     });
     cEls.custSearch.addEventListener("input", function (ev) {
       ui.custSearch = ev.target.value;
-      renderCustomers();
+      renderOrders();
     });
     /* The choice outlives the page, so it is written the moment it is made
        rather than with the quote data, which is shared with every device. */
@@ -17500,7 +18877,7 @@
       var currentDir = cut < 0 ? "" : mode.slice(cut + 1);
       var dir = currentKey === key ? (currentDir === "asc" ? "desc" : "asc") : defaultCustSortDir(key);
       ui.custSort = key + "-" + dir;
-      renderCustomers();
+      renderOrders();
     });
     var refreshBtn = document.getElementById("custRefresh");
     if (refreshBtn) refreshBtn.addEventListener("click", function () { void manualRefresh(); });
@@ -17686,7 +19063,7 @@
         draft.number = nextRecordNumber();
         state.current = draft;
       }
-      commit(); renderQuote(); renderCustomers();
+      commit(); renderQuote(); renderOrders();
       toast(doneLabel || "Order deleted");
     });
   }
@@ -17945,7 +19322,10 @@
     root.innerHTML = socialColsHtml(list.length)
       + list.map(function (item, i) { return orderSocialRowHtml(item, i, list.length); }).join("");
     var add = document.getElementById("orderAddSocial");
-    if (add) add.hidden = list.length >= ORDER_SOCIAL_MAX;
+    if (add) {
+      add.hidden = list.length >= ORDER_SOCIAL_MAX;
+      add.disabled = !socialRowsComplete(list);
+    }
     if (focusAt != null) {
       var next = root.querySelector("[data-order-social=\"" + focusAt + "\"]");
       if (next) next.focus();
@@ -18396,6 +19776,10 @@
       list.push({ platform: SOCIAL_PLATFORMS[0], handle: "" });
       renderOrderSocials(list, list.length - 1);
     });
+    if (socialRoot) socialRoot.addEventListener("input", function () {
+      var add = document.getElementById("orderAddSocial");
+      if (add) add.disabled = !socialRowsComplete(readOrderSocials());
+    });
     if (socialRoot) socialRoot.addEventListener("click", function (ev) {
       var t = ev.target;
       if (!(t instanceof Element)) return;
@@ -18739,6 +20123,7 @@
   var fromUrl = readSectionFromLocation();
   if (fromUrl) state.tab = fromUrl;
   adoptCalculatorKindFromPath(true);
+  adoptInventoryViewFromPath(true);
   applyTab();
   writeSectionPath(state.tab, "replace");
   qInit();
@@ -18750,7 +20135,7 @@
     commit();
   }
   wireQuote();
-  wireCustomers();
+  wireOrders();
   wireProduction();
   wireCalendar();
   rememberMissingProduction();
@@ -18761,7 +20146,7 @@
     commit();
   }
   renderQuote();
-  renderCustomers();
+  renderOrders();
   syncTopbarHeight();
   window.addEventListener("resize", syncTopbarHeight);
   window.addEventListener("orientationchange", syncTopbarHeight);
@@ -18804,6 +20189,8 @@
         return JSON.parse(JSON.stringify(q.lines[q.lines.length - 1]));
       },
       save: function () { return saveQuote(); },
+      /* Verification surface for draft fields the peel writes through the bridge. */
+      setField: function (key, raw) { quotationSetField(String(key || ""), raw); },
       open: function (id) {
         var found = null;
         state.quotes.forEach(function (s) { if (s.id === id) found = s; });
@@ -18904,7 +20291,7 @@
       confirmLabel: function () { return modalEls.confirmOk.textContent; },
       overlayHidden: function () { return modalEls.confirmOverlay.hidden; }
     },
-    customers: {
+    orders: {
       records: function () { return JSON.parse(JSON.stringify(state.quotes)); },
       stats: function () { return recordStats(); },
       save: function () { return saveQuote(); },
@@ -18918,7 +20305,7 @@
       },
       sort: function (mode) {
         ui.custSort = mode || "date-asc";
-        renderCustomers();
+        renderOrders();
         return visibleRecords().map(function (q) { return migrateQuoteNumber(q.number); });
       },
       rowCount: function () { return document.querySelectorAll('#custBody tr').length; },
@@ -18957,7 +20344,7 @@
       },
       completedIds: function () { return completedRecords().map(function (r) { return r.id; }); },
       completedNumbers: function () { return completedRecords().map(function (r) { return migrateQuoteNumber(r.number); }); },
-      deleteViaCustomers: function (id) {
+      deleteViaOrders: function (id) {
         var btn = document.querySelector('[data-del-record="' + id + '"]');
         if (!btn) return 'no-button';
         btn.click();
@@ -18996,7 +20383,7 @@
         r.orderStatus = 'Quote Sent';
         r.payStatus = 'Fully Paid';
         r.deliveryStatus = 'Delivered';
-        commit(); renderCustomers();
+        commit(); renderOrders();
         return { id: r.id, completed: isCompleted(r) };
       }
     },

@@ -2,7 +2,92 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createUi } from "../lib/presentation-state.mjs";
-import { productionView } from "../lib/view-production.mjs";
+import { productionView, stockPiecesForLine } from "../lib/view-production.mjs";
+
+test("view-production formats through display-format, not a local copy", async () => {
+  const src = await readFile(new URL("../lib/view-production.mjs", import.meta.url), "utf8");
+  assert.match(src, /from "\.\/display-format\.mjs"/);
+  assert.doesNotMatch(src, /function hoursShort\(/);
+});
+
+test("view-production takes its status tone from status-tone", async () => {
+  const src = await readFile(new URL("../lib/view-production.mjs", import.meta.url), "utf8");
+  assert.match(src, /from "\.\/status-tone\.mjs"/);
+  assert.doesNotMatch(src, /function statusTone\(/);
+});
+
+test("the board carries on-hand weight per spool colour", () => {
+  const state = {
+    quotes: [],
+    inputs: {},
+    inventory: {
+      warnGrams: 250,
+      movements: [
+        { id: "mv-1", kind: "receive", materialId: "fA", colorId: "c1", materialName: "PLA+", colorName: "Black", hex: "#111111", deltaGrams: 1000, role: "kmlabs", at: "2025-12-01T00:00:00.000Z" },
+        { id: "mv-2", kind: "consume", quoteId: "q1", printKey: "k1", materialId: "fA", colorId: "c1", materialName: "PLA+", colorName: "Black", hex: "#111111", deltaGrams: -250, role: "kmlabs", at: "2025-12-01T00:00:00.000Z" },
+      ],
+      skipped: [],
+    },
+  };
+  const view = productionView(state, createUi(), baseOpts());
+  assert.deepEqual(view.stock.onHand, { ["fA\u001f#111111"]: 750 });
+});
+
+/* The panel's figure is the same shelf the snapshot carries, asked with its own
+   material and hex. Untracked is null rather than 0: a colour nobody has received is
+   a skip, and a tracked-but-empty shelf is the one that reads as 0 g. */
+test("a colour panel carries its own on-hand grams, and none for an untracked colour", () => {
+  const product = colorProduct("p-color");
+  const q = openQuote("q-onhand", { lines: [colorLine("l1", "p-color")] });
+  const state = filamentsState([q]);
+  state.inventory = {
+    warnGrams: 250,
+    movements: [
+      { id: "mv-1", kind: "receive", materialId: "fil1", colorId: "c1", materialName: "Matte PLA", colorName: "Forest Green", hex: "#228b22", deltaGrams: 1000, role: "kmlabs", at: "2025-12-01T00:00:00.000Z" },
+      { id: "mv-2", kind: "consume", quoteId: "q-onhand", printKey: "k1", materialId: "fil1", colorId: "c1", materialName: "Matte PLA", colorName: "Forest Green", hex: "#228b22", deltaGrams: -250, role: "kmlabs", at: "2025-12-01T00:00:00.000Z" },
+    ],
+    skipped: [],
+  };
+  const opts = baseOpts({ findProduct: (id) => (id === "p-color" ? product : null) });
+  const colorUi = () => Object.assign(createUi(), { prodView: "all", prodGroup: "color" });
+
+  const tracked = findNodes(productionView(state, colorUi(), opts).board.open, "color-panel");
+  assert.equal(tracked.length, 1, "expected one colour panel");
+  assert.equal(tracked[0].onHandGrams, 750);
+  assert.equal(tracked[0].gramLabel, "750 g", "the grams print beside the colour name");
+  assert.equal(tracked[0].lowStock, null, "750 g is above the 250 g limit: no pill");
+
+  const bare = findNodes(productionView(filamentsState([q]), colorUi(), opts).board.open, "color-panel");
+  assert.equal(bare[0].onHandGrams, null, "an untracked colour has no figure, not 0 g");
+  assert.equal(bare[0].gramLabel, "", "and no grams to print");
+  assert.equal(bare[0].lowStock, null, "nor a Low pill: a skip is not an empty shelf");
+});
+
+/* The chip is Inventory's rule at Inventory's boundary: the limit itself is Low, one
+   gram over is not, and an empty shelf is Out. The pill is the only part that
+   disappears when the shelf is comfortable — the grams stay. */
+test("the colour panel's pill turns Low at the limit and Out at zero", () => {
+  const product = colorProduct("p-color");
+  const opts = baseOpts({ findProduct: (id) => (id === "p-color" ? product : null) });
+  const colorUi = () => Object.assign(createUi(), { prodView: "all", prodGroup: "color" });
+  function shelf(afterGrams) {
+    const q = openQuote("q-low", { lines: [colorLine("l1", "p-color")] });
+    const state = filamentsState([q]);
+    state.inventory = {
+      warnGrams: 250,
+      movements: [
+        { id: "mv-1", kind: "receive", materialId: "fil1", colorId: "c1", materialName: "Matte PLA", colorName: "Forest Green", hex: "#228b22", deltaGrams: afterGrams, role: "kmlabs", at: "2025-12-01T00:00:00.000Z" },
+      ],
+      skipped: [],
+    };
+    return findNodes(productionView(state, colorUi(), opts).board.open, "color-panel")[0];
+  }
+
+  assert.deepEqual(shelf(250).lowStock, { label: "Low", tone: "mid" }, "the limit is inclusive");
+  assert.equal(shelf(251).lowStock, null, "one gram over the limit is comfortable");
+  assert.deepEqual(shelf(0).lowStock, { label: "Out", tone: "off" });
+  assert.equal(shelf(0).gramLabel, "0 g", "a tracked empty shelf is a real zero");
+});
 
 function baseOpts(overrides) {
   return {
@@ -35,12 +120,16 @@ function scheduledQuote(id, date, minutes) {
   });
 }
 
-test("view-production exports only productionView", async () => {
+/* Every export is auto-imported into the blob by exact name, so each one is a
+   possible collision. `lineColorPieces` / `piecePrintKey` stay private (the blob
+   has its own); `stockPiecesForLine` is the one deliberate extra, the builder
+   Inventory deducts from (tests/inventory-builder-parity.test.mjs). */
+test("view-production exports only productionView and stockPiecesForLine", async () => {
   const src = await readFile(new URL("../lib/view-production.mjs", import.meta.url), "utf8");
   const exports = [...src.matchAll(/^export (?:async )?(?:function|const|let|var|class) ([A-Za-z0-9_$]+)/gm)].map(
     (m) => m[1],
   );
-  assert.deepEqual(exports, ["productionView"]);
+  assert.deepEqual(exports.slice().sort(), ["productionView", "stockPiecesForLine"]);
 });
 
 test("module source has no DOM APIs", async () => {
@@ -221,8 +310,8 @@ test("junk prodView normalizes once for toolbar, filter, and empty", () => {
     Object.assign(createUi(), { prodView: "junk" }),
     baseOpts(),
   );
-  assert.equal(snap.toolbar.view, "waiting");
-  assert.equal(snap.empty?.kind, "all-scheduled");
+  assert.equal(snap.toolbar.view, "all", "an unknown view reads as All");
+  assert.notEqual(snap.empty?.kind, "all-scheduled", "All shows the scheduled quote");
 });
 
 test("material share name and color piece search hit; remaining-minutes helpers wired", async () => {
@@ -317,6 +406,93 @@ function filamentsState(quotes) {
     },
   };
 }
+
+test("a renamed colour shows its live name on the board, and the tick key keeps the stored one", () => {
+  const product = colorProduct("p-color");
+  const line = colorLine("l1", "p-color");
+  line.colors = [
+    { part: "case", materialId: "fil1", colorId: "c1", name: "Forest Green", hex: "#228B22" },
+  ];
+  const q = openQuote("q-rename", { lines: [line] });
+  const state = filamentsState([q]);
+  state.inputs.filaments[0].colors = [{ id: "c1", name: "Forest Charcoal", hex: "#101010" }];
+  const opts = baseOpts({ findProduct: (id) => (id === "p-color" ? product : null) });
+  const ui = Object.assign(createUi(), { prodView: "all", prodGroup: "color" });
+
+  const panel = findNodes(productionView(state, ui, opts).board.open, "color-panel")[0];
+  assert.ok(panel, "one colour panel");
+  assert.equal(panel.title, "Forest Charcoal", "the board names the library's current colour");
+  assert.equal(panel.hex, "#101010");
+
+  /* The tick, its `completedPrints` key and the stock movement id are built from
+     the stored record, so a rename must never change them. */
+  const findFilament = (id) => state.inputs.filaments.find((f) => f.id === id) || null;
+  const pieces = stockPiecesForLine(
+    line,
+    () => [{ key: "case", label: "Shell", materialId: "fil1" }],
+    opts.findProduct,
+    findFilament,
+  );
+  assert.equal(pieces.length, 1);
+  assert.match(pieces[0].key, /Forest Green/);
+  assert.doesNotMatch(pieces[0].key, /Forest Charcoal/);
+});
+
+test("a renamed colour shows its live name in a multi-part set's bits", () => {
+  /* A set is picked part by part, so each part's bit names the colour it points
+     at. Both come from the library, not from the stored line record. */
+  const product = {
+    id: "p-two",
+    name: "Case",
+    parts: [
+      { id: "part1", name: "Shell", materialId: "fil1", minutes: 60 },
+      { id: "part2", name: "Curve", materialId: "fil1", minutes: 30 },
+    ],
+    materialRequirements: [
+      { id: "case", label: "Shell", materialId: "fil1" },
+      { id: "curve", label: "Curve", materialId: "fil1" },
+    ],
+  };
+  const line = colorLine("l1", "p-two");
+  line.colors = [
+    { part: "case", materialId: "fil1", colorId: "c1", name: "Forest Green", hex: "#228B22" },
+    { part: "curve", materialId: "fil1", colorId: "c2", name: "Sun Yellow", hex: "#f5c400" },
+  ];
+  const q = openQuote("q-two", { lines: [line] });
+  const state = filamentsState([q]);
+  state.inputs.filaments[0].colors = [
+    { id: "c1", name: "Forest Charcoal", hex: "#101010" },
+    { id: "c2", name: "Sun Gold", hex: "#e0a800" },
+  ];
+  const opts = baseOpts({ findProduct: (id) => (id === "p-two" ? product : null) });
+  const ui = Object.assign(createUi(), { prodView: "all", prodGroup: "owner" });
+
+  const set = findNodes(productionView(state, ui, opts).board.open, "color-set")[0];
+  assert.ok(set, "one colour set on the board");
+  assert.equal(set.bits.length, 2, "one bit per part");
+  assert.deepEqual(set.bits.map((b) => b.name), ["Forest Charcoal", "Sun Gold"], "each bit names the live colour");
+  assert.deepEqual(set.bits.map((b) => b.hex), ["#101010", "#e0a800"], "and takes the live hex");
+});
+
+test("a renamed colour shows its live name in a plain line's colour text", () => {
+  /* One part: the line's colours are one flat list, not a set. The bit text still
+     reads the library. */
+  const product = colorProduct("p-color");
+  const line = colorLine("l1", "p-color");
+  line.colors = [
+    { part: "case", materialId: "fil1", colorId: "c1", name: "Forest Green", hex: "#228B22" },
+  ];
+  const q = openQuote("q-plain", { lines: [line] });
+  const state = filamentsState([q]);
+  state.inputs.filaments[0].colors = [{ id: "c1", name: "Forest Charcoal", hex: "#101010" }];
+  const opts = baseOpts({ findProduct: (id) => (id === "p-color" ? product : null) });
+  const ui = Object.assign(createUi(), { prodView: "all", prodGroup: "owner" });
+
+  const set = findNodes(productionView(state, ui, opts).board.open, "color-set")[0];
+  assert.ok(set, "one colour row on the board");
+  assert.deepEqual(set.bits.map((b) => b.name), ["Forest Charcoal"], "the text names the live colour");
+  assert.equal(set.bits[0].hex, "#101010", "and takes the live hex");
+});
 
 function findNodes(nodes, kind) {
   const out = [];
@@ -502,4 +678,78 @@ test("latest tip: no delivery hint; overload and soon carry tip strings", () => 
   );
   const soonLatest = soonSnap.board.open[0].latest;
   assert.ok(String(soonLatest?.tip || "").length > 0, "soon tip");
+});
+
+/* Completed orders (sent + paid + delivered) are closed: the server re-imposes the
+   stored record, so the board paints their status and print boxes disabled rather
+   than accepting a click that would be undone and deduct nothing. */
+const COMPLETED = { orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered" };
+
+test("a completed order's status and print boxes are disabled; an open one's are not", () => {
+  const product = colorProduct("p-color");
+  const closed = openQuote("q-closed", { ...COMPLETED, lines: [colorLine("l1", "p-color")] });
+  const open = openQuote("q-open", { lines: [colorLine("l2", "p-color")] });
+  const findProduct = (id) => (id === "p-color" ? product : null);
+  const snap = productionView(
+    filamentsState([closed, open]),
+    Object.assign(createUi(), { prodView: "all", prodGroup: "owner" }),
+    baseOpts({ findProduct }),
+  );
+  const card = (id) => [...snap.board.open, ...snap.board.done].find((n) => n.quoteId === id);
+  assert.equal(card("q-closed").status.disabled, true);
+  assert.equal(card("q-open").status.disabled, false);
+  const closedChecks = findNodes([card("q-closed")], "check");
+  const openChecks = findNodes([card("q-open")], "check");
+  assert.ok(closedChecks.length >= 1 && openChecks.length >= 1, "both orders paint a print box");
+  assert.ok(closedChecks.every((c) => c.disabled === true));
+  assert.ok(openChecks.every((c) => c.disabled === false));
+});
+
+test("by color: finished orders are partitioned away, so a run's box is disabled exactly when its owners are completed", () => {
+  const product = colorProduct("p-color");
+  const findProduct = (id) => (id === "p-color" ? product : null);
+  const closedA = openQuote("q-a", { ...COMPLETED, lines: [colorLine("l1", "p-color")] });
+  const closedB = openQuote("q-b", { ...COMPLETED, lines: [colorLine("l2", "p-color")] });
+  const open = openQuote("q-c", { lines: [colorLine("l3", "p-color")] });
+  const snap = productionView(
+    filamentsState([closedA, closedB, open]),
+    Object.assign(createUi(), { prodView: "all", prodGroup: "color" }),
+    baseOpts({ findProduct }),
+  );
+  const live = findNodes(snap.board.open, "check");
+  const shut = findNodes(snap.board.done, "check");
+  assert.ok(live.length >= 1 && shut.length >= 1, "both partitions paint a print box");
+  assert.ok(live.every((c) => c.disabled === false), "the open order's box stays live");
+  assert.ok(shut.every((c) => c.disabled === true), "the completed orders' boxes are disabled");
+});
+
+test("the production peel defaults a missing disabled flag (an older blob's snapshot still renders)", async () => {
+  const src = await readFile(new URL("../components/shop/production-panel.tsx", import.meta.url), "utf8");
+  assert.match(src, /disabled\?: boolean;[\s\S]{0,200}kind: "check"|kind: "check";[\s\S]{0,200}disabled\?: boolean;/);
+  assert.match(src, /disabled=\{!!check\.disabled\}/);
+  assert.match(src, /disabled=\{!!node\.disabled\}/);
+});
+
+/* The view hands the panel a figure, a label and a nullable pill; nothing in the type
+   checker notices if the panel stops reading them (the props are optional, so
+   dropping them leaves the build clean and the shelf invisible). Two halves, pinned
+   as source: the colour-panel summary renders the grams and the pill, and the view
+   leaves all of them empty for a colour the ledger has never seen. */
+test("the colour panel renders the grams and the Low/Out pill", async () => {
+  const src = await readFile(new URL("../components/shop/production-panel.tsx", import.meta.url), "utf8");
+  /* With the brace, and the end searched from there: the fold-name helpers near the
+     top mention both kinds before either render branch. */
+  const start = src.indexOf('if (node.kind === "color-panel") {');
+  const colorBranch = src.slice(
+    start,
+    src.indexOf('if (node.kind === "color-product") {', start),
+  );
+  assert.ok(colorBranch.length > 0, "expected the colour-panel branch");
+  assert.match(colorBranch, /\{node\.gramLabel \? \(/);
+  assert.match(colorBranch, /<TonePill tone=\{node\.lowStock\.tone\}>\{node\.lowStock\.label\}<\/TonePill>/);
+  assert.doesNotMatch(src, /onHandTitle/, "the unused hover title is gone, not left beside the pill");
+
+  const view = await readFile(new URL("../lib/view-production.mjs", import.meta.url), "utf8");
+  assert.match(view, /gramLabel: grams == null \? "" : Math\.round\(grams\) \+ " g"/);
+  assert.match(view, /lowStock: lowStockOf\(grams, ctx\.warnGrams\)/);
 });

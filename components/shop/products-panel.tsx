@@ -33,6 +33,7 @@ type ProductCard = {
   id: string;
   open: boolean;
   name: string;
+  categoryId: string;
   nameDuplicate: boolean;
   showInOrderForm: boolean;
   roundPrice: boolean;
@@ -52,6 +53,8 @@ type ProductCard = {
     gramsLabel: string;
     minutesLabel: string;
     costLabel: string;
+    /** Electricity as a quantity: the batch's kWh and the per-piece share. */
+    energyLabel: string;
     priceLabel: string;
   };
   totals: {
@@ -70,6 +73,9 @@ type ProductCard = {
 export type ProductsSnapshot = {
   search: string;
   sortAz: boolean;
+  categoryFilter: string;
+  categoryFilterName: string;
+  categories: { id: string; name: string; count: number }[];
   expandAll: boolean;
   foldDisabled: boolean;
   empty: null | { kind: "none" | "no-match" };
@@ -163,6 +169,9 @@ function LiveField({
 
 const fieldClass =
   "h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm";
+/** Money fields carry the ₱ inside the box; `.ctl.money .pre` draws it there. */
+const moneyFieldClass =
+  "h-8 w-full min-w-0 rounded-md border border-input bg-transparent text-sm pl-[22px] pr-2.5";
 
 function Tip({ label, tip }: { label: string; tip: string }) {
   return (
@@ -172,7 +181,13 @@ function Tip({ label, tip }: { label: string; tip: string }) {
   );
 }
 
-function ProductEditor({ card }: { card: ProductCard }) {
+function ProductEditor({
+  card,
+  categories,
+}: {
+  card: ProductCard;
+  categories: { id: string; name: string }[];
+}) {
   const products = getKmlabsShop()?.products;
   const pid = card.id;
 
@@ -194,6 +209,29 @@ function ProductEditor({ card }: { card: ProductCard }) {
           {card.nameDuplicate ? (
             <p className="mt-1 text-xs text-destructive">Another product already uses this name.</p>
           ) : null}
+          <div className="mt-3">
+            <label className="mb-1 block text-xs font-medium" htmlFor={"pc-" + pid}>
+              Category
+            </label>
+            {/* A pick from the shop's own list, so a product cannot be filed under
+                a spelling the chips do not know. Empty is a real choice: unfiled. */}
+            <select
+              id={"pc-" + pid}
+              aria-label="Category"
+              className={cn(fieldClass, "h-8")}
+              value={card.categoryId}
+              onChange={(e) =>
+                products?.setField("product:" + pid + ":categoryId", e.target.value)
+              }
+            >
+              <option value="">Not filed</option>
+              {categories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.name}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
         <div className="flex flex-col gap-2">
           <label className="inline-flex items-center gap-2 text-sm">
@@ -261,14 +299,14 @@ function ProductEditor({ card }: { card: ProductCard }) {
             <label className="mb-1 block text-xs" htmlFor={"pl-" + pid}>
               Labor
             </label>
-            <div className="flex items-center gap-1">
-              <span className="text-muted-foreground">₱</span>
+            <div className="ctl money">
+              <span className="pre">₱</span>
               <LiveField
                 id={"pl-" + pid}
                 label="Labor cost"
                 value={String(card.laborCost)}
                 type="number"
-                className={fieldClass}
+                className={moneyFieldClass}
                 aria-invalid={card.laborFree || undefined}
                 onValue={(v) => products?.setField("product:" + pid + ":laborCost", v)}
               />
@@ -320,13 +358,13 @@ function ProductEditor({ card }: { card: ProductCard }) {
           ).map(([key, label, val]) => (
             <div key={key}>
               <label className="mb-1 block text-xs">{label}</label>
-              <div className="flex items-center gap-1">
-                <span className="text-muted-foreground">₱</span>
+              <div className="ctl money">
+                <span className="pre">₱</span>
                 <LiveField
                   label={label}
                   value={String(val)}
                   type="number"
-                  className={fieldClass}
+                  className={moneyFieldClass}
                   onValue={(v) => products?.setField("product:" + pid + ":" + key, v)}
                 />
               </div>
@@ -357,13 +395,13 @@ function ProductEditor({ card }: { card: ProductCard }) {
                 className={fieldClass}
                 onValue={(v) => products?.setField("other:" + pid + ":" + line.id + ":name", v)}
               />
-              <div className="flex items-center gap-1">
-                <span className="text-muted-foreground">₱</span>
+              <div className="ctl money">
+                <span className="pre">₱</span>
                 <LiveField
                   label="Other cost"
                   value={String(line.amount)}
                   type="number"
-                  className={fieldClass}
+                  className={moneyFieldClass}
                   onValue={(v) => products?.setField("other:" + pid + ":" + line.id + ":amount", v)}
                 />
               </div>
@@ -406,7 +444,22 @@ function ProductEditor({ card }: { card: ProductCard }) {
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-border">
-        <table className="w-full min-w-[56rem] border-collapse text-left text-sm [&_td]:px-2 [&_th]:px-2">
+        {/* Fixed shares: grams, minutes and offset hold four digits, so they get
+            a narrow column instead of an equal cut of the leftover width. The
+            label and material columns take the space those numbers do not need. */}
+        <table className="w-full min-w-[60rem] table-fixed border-collapse text-left text-sm [&_td]:px-2 [&_th]:px-2">
+          <colgroup>
+            <col className="w-[12%]" />
+            <col className="w-[13%]" />
+            <col className="w-[6%]" />
+            <col className="w-[12%]" />
+            <col className="w-[6%]" />
+            <col className="w-[12%]" />
+            <col className="w-[6%]" />
+            <col className="w-[12%]" />
+            <col className="w-[9%]" />
+            <col className="w-[12%]" />
+          </colgroup>
           <thead>
             <tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground">
               <th>Label</th>
@@ -574,19 +627,29 @@ function ProductEditor({ card }: { card: ProductCard }) {
                 </td>
                 <td className="py-1.5">
                   {line.partId ? (
-                    <label className="inline-flex items-center gap-1 text-xs">
-                      <input
-                        type="checkbox"
-                        checked={line.isPrintText}
-                        onChange={(e) =>
-                          products?.setField(
-                            "part:" + pid + ":" + line.partId + ":isPrintText",
-                            e.target.checked ? "1" : "",
-                          )
-                        }
-                      />
-                      Print text
-                    </label>
+                    <div>
+                      <label className="inline-flex items-center gap-1 text-xs">
+                        <input
+                          type="checkbox"
+                          checked={line.isPrintText}
+                          onChange={(e) =>
+                            products?.setField(
+                              "part:" + pid + ":" + line.partId + ":isPrintText",
+                              e.target.checked ? "1" : "",
+                            )
+                          }
+                        />
+                        Print text
+                      </label>
+                      {/* The consequence lives where the switch is flipped: a
+                          quotation for this product cannot be saved with this
+                          part's words blank. */}
+                      {line.isPrintText ? (
+                        <span className="mt-1 block max-w-[16rem] text-xs leading-snug text-muted-foreground">
+                          Quotes will require text on this part before Save.
+                        </span>
+                      ) : null}
+                    </div>
                   ) : (
                     "—"
                   )}
@@ -698,8 +761,129 @@ function ProductEditor({ card }: { card: ProductCard }) {
 }
 
 /** Presentational Products tab; snapshot and intents come from the shop bridge. */
+/* The list the shop manages: rename in place, add at the bottom, delete after a
+   second press. Deleting leaves its products in the catalog, unfiled. */
+function CategoryManager({
+  categories,
+}: {
+  categories: { id: string; name: string; count: number }[];
+}) {
+  const products = getKmlabsShop()?.products;
+  const [draft, setDraft] = React.useState("");
+  const [pending, setPending] = React.useState("");
+  const [refused, setRefused] = React.useState(false);
+
+  const add = () => {
+    if (!draft.trim()) return;
+    /* The model refuses a label the list already holds in any case. Say so — the
+       box keeps the text so the owner can edit it instead of retyping. */
+    if (products?.addCategory(draft)) {
+      setDraft("");
+      setRefused(false);
+    } else {
+      setRefused(true);
+    }
+  };
+
+  return (
+    <div className="rounded-xl border border-border bg-card p-3" data-category-manager>
+      {categories.length === 0 ? (
+        <p className="text-xs text-muted-foreground">
+          No categories yet. Add one here, then file products under it.
+        </p>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {categories.map((cat) => (
+            <li key={cat.id} className="flex flex-wrap items-center gap-2" data-category-row={cat.id}>
+              <Input
+                defaultValue={cat.name}
+                aria-label="Category name"
+                className="h-8 w-full max-w-xs"
+                onBlur={(e) => {
+                  if (!products?.renameCategory(cat.id, e.target.value)) e.target.value = cat.name;
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") e.currentTarget.blur();
+                  if (e.key === "Escape") {
+                    e.currentTarget.value = cat.name;
+                    e.currentTarget.blur();
+                  }
+                }}
+              />
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {cat.count === 1 ? "1 product" : cat.count + " products"}
+              </span>
+              {pending === cat.id ? (
+                <span className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => {
+                      products?.removeCategory(cat.id);
+                      setPending("");
+                    }}
+                  >
+                    Delete
+                  </Button>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setPending("")}>
+                    Keep
+                  </Button>
+                </span>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPending(cat.id)}
+                  title={
+                    cat.count > 0
+                      ? `Delete ${cat.name}; its ${cat.count} product${cat.count === 1 ? " becomes" : "s become"} unfiled`
+                      : `Delete ${cat.name}`
+                  }
+                >
+                  Delete
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <Input
+          value={draft}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            if (refused) setRefused(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") add();
+          }}
+          placeholder="New category"
+          aria-label="New category"
+          aria-invalid={refused || undefined}
+          className="h-8 w-full max-w-xs"
+        />
+        <Button type="button" variant="outline" size="sm" onClick={add} disabled={!draft.trim()}>
+          Add
+        </Button>
+      </div>
+      {refused ? (
+        <p className="mt-1 text-xs text-destructive" role="alert">
+          That name is already a category. Type a different one.
+        </p>
+      ) : null}
+      <p className="mt-2 text-xs text-muted-foreground">
+        Renaming keeps every product filed. Deleting a category unfiles its products; it
+        never deletes them.
+      </p>
+    </div>
+  );
+}
+
 export function ProductsPanel() {
   const snap = useProductsSnapshot();
+  const [manage, setManage] = React.useState(false);
 
   React.useEffect(() => {
     if (!snap?.selectNameId) return;
@@ -762,10 +946,60 @@ export function ProductsPanel() {
         </div>
       </div>
 
+      {/* The overview above the list: one chip per category the shop keeps, with
+          its product count, and pressing one narrows the list to those products.
+          Counts come from every product, so a picked chip still shows how many it
+          holds; a category with nothing filed yet still gets a chip. */}
+      <div
+        className="flex flex-wrap items-center gap-1.5"
+        role="group"
+        aria-label="Filter by category"
+      >
+        <span className="text-xs text-muted-foreground">Categories</span>
+        {snap.categories.map((cat) => (
+          <button
+            key={cat.id}
+            type="button"
+            data-category-chip={cat.id}
+            aria-pressed={snap.categoryFilter === cat.id}
+            className={cn(
+              "rounded-full border border-border px-2.5 py-0.5 text-xs",
+              snap.categoryFilter === cat.id
+                ? "bg-secondary text-secondary-foreground"
+                : "text-muted-foreground hover:bg-muted/60",
+            )}
+            title={
+              snap.categoryFilter === cat.id
+                ? "Show every product again"
+                : `Show only the ${cat.name} products`
+            }
+            onClick={() =>
+              products?.filterCategory(snap.categoryFilter === cat.id ? "" : cat.id)
+            }
+          >
+            {cat.name} <span className="tabular-nums">{cat.count}</span>
+          </button>
+        ))}
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="ml-auto text-xs text-muted-foreground"
+          aria-expanded={manage}
+          onClick={() => setManage(!manage)}
+        >
+          {manage ? "Done" : "Manage categories"}
+        </Button>
+      </div>
+
+      {manage ? <CategoryManager categories={snap.categories} /> : null}
+
       {snap.empty ? (
         <p className="text-sm text-muted-foreground">
           {snap.empty.kind === "no-match"
-            ? "No products match this view."
+            ? snap.categoryFilter
+              ? `No products in ${snap.categoryFilterName || "that category"} match this view.`
+              : "No products match this view."
             : "No products yet. Add a product to start the catalog."}
         </p>
       ) : (
@@ -799,12 +1033,19 @@ export function ProductsPanel() {
                   <span title="Filament per piece">{card.meta.gramsLabel}</span>
                   <span title="Print time per piece">{card.meta.minutesLabel}</span>
                   <span title="Manufacturing cost">{card.meta.costLabel}</span>
+                  {card.meta.energyLabel ? (
+                    <span title="Electricity used by the print" data-product-energy>
+                      {card.meta.energyLabel}
+                    </span>
+                  ) : null}
                   <span className="font-medium text-foreground" title="Suggested selling price">
                     {card.meta.priceLabel}
                   </span>
                 </span>
               </button>
-              {card.open ? <ProductEditor card={card} /> : null}
+              {card.open ? (
+                <ProductEditor card={card} categories={snap.categories} />
+              ) : null}
             </article>
           ))}
         </div>
@@ -869,7 +1110,7 @@ export function ProductsPanel() {
                       variant="destructive"
                       className="size-8"
                       aria-label={"Remove " + item.text}
-                      onClick={() => products?.removeText(item.id)}
+                      onClick={(e) => products?.removeText(item.id, e.currentTarget)}
                     >
                       ×
                     </Button>

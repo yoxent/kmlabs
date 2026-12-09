@@ -1,0 +1,205 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-07T17:10:00.000Z",
+  "title": "Design System: KMLabs",
+  "extensions": {
+    "colorMeta": {
+      "ledger-ink-blue": {
+        "role": "primary",
+        "displayName": "Ledger Ink Blue",
+        "canonical": "oklch(0.5 0.134 242.749)",
+        "tonalRamp": [
+          "oklch(0.18 0.05 242.7)",
+          "oklch(0.27 0.08 242.7)",
+          "oklch(0.36 0.11 242.7)",
+          "oklch(0.5 0.134 242.7)",
+          "oklch(0.62 0.11 242.7)",
+          "oklch(0.74 0.08 242.7)",
+          "oklch(0.86 0.05 242.7)",
+          "oklch(0.95 0.02 242.7)"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "oklch(1 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.28 0 0)",
+          "oklch(0.42 0 0)",
+          "oklch(0.56 0.004 220)",
+          "oklch(0.7 0.003 220)",
+          "oklch(0.82 0.002 220)",
+          "oklch(0.92 0.002 197)",
+          "oklch(1 0 0)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "oklch(0.148 0.004 228.8)",
+        "tonalRamp": [
+          "oklch(0.148 0.004 228.8)",
+          "oklch(0.25 0.006 228.8)",
+          "oklch(0.38 0.008 228.8)",
+          "oklch(0.5 0.01 228.8)",
+          "oklch(0.62 0.012 228.8)",
+          "oklch(0.76 0.01 228.8)",
+          "oklch(0.88 0.006 228.8)",
+          "oklch(0.96 0.003 228.8)"
+        ]
+      },
+      "amber": {
+        "role": "secondary",
+        "displayName": "Waiting Amber",
+        "canonical": "oklch(0.62 0.14 65)",
+        "tonalRamp": [
+          "oklch(0.2 0.05 65)",
+          "oklch(0.3 0.08 65)",
+          "oklch(0.42 0.11 65)",
+          "oklch(0.62 0.14 65)",
+          "oklch(0.72 0.12 65)",
+          "oklch(0.82 0.09 65)",
+          "oklch(0.9 0.06 65)",
+          "oklch(0.96 0.03 65)"
+        ]
+      },
+      "green": {
+        "role": "secondary",
+        "displayName": "Settled Green",
+        "canonical": "oklch(0.55 0.12 163)",
+        "tonalRamp": [
+          "oklch(0.17 0.04 163)",
+          "oklch(0.27 0.07 163)",
+          "oklch(0.4 0.1 163)",
+          "oklch(0.55 0.12 163)",
+          "oklch(0.66 0.1 163)",
+          "oklch(0.78 0.07 163)",
+          "oklch(0.88 0.04 163)",
+          "oklch(0.95 0.02 163)"
+        ]
+      },
+      "danger": {
+        "role": "tertiary",
+        "displayName": "Refusal Red",
+        "canonical": "oklch(0.577 0.245 27.325)",
+        "tonalRamp": [
+          "oklch(0.18 0.07 27.3)",
+          "oklch(0.28 0.12 27.3)",
+          "oklch(0.42 0.19 27.3)",
+          "oklch(0.577 0.245 27.3)",
+          "oklch(0.68 0.2 27.3)",
+          "oklch(0.79 0.14 27.3)",
+          "oklch(0.89 0.07 27.3)",
+          "oklch(0.96 0.03 27.3)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "figure": { "displayName": "Figure", "purpose": "Grand totals and the calculator headline, tabular numerals." },
+      "title": { "displayName": "Title", "purpose": "Brand line, panel titles." },
+      "body": { "displayName": "Body", "purpose": "All prose, values and field text." },
+      "label": { "displayName": "Label", "purpose": "Field labels and buttons." },
+      "micro": { "displayName": "Micro", "purpose": "Card headers, table headers, section microlabels; uppercase." }
+    },
+    "shadows": [
+      { "name": "--shadow", "value": "0 1px 2px color-mix(in oklch, var(--foreground) 6%, transparent), 0 1px 3px color-mix(in oklch, var(--foreground) 8%, transparent)", "purpose": "Cards and the tabbar at rest." },
+      { "name": "--shadow-pop", "value": "0 20px 50px color-mix(in oklch, var(--foreground) 14%, transparent)", "purpose": "Popovers, pickers, the theme sheet." },
+      { "name": "--shadow-toast", "value": "0 8px 24px color-mix(in oklch, var(--foreground) 18%, transparent)", "purpose": "Transient toast." },
+      { "name": "--shadow-float", "value": "0 24px 60px color-mix(in oklch, var(--foreground) 22%, transparent)", "purpose": "Floating sidebar and wide dialogs." },
+      { "name": "--shadow-knob", "value": "0 1px 2px color-mix(in oklch, var(--foreground) 25%, transparent)", "purpose": "Small handle inside a control." },
+      { "name": "--focus", "value": "0 0 0 3px color-mix(in oklch, var(--ring) 45%, transparent)", "purpose": "Focus ring; a shadow rather than an outline." }
+    ],
+    "motion": [
+      { "name": "press", "value": "transform 0.5px translateY on :active", "purpose": "The sheet's only press feedback." },
+      { "name": "hover", "value": "background 4% foreground tint + border-color --line-hover", "purpose": "Quiet button and row hover." }
+    ],
+    "breakpoints": [
+      { "name": "phone", "value": "1020px" },
+      { "name": "shell", "value": "1400px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Quiet Button",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "The house default: bordered, surface-filled, 12.5px.",
+      "html": "<button class=\"ds-btn\">Update quote</button>",
+      "css": ".ds-btn { appearance: none; border: 1px solid var(--border, #e6e9ea); background: var(--card, #fff); color: var(--card-foreground, #14181a); font: inherit; font-size: 12.5px; font-weight: 550; padding: 8px 12px; border-radius: calc(var(--radius, 0.625rem) * 0.8); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; } .ds-btn:hover { background: color-mix(in oklch, var(--foreground, #14181a) 4%, var(--card, #fff)); border-color: color-mix(in oklch, var(--foreground, #14181a) 16%, var(--border, #e6e9ea)); } .ds-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring, #b6bcbe) 45%, transparent); } .ds-btn:active { transform: translateY(.5px); }"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The accent as a flat fill behind near-white text; actions only.",
+      "html": "<button class=\"ds-btn-primary\">Save quote</button>",
+      "css": ".ds-btn-primary { appearance: none; border: 1px solid var(--primary, #3b6ea5); background: var(--primary, #3b6ea5); color: var(--primary-foreground, #f2f8fb); font: inherit; font-size: 12.5px; font-weight: 550; padding: 8px 12px; border-radius: calc(var(--radius, 0.625rem) * 0.8); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; } .ds-btn-primary:hover { background: color-mix(in oklch, var(--primary, #3b6ea5) 88%, black); } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring, #b6bcbe) 45%, transparent); } .ds-btn-primary:active { transform: translateY(.5px); }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Field fill, hairline, tabular figures, label above with a tooltip note.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Spool price</span><span class=\"ds-field-ctl\"><span class=\"ds-field-pre\">₱</span><input class=\"ds-input\" value=\"1,250.00\" /></span></label>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 5px; } .ds-field-label { font-size: 12.5px; font-weight: 500; color: var(--muted-foreground, #7d878c); } .ds-field-ctl { position: relative; display: flex; align-items: center; } .ds-field-pre { position: absolute; left: 10px; font-size: 12.5px; color: var(--muted-foreground, #7d878c); pointer-events: none; } .ds-input { width: 100%; font: inherit; font-size: 14px; color: var(--foreground, #14181a); background: var(--muted, #f4f6f6); border: 1px solid var(--input, #e6e9ea); border-radius: calc(var(--radius, 0.625rem) * 0.8); padding: 8px 10px 8px 24px; font-variant-numeric: tabular-nums; } .ds-input:focus { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring, #b6bcbe) 45%, transparent); }"
+    },
+    {
+      "name": "Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Accent-soft pill with tabular figures and a bold segment.",
+      "html": "<span class=\"ds-chip\">Case <b>PLA</b> · 100g</span>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; gap: 6px; background: color-mix(in oklch, var(--primary, #3b6ea5) 14%, var(--card, #fff)); color: oklch(0.5 0.134 242.749); border-radius: 999px; padding: 5px 10px; font-size: 12.5px; font-variant-numeric: tabular-nums; } .ds-chip b { font-weight: 650; }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Paper card with a hairline and one two-layer shadow, uppercase header.",
+      "html": "<section class=\"ds-card\"><header class=\"ds-card-h\">Cost breakdown</header><div class=\"ds-card-b\">Materials ₱18.40 · electricity ₱1.20 · machine ₱3.80</div></section>",
+      "css": ".ds-card { background: var(--card, #fff); border: 1px solid var(--border, #e6e9ea); border-radius: calc(var(--radius, 0.625rem) * 1.4); box-shadow: 0 1px 2px color-mix(in oklch, var(--foreground, #14181a) 6%, transparent), 0 1px 3px color-mix(in oklch, var(--foreground, #14181a) 8%, transparent); } .ds-card-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid color-mix(in oklch, var(--border, #e6e9ea) 65%, var(--background, #fff)); font-size: 12.5px; font-weight: 650; letter-spacing: 0.02em; text-transform: uppercase; color: var(--muted-foreground, #7d878c); } .ds-card-b { padding: 14px 18px 18px; font-size: 14px; color: var(--foreground, #14181a); }"
+    },
+    {
+      "name": "Tab",
+      "kind": "nav",
+      "refersTo": "button-primary",
+      "description": "Sticky pill tab row; the active tab is the accent fill.",
+      "html": "<nav class=\"ds-tabs\"><button class=\"ds-tab\" aria-pressed=\"true\">Quotation</button><button class=\"ds-tab\">Orders</button><button class=\"ds-tab\">Production</button></nav>",
+      "css": ".ds-tabs { display: flex; align-items: stretch; gap: 2px; padding: 5px; background: var(--muted, #f4f6f6); border: 1px solid var(--border, #e6e9ea); border-radius: calc(var(--radius, 0.625rem) * 1.4); box-shadow: 0 1px 2px color-mix(in oklch, var(--foreground, #14181a) 6%, transparent); } .ds-tab { appearance: none; border: 0; background: transparent; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--muted-foreground, #7d878c); padding: 6px 12px; border-radius: calc(var(--radius, 0.625rem) * 0.6); cursor: pointer; } .ds-tab:hover { color: var(--foreground, #14181a); } .ds-tab[aria-pressed=\"true\"] { background: var(--primary, #3b6ea5); color: var(--primary-foreground, #f2f8fb); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Ledger Desk",
+    "overview": "KMLabs is the desk where a price gets justified. Every surface is a document you could put under a buyer's nose: a cost breakdown, a rate card, a quote on paper with a number in its own series, a production line with dates stamped on it. The interface does not sell; it accounts. That is why the system is dense rather than airy, tabular rather than card-per-record, and why the accent colour appears only where it means something — an action, a money figure, a status. The voice is sober and precise. Uppercase microlabels name the columns and cards, muted text carries the structure, and the ink itself is a deep desaturated blue rather than a brand colour that wants attention. Nothing decorates a number. Two rules of the house come from the shop's own history rather than taste: the sheet is layered, not specific, so shop rules live in @layer components and a rule that must win moves into @layer utilities instead of gaining a !important; and a peel must look like what it replaced, reusing the vanilla row classes rather than re-drawing the same information.",
+    "keyCharacteristics": [
+      "Dense, tabular, and quiet; the accent is a signal, never a mood.",
+      "One type scale of five screen steps (11 / 12.5 / 14 / 16 / 20px) with tabular numerals wherever money or time appears.",
+      "Hairlines and tonal steps do the structural work; one two-layer shadow marks a card, and nothing else rises.",
+      "The device's own theme (Auto / light / dark, radius, font, sidebar) is a local preference, never part of the shared record."
+    ],
+    "rules": [
+      { "name": "The One Signal Rule", "body": "The accent is a fill behind white or an ink on paper, and it appears where the shop acts or where money is suggested — never as a wash, a gradient, or a section background. Status colours never decorate; they report a state a person has to read.", "section": "colors" },
+      { "name": "The Tabular Rule", "body": "Any figure that lines up in a column — money, grams, minutes, quantities — carries font-variant-numeric: tabular-nums. A column of pesos that does not align is a bug, not a style choice.", "section": "typography" },
+      { "name": "The Named-Value Rule", "body": "New work uses the weight and tracking tokens, never a fresh number. A new weight is a token or it is not added.", "section": "typography" },
+      { "name": "The Flat-By-Default Rule", "body": "Surfaces are flat at rest. If a surface needs a shadow to be understood, it is in the wrong layer — use a rule or a tonal step first, and reach for --shadow only for a card.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do use the five screen steps and the named weight and tracking tokens; a new number becomes a token first.",
+      "Do give every aligned figure tabular-nums.",
+      "Do build separation from the 1px rule and the field tonal step before considering a shadow.",
+      "Do keep shop rules in @layer components and move a rule that must beat a utility into @layer utilities.",
+      "Do reuse the vanilla row classes in a peel (.payment-row, .litem-nums, .buyer-row, .status-row).",
+      "Do keep the theme customizer device-local (localStorage), never in app_state."
+    ],
+    "donts": [
+      "Don't use ! escapes to beat the shop sheet; layer order decides.",
+      "Don't scope shared CSS to a single element id — React peels own #…React ids.",
+      "Don't use text-base or text-lg when 14px is meant; text-md is the mapped 14px.",
+      "Don't add frosted-glass panels, blurred surfaces or translucency beyond the sticky header's backdrop-blur.",
+      "Don't introduce stock photography, invented product shots or lifestyle imagery.",
+      "Don't build hero sections or marketing display type inside the shop.",
+      "Don't repaint a peel's shared global padding (th, td) without locally restoring the cell padding it zeroes."
+    ]
+  }
+}

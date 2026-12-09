@@ -1,5 +1,6 @@
 ﻿import test from "node:test";
 import assert from "node:assert/strict";
+import { SOCIAL_PLATFORMS } from "../lib/quotation-social.mjs";
 import {
   deriveRates,
   filamentsFromInputs,
@@ -22,9 +23,13 @@ import {
   missingPrintTextLabels,
   alignLineColorParts,
   quoteIssues,
+  quoteColorGaps,
+  filamentHasPickableColor,
+  filamentColorsAllOut,
   absorbRemainderIntoLastWay,
   colorwayIsComplete,
   colorwayColorText,
+  liveColorRecord,
   hexToRgb,
   rgbToHex,
   rgbToHsl,
@@ -75,6 +80,8 @@ import {
   recostQuoteAtSet,
   recostQuotesNamedAtSet,
   quotesForCustomerBook,
+  newCustomerId,
+  isCustomerId,
   recordedOrderProductSummary,
   quoteManufacturingBreakdown,
   quoteLineTotal,
@@ -102,6 +109,11 @@ import {
   lowestFreeQuoteNumber,
   quoteNumberOf,
   quoteNumberRank,
+  quoteNumberValue,
+  formatQuoteNumber,
+  migrateQuoteNumber,
+  quoteDisplayNumberFor,
+  nextSeriesNumberFor,
   testQuoteNumberOf,
   isTestQuoteCode,
   formatTestQuoteCode,
@@ -168,9 +180,32 @@ import {
   dayMinutesLeft,
   pullIsSafe,
   mergeProducts,
+  normalizeCategory,
+  normalizeCategories,
+  hasCategory,
+  mergeCategories,
+  addCategory,
+  renameCategory,
+  removeCategory,
+  categoryChips,
+  newCategoryId,
+  isCategoryId,
   mergeTombstones,
   marginToMarkupPct,
   markupToMarginPct,
+  normalizeBuyerName,
+  customerKeyOf,
+  customerGroups,
+  findCustomerMatch,
+  normalizeCustomerAliases,
+  mergeCustomerAliases,
+  aliasCustomerKey,
+  fileCustomerByName,
+  unfileCustomer,
+  mergeCustomers,
+  normalizeCustomerNames,
+  mergeCustomerNames,
+  renameCustomer,
   normalizePricingInputs,
   priceFromUnit,
   titleCaseName,
@@ -1302,6 +1337,7 @@ test("a quotation draft is dirty until Save / Update quote", () => {
   assert.equal(quoteDraftIsDirty({ id: "q1", buyer: "", lines: [{ id: "l1" }] }, null), true);
   assert.equal(quoteDraftIsDirty({ id: "q1", buyer: "", lines: [], notes: "rush" }, null), true);
   assert.equal(quoteDraftIsDirty({ id: "q1", buyer: "", lines: [], contact: "09" }, null), true);
+  assert.equal(quoteDraftIsDirty({ id: "q1", buyer: "", lines: [], customerId: "c-00000001" }, null), true);
 
   const saved = { id: "q2", number: "KM00002", buyer: "Bea", lines: [] };
   assert.equal(quoteDraftIsDirty(saved, saved), false);
@@ -1309,11 +1345,11 @@ test("a quotation draft is dirty until Save / Update quote", () => {
 });
 
 test("a sync reply keeps the tab already open on this device", () => {
-  const known = (id) => id === "products" || id === "quotation" || id === "customers";
+  const known = (id) => id === "products" || id === "quotation" || id === "orders";
   assert.equal(tabAfterSync("quotation", "products", known), "quotation");
-  assert.equal(tabAfterSync("customers", "quotation", known), "customers");
+  assert.equal(tabAfterSync("orders", "quotation", known), "orders");
   assert.equal(tabAfterSync("retired", "products", known), "products");
-  assert.equal(tabAfterSync(undefined, "customers", known), "customers");
+  assert.equal(tabAfterSync(undefined, "orders", known), "orders");
 });
 
 test("the next quote number fills the lowest gap", () => {
@@ -1336,6 +1372,18 @@ test("a completed order stays unless the write names it and leaves it out", () =
   assert.equal(mergeQuoteRecords([done], [unlocked], []).find((q) => q.id === "c1").payStatus, "Fully Paid");
   assert.equal(mergeQuoteRecords([done], [unlocked], ["c1"]).find((q) => q.id === "c1").payStatus, "Fully Paid");
   assert.equal(mergeQuoteRecords([done], [], ["c1"]).length, 0);
+});
+
+test("a save cannot move a completed order to another customer", () => {
+  /* The merge rule is unchanged by `customerId`: a closed order keeps the id it
+     was filed under, even when the payload names a different customer. */
+  const done = {
+    id: "c1", buyer: "Ada", customerId: "c-00000001",
+    orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered",
+  };
+  const incoming = { ...done, customerId: "c-00000002" };
+  const out = mergeQuoteRecords([done], [incoming], []).find((q) => q.id === "c1");
+  assert.equal(out.customerId, "c-00000001");
 });
 
 test("a completed order is locked server-side, even against a newer write", () => {
@@ -2628,6 +2676,37 @@ test("a part key with no matching label still reads as itself", () => {
     ],
   }, 0);
   assert.equal(colorwayColorText(way, CASE_AND_CURVE), "Case Black, ghost Gold");
+});
+
+test("a renamed library colour reads live in flat text; a record with no id keeps its copy", () => {
+  const spools = [
+    { id: "pla", name: "PLA", colors: [{ id: "c1", name: "Black Charcoal", hex: "#101010" }] },
+  ];
+  const findFilament = (id) => spools.find((f) => f.id === id) || null;
+  const way = normalizeColorway({
+    qty: 1,
+    colors: [{ part: "case", materialId: "pla", colorId: "c1", name: "Black", hex: "#342e2e" }],
+  }, 0);
+  assert.equal(colorwayColorText(way, undefined, findFilament), "Black Charcoal");
+  assert.equal(
+    liveColorRecord(findFilament, { materialId: "pla", colorId: "c1", name: "Black", hex: "#342e2e" }).hex,
+    "#101010",
+    "the hex follows the library too",
+  );
+  /* No id: the record was saved before ids were stored, so its own copy prints. */
+  const orphan = normalizeColorway({
+    qty: 1,
+    colors: [{ part: "case", name: "Black", hex: "#342e2e" }],
+  }, 0);
+  assert.equal(colorwayColorText(orphan, undefined, findFilament), "Black");
+  /* The id names a colour the library no longer has: keep the stored copy. */
+  const gone = normalizeColorway({
+    qty: 1,
+    colors: [{ part: "case", materialId: "pla", colorId: "c9", name: "Black", hex: "#342e2e" }],
+  }, 0);
+  assert.equal(colorwayColorText(gone, undefined, findFilament), "Black");
+  /* No lookup at all (an older caller): the stored copy prints. */
+  assert.equal(colorwayColorText(way, undefined), "Black");
 });
 
 test("a way with no chosen colours reads as empty, not as stray commas", () => {
@@ -4336,6 +4415,454 @@ test("a test quote stays out of the customer book", () => {
   assert.equal(withTest.cost, 0);
 });
 
+/* ---------------- customer identity ---------------- */
+
+test("a minted customer id has one shape and does not repeat", () => {
+  const seen = new Set();
+  for (let i = 0; i < 2000; i += 1) {
+    const id = newCustomerId();
+    assert.match(id, /^c-[0-9a-f]{8}$/);
+    assert.equal(isCustomerId(id), true);
+    seen.add(id);
+  }
+  assert.equal(seen.size, 2000, "2000 draws must not collide");
+});
+
+test("only a minted id or nothing counts as a customer id", () => {
+  assert.equal(isCustomerId("c-abcdef12"), true);
+  assert.equal(isCustomerId("  c-abcdef12 "), true);
+  assert.equal(isCustomerId(""), false);
+  assert.equal(isCustomerId(null), false);
+  assert.equal(isCustomerId("c-1234567"), false);
+  assert.equal(isCustomerId("c-1234567A"), false);
+  assert.equal(isCustomerId("Lance Cruz"), false);
+});
+
+/* ---------------- customer rows (slice 3) ---------------- */
+
+test("a buyer name normalizes to one fallback key", () => {
+  assert.equal(normalizeBuyerName("  Kristelle   SUMBILON "), "kristelle sumbilon");
+  assert.equal(normalizeBuyerName("Kristelle-Sumbilon"), "kristelle sumbilon");
+  assert.equal(normalizeBuyerName("José D'Angelo-Reyes"), "jose d angelo reyes");
+  /* Letters outside ASCII are names, not punctuation: an ASCII-only strip would
+     turn every such customer into the one empty key and merge them all. */
+  assert.equal(normalizeBuyerName("张 伟"), "张 伟");
+  assert.equal(normalizeBuyerName("Ñoño Peña"), "nono pena");
+  assert.equal(normalizeBuyerName("———"), "");
+  assert.equal(normalizeBuyerName(null), "");
+});
+
+test("a quote keys by its customer id, else by its buyer's name", () => {
+  assert.equal(customerKeyOf({ customerId: "c-00000001", buyer: "Lance" }), "c-00000001");
+  assert.equal(customerKeyOf({ customerId: "   ", buyer: "Lance Cruz" }), "name:lance cruz");
+  assert.equal(customerKeyOf({}), "name:");
+
+  /* Any non-empty id keys as an id, deliberately. Mint shape is enforced where
+     ids are written (`isCustomerId` in the editor, `fileCustomer` in slice 5), so
+     this read never demotes a stored id to the name key: a gate here would split
+     one customer in two the day the id format changes, with nothing to report it. */
+  assert.equal(customerKeyOf({ customerId: "c-1234", buyer: "Lance" }), "c-1234");
+  assert.equal(customerKeyOf({ customerId: "Lance Cruz", buyer: "Lance" }), "Lance Cruz");
+});
+
+test("one id is one customer however the buyer is spelled", () => {
+  const groups = customerGroups([
+    { id: "q1", customerId: "c-00000001", buyer: "Lance", savedAt: "2026-12-01" },
+    { id: "q2", customerId: "c-00000001", buyer: "LANCE CRUZ", savedAt: "2026-12-05" },
+    { id: "q3", customerId: "c-00000002", buyer: "Ada Lovelace", savedAt: "2026-12-03" },
+  ]);
+  assert.deepEqual(groups.map((g) => g.key), ["c-00000002", "c-00000001"], "sorted by name");
+  const lance = groups[1];
+  assert.equal(lance.customerId, "c-00000001");
+  assert.equal(lance.displayName, "LANCE CRUZ", "the newest quote names the customer");
+  assert.deepEqual(lance.quotes.map((q) => q.id), ["q1", "q2"]);
+});
+
+test("a renamed customer wins over every quote's name and keeps its id", () => {
+  const quotes = [
+    { id: "q1", customerId: "c-00000001", buyer: "Lance", savedAt: "2026-12-01" },
+    { id: "q2", customerId: "c-00000001", buyer: "Lance Cruz", savedAt: "2026-12-05" },
+    { id: "q3", customerId: "c-00000002", buyer: "Ada", savedAt: "2026-12-03" },
+  ];
+  const rename = renameCustomer(quotes, {}, "c-00000001", "  Lance C.  ");
+  assert.deepEqual(rename.names, { "c-00000001": "Lance C." }, "the map is trimmed");
+  assert.deepEqual(
+    rename.quotes.filter((q) => q.customerId === "c-00000001").map((q) => q.buyer),
+    ["Lance C.", "Lance C."],
+    "the open quotes carry the new name for a fresh print",
+  );
+  assert.deepEqual(rename.quotes.map((q) => q.id), ["q1", "q2", "q3"], "no quote moves or is lost");
+  assert.deepEqual(rename.quotes[2], quotes[2], "another customer is untouched");
+  const row = customerGroups(rename.quotes, rename.names).find((g) => g.customerId === "c-00000001");
+  assert.equal(row.key, "c-00000001", "the id is the identity, not the name");
+  assert.equal(row.displayName, "Lance C.");
+});
+
+test("Add Customer finds the customer a typed number or name already answers to", () => {
+  const quotes = [
+    { id: "q1", customerId: "c-00000001", buyer: "Lance Cruz", contact: "0917 111 2222", savedAt: "2026-12-01" },
+    { id: "q2", customerId: "c-00000001", buyer: "Lance Cruz", contact: "0917 111 2222", savedAt: "2026-12-06" },
+    { id: "q3", buyer: "Ada Lovelace", savedAt: "2026-12-03" },
+  ];
+
+  const byNumber = findCustomerMatch(quotes, {}, { buyer: "L.", contact: " 0917 111 2222 " });
+  assert.equal(byNumber.customerId, "c-00000001", "the number finds the customer");
+  assert.equal(byNumber.matchedBy, "contact");
+  assert.equal(byNumber.quoteId, "q2", "the newest quote is the one offered");
+  assert.equal(byNumber.quoteCount, 2);
+
+  /* A name is a spelling, so it is compared the way the book groups it: another
+     case or another hyphen is still one person. */
+  const byName = findCustomerMatch(quotes, {}, { buyer: "  lance-CRUZ " });
+  assert.equal(byName.customerId, "c-00000001");
+  assert.equal(byName.matchedBy, "name");
+
+  /* A buyer the shop never filed is a row too, and it answers with no id: that is
+     how the form tells a by-name row from a customer and offers to add the buyer
+     instead of warning about a duplicate. */
+  const unfiled = findCustomerMatch(quotes, {}, { buyer: "ADA  lovelace", contact: "" });
+  assert.equal(unfiled.key, "name:ada lovelace");
+  assert.equal(unfiled.customerId, "");
+  assert.equal(unfiled.quoteId, "q3", "a quote id, not a customer the form may open");
+
+  /* A number can be on a by-name row and on a filed customer at once, and the
+     groups arrive in name order: the filed customer is the one the order can be
+     written against, so it wins even though the row sorts first. */
+  const shared = [
+    { id: "q7", buyer: "Anna", contact: "0999 000", savedAt: "2026-12-02" },
+    { id: "q8", customerId: "c-00000007", buyer: "Zoe", contact: "0999 000", savedAt: "2026-12-03" },
+  ];
+  const bySharedNumber = findCustomerMatch(shared, {}, { buyer: "", contact: "0999 000" });
+  assert.equal(bySharedNumber.customerId, "c-00000007", "a filed customer beats a by-name row");
+  assert.equal(bySharedNumber.matchedBy, "contact");
+
+  /* The number identifies one person and a name is shared, so the number decides
+     when the two point at different customers. */
+  const split = quotes.concat([
+    { id: "q4", customerId: "c-00000002", buyer: "Lance Cruz", savedAt: "2026-12-04" },
+  ]);
+  assert.equal(findCustomerMatch(split, {}, { buyer: "Lance Cruz", contact: "0917 111 2222" }).customerId, "c-00000001");
+
+  /* An open quote is the way out even when a closed one was saved later: the
+     closed record opens locked, so it is only the fallback. */
+  const closed = {
+    id: "q5", customerId: "c-00000005", buyer: "Closed Only", savedAt: "2026-12-09",
+    orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered",
+  };
+  const open = { id: "q6", customerId: "c-00000005", buyer: "Closed Only", savedAt: "2026-12-02" };
+  assert.equal(findCustomerMatch([closed, open], {}, { buyer: "Closed Only" }).quoteId, "q6");
+  assert.equal(
+    findCustomerMatch([closed], {}, { buyer: "Closed Only" }).quoteId,
+    "q5",
+    "every quote closed: the newest closed one, which opens locked",
+  );
+
+  assert.equal(findCustomerMatch(quotes, {}, { buyer: "Someone Else", contact: "0999" }), null);
+  assert.equal(findCustomerMatch(quotes, {}, { buyer: "", contact: "" }), null);
+
+  /* A test quote is not a customer: the book drops it, so a number only a test
+     quote carries answers nothing. */
+  const withTest = quotes.concat([
+    { id: "t1", customerId: "c-00000009", buyer: "Xent Testing", contact: "0900", isTest: true, savedAt: "2026-12-07" },
+  ]);
+  assert.equal(findCustomerMatch(withTest, {}, { buyer: "", contact: "0900" }), null);
+});
+
+test("a filed buyer joins its customer's row and no stored quote changes", () => {
+  const closed = {
+    id: "q1", buyer: "Juan Cruz", savedAt: "2026-12-01",
+    orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered",
+  };
+  const open = { id: "q2", customerId: "c-00000001", buyer: "Juan Cruz", savedAt: "2026-12-05" };
+  const aliases = { "name:juan cruz": "c-00000001" };
+
+  /* Two rows before, one after: the closed order could never take an id, so the
+     join has to be a read. */
+  assert.equal(customerGroups([closed, open], {}).length, 2);
+  const joined = customerGroups([closed, open], {}, aliases);
+  assert.equal(joined.length, 1);
+  assert.equal(joined[0].key, "c-00000001");
+  assert.equal(joined[0].customerId, "c-00000001");
+  assert.deepEqual(joined[0].quotes.map((q) => q.id), ["q1", "q2"]);
+  assert.equal(closed.customerId, undefined, "the stored record is never rewritten");
+
+  /* No entry is the key itself, so a caller that never heard of the map reads
+     exactly what it read before. */
+  assert.equal(aliasCustomerKey("c-00000001", aliases), "c-00000001");
+  assert.equal(aliasCustomerKey("name:juan cruz", aliases), "c-00000001");
+  assert.equal(aliasCustomerKey("name:nobody", aliases), "name:nobody");
+  assert.equal(aliasCustomerKey("name:juan cruz", null), "name:juan cruz");
+
+  /* The form's guard sees the joined row too, so it does not offer to mint a
+     third id for a buyer it already holds. */
+  const match = findCustomerMatch([closed, open], {}, { buyer: "juan-cruz" }, aliases);
+  assert.equal(match.customerId, "c-00000001");
+  assert.equal(match.quoteId, "q2", "the open quote, even though both are open here");
+});
+
+test("the alias map holds only a grouping key and a customer that exists", () => {
+  assert.deepEqual(
+    normalizeCustomerAliases({
+      "name:  Juan   CRUZ ": "c-00000001",
+      "name:": "c-00000001",
+      "name:x": "nope",
+      "c-1234": "c-00000001",
+      "c-00000001": "c-00000001",
+    }),
+    { "name:juan cruz": "c-00000001" },
+    "one key per spelling, a minted target, and never itself",
+  );
+  assert.deepEqual(normalizeCustomerAliases({ "c-00000002": "c-00000001" }), { "c-00000002": "c-00000001" }, "two filed customers may be joined later");
+
+  /* A map this write sends wins; then it is pruned against the merged book, so
+     an alias whose customer no quote carries points at nobody. */
+  const quotes = [{ id: "q1", customerId: "c-00000001", buyer: "A" }];
+  assert.deepEqual(
+    mergeCustomerAliases({ "name:old": "c-00000002" }, { "name:new": "c-00000001" }, quotes),
+    { "name:new": "c-00000001" },
+  );
+  assert.deepEqual(mergeCustomerAliases({ "name:old": "c-00000002" }, undefined, quotes), {});
+  assert.deepEqual(
+    mergeCustomerAliases({ "name:old": "c-00000002" }, undefined),
+    { "name:old": "c-00000002" },
+    "no quote list: a shape-only read prunes nothing",
+  );
+});
+
+test("filing a name-only buyer needs a customer that holds a quote", () => {
+  const quotes = [{ id: "q1", customerId: "c-00000001", buyer: "Juan" }];
+  assert.deepEqual(
+    fileCustomerByName(quotes, {}, "name:Juan  Cruz", "c-00000001"),
+    { aliases: { "name:juan cruz": "c-00000001" } },
+    "the key is normalized the way the book groups it",
+  );
+  assert.equal(fileCustomerByName(quotes, {}, "name:Juan", "c-00000002"), null, "no quote carries that customer");
+  assert.equal(fileCustomerByName(quotes, {}, "c-00000001", "c-00000002"), null, "only a name row is filed");
+  assert.equal(fileCustomerByName(quotes, {}, "name:", "c-00000001"), null, "a blank name is nothing to file");
+});
+
+test("a join is named on the row it lands in, and can be undone", () => {
+  const closed = {
+    id: "q1", buyer: "Juan Cruz", savedAt: "2026-12-01",
+    orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered",
+  };
+  const open = { id: "q2", customerId: "c-00000001", buyer: "Juan", savedAt: "2026-12-05" };
+  const filed = fileCustomerByName([closed, open], {}, "name:Juan Cruz", "c-00000001");
+  const joined = customerGroups([closed, open], {}, filed.aliases);
+  assert.equal(joined.length, 1);
+  /* The row names the buyer a press would bring back, and how many quotes go with
+     it: the screen that offers the undo does not re-derive either. */
+  assert.deepEqual(joined[0].joins, [
+    { key: "name:juan cruz", kind: "name", name: "Juan Cruz", quotes: 1 },
+  ]);
+
+  const undone = unfileCustomer(filed.aliases, "name:juan cruz");
+  assert.deepEqual(undone, { aliases: {} });
+  const split = customerGroups([closed, open], {}, undone.aliases);
+  assert.deepEqual(split.map((group) => group.key), ["c-00000001", "name:juan cruz"]);
+  assert.equal(split[0].joins.length, 0, "the row that held the join holds none after");
+  assert.equal(closed.customerId, undefined, "no stored quote was rewritten");
+
+  assert.equal(unfileCustomer({}, "name:juan cruz"), null, "no entry, nothing to undo");
+  assert.equal(unfileCustomer({ "name:x": "c-00000001" }, "  "), null, "a blank key is nothing");
+});
+
+test("two filed customers merge into one, and the target keeps its name", () => {
+  const first = { id: "q1", customerId: "c-00000001", buyer: "Anna", savedAt: "2026-12-01" };
+  const second = { id: "q2", customerId: "c-00000002", buyer: "Anna B.", savedAt: "2026-12-08" };
+  const nameOnly = {
+    id: "q3", buyer: "Anna B.", savedAt: "2026-12-02",
+    orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered",
+  };
+  const merged = mergeCustomers([first, second, nameOnly], {}, { "name:anna b": "c-00000002" }, "c-00000002", "c-00000001");
+  /* The source is joined, and the buyer already filed under it is re-pointed in
+     the same write: the map is read one hop, so a child left on a vanished id
+     would invent a row. */
+  assert.deepEqual(merged.aliases, {
+    "name:anna b": "c-00000001",
+    "c-00000002": "c-00000001",
+  });
+  assert.equal(merged.names["c-00000001"], "Anna", "the customer merged into keeps its name");
+
+  const groups = customerGroups([first, second, nameOnly], merged.names, merged.aliases);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].customerId, "c-00000001");
+  assert.equal(groups[0].displayName, "Anna", "the source's newer name does not win");
+  assert.deepEqual(groups[0].quotes.map((q) => q.id).sort(), ["q1", "q2", "q3"]);
+  assert.deepEqual(
+    groups[0].joins.map((join) => `${join.kind}:${join.name}:${join.quotes}`),
+    ["customer:Anna B.:1", "name:Anna B.:1"],
+  );
+  assert.equal(second.customerId, "c-00000002", "no stored quote is rewritten");
+
+  assert.equal(mergeCustomers([first, second], {}, {}, "c-00000002", "c-00000002"), null, "a customer cannot merge into itself");
+  assert.equal(mergeCustomers([first, second], {}, {}, "Anna", "c-00000001"), null, "both sides must be minted ids");
+  assert.equal(mergeCustomers([first], {}, {}, "c-00000002", "c-00000001"), null, "a customer with no quote does not exist");
+});
+
+test("undoing a merge brings the customer back, and a buyer filed under it stays with the survivor", () => {
+  const first = { id: "q1", customerId: "c-00000001", buyer: "Anna", savedAt: "2026-12-01" };
+  const second = { id: "q2", customerId: "c-00000002", buyer: "Anna B.", savedAt: "2026-12-08" };
+  const nameOnly = {
+    id: "q3", buyer: "Anna B.", savedAt: "2026-12-02",
+    orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered",
+  };
+  const merged = mergeCustomers([first, second, nameOnly], {}, { "name:anna b": "c-00000002" }, "c-00000002", "c-00000001");
+  const undone = unfileCustomer(merged.aliases, "c-00000002");
+  const groups = customerGroups([first, second, nameOnly], merged.names, undone.aliases);
+  assert.equal(groups.length, 2);
+  const survivor = groups.find((group) => group.customerId === "c-00000001");
+  const back = groups.find((group) => group.customerId === "c-00000002");
+  /* The row comes back; the buyer the merge re-pointed stays where the merge put
+     it, because that second edit has no history to walk back. */
+  assert.deepEqual(survivor.quotes.map((q) => q.id).sort(), ["q1", "q3"]);
+  assert.deepEqual(back.quotes.map((q) => q.id), ["q2"]);
+  assert.equal(back.displayName, "Anna B.", "the source keeps the name it had");
+});
+
+test("a rename leaves a completed order as it was closed, and the map still reads", () => {
+  const closed = {
+    id: "q1",
+    customerId: "c-00000001",
+    buyer: "Lance",
+    orderStatus: "Quote Sent",
+    payStatus: "Fully Paid",
+    deliveryStatus: "Delivered",
+    savedAt: "2026-12-01",
+  };
+  const open = { id: "q2", customerId: "c-00000001", buyer: "Lance", savedAt: "2026-12-02" };
+  const rename = renameCustomer([closed, open], {}, "c-00000001", "Lance Cruz");
+  /* The server re-imposes a closed order's stored record, so rewriting it here
+     would only look like a rename until the next read. */
+  assert.equal(rename.quotes[0], closed);
+  assert.equal(rename.quotes[1].buyer, "Lance Cruz");
+  assert.equal(customerGroups(rename.quotes, rename.names)[0].displayName, "Lance Cruz");
+});
+
+test("a rename needs a minted id and a name", () => {
+  assert.equal(renameCustomer([], {}, "Lance", "Lance C."), null, "no customer without an id");
+  assert.equal(renameCustomer([], {}, "c-00000001", "   "), null, "no blank name");
+});
+
+test("the renamed-name map keeps only minted ids with a name", () => {
+  assert.deepEqual(
+    normalizeCustomerNames({ "c-00000001": " Ada ", Ada: "x", "c-0000000z": "Bad id", "c-00000002": "  " }),
+    { "c-00000001": "Ada" },
+  );
+  assert.deepEqual(normalizeCustomerNames(null), {});
+  assert.deepEqual(mergeCustomerNames({ "c-00000001": "Old" }, { "c-00000001": "New" }), {
+    "c-00000001": "New",
+  });
+  assert.deepEqual(mergeCustomerNames({ "c-00000001": "Old" }, undefined), { "c-00000001": "Old" });
+});
+
+test("a name whose customer has no stored quote is dropped by the merge", () => {
+  /* The merged list is the authority: an id it does not carry names nobody, so the
+     entry goes. This is the customer whose quotes were all deleted. */
+  assert.deepEqual(
+    mergeCustomerNames({ "c-00000001": "Keep", "c-00000002": "Gone" }, undefined, [
+      { id: "q1", customerId: "c-00000001" },
+    ]),
+    { "c-00000001": "Keep" },
+  );
+  /* A quote with no id holds no name, and an id-less book keeps nothing. */
+  assert.deepEqual(
+    mergeCustomerNames({ "c-00000001": "Keep" }, { "c-00000001": "Keep" }, [{ id: "q1", buyer: "Ada" }]),
+    {},
+  );
+  /* No list at all — a shape-only read — prunes nothing: a stored map comes back
+     as it is, and a sent one still wins outright. */
+  assert.deepEqual(mergeCustomerNames({ "c-00000001": "Keep" }, undefined), { "c-00000001": "Keep" });
+  assert.deepEqual(
+    mergeCustomerNames({ "c-00000001": "Keep" }, { "c-00000002": "Also" }),
+    { "c-00000002": "Also" },
+  );
+  /* A map this write sends is pruned the same way, so a stale page cannot keep one. */
+  assert.deepEqual(
+    mergeCustomerNames(undefined, { "c-00000001": "Sent", "c-00000002": "Orphan" }, [
+      { id: "q1", customerId: "c-00000001" },
+    ]),
+    { "c-00000001": "Sent" },
+  );
+});
+
+test("id-less quotes group by their normalized buyer name", () => {
+  const groups = customerGroups([
+    { id: "q1", buyer: "José  Cruz", savedAt: "2026-12-01" },
+    { id: "q2", buyer: "jose cruz", savedAt: "2026-12-02" },
+    { id: "q3", buyer: "Jose Cruze", savedAt: "2026-12-03" },
+  ]);
+  assert.deepEqual(groups.map((g) => g.key), ["name:jose cruz", "name:jose cruze"]);
+  assert.equal(groups[0].customerId, "");
+  assert.deepEqual(groups[0].quotes.map((q) => q.id), ["q1", "q2"]);
+  assert.equal(groups[0].displayName, "jose cruz");
+});
+
+test("an id and a matching name stay two customers until the shop assigns one", () => {
+  /* The fallback is a grouping heuristic, not a merge: only a pick can join them. */
+  const groups = customerGroups([
+    { id: "q1", customerId: "c-00000001", buyer: "Lance Cruz" },
+    { id: "q2", buyer: "Lance Cruz" },
+  ]);
+  assert.deepEqual(groups.map((g) => g.key).sort(), ["c-00000001", "name:lance cruz"]);
+  assert.equal(groups.length, 2);
+});
+
+test("a customer row takes its fields from the newest quote without erasing older ones", () => {
+  const groups = customerGroups([
+    {
+      id: "q1",
+      customerId: "c-00000001",
+      buyer: "Lance",
+      contact: "09171112222",
+      address: "12 Old Street",
+      socials: [{ platform: "Facebook", handle: "lance" }],
+      savedAt: "2026-12-01",
+    },
+    {
+      id: "q2",
+      customerId: "c-00000001",
+      buyer: "   ",
+      contact: "09171112222 ",
+      address: "",
+      socials: [],
+      savedAt: "2026-12-05",
+    },
+    {
+      id: "q3",
+      customerId: "c-00000001",
+      buyer: "Lance Cruz",
+      contact: "09998887777",
+      address: "34 New Road",
+      socials: [{ platform: "Instagram", handle: "lance.cruz" }],
+      savedAt: "2026-12-03",
+    },
+  ]);
+  assert.equal(groups.length, 1);
+  const row = groups[0];
+  assert.equal(row.displayName, "Lance Cruz", "a blank newest name does not erase the name");
+  assert.equal(row.address, "34 New Road", "the newest quote that has an address supplies it");
+  assert.deepEqual(row.contacts, ["09171112222", "09998887777"], "numbers dedupe and keep every one");
+  assert.equal(row.contact, "09171112222", "the newest quote that has a number supplies the pick's one");
+  assert.deepEqual(row.socials, [{ platform: "Instagram", handle: "lance.cruz" }], "blank rows never replace handles");
+  assert.equal("nameAt" in row, false, "the sort bookkeeping does not leak into the row");
+});
+
+test("a legacy single social handle still reaches a customer row", () => {
+  const groups = customerGroups([
+    { id: "q1", buyer: "Lance", socialHandle: "lance.old", savedAt: "2026-12-01" },
+  ]);
+  assert.deepEqual(groups[0].socials, [{ platform: "Facebook", handle: "lance.old" }]);
+  /* The local reader cannot import the platform list, so this is what keeps the
+     one hardcoded default from drifting away from it. */
+  assert.equal(groups[0].socials[0].platform, SOCIAL_PLATFORMS[0]);
+});
+
+test("a practice quote is not a customer", () => {
+  assert.deepEqual(customerGroups([{ id: "q1", isTest: true, buyer: "Xent Testing" }]), []);
+  assert.deepEqual(customerGroups(null), []);
+});
+
 /* ---------------- saved quotes listed by number ---------------- */
 
 test("a quote number reads through its code, not its digits as text", () => {
@@ -4343,6 +4870,37 @@ test("a quote number reads through its code, not its digits as text", () => {
   assert.equal(quoteNumberOf({ number: "KM00010" }), 10);
   assert.equal(quoteNumberOf({ number: "KM00009" }), 9);
   assert.ok(quoteNumberOf({ number: "KM00010" }) > quoteNumberOf({ number: "KM00009" }));
+});
+
+test("one place formats, migrates and finds the next free quote code", () => {
+  /* These used to be copied into the blob and four view snapshots. */
+  assert.equal(formatQuoteNumber(7.6), "KM00008");
+  assert.equal(formatQuoteNumber(0), "KM00001");
+  assert.equal(migrateQuoteNumber("Q-0004"), "KM00004");
+  assert.equal(migrateQuoteNumber("KT00003"), "KT00003");
+  assert.equal(migrateQuoteNumber(null), "KM00001");
+  assert.equal(quoteNumberValue("KM00003"), 3);
+  assert.equal(quoteNumberValue("KT00003"), 0);
+  var quotes = [
+    { id: "a", number: "KM00001" },
+    { id: "b", number: "KM00003" },
+    { id: "c", number: "KT00002", isTest: true },
+  ];
+  assert.equal(nextSeriesNumberFor(quotes, false), "KM00002");
+  assert.equal(nextSeriesNumberFor(quotes, true), "KT00001");
+  /* The quote being moved gives its own number back to the pool. */
+  assert.equal(nextSeriesNumberFor(quotes, false, "b"), "KM00002");
+});
+
+test("quoteDisplayNumberFor matches next series on drafts and kept codes on saved", () => {
+  const quotes = [
+    { id: "a", number: "KM00001" },
+    { id: "b", number: "KM00003" },
+  ];
+  assert.equal(quoteDisplayNumberFor({ id: "draft", isDraft: true, number: "" }, quotes), "KM00002");
+  assert.equal(quoteDisplayNumberFor({ id: "missing", number: "" }, quotes), "KM00002");
+  assert.equal(quoteDisplayNumberFor({ id: "a", number: "KM00001" }, quotes), "KM00001");
+  assert.equal(quoteDisplayNumberFor({ id: "t", isDraft: true, isTest: true, number: "" }, quotes), "KT00001");
 });
 
 test("older code forms still give a number", () => {
@@ -5054,6 +5612,203 @@ test("a colour with an unreadable hex counts as missing", () => {
   assert.deepEqual(missingPartLabels(way, SINGLE), ["Body"]);
 });
 
+/* ---------------- the colours a quote cannot be saved without ---------------- */
+
+const GAP_FIL = "fil-gap";
+const BODY_PART = [{ key: "body", label: "Body", materialId: GAP_FIL }];
+const PAIR_PARTS = [
+  { key: "case", label: "Case", materialId: "fil-a" },
+  { key: "curve", label: "Curve", materialId: "fil-b" },
+];
+
+test("a fully coloured quote has no colour gaps", () => {
+  const q = {
+    lines: [{ id: "l1", name: "Case", qty: 5, colors: [colored("case", "Black", "#1b1b1d"), colored("curve", "Gold", "#d4af37")] }],
+  };
+  assert.deepEqual(quoteColorGaps(q, () => PAIR_PARTS), []);
+});
+
+test("a one-part line with no colour is a gap that names its line", () => {
+  const q = { lines: [{ id: "l1", name: "Keychain", qty: 3, colors: [] }] };
+  const gaps = quoteColorGaps(q, () => BODY_PART);
+  assert.equal(gaps.length, 1);
+  assert.equal(gaps[0].lineId, "l1");
+  assert.equal(gaps[0].kind, "color");
+  assert.match(gaps[0].text, /Keychain/);
+  assert.match(gaps[0].text, /Body/);
+});
+
+test("the one uncoloured part is named, not the whole line", () => {
+  const q = { lines: [{ id: "l1", name: "Case", qty: 5, colors: [colored("case", "Black", "#1b1b1d")] }] };
+  const gaps = quoteColorGaps(q, () => PAIR_PARTS);
+  assert.equal(gaps.length, 1);
+  assert.match(gaps[0].text, /Curve/);
+  assert.doesNotMatch(gaps[0].text, /Case: no color for Case/);
+});
+
+test("a colour with an unreadable hex is still a gap", () => {
+  const q = { lines: [{ id: "l1", name: "Keychain", qty: 3, colors: [{ part: "body", name: "Red", hex: "nope" }] }] };
+  assert.equal(quoteColorGaps(q, () => BODY_PART).length, 1);
+});
+
+test("each set that makes pieces is checked and named by its number", () => {
+  const full = [colored("case", "B", "#111111"), colored("curve", "G", "#222222")];
+  const q = {
+    lines: [{
+      id: "l1", name: "Case", qty: 10,
+      colorways: [
+        { id: "a", qty: 5, colors: full },
+        { id: "b", qty: 5, colors: [colored("case", "B", "#111111")] },
+      ],
+    }],
+  };
+  const gaps = quoteColorGaps(q, () => PAIR_PARTS);
+  assert.equal(gaps.length, 1);
+  assert.equal(gaps[0].kind, "color");
+  assert.match(gaps[0].text, /set 2/);
+  assert.match(gaps[0].text, /Curve/);
+});
+
+test("a set that makes no pieces cannot block a save", () => {
+  const full = [colored("case", "B", "#111111"), colored("curve", "G", "#222222")];
+  const q = {
+    lines: [{
+      id: "l1", name: "Case", qty: 7,
+      colorways: [
+        { id: "a", qty: 7, colors: full },
+        { id: "b", qty: 0, colors: [] },
+      ],
+    }],
+  };
+  assert.deepEqual(quoteColorGaps(q, () => PAIR_PARTS), []);
+});
+
+test("pieces that no colour set claims are a gap, because they have no colour", () => {
+  const full = [colored("case", "B", "#111111"), colored("curve", "G", "#222222")];
+  const q = {
+    lines: [{
+      id: "l1", name: "Case", qty: 10,
+      colorways: [
+        { id: "a", qty: 4, colors: full },
+        { id: "b", qty: 0, colors: full },
+      ],
+    }],
+  };
+  const gaps = quoteColorGaps(q, () => PAIR_PARTS);
+  assert.equal(gaps.length, 1);
+  assert.equal(gaps[0].kind, "short");
+  assert.match(gaps[0].text, /6 of 10/);
+});
+
+test("only colour gaps are reported, not the other things quoteIssues warns about", () => {
+  /* No delivery date, a claim of too many pieces, and print text left blank are
+     all real warnings. None of them is a missing colour, so none blocks a save. */
+  const full = [colored("case", "B", "#111111"), colored("curve", "G", "#222222")];
+  const q = {
+    deliveryDate: "",
+    lines: [{
+      id: "l1", name: "Case", qty: 5,
+      colorways: [{ id: "a", qty: 4, colors: full }, { id: "b", qty: 6, colors: full }],
+    }],
+  };
+  assert.deepEqual(quoteColorGaps(q, () => PAIR_PARTS), []);
+  assert.ok(quoteIssues(q, () => PAIR_PARTS).length > 0);
+});
+
+test("a zero-quantity line and a custom line have no colour gap", () => {
+  const q = {
+    lines: [
+      { id: "l1", name: "Case", qty: 0, colors: [] },
+      { id: "l2", name: "Hand made", qty: 1, colors: [] },
+    ],
+  };
+  assert.deepEqual(quoteColorGaps(q, (line) => (line.id === "l1" ? BODY_PART : [])), []);
+});
+
+test("a part whose material has no colours to pick never blocks a save", () => {
+  /* The picker says "No colors on this material" and offers nothing to choose.
+     Blocking on it would make the quote impossible to save. */
+  const q = { lines: [{ id: "l1", name: "Keychain", qty: 3, colors: [] }] };
+  assert.deepEqual(quoteColorGaps(q, () => BODY_PART, (materialId) => materialId !== GAP_FIL), []);
+  assert.equal(quoteColorGaps(q, () => BODY_PART, (materialId) => materialId === GAP_FIL).length, 1);
+});
+
+test("only the line with the gap is named on a multi-line quote", () => {
+  const q = {
+    lines: [
+      { id: "l1", name: "Keychain", qty: 2, colors: [colored("body", "B", "#111111")] },
+      { id: "l2", name: "Grip", qty: 3, colors: [] },
+    ],
+  };
+  const gaps = quoteColorGaps(q, () => BODY_PART);
+  assert.equal(gaps.length, 1);
+  assert.equal(gaps[0].lineId, "l2");
+  assert.match(gaps[0].text, /Grip/);
+});
+
+test("looking for colour gaps changes nothing on the quote", () => {
+  const q = { lines: [{ id: "l1", name: "Case", qty: 5, colors: [colored("case", "Black", "#1b1b1d")] }] };
+  const before = JSON.stringify(q);
+  quoteColorGaps(q, () => PAIR_PARTS);
+  assert.equal(JSON.stringify(q), before);
+});
+
+test("a quote with no lines has no colour gap to report", () => {
+  assert.deepEqual(quoteColorGaps({ lines: [] }, () => PAIR_PARTS), []);
+  assert.deepEqual(quoteColorGaps(null, () => PAIR_PARTS), []);
+});
+
+/* ---- a colour the picker cannot offer is not a colour to demand ---- */
+
+const IN = { id: "c1", name: "Black", hex: "#111111", inStock: true };
+const OUT = { id: "c2", name: "Red", hex: "#cc2222", inStock: false };
+
+test("a spool is pickable when it lists any colour that is not out of stock", () => {
+  assert.equal(filamentHasPickableColor({ colors: [IN] }), true);
+  /* inStock is only ever false when the shop unticked it; absent means in stock. */
+  assert.equal(filamentHasPickableColor({ colors: [{ id: "c3", name: "Grey", hex: "#808080" }] }), true);
+  assert.equal(filamentHasPickableColor({ colors: [OUT, IN] }), true);
+});
+
+test("a spool whose every colour is out of stock is not pickable, and says so", () => {
+  const allOut = { colors: [OUT, { ...OUT, id: "c4" }] };
+  assert.equal(filamentHasPickableColor(allOut), false);
+  assert.equal(filamentColorsAllOut(allOut), true);
+});
+
+test("no colours at all is not the same as every colour out of stock", () => {
+  for (const fil of [null, undefined, {}, { colors: [] }, { colors: "x" }]) {
+    assert.equal(filamentHasPickableColor(fil), false, JSON.stringify(fil));
+    assert.equal(filamentColorsAllOut(fil), false, JSON.stringify(fil));
+  }
+  assert.equal(filamentColorsAllOut({ colors: [IN] }), false);
+});
+
+test("a part whose colours are all out of stock never blocks a save", () => {
+  /* The page answers hasPalette from filamentHasPickableColor, so an all-out spool
+     reads as "nothing to pick", the same as a spool with no palette. */
+  const fils = { out: { colors: [OUT] }, ok: { colors: [IN] } };
+  const hasPalette = (materialId) => filamentHasPickableColor(fils[materialId]);
+  const parts = [
+    { key: "a", label: "Case", materialId: "out" },
+    { key: "b", label: "Flat", materialId: "ok" },
+  ];
+  const q = { lines: [{ id: "l1", name: "Pair", qty: 2, colors: [] }] };
+  const gaps = quoteColorGaps(q, () => parts, hasPalette);
+  assert.equal(gaps.length, 1, "only the part that can be picked is demanded");
+  assert.match(gaps[0].text, /Flat/);
+  assert.doesNotMatch(gaps[0].text, /Case/);
+});
+
+test("once every colour of a spool is back in stock the part blocks again", () => {
+  const fil = { colors: [OUT] };
+  const parts = [{ key: "a", label: "Case", materialId: "m" }];
+  const q = { lines: [{ id: "l1", name: "Case", qty: 1, colors: [] }] };
+  assert.equal(quoteColorGaps(q, () => parts, () => filamentHasPickableColor(fil)).length, 0);
+  fil.colors = [{ ...OUT, inStock: true }];
+  assert.equal(quoteColorGaps(q, () => parts, () => filamentHasPickableColor(fil)).length, 1);
+});
+
 /* ---------------- a refused quantity is reported, not tosed away ---------------- */
 
 test("a refused quantity knows what was asked for and what fitted", () => {
@@ -5200,4 +5955,206 @@ test("a missing print does not hide a missing colour", () => {
   assert.equal(issues.length, 2);
   assert.equal(issues[0].kind, "print");
   assert.equal(issues[1].kind, "color");
+});
+test("quoteProfitSummary drops a test quote even when handed raw quotes", () => {
+  const practice = {
+    id: "practice",
+    number: "KT00001",
+    isTest: true,
+    lines: [{ qty: 1, unitPrice: 2079060 }],
+  };
+  const real = { id: "real", number: "KM00018", lines: [{ qty: 2, unitPrice: 100 }] };
+  const raw = quoteProfitSummary([practice, real], () => null, RATES2);
+  assert.equal(raw.count, 1);
+  assert.equal(raw.value, 200);
+  assert.equal(raw.cost, 0);
+  assert.equal(quoteProfitSummary([practice], () => null, RATES2).value, 0);
+});
+
+/* ---------------- product categories ---------------- */
+
+test("a category label is trimmed and its runs collapsed, blank stays unfiled", () => {
+  assert.equal(normalizeCategory("  Planters  "), "Planters");
+  assert.equal(normalizeCategory("Home   Decor"), "Home Decor");
+  assert.equal(normalizeCategory(""), "");
+  assert.equal(normalizeCategory(null), "");
+  /* A pasted paragraph must not become a filter chip. */
+  assert.equal(normalizeCategory("x".repeat(60)).length, 40);
+});
+
+test("a category id is known only to the list that holds it", () => {
+  const home = newCategoryId();
+  const list = [{ id: home, name: "Home" }];
+  assert.equal(hasCategory(list, home), true);
+  assert.equal(hasCategory(list, ` ${home} `), true, "a picked id is trimmed like every other");
+  assert.equal(hasCategory(list, "cat0000dead"), false, "a ghost id is not a category");
+  assert.equal(hasCategory(list, ""), false, "empty is not a category to file under");
+  assert.equal(hasCategory([], home), false);
+  assert.equal(hasCategory(null, home), false);
+});
+
+test("a category id is minted in one shape and nothing else is a category", () => {
+  const a = newCategoryId();
+  const b = newCategoryId();
+  assert.match(a, /^cat[0-9a-f]{8}$/);
+  assert.notEqual(a, b, "two mints must not collide on one list");
+  assert.equal(isCategoryId(a), true);
+  assert.equal(isCategoryId("cat123"), false);
+  assert.equal(isCategoryId("c-12345678"), false, "a customer id is not a category id");
+  assert.equal(isCategoryId(""), false);
+});
+
+test("the stored list drops nameless and repeated rows and keeps its order", () => {
+  const a = newCategoryId();
+  const b = newCategoryId();
+  const list = normalizeCategories([
+    { id: a, name: "  Planters  " },
+    { id: b, name: "Home   Decor" },
+    { id: a, name: "Planters again" },
+    { id: b, name: "   " },
+    { id: "nope", name: "Bad id" },
+    { id: newCategoryId(), name: "x".repeat(60) },
+    null,
+  ]);
+  assert.equal(list.length, 3, "one row per id, no nameless row, no foreign id");
+  assert.deepEqual(list[0], { id: a, name: "Planters" });
+  assert.deepEqual(list[1], { id: b, name: "Home Decor" });
+  assert.equal(list[2].name.length, 40, "a pasted paragraph is capped like any label");
+  assert.deepEqual(normalizeCategories(null), []);
+});
+
+test("one label is one category whatever its case, and the first spelling wins", () => {
+  const home = newCategoryId();
+  const planters = newCategoryId();
+  const list = normalizeCategories([
+    { id: home, name: "home" },
+    { id: planters, name: "Planters" },
+    { id: newCategoryId(), name: " Home " },
+  ]);
+  assert.deepEqual(
+    list,
+    [{ id: home, name: "home" }, { id: planters, name: "Planters" }],
+    "the row typed first keeps its spelling; the later case variant is not a second category",
+  );
+  assert.deepEqual(normalizeCategories(null), []);
+});
+
+test("a case variant never makes a second chip, and the dropped row files nothing", () => {
+  const first = newCategoryId();
+  const second = newCategoryId();
+  const chips = categoryChips(
+    [{ id: first, name: "Home" }, { id: second, name: "home" }],
+    [{ id: "p1", categoryId: second }, { id: "p2", categoryId: first }],
+  );
+  assert.deepEqual(
+    chips,
+    [{ id: first, name: "Home", count: 1 }],
+    "one chip for the label, counting only the id the list kept",
+  );
+});
+
+test("a category add refuses a name the list already holds, in any case", () => {
+  const home = newCategoryId();
+  const list = [{ id: home, name: "Home" }];
+  assert.equal(addCategory(list, " home "), null, "one label, one chip");
+  assert.equal(addCategory(list, "   "), null, "a blank name adds nothing");
+  const next = addCategory(list, " Planters ");
+  assert.deepEqual(next.map((c) => c.name), ["Home", "Planters"], "a new label is trimmed and appended");
+  assert.equal(next[0].id, home, "the stored row keeps its id");
+  assert.match(next[1].id, /^cat[0-9a-f]{8}$/, "the new row is minted in the one shape");
+});
+
+test("a rename keeps the id, so filed products stay filed", () => {
+  const home = newCategoryId();
+  const planters = newCategoryId();
+  const list = [{ id: home, name: "Home" }, { id: planters, name: "Planters" }];
+  const products = [{ id: "p1", categoryId: home }];
+  assert.deepEqual(
+    renameCategory(list, home, "Home Decor"),
+    [{ id: home, name: "Home Decor" }, { id: planters, name: "Planters" }],
+    "the id survives the label change",
+  );
+  assert.deepEqual(
+    categoryChips(renameCategory(list, home, "Home Decor"), products),
+    [{ id: home, name: "Home Decor", count: 1 }, { id: planters, name: "Planters", count: 0 }],
+    "the card still counts under the new label",
+  );
+  assert.equal(renameCategory(list, home, "planters"), null, "a name another category holds is refused");
+  assert.equal(renameCategory(list, "cat0000dead", "Anything"), null, "an unknown id renames nothing");
+  assert.equal(renameCategory(list, planters, "  "), null, "a blank name renames nothing");
+});
+
+test("a rename to the label it already holds writes nothing", () => {
+  const home = newCategoryId();
+  const planters = newCategoryId();
+  const list = [{ id: home, name: "Home" }, { id: planters, name: "Planters" }];
+  /* The panel renames on blur, so a click out of the box must not cost a
+     full-state write. Only a label that differs is a rename. */
+  assert.equal(renameCategory(list, home, "Home"), null);
+  assert.equal(renameCategory(list, home, "  Home  "), null, "a padded copy of the same label is not a rename");
+  assert.deepEqual(
+    renameCategory(list, home, "HOME"),
+    [{ id: home, name: "HOME" }, { id: planters, name: "Planters" }],
+    "re-spelling the same word in another case is still a rename the owner asked for",
+  );
+});
+
+test("deleting a category unfiles its products and leaves the rest filed", () => {
+  const home = newCategoryId();
+  const planters = newCategoryId();
+  const products = [
+    { id: "p1", categoryId: home },
+    { id: "p2", categoryId: planters },
+    { id: "p3", categoryId: home },
+    { id: "p4", categoryId: "" },
+  ];
+  const next = removeCategory([{ id: home, name: "Home" }, { id: planters, name: "Planters" }], home, products);
+  assert.deepEqual(next.categories, [{ id: planters, name: "Planters" }]);
+  assert.deepEqual(
+    next.products.map((p) => p.categoryId),
+    ["", planters, "", ""],
+    "an id no chip can show would otherwise stay on the product",
+  );
+  assert.deepEqual(
+    products.map((p) => p.categoryId),
+    [home, planters, home, ""],
+    "the array handed in is left alone: the caller assigns what it gets back",
+  );
+  assert.equal(removeCategory([{ id: home, name: "Home" }], planters, products), null,
+    "an id the list does not hold deletes nothing");
+  assert.equal(products[1].categoryId, planters, "and unfiles nothing on the way out");
+});
+
+test("a list the save sends wins, and a page that sends none keeps the stored one", () => {
+  const a = newCategoryId();
+  const b = newCategoryId();
+  const stored = [{ id: a, name: "Planters" }, { id: b, name: "Home" }];
+  assert.deepEqual(mergeCategories(stored, undefined), stored, "an older page cannot erase the list");
+  assert.deepEqual(mergeCategories(stored, []), [], "removing the last category sticks");
+  assert.deepEqual(
+    mergeCategories(stored, [{ id: b, name: "Home Decor" }]),
+    [{ id: b, name: "Home Decor" }],
+    "a rename arrives as the same id, and the rest goes"
+  );
+});
+
+test("chips count every product, keep empty categories, and ignore lost ids", () => {
+  const a = newCategoryId();
+  const b = newCategoryId();
+  const ghost = newCategoryId();
+  const chips = categoryChips(
+    [{ id: a, name: "Planters" }, { id: b, name: "Home" }],
+    [
+      { id: "p1", categoryId: a },
+      { id: "p2", categoryId: a },
+      { id: "p3", categoryId: "" },
+      { id: "p4" },
+      { id: "p5", categoryId: ghost },
+    ],
+  );
+  assert.deepEqual(chips, [
+    { id: a, name: "Planters", count: 2 },
+    { id: b, name: "Home", count: 0 },
+  ]);
+  assert.deepEqual(categoryChips(null, null), []);
 });

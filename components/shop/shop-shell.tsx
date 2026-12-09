@@ -4,8 +4,12 @@ import * as React from "react";
 
 import { AppHeader } from "@/components/shop/app-header";
 import { AppSidebar } from "@/components/shop/app-sidebar";
+import { AddCustomerPanel } from "@/components/shop/add-customer-panel";
 import { CustomersPanel } from "@/components/shop/customers-panel";
+import { OrdersPanel } from "@/components/shop/orders-panel";
 import { MaterialsPanel } from "@/components/shop/materials-panel";
+import { InventoryPanel } from "@/components/shop/inventory-panel";
+import { InventoryHistoryPanel } from "@/components/shop/inventory-history-panel";
 import { ProductionPanel } from "@/components/shop/production-panel";
 import { ProductsPanel } from "@/components/shop/products-panel";
 import { CalculatorPanel } from "@/components/shop/calculator-panel";
@@ -15,6 +19,8 @@ import {
   type AccessRole,
   type CalculatorKind,
 } from "@/components/shop/kmlabs-shop";
+import { useCustomerView } from "@/components/shop/use-customer-view";
+import { useInventoryView } from "@/components/shop/use-inventory-view";
 import { canAccessCalculatorKind } from "@/lib/calculator-access.mjs";
 import { CalendarPanel } from "@/components/shop/calendar-panel";
 import { QuotationPanel } from "@/components/shop/quotation-panel";
@@ -112,10 +118,14 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
   const section = useShopSection();
   const calculatorKind = useCalculatorKind();
   const role = useShopRole();
+  const inventoryView = useInventoryView();
+  const customerView = useCustomerView();
 
   React.useEffect(() => bindAppearance(), []);
+  const ordersReact = unlocked && section === "orders";
   const customersReact = unlocked && section === "customers";
   const materialsReact = unlocked && section === "materials";
+  const inventoryReact = unlocked && section === "inventory";
   const productionReact = unlocked && section === "production";
   const productsReact = unlocked && section === "products";
   const calculatorReact =
@@ -130,6 +140,17 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
     canAccessCalculatorKind(role, calculatorKind);
   const calendarReact = unlocked && section === "calendar";
   const quotationReact = unlocked && section === "quotation";
+
+  React.useEffect(() => {
+    if (ordersReact) {
+      document.documentElement.dataset.ordersReact = "1";
+    } else {
+      delete document.documentElement.dataset.ordersReact;
+    }
+    return () => {
+      delete document.documentElement.dataset.ordersReact;
+    };
+  }, [ordersReact]);
 
   React.useEffect(() => {
     if (customersReact) {
@@ -154,6 +175,17 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
   }, [materialsReact]);
 
   React.useEffect(() => {
+    if (inventoryReact) {
+      document.documentElement.dataset.inventoryReact = "1";
+    } else {
+      delete document.documentElement.dataset.inventoryReact;
+    }
+    return () => {
+      delete document.documentElement.dataset.inventoryReact;
+    };
+  }, [inventoryReact]);
+
+  React.useEffect(() => {
     if (productionReact) {
       document.documentElement.dataset.productionReact = "1";
     } else {
@@ -167,6 +199,14 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     if (productsReact) {
       document.documentElement.dataset.productsReact = "1";
+      /* Drop pre-peel `#plist` cards so React alone owns `pn-<id>` (see
+         docs/bugs/2026-12-08-products-peel-duplicate-ids.md). Blob
+         renderProducts clears again on every paint while the peel is on. */
+      const list = document.getElementById("plist");
+      if (list) {
+        list.innerHTML = "";
+        list.removeAttribute("data-sig");
+      }
     } else {
       delete document.documentElement.dataset.productsReact;
     }
@@ -217,8 +257,12 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
         <SidebarInset className="min-w-0">
           {unlocked ? <AppHeader /> : null}
           <div className="app-main min-w-0 flex-1 p-3 md:p-4">
-            {customersReact ? <CustomersPanel /> : null}
+            {ordersReact ? <OrdersPanel /> : null}
+            {customersReact && customerView === "all" ? <CustomersPanel /> : null}
+            {customersReact && customerView === "new" ? <AddCustomerPanel /> : null}
             {materialsReact ? <MaterialsPanel /> : null}
+            {inventoryReact && inventoryView === "overview" ? <InventoryPanel /> : null}
+            {inventoryReact && inventoryView === "history" ? <InventoryHistoryPanel /> : null}
             {productionReact ? <ProductionPanel /> : null}
             {productsReact ? <ProductsPanel /> : null}
             {calculatorReact ? <CalculatorPanel /> : null}

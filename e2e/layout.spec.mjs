@@ -5,16 +5,16 @@
    as snapshots of particular numbers, so a deliberate redesign does not fail them
    for the wrong reason. */
 
-import { test, expect, openCustomers } from "./fixtures.mjs";
+import { test, expect, openOrders } from "./fixtures.mjs";
 import { measureInk } from "./ink.mjs";
 
-test.describe("customers summary", () => {
+test.describe("orders summary", () => {
   /* 4 device pixels per CSS pixel for every test here: the digit check compares
      ink against a 0.75px budget, which a 1x screenshot cannot resolve. */
   test.use({ deviceScaleFactor: 4 });
 
   test.beforeEach(async ({ page }) => {
-    await openCustomers(page);
+    await openOrders(page);
   });
 
   test("the four cards share one text origin", async ({ page }) => {
@@ -22,7 +22,7 @@ test.describe("customers summary", () => {
        that row was centred, its label landed 16px below the other three — a
        difference the CSS gives no hint of. */
     const origins = await page.evaluate(() => {
-      const row = document.querySelector("[data-customers-panel] .lg\\:grid-cols-2 > .grid-cols-2");
+      const row = document.querySelector("[data-orders-panel] .lg\\:grid-cols-2 > .grid-cols-2");
       const cards = row ? [...row.querySelectorAll(":scope > .rounded-xl")] : [];
       return cards.map((card) => {
         const box = card.getBoundingClientRect();
@@ -74,7 +74,7 @@ test.describe("customers summary", () => {
        Skips rather than passes when the record has no flagged order: an empty
        circle is not evidence that the centring rule works. */
     const mark = page
-      .locator('[data-customers-panel] tbody span.rounded-full[title*="open issue"]')
+      .locator('[data-orders-panel] tbody span.rounded-full[title*="open issue"]')
       .first();
     if ((await mark.count()) === 0) {
       test.skip(true, "this record has no flagged order, so there is no mark to measure");
@@ -136,9 +136,16 @@ test.describe("customers summary", () => {
 
   test("the cost note states one basis per line and fits its card", async ({ page }) => {
     const costCard = page
-      .locator("[data-customers-panel] .lg\\:grid-cols-2 > .grid-cols-2 > .rounded-xl")
+      .locator("[data-orders-panel] .lg\\:grid-cols-2 > .grid-cols-2 > .rounded-xl")
       .nth(2);
     const note = costCard.locator("p.whitespace-pre-line");
+    /* A book whose lines all kept their captured cost has no basis left to
+       explain, so the card paints no note at all. `textContent()` on a locator
+       that matches nothing waits for the full test timeout, so absence has to be
+       read as absence rather than measured as an empty line. */
+    if ((await note.count()) === 0) {
+      test.skip(true, "this record has no cost note, so there is nothing to fit");
+    }
     const text = (await note.textContent()) ?? "";
     test.skip(text.trim() === "", "this record's cost note is empty, so there is nothing to fit");
 
@@ -149,7 +156,7 @@ test.describe("customers summary", () => {
     expect(lines.length).toBeGreaterThan(0);
 
     const geometry = await page.evaluate(() => {
-      const row = document.querySelector("[data-customers-panel] .lg\\:grid-cols-2 > .grid-cols-2");
+      const row = document.querySelector("[data-orders-panel] .lg\\:grid-cols-2 > .grid-cols-2");
       const card = row?.children[2];
       const el = card?.querySelector("p.whitespace-pre-line");
       if (!el || !card) return { overflowsHorizontally: false, escapesCard: false };
@@ -171,7 +178,7 @@ test.describe("customers summary", () => {
       await page.waitForTimeout(150);
 
       const state = await page.evaluate(() => {
-        const row = document.querySelector("[data-customers-panel] .lg\\:grid-cols-2 > .grid-cols-2");
+        const row = document.querySelector("[data-orders-panel] .lg\\:grid-cols-2 > .grid-cols-2");
         const card = row?.children[2];
         const note = card?.querySelector("p.whitespace-pre-line");
         const a = note?.getBoundingClientRect();

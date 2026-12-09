@@ -21,7 +21,7 @@ import { existsSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { buildApp, PREBUILD_INPUTS } from "./prebuild.mjs";
-import { createSourceWatcher } from "./source-watch.mjs";
+import { createSourceWatcher, pruneCopy } from "./source-watch.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes("--" + name);
@@ -37,8 +37,8 @@ const root = process.cwd();
 
 /* Everything the app needs at runtime. Deliberately excludes .env.local: the
    whole point is a server that cannot reach the live database. */
-const COPY = ["app", "assets", "components", "hooks", "lib", "migrations", "public", "scripts", "styles", "utils", "webapp"];
-const FILES = ["next.config.mjs", "package.json", "package-lock.json", "postcss.config.mjs", "proxy.ts", "tsconfig.json"];
+const COPY = ["app", "assets", "components", "hooks", "lib", "migrations", "public", "scripts", "styles", "types", "webapp"];
+const FILES = ["next.config.mjs", "package.json", "package-lock.json", "postcss.config.mjs", "tsconfig.json"];
 
 /* `--sync` refreshes the copy from the working tree and stops there.
 
@@ -83,6 +83,16 @@ for (const name of FILES) {
   const from = resolve(root, name);
   if (!existsSync(from)) continue;
   await cp(from, resolve(dir, name), { force: true });
+}
+
+/* Drop what the tree no longer has. Copying only adds, so a deleted file stays in
+   the copy and `next dev` keeps reading it — a removed `proxy.ts` left the copy
+   answering 500 for every page. Done here as well as in the watcher, because a
+   `--sync` and a fresh start have no watcher yet to see the deletion. */
+const pruned = await pruneCopy({ root, dest: dir, dirs: COPY, files: FILES });
+if (pruned.length) {
+  console.log("pruned " + pruned.length + " file(s) the tree no longer has");
+  for (const rel of pruned) console.log("  - " + rel + " removed from the copy");
 }
 
 /* node_modules is linked, not copied: it is hundreds of megabytes and nothing in
@@ -151,7 +161,8 @@ if (syncOnly) {
   console.log("\nrefreshed " + dir + " from the working tree.");
   console.log("The server on :" + port + " reloads on its own; its data is untouched.");
   console.log("A running pg:dev now does this by itself as files change, so --sync is");
-  console.log("only needed when no server is watching (or to settle a deletion).");
+  console.log("only needed when no server is watching. A start or --sync also prunes");
+  console.log("files the tree has deleted, which copying alone would leave behind.");
   process.exit(0);
 }
 
@@ -195,6 +206,7 @@ const watcher = createSourceWatcher({
   ],
   debounceMs: 200,
   onChange: function (change) {
+    for (const rel of change.removedPaths) console.log("  - " + rel + " removed from the copy");
     if (!change.copied && !change.rebuild) return;
     const touched = change.paths.length === 1 ? change.paths[0] : change.paths.length + " files";
     if (change.rebuild) {

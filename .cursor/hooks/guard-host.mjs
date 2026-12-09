@@ -26,6 +26,14 @@ export const GUARDS = [
    run (the four together cost about 10 ms). */
 export const JUDGE_DEADLINE_MS = Number(process.env.KMLABS_GUARD_DEADLINE_MS) || 3000;
 
+/* How long the worker gets to start and report its first judge, charged separately
+   from a judge's own deadline. A cold boot competes with whatever else the machine
+   is doing, and charging it to the first judge wrote `judge timed out` for a judge
+   that never ran — measured 2026-12-07, a 337 ms boot under load against a 200 ms
+   budget. Generous on purpose: it only bounds a runner that is broken and would
+   otherwise hang the hook. */
+export const STARTUP_MS = Number(process.env.KMLABS_GUARD_STARTUP_MS) || 5000;
+
 /* The judges' answers, in `GUARDS` order, with a deadline per judge.
 
    Resolves to an array of reason strings or nulls, and always resolves: a worker that
@@ -36,9 +44,11 @@ export const JUDGE_DEADLINE_MS = Number(process.env.KMLABS_GUARD_DEADLINE_MS) ||
    command is allowed, the hook says nothing, and the guard looks armed. The deadline
    therefore logs which judge was running and what never ran after it, in the same
    opt-in file the guards write to. */
-export function askAll(runnerPath, guards, command, cwd, timeoutMs = JUDGE_DEADLINE_MS) {
+export function askAll(runnerPath, guards, command, cwd, timeoutMs = JUDGE_DEADLINE_MS, startupMs = STARTUP_MS) {
   return new Promise((resolveAnswers) => {
     const answers = new Array(guards.length).fill(null);
+    /* Which budget the running timer is: the startup one, or a judge's. */
+    let budgetMs = startupMs;
     let timer = null;
     let settled = false;
     let worker;
@@ -52,8 +62,8 @@ export function askAll(runnerPath, guards, command, cwd, timeoutMs = JUDGE_DEADL
         "error", {
           command,
           error: running < 0
-            ? `runner did not report a judge within ${timeoutMs} ms`
-            : `judge timed out after ${timeoutMs} ms`,
+            ? `runner did not report a judge within ${budgetMs} ms`
+            : `judge timed out after ${budgetMs} ms`,
           ...(running >= 0 ? { skipped: guards.slice(running + 1) } : {}),
         });
       finish();
@@ -69,9 +79,10 @@ export function askAll(runnerPath, guards, command, cwd, timeoutMs = JUDGE_DEADL
       resolveAnswers(answers);
     };
 
-    const arm = () => {
+    const arm = (ms) => {
+      budgetMs = ms;
       if (timer) clearTimeout(timer);
-      timer = setTimeout(onDeadline, timeoutMs);
+      timer = setTimeout(onDeadline, ms);
       /* A timer alone does not hold the hook open; the worker does. */
       if (typeof timer.unref === "function") timer.unref();
     };
@@ -87,13 +98,15 @@ export function askAll(runnerPath, guards, command, cwd, timeoutMs = JUDGE_DEADL
       if (!msg || settled) return;
       if (msg.type === "start") {
         running = msg.index;
-        arm();
+        /* The worker is up, so from here the budget belongs to this judge. */
+        arm(timeoutMs);
       }
       else if (msg.type === "result") answers[msg.index] = msg.reason ?? null;
       else if (msg.type === "done") finish();
     });
     worker.on("error", finish);
     worker.on("exit", finish);
-    arm();
+    /* Nothing has reported yet: this budget covers the boot, not a judge. */
+    arm(startupMs);
   });
 }

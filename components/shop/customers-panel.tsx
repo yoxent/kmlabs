@@ -1,125 +1,52 @@
 "use client";
 
 import * as React from "react";
-import {
-  RiFacebookFill,
-  RiInformationLine,
-  RiInstagramLine,
-  RiShareLine,
-  RiThreadsLine,
-  RiUserLine,
-  type RemixiconComponentType,
-} from "@remixicon/react";
 
+import { SocialCell, type SocialRow } from "@/components/shop/orders-panel";
 import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "cn";
 
-type SocialRow = { platform: string; handle: string };
-
-type StatusCell = {
-  track: string;
-  label: string;
-  tone: "on" | "mid" | "off" | string;
-  dateLabel: string | null;
-  isSet: boolean;
+/** A row this customer's directory row absorbed: a filed buyer, or a merge. */
+type Join = {
+  key: string;
+  /** The name its own row would wear. */
+  name: string;
+  kind: "name" | "customer";
+  quotes: number;
 };
 
 type CustomerRow = {
-  id: string;
-  editing: boolean;
-  settled: boolean;
-  issueCount: number;
-  numberLabel: string;
-  buyer: string;
-  isTest: boolean;
+  key: string;
+  customerId: string;
+  name: string;
+  quoteCount: number;
+  valueLabel: string;
+  /** What is still unpaid across this customer's quotes, or a dash. */
+  balanceLabel: string;
+  owed: boolean;
+  lastQuoteLabel: string;
+  /** The last time any of their quotes was saved, not the paper date. */
+  activityLabel: string;
+  contactLabel: string;
+  addressLabel: string;
   social: SocialRow[];
-  quoteDateLabel: string;
-  deliveryDateLabel: string;
-  itemCount: number;
-  totalLabel: string;
-  statuses: StatusCell[];
+  /** What was joined into this row, so one join can be named and undone. */
+  joins: Join[];
 };
-
-type CustomersEmpty =
-  | { kind: "none" }
-  | { kind: "hidden-match"; hiddenMatch: number; cta: "show-completed" }
-  | { kind: "all-finished"; hiddenCount: number; cta: "show-completed" }
-  | { kind: "no-match"; search: string; totalQuotes: number; hiddenCount?: number }
-  | { kind: "no-open" };
 
 export type CustomersSnapshot = {
-  summary: {
-    count: number;
-    totalLabel: string;
-    costLabel: string;
-    costNotes: string[];
-    profitLabel: string;
-    profitIsLoss: boolean;
-  };
-  month: null | {
-    selectedKey: string;
-    options: { key: string; label: string }[];
-    count: number;
-    valueLabel: string;
-    costLabel: string;
-    profitLabel: string;
-    profitIsLoss: boolean;
-  };
-  toolbar: {
-    search: string;
-    showCompleted: boolean;
-    sortKey: string;
-    sortDir: string;
-  };
-  empty: CustomersEmpty | null;
+  search: string;
+  /** The order the rows are already in; absent on a snapshot from an older blob. */
+  sort?: { key: string; dir: string };
+  count: number;
+  empty: { kind: "none" } | { kind: "no-match"; search: string } | null;
   rows: CustomerRow[];
-  hiddenCompletedCount: number;
 };
 
-const SORT_COLUMNS: {
-  key: string;
-  label: string;
-  className?: string;
-  aria: string;
-}[] = [
-  { key: "number", label: "Quote no.", aria: "Sort by quote number" },
-  { key: "buyer", label: "Buyer", aria: "Sort by buyer" },
-  { key: "date", label: "Quote date", className: "hidden lg:table-cell", aria: "Sort by quote date" },
-  {
-    key: "deliveryDate",
-    label: "Delivery date",
-    className: "hidden xl:table-cell",
-    aria: "Sort by delivery date",
-  },
-  { key: "items", label: "Items", className: "text-right", aria: "Sort by items" },
-  { key: "total", label: "Grand total", className: "text-right", aria: "Sort by grand total" },
-  { key: "order", label: "Order", className: "hidden md:table-cell", aria: "Sort by order status" },
-  { key: "pay", label: "Payment", className: "hidden md:table-cell", aria: "Sort by payment status" },
-  {
-    key: "delivery",
-    label: "Delivery",
-    className: "hidden lg:table-cell",
-    aria: "Sort by delivery status",
-  },
-  {
-    key: "production",
-    label: "Production",
-    className: "hidden lg:table-cell",
-    aria: "Sort by production status",
-  },
-];
-
-function defaultCustSortDir(key: string): "asc" | "desc" {
-  return key === "deliveryDate" || key === "items" || key === "total" ? "desc" : "asc";
-}
-
-function nextCustSort(sortKey: string, sortDir: string, clicked: string): string {
-  if (sortKey === clicked) {
-    return `${clicked}-${sortDir === "asc" ? "desc" : "asc"}`;
-  }
-  return `${clicked}-${defaultCustSortDir(clicked)}`;
+function quoteWord(n: number) {
+  return n === 1 ? "1 quote" : `${n} quotes`;
 }
 
 function useCustomersSnapshot(): CustomersSnapshot | null {
@@ -154,497 +81,543 @@ function useCustomersSnapshot(): CustomersSnapshot | null {
   return snap;
 }
 
-function statToneClass(tone: string): string {
-  if (tone === "on") {
-    return "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400";
-  }
-  if (tone === "mid") {
-    return "border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-400";
-  }
-  return "border-border bg-muted text-muted-foreground";
-}
-
-function StatusPill({ status }: { status: StatusCell }) {
-  const title = status.dateLabel
-    ? `${status.label} — ${status.dateLabel}`
-    : status.label;
-  return (
-    <span
-      className={cn(
-        "inline-block max-w-full truncate rounded-full border px-2 py-0.5 text-xs font-semibold whitespace-nowrap",
-        statToneClass(status.tone),
-        status.dateLabel && "cursor-help",
-      )}
-      title={status.dateLabel ?? undefined}
-      aria-label={title}
-    >
-      {status.label}
-    </span>
-  );
-}
-
-function socialPlatformIcon(platform: string): RemixiconComponentType {
-  if (platform === "Instagram") return RiInstagramLine;
-  if (platform === "Threads") return RiThreadsLine;
-  if (platform === "Personal") return RiUserLine;
-  return RiFacebookFill;
-}
-
-function SocialCell({ social }: { social: SocialRow[] }) {
-  const seen = new Set<string>();
-  const items = social.filter((s) => {
-    const handle = String(s.handle || "").trim();
-    if (!handle) return false;
-    const platform = s.platform || "Facebook";
-    if (seen.has(platform)) return false;
-    seen.add(platform);
-    return true;
-  });
-  if (!items.length) {
-    return <span className="text-muted-foreground">—</span>;
-  }
-  return (
-    <span className="inline-flex items-center justify-center gap-1">
-      {items.map((s) => {
-        const Icon = socialPlatformIcon(s.platform);
-        const label = `${s.platform}: ${s.handle}`;
-        return (
-          <span
-            key={s.platform}
-            title={label}
-            aria-label={s.platform}
-            className="inline-flex size-4 text-muted-foreground"
-          >
-            <Icon className="size-4" aria-hidden />
-          </span>
-        );
-      })}
-    </span>
-  );
-}
-
-function EmptyState({
+function CustomersEmptyState({
   empty,
-  onShowCompleted,
 }: {
-  empty: CustomersEmpty;
-  onShowCompleted: () => void;
+  empty: { kind: "none" } | { kind: "no-match"; search: string };
 }) {
-  if (empty.kind === "none" || empty.kind === "no-open") {
-    return (
-      <div className="rounded-xl border border-dashed border-border bg-muted/30 px-6 py-12 text-center">
-        <div className="text-lg font-semibold">No customer orders yet</div>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Save a quote from the Quotation tab and it will appear here.
-        </p>
+  const miss = empty.kind === "no-match" ? empty : null;
+  return (
+    <div className="rounded-xl border border-dashed border-border bg-muted/30 px-6 py-12 text-center">
+      <div className="text-lg font-semibold">
+        {miss ? "No customers match" : "No customers yet"}
       </div>
-    );
-  }
-  if (empty.kind === "hidden-match") {
-    const n = empty.hiddenMatch;
-    return (
-      <div className="rounded-xl border border-dashed border-border bg-muted/30 px-6 py-12 text-center">
-        <div className="text-lg font-semibold">No open order matches</div>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {n === 1 ? "1 finished order matches" : `${n} finished orders match`} and{" "}
-          {n === 1 ? "is" : "are"} hidden.
-        </p>
-        <Button type="button" size="sm" className="mt-4" onClick={onShowCompleted}>
-          Show completed
-        </Button>
-      </div>
-    );
-  }
-  if (empty.kind === "all-finished") {
-    const n = empty.hiddenCount;
-    return (
-      <div className="rounded-xl border border-dashed border-border bg-muted/30 px-6 py-12 text-center">
-        <div className="text-lg font-semibold">Every order is finished</div>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {n === 1 ? "1 finished order is" : `${n} finished orders are`} hidden.
-        </p>
-        <Button type="button" size="sm" className="mt-4" onClick={onShowCompleted}>
-          Show completed
-        </Button>
-      </div>
-    );
-  }
-  if (empty.kind === "no-match") {
-    const hidden = empty.hiddenCount ?? 0;
-    return (
-      <div className="rounded-xl border border-dashed border-border bg-muted/30 px-6 py-12 text-center">
-        <div className="text-lg font-semibold">No matching orders</div>
-        <p className="mt-2 text-sm text-muted-foreground">
-          No open order matches that search.
-          {hidden
-            ? ` ${hidden} finished ${hidden === 1 ? "order is" : "orders are"} hidden as well.`
-            : ` Clear it to see all ${empty.totalQuotes}.`}
-        </p>
-      </div>
-    );
-  }
-  return null;
+      <p className="mt-2 text-sm text-muted-foreground">
+        {miss
+          ? `No saved customer matches “${miss.search}”. Clear it to see them all.`
+          : "Save a quote with a buyer name and it will appear here."}
+      </p>
+    </div>
+  );
 }
 
-/** Presentational Customers tab; snapshot and intents come from the shop bridge. */
+/**
+ * One row's controls: rename a customer, file a "by name" row under a customer,
+ * undo a join, or merge a filed customer into another. Each opens one inline
+ * editor at a time and writes nothing until its button is pressed. File, Unfile
+ * and Merge all wait for a target to be chosen — preselecting one would make the
+ * first filed customer the silent destination of a press — and each names the
+ * join it is about to make before the button will do it.
+ */
+function CustomerRowControls({
+  row,
+  filed,
+  onError,
+}: {
+  row: CustomerRow;
+  filed: CustomerRow[];
+  onError: (message: string) => void;
+}) {
+  const customers = getKmlabsShop()?.customers;
+  const [mode, setMode] = React.useState<"" | "rename" | "file" | "unfile" | "merge">("");
+  const [draft, setDraft] = React.useState("");
+  const [target, setTarget] = React.useState("");
+
+  const start = (next: "rename" | "file" | "unfile" | "merge") => {
+    setMode(next);
+    setDraft(next === "rename" ? row.name : "");
+    setTarget("");
+    onError("");
+  };
+  const close = () => {
+    setMode("");
+    setTarget("");
+    onError("");
+  };
+  const stop = (ev: React.MouseEvent) => ev.stopPropagation();
+  const refused = (
+    result: { ok: boolean; message?: string } | undefined,
+    fallback: string,
+  ) => {
+    if (result && result.ok === false) {
+      onError(result.message || fallback);
+      return true;
+    }
+    return false;
+  };
+
+  const saveRename = () => {
+    const name = draft.trim();
+    if (!name) {
+      onError("A customer needs a name.");
+      return;
+    }
+    if (refused(customers?.rename(row.customerId, name), "That name was not saved.")) return;
+    close();
+  };
+  const saveFile = () => {
+    if (!target) {
+      onError("Choose the customer to file this buyer under.");
+      return;
+    }
+    if (refused(customers?.file(row.key, target), "That buyer was not filed.")) return;
+    close();
+  };
+  /* Two controls a hot-reloaded panel can have before the blob that serves the
+     page does; say so rather than closing as if the write had landed. */
+  const saveUnfile = () => {
+    if (!target) {
+      onError("Choose the join to undo.");
+      return;
+    }
+    if (!customers?.unfile) {
+      onError("Reload the page before undoing a join.");
+      return;
+    }
+    if (refused(customers.unfile(target), "That join was not undone.")) return;
+    close();
+  };
+  const saveMerge = () => {
+    if (!target) {
+      onError("Choose the customer to merge into.");
+      return;
+    }
+    if (!customers?.merge) {
+      onError("Reload the page before merging customers.");
+      return;
+    }
+    if (refused(customers.merge(row.customerId, target), "Those customers were not merged.")) return;
+    close();
+  };
+
+  const targetRow = filed.find((option) => option.customerId === target) || null;
+  const join = (row.joins || []).find((option) => option.key === target) || null;
+  /* A customer cannot merge into itself, so the select holds the others. */
+  const others = filed.filter((option) => option.customerId !== row.customerId);
+
+  if (mode === "rename") {
+    return (
+      <span className="inline-flex items-center gap-1" onClick={stop}>
+        <Input
+          className="h-8 w-36"
+          aria-label={`New name for ${row.name}`}
+          value={draft}
+          autoFocus
+          onChange={(e) => {
+            setDraft(e.target.value);
+            onError("");
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              saveRename();
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              close();
+            }
+          }}
+        />
+        <Button type="button" size="sm" onClick={saveRename}>
+          Save
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={close}>
+          Cancel
+        </Button>
+      </span>
+    );
+  }
+
+  if (mode === "file") {
+    return (
+      <span className="inline-flex flex-wrap items-center justify-end gap-1" onClick={stop}>
+        <select
+          className="h-8 max-w-[9rem] rounded-md border border-input bg-background px-2 text-sm"
+          aria-label={`File ${row.name} under`}
+          value={target}
+          onChange={(e) => {
+            setTarget(e.target.value);
+            onError("");
+          }}
+        >
+          <option value="">Choose customer</option>
+          {filed.map((option) => (
+            <option key={option.customerId} value={option.customerId}>
+              {option.name}
+            </option>
+          ))}
+        </select>
+        <Button type="button" size="sm" onClick={saveFile} disabled={!target}>
+          File
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={close}>
+          Cancel
+        </Button>
+        {targetRow ? (
+          <span
+            className="basis-full text-right text-[11px] text-muted-foreground"
+            data-customer-file-note={row.key}
+          >
+            {`${row.name}'s ${quoteWord(row.quoteCount)} join ${targetRow.name}. No quote is rewritten — Unfile on that row undoes it.`}
+          </span>
+        ) : null}
+      </span>
+    );
+  }
+
+  if (mode === "unfile") {
+    return (
+      <span className="inline-flex flex-wrap items-center justify-end gap-1" onClick={stop}>
+        <select
+          className="h-8 max-w-[11rem] rounded-md border border-input bg-background px-2 text-sm"
+          aria-label={`Undo a join on ${row.name}`}
+          value={target}
+          onChange={(e) => {
+            setTarget(e.target.value);
+            onError("");
+          }}
+        >
+          <option value="">Choose the join</option>
+          {(row.joins || []).map((option) => (
+            <option key={option.key} value={option.key}>
+              {option.kind === "customer"
+                ? `${option.name} (customer)`
+                : `${option.name} (by name)`}
+            </option>
+          ))}
+        </select>
+        <Button type="button" size="sm" onClick={saveUnfile} disabled={!target}>
+          Unfile
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={close}>
+          Cancel
+        </Button>
+        {join ? (
+          <span
+            className="basis-full text-right text-[11px] text-muted-foreground"
+            data-customer-unfile-note={row.customerId}
+          >
+            {join.kind === "customer"
+              ? `${join.name} comes back as its own customer with ${quoteWord(join.quotes)}. Buyers filed under it stay with ${row.name}.`
+              : `${join.name}'s ${quoteWord(join.quotes)} go back to a by-name row of their own. No quote is rewritten.`}
+          </span>
+        ) : null}
+      </span>
+    );
+  }
+
+  if (mode === "merge") {
+    const mergedCount = row.quoteCount + (targetRow?.quoteCount || 0);
+    return (
+      <span className="inline-flex flex-wrap items-center justify-end gap-1" onClick={stop}>
+        <select
+          className="h-8 max-w-[9rem] rounded-md border border-input bg-background px-2 text-sm"
+          aria-label={`Merge ${row.name} into`}
+          value={target}
+          onChange={(e) => {
+            setTarget(e.target.value);
+            onError("");
+          }}
+        >
+          <option value="">Choose customer</option>
+          {others.map((option) => (
+            <option key={option.customerId} value={option.customerId}>
+              {option.name}
+            </option>
+          ))}
+        </select>
+        <Button type="button" size="sm" onClick={saveMerge} disabled={!target}>
+          Merge
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={close}>
+          Cancel
+        </Button>
+        {targetRow ? (
+          <span
+            className="basis-full text-right text-[11px] text-muted-foreground"
+            data-customer-merge-note={row.customerId}
+          >
+            {`${row.name}'s ${quoteWord(row.quoteCount)} join ${targetRow.name}, which then holds ${quoteWord(mergedCount)}. ${targetRow.name} keeps its name; Unfile on that row brings ${row.name} back.`}
+          </span>
+        ) : null}
+      </span>
+    );
+  }
+
+  return (
+    <span className="inline-flex items-center gap-1">
+      {row.customerId ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          data-customer-rename={row.customerId}
+          onClick={(e) => {
+            stop(e);
+            start("rename");
+          }}
+        >
+          Rename
+        </Button>
+      ) : null}
+      {row.customerId && others.length ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          data-customer-merge={row.customerId}
+          title="Merge this customer into another: its quotes join that customer"
+          onClick={(e) => {
+            stop(e);
+            start("merge");
+          }}
+        >
+          Merge
+        </Button>
+      ) : null}
+      {row.customerId && (row.joins || []).length ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          data-customer-unfile={row.customerId}
+          title="Undo a join this customer holds"
+          onClick={(e) => {
+            stop(e);
+            start("unfile");
+          }}
+        >
+          Unfile
+        </Button>
+      ) : null}
+      {row.customerId ? null : (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          data-customer-file={row.key}
+          disabled={!filed.length}
+          title={
+            filed.length
+              ? "File this buyer under a customer that already exists"
+              : "Add a customer first — there is none to file this buyer under."
+          }
+          onClick={(e) => {
+            stop(e);
+            start("file");
+          }}
+        >
+          File
+        </Button>
+      )}
+    </span>
+  );
+}
+
+/**
+ * Presentational All Customers section. The directory is a read of the quotes
+ * through `customerGroups`, so a customer exists once a quote is saved for it;
+ * the snapshot and every intent come from the shop bridge.
+ */
 export function CustomersPanel() {
   const snap = useCustomersSnapshot();
+  /* Why the last row action was refused; each control reports into this line. */
+  const [error, setError] = React.useState("");
 
   if (!snap) return null;
 
   const shop = getKmlabsShop();
   const customers = shop?.customers;
 
-  const onSort = (key: string) => {
-    if (!customers) return;
-    customers.setSort(
-      nextCustSort(snap.toolbar.sortKey, snap.toolbar.sortDir, key),
-    );
-  };
+  const rows = snap.rows ?? [];
+  /* A filed row is what a name-only row can be joined to. */
+  const filed = rows.filter((row) => row.customerId);
 
-  const sortAria = (key: string): "ascending" | "descending" | "none" => {
-    if (snap.toolbar.sortKey !== key) return "none";
-    return snap.toolbar.sortDir === "desc" ? "descending" : "ascending";
+  /* The directory's order, as the snapshot reports it. The press is the blob's
+     (`customers.sortBy`), where `nextCustomerSort` owns what a second press
+     does — so this panel and the no-peel table cannot disagree about it. */
+  const sort = snap.sort || { key: "", dir: "" };
+  const ariaFor = (key: "name" | "balance" | "activity") => {
+    const active = key === "name" ? !sort.key : sort.key === key;
+    if (!active) return "none" as const;
+    const dir = key === "name" ? "asc" : sort.dir;
+    return dir === "asc" ? ("ascending" as const) : ("descending" as const);
   };
-
-  const showTable = snap.rows.length > 0;
 
   return (
     <div className="flex min-w-0 flex-col gap-4" data-customers-panel>
-      <div className="grid gap-3 lg:grid-cols-2">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <MetricCard
-            label="Recorded orders"
-            value={String(snap.summary.count)}
-            action={
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Product summary of recorded orders"
-                onClick={(ev) => customers?.openDemand(ev.currentTarget)}
-              >
-                <RiInformationLine className="size-4" />
-              </Button>
-            }
-          />
-          <MetricCard label="Total value" value={snap.summary.totalLabel} />
-          <MetricCard
-            label="Mfg cost"
-            value={snap.summary.costLabel}
-            note={snap.summary.costNotes.join("\n")}
-            action={
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Manufacturing cost breakdown"
-                onClick={(ev) => customers?.openCost(ev.currentTarget)}
-              >
-                <RiInformationLine className="size-4" />
-              </Button>
-            }
-          />
-          <MetricCard
-            label="Total profit"
-            value={snap.summary.profitLabel}
-            valueClassName={snap.summary.profitIsLoss ? "text-destructive" : undefined}
-          />
-        </div>
-
-        {snap.month ? (
-          <div className="rounded-xl border border-border bg-card p-3">
-            <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-              <div className="text-xs font-medium text-muted-foreground">
-                Monthly preview · by DP paid
-              </div>
-              <select
-                className="h-8 max-w-full rounded-lg border border-input bg-input/30 px-2 text-xs"
-                aria-label="Month by DP paid"
-                value={snap.month.selectedKey}
-                onChange={(e) => customers?.setMonth(e.target.value)}
-              >
-                {snap.month.options.map((opt) => (
-                  <option key={opt.key} value={opt.key}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <MetricMini label="Orders" value={String(snap.month.count)} />
-              <MetricMini label="Value" value={snap.month.valueLabel} />
-              <MetricMini label="Mfg cost" value={snap.month.costLabel} />
-              <MetricMini
-                label="Profit"
-                value={snap.month.profitLabel}
-                valueClassName={snap.month.profitIsLoss ? "text-destructive" : undefined}
-              />
-            </div>
-          </div>
-        ) : null}
-      </div>
-
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold tracking-tight">Customer orders</h2>
+          <h2 className="text-lg font-semibold tracking-tight">All Customers</h2>
           <p className="text-sm text-muted-foreground">
-            Saved quotations, earliest quote date first. Load one to reopen it in the
-            Quotation tab.
+            One row per buyer: filed under the customer the shop picked on a quote,
+            else the saved name. Pick the customer on a quote to file a &quot;by
+            name&quot; row. Rename keeps the customer and all its quotes; a
+            completed order keeps the name it was closed with.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div
-            className="inline-flex rounded-4xl border border-border p-0.5"
-            role="group"
-            aria-label="Completed quotes"
-          >
-            <Button
-              type="button"
-              size="sm"
-              variant={snap.toolbar.showCompleted ? "secondary" : "ghost"}
-              aria-pressed={snap.toolbar.showCompleted}
-              onClick={() => customers?.setShowCompleted(true)}
-            >
-              Show completed
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={!snap.toolbar.showCompleted ? "secondary" : "ghost"}
-              aria-pressed={!snap.toolbar.showCompleted}
-              onClick={() => customers?.setShowCompleted(false)}
-            >
-              Hide completed
-            </Button>
-          </div>
           <Input
             type="search"
             className="w-full min-w-[12rem] md:w-64"
-            placeholder="Search buyer, number, or contact"
-            aria-label="Search customer orders"
-            value={snap.toolbar.search}
+            placeholder="Search name, contact, or social"
+            aria-label="Search customers"
+            value={snap.search}
             onChange={(e) => customers?.setSearch(e.target.value)}
           />
-          <Button type="button" variant="outline" onClick={() => customers?.refresh()}>
-            Refresh
+          <Button type="button"             onClick={() => customers?.openAdd()}>
+            Add customer
           </Button>
         </div>
       </div>
 
-      {showTable ? (
-        <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full min-w-[48rem] border-collapse text-sm [&_th]:px-2.5 [&_td]:px-2.5 [&_th.col-social]:pl-8 [&_th.col-social]:pr-3 [&_td.col-social]:pl-8 [&_td.col-social]:pr-3">
-            <thead>
-              <tr className="border-b border-border bg-muted/40 text-left text-xs font-semibold text-muted-foreground">
-                <th className="w-10 px-2 py-2" aria-label="Order progress" />
-                {SORT_COLUMNS.map((col, i) => (
-                  <React.Fragment key={col.key}>
-                    {i === 2 ? (
-                      <th
-                        className="col-social hidden w-px whitespace-nowrap py-2 text-center lg:table-cell"
-                        aria-label="Social platform"
-                      >
-                        <RiShareLine className="mx-auto size-3.5" aria-hidden />
-                      </th>
-                    ) : null}
-                    <th
-                      className={cn("px-2 py-2", col.className)}
-                      aria-sort={sortAria(col.key)}
+      {rows.length > 0 ? (
+        <div className="flex flex-col gap-2">
+          <div className="overflow-x-auto rounded-xl border border-border">
+            <table className="w-full min-w-[40rem] border-collapse text-sm [&_th]:px-2.5 [&_td]:px-2.5">
+              <thead>
+                <tr className="border-b border-border bg-muted/40 text-left text-xs font-semibold text-muted-foreground">
+                  <th className="py-2" aria-sort={ariaFor("name")}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-auto px-0 text-xs font-semibold"
+                      aria-label="Sort by customer name"
+                      onClick={() => customers?.sortBy("name")}
                     >
+                      Customer
+                      {!sort.key ? (
+                        <span aria-hidden className="ml-1">
+                          ↑
+                        </span>
+                      ) : null}
+                    </Button>
+                  </th>
+                  <th className="py-2 text-right">Quotes</th>
+                  <th className="py-2 text-right">Value</th>
+                  <th className="py-2 text-right" aria-sort={ariaFor("balance")}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-auto px-0 text-xs font-semibold"
+                      aria-label="Sort by balance"
+                      onClick={() => customers?.sortBy("balance")}
+                    >
+                      Balance
+                      {sort.key === "balance" ? (
+                        <span aria-hidden className="ml-1">
+                          {sort.dir === "asc" ? "↑" : "↓"}
+                        </span>
+                      ) : null}
+                    </Button>
+                  </th>
+                  <th className="hidden py-2 md:table-cell">Last quote</th>
+                  <th className="hidden py-2 md:table-cell" aria-sort={ariaFor("activity")}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-auto px-0 text-xs font-semibold"
+                      aria-label="Sort by last activity"
+                      onClick={() => customers?.sortBy("activity")}
+                    >
+                      Last activity
+                      {sort.key === "activity" ? (
+                        <span aria-hidden className="ml-1">
+                          {sort.dir === "asc" ? "↑" : "↓"}
+                        </span>
+                      ) : null}
+                    </Button>
+                  </th>
+                  <th className="hidden py-2 lg:table-cell">Contact</th>
+                  <th
+                    className="hidden w-px whitespace-nowrap py-2 text-center lg:table-cell"
+                    aria-label="Social platform"
+                  >
+                    <span aria-hidden>@</span>
+                  </th>
+                  <th className="hidden py-2 xl:table-cell">Address</th>
+                  <th className="w-px py-2 text-right">
+                    <span className="sr-only">Row actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr
+                    key={row.key}
+                    data-customer={row.key}
+                    /* The minted id is the join key, not a number the shop reads:
+                       it rides the row rather than a chip beside the name. */
+                    data-customer-id={row.customerId || ""}
+                    title={row.customerId ? `Customer ${row.customerId}` : undefined}
+                    className="cursor-pointer border-b border-border/70 last:border-b-0 hover:bg-muted/40"
+                    onClick={() => customers?.showCustomer(row.key)}
+                  >
+                    <td className="py-2">
+                      {/* The row opens the buyer's quotes; this button is the
+                          same intent with a focus stop, so its click bubbles to
+                          the row's one handler. */}
                       <button
                         type="button"
-                        className={cn(
-                          "inline-flex items-center gap-1 hover:text-foreground",
-                          snap.toolbar.sortKey === col.key && "text-foreground",
-                        )}
-                        aria-label={col.aria}
-                        aria-pressed={snap.toolbar.sortKey === col.key}
-                        onClick={() => onSort(col.key)}
+                        className="text-left font-medium hover:underline"
+                        aria-label={`Show quotes for ${row.name}`}
                       >
-                        <span>{col.label}</span>
-                        {snap.toolbar.sortKey === col.key ? (
-                          <span aria-hidden className="text-[10px]">
-                            {snap.toolbar.sortDir === "desc" ? "▼" : "▲"}
-                          </span>
-                        ) : null}
+                        {row.name}
                       </button>
-                    </th>
-                  </React.Fragment>
+                      {/* Only an unfiled row wears a tag: a saved name, not a
+                          customer the shop filed, and the tip says what fixes it. */}
+                      {row.customerId ? null : (
+                        <span
+                          className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                          title="Pick the customer on one of this buyer's quotes to file it. Its quotes then count as one customer."
+                        >
+                          by name
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-2 text-right tabular-nums">{row.quoteCount}</td>
+                    <td className="py-2 text-right font-medium tabular-nums">
+                      {row.valueLabel}
+                    </td>
+                    <td
+                      className={cn(
+                        "py-2 text-right tabular-nums",
+                        row.owed ? "font-medium" : "text-muted-foreground",
+                      )}
+                      data-customer-owed={row.owed ? "yes" : "no"}
+                    >
+                      {row.balanceLabel}
+                    </td>
+                    <td className="hidden py-2 md:table-cell">{row.lastQuoteLabel}</td>
+                    <td className="hidden py-2 md:table-cell">{row.activityLabel}</td>
+                    <td className="hidden py-2 lg:table-cell">{row.contactLabel}</td>
+                    <td className="hidden w-px whitespace-nowrap py-2 text-center lg:table-cell">
+                      <SocialCell social={row.social} />
+                    </td>
+                    <td className="hidden py-2 xl:table-cell">{row.addressLabel}</td>
+                    <td className="py-2 text-right whitespace-nowrap">
+                      <CustomerRowControls row={row} filed={filed} onError={setError} />
+                    </td>
+                  </tr>
                 ))}
-                <th className="px-2 py-2 text-right normal-case">
-                  <span className="inline-flex items-center">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {snap.rows.map((row) => (
-                <tr
-                  key={row.id}
-                  className={cn(
-                    "border-b border-border/70 last:border-b-0",
-                    row.settled && "opacity-80",
-                    row.issueCount > 0 && !row.settled && "bg-amber-500/5",
-                  )}
-                >
-                  <td className="px-2 py-2 text-center text-xs">
-                    {row.settled ? (
-                      <span
-                        className="inline-flex size-6 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600"
-                        title="Order complete"
-                        aria-label="Order complete"
-                      >
-                        ✓
-                      </span>
-                    ) : row.issueCount > 0 ? (
-                      <span
-                        className="inline-flex min-w-6 items-center justify-center rounded-full bg-amber-500/15 px-1.5 text-xs font-semibold text-amber-800"
-                        title={`${row.issueCount} open issue${row.issueCount === 1 ? "" : "s"}`}
-                      >
-                        {/* No optical nudge. The vanilla mark shifts its digit by
-                            1.16px (webapp/index.html:1631) because line-height:1 inside
-                            a fixed circle leaves the ink high; this pill's line box
-                            already carries the leading, so the residual measures
-                            0.375px — under one device pixel at 1x and inside the layout
-                            spec's 0.75px ink guard. */}
-                        {row.issueCount}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td
-                    className={cn(
-                      "px-2 py-2 font-mono text-xs tabular-nums",
-                      row.editing && "font-semibold text-primary",
-                    )}
-                  >
-                    {row.numberLabel}
-                  </td>
-                  <td className="px-2 py-2">
-                    <span className="font-medium">{row.buyer}</span>
-                    {row.isTest ? (
-                      <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                        Test
-                      </span>
-                    ) : null}
-                  </td>
-                  <td className="col-social hidden w-px whitespace-nowrap py-2 text-center lg:table-cell">
-                    <SocialCell social={row.social} />
-                  </td>
-                  <td className="hidden px-2 py-2 lg:table-cell">{row.quoteDateLabel}</td>
-                  <td className="hidden px-2 py-2 xl:table-cell">{row.deliveryDateLabel}</td>
-                  <td className="px-2 py-2 text-right tabular-nums">{row.itemCount}</td>
-                  <td className="px-2 py-2 text-right font-medium tabular-nums">
-                    {row.totalLabel}
-                  </td>
-                  {row.statuses.map((st, idx) => {
-                    const statusCol = SORT_COLUMNS.filter((c) =>
-                      ["order", "pay", "delivery", "production"].includes(c.key),
-                    )[idx];
-                    return (
-                      <td
-                        key={st.track}
-                        className={cn("px-2 py-2", statusCol?.className)}
-                      >
-                        <StatusPill status={st} />
-                      </td>
-                    );
-                  })}
-                  <td className="px-2 py-2 text-right whitespace-nowrap">
-                    <div className="inline-flex items-center justify-end gap-1.5">
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="outline"
-                        onClick={() => customers?.load(row.id)}
-                      >
-                        Load
-                      </Button>
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="destructive"
-                        onClick={() => customers?.delete(row.id)}
-                      >
-                        Delete
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          </div>
+          {error ? (
+            <p className="text-right text-xs text-destructive" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <p className="text-right text-xs text-muted-foreground">
+            {rows.length === 1 ? "1 customer · " : `${rows.length} customers · `}
+            test quotes are left out.
+          </p>
         </div>
       ) : snap.empty ? (
-        <EmptyState
-          empty={snap.empty}
-          onShowCompleted={() => customers?.setShowCompleted(true)}
-        />
+        <CustomersEmptyState empty={snap.empty} />
       ) : null}
-
-      {snap.hiddenCompletedCount > 0 && showTable ? (
-        <p className="text-right text-xs text-muted-foreground" aria-live="polite">
-          {snap.hiddenCompletedCount === 1
-            ? "1 finished order hidden"
-            : `${snap.hiddenCompletedCount} finished orders hidden`}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-function MetricCard({
-  label,
-  value,
-  note,
-  valueClassName,
-  action,
-}: {
-  label: string;
-  value: string;
-  note?: string;
-  valueClassName?: string;
-  action?: React.ReactNode;
-}) {
-  return (
-    <div className="rounded-xl border border-border bg-card p-3">
-      <div className="flex items-start justify-between gap-1">
-        {/* Two lines, always. The labels wrap to 1–3 lines at this card width, which
-            pushed each figure to a different top; the min-height gives the one-line
-            labels the same box as the two-line ones, and the clamp stops the longest
-            label from taking a third. `title` keeps the full wording reachable. */}
-        <div
-          className="line-clamp-2 min-h-[2lh] text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
-          title={label}
-        >
-          {label}
-        </div>
-        {action}
-      </div>
-      <div className={cn("mt-1 text-lg font-semibold tabular-nums", valueClassName)}>
-        {value}
-      </div>
-      {note ? (
-        <p className="mt-1 whitespace-pre-line text-[11px] leading-snug text-muted-foreground">
-          {note}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-function MetricMini({
-  label,
-  value,
-  valueClassName,
-}: {
-  label: string;
-  value: string;
-  valueClassName?: string;
-}) {
-  return (
-    <div>
-      <div className="text-[10px] font-medium text-muted-foreground uppercase">{label}</div>
-      <div className={cn("text-sm font-semibold tabular-nums", valueClassName)}>{value}</div>
     </div>
   );
 }
