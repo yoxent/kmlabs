@@ -44,8 +44,12 @@ jobs:
       # itself instead of surfacing as a launch timeout.
       - run: google-chrome --version
       - run: npm run e2e:quotation
+      # `always()` and not `failure()`: a job stopped at `timeout-minutes` is
+      # cancelled, and the report is the one thing that names the slow test.
+      # Playwright also stops by itself at 15 min (`globalTimeout`), inside the
+      # 20-minute cap, so the report and traces exist by the time this runs.
       - name: Keep what failed
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: e2e-quotation

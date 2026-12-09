@@ -57,8 +57,15 @@ export default defineConfig({
      about 2.4 s once the copy is warm. 60 s leaves the wait room to expire first,
      so a page that truly never mounts still fails with the fixture's message. */
   timeout: 60_000,
+  /* Stop the whole run inside the job's 20-minute cap, so Playwright quits by
+     itself and writes its report and traces. A job killed at `timeout-minutes`
+     loses both, which is why the cause of a timed-out e2e job was never known. */
+  globalTimeout: process.env.CI ? 15 * 60_000 : 0,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
+  /* One retry, not two: a test that fails without a timeout now costs about
+     12 s per attempt, so two retries on a systemic break is another eight
+     minutes of the job's budget. */
+  retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : [["list"]],
 
   use: {
