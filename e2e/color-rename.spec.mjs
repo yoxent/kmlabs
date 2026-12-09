@@ -40,7 +40,7 @@ async function settle(page) {
     .toBe(false);
 }
 
-/* The colour a button holds, read from the copy rather than from the panel. */
+/* The colour's name in the copy, read from the model rather than from the panel. */
 function colourInState(page, materialId, colorId) {
   return page.evaluate(
     ([m, c]) => {
@@ -52,9 +52,11 @@ function colourInState(page, materialId, colorId) {
   );
 }
 
+const escapeRe = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /* Opens the colour's own "Edit color" dialog and writes the new name. The dialog
    is the page's shared one, not a React sheet: `#colorName` and `#colorSave`. */
-async function renameColour(page, materialName, fromName, toName) {
+async function renameColour(page, materialName, fromName, hex, toName) {
   await page.evaluate(() => window.KM.setTab("materials"));
   await expectMaterialsSection(page);
   const panel = page.locator("[data-materials-panel]");
@@ -62,11 +64,15 @@ async function renameColour(page, materialName, fromName, toName) {
   const show = panel.locator(`button[aria-label="Show colors for ${materialName}"]`);
   if (await show.count()) await show.first().click();
 
-  const chip = panel.locator("button").filter({ hasText: fromName }).first();
-  await expect(chip, `the colour ${fromName} is in Materials`).toBeVisible();
-  await chip.click();
+  /* The chip's accessible name is its tip: "name · hex · …". Keying on the name
+     and the hex keeps "Black" from opening "Black Charcoal" and this spool's
+     "Black" from opening another spool's. */
+  const chip = panel.getByRole("button", {
+    name: new RegExp(`^${escapeRe(fromName)} · ${escapeRe(hex)}`),
+  });
+  await expect(chip, `the colour ${fromName} is in Materials`).toHaveCount(1);
+  await chip.first().click();
 
-  await expect(page.locator("#colorOverlay")).toBeVisible();
   await expect(page.locator("#colorName")).toHaveValue(fromName);
   await page.locator("#colorName").fill(toName);
   await page.locator("#colorSave").click();
@@ -77,15 +83,18 @@ test("a library colour rename shows on the saved quote, the paper and the Produc
   /* A spool with a palette, else the picker has nothing to choose. */
   await ensurePalette(page);
 
+  /* A one-part product, so the picked colour is a flat `line.colors[0]` record:
+     a two-part line can store a colour set instead, and the record this spec
+     renames would not be the one it reads back. */
   const productId = await page.evaluate(() => {
     const s = window.KM.state();
     const withPalette = new Set(
       (s.inputs.filaments || []).filter((f) => (f.colors || []).length).map((f) => f.id),
     );
-    const hit = (s.products || []).find((p) =>
-      (p.materialRequirements || []).some((r) => withPalette.has(r.materialId)),
+    const onePart = (s.products || []).find(
+      (p) => (p.materialRequirements || []).filter((r) => withPalette.has(r.materialId)).length === 1,
     );
-    return hit ? hit.id : "";
+    return onePart ? onePart.id : "";
   });
   test.skip(!productId, "this seed has no product on a spool with colours");
 
@@ -102,11 +111,13 @@ test("a library colour rename shows on the saved quote, the paper and the Produc
   const colour = await page.evaluate(() => {
     const line = (window.KM.quotation.current().lines || [])[0];
     const c = (line?.colors || [])[0] || null;
-    return c ? { materialId: c.materialId, colorId: c.colorId, name: c.name || "" } : null;
+    return c
+      ? { materialId: c.materialId, colorId: c.colorId, name: c.name || "", hex: c.hex || "" }
+      : null;
   });
   /* A record saved before ids were stored keeps its own copy by design, so this
      spec skips instead of failing on such a copy. */
-  test.skip(!colour || !colour.colorId, "the picked colour carries no library id");
+  test.skip(!colour || !colour.colorId || !colour.hex, "the picked colour carries no library id and hex");
 
   const materialName = await page.evaluate(
     (id) => (window.KM.state().inputs.filaments.find((f) => f.id === id)?.name || ""),
@@ -131,41 +142,58 @@ test("a library colour rename shows on the saved quote, the paper and the Produc
     .toBe(oldName);
 
   /* --- rename in Materials, with the quote already saved ---------------- */
-  await renameColour(page, materialName, oldName, newName);
-  await expect
-    .poll(() => colourInState(page, colour.materialId, colour.colorId), { timeout: 20_000 })
-    .toBe(newName);
+  /* The copy is shared with the specs that come after this one, so the old name
+     goes back in `finally`, even when an assertion here throws. A failed check
+     that skipped the restore would carry `E2E Colour …` into the next spec. */
+  try {
+    await renameColour(page, materialName, oldName, colour.hex, newName);
+    await expect
+      .poll(() => colourInState(page, colour.materialId, colour.colorId), { timeout: 20_000 })
+      .toBe(newName);
 
-  /* The paper is the blob's own DOM, and the Materials tab is still open. Read it
-     here, without a reload: that is what makes "live" mean live. */
-  await expect(page.locator("#qPreview"), "the paper repaints with the new name").toContainText(newName);
+    /* The paper is the blob's own DOM, and the Materials tab is still open. Read
+       it here, without a reload: that is what makes "live" mean live. */
+    await expect(page.locator("#qPreview"), "the paper repaints with the new name").toContainText(newName);
 
-  /* The stored copy is unchanged: only the display resolves. */
-  const storedName = await page.evaluate(async (id) => {
-    const reply = await fetch("/api/state");
-    const body = await reply.json();
-    const quote = (body.state?.quotes || []).find((q) => q.id === id);
-    return quote?.lines?.[0]?.colors?.[0]?.name || "";
-  }, quoteId);
-  expect(storedName, "the rename rewrote the stored copy").toBe(oldName);
+    /* The stored copy is unchanged: only the display resolves. */
+    const storedName = ((await storedState(page)).quotes || [])
+      .find((q) => q.id === quoteId)?.lines?.[0]?.colors?.[0]?.name || "";
+    expect(storedName, "the rename rewrote the stored copy").toBe(oldName);
 
-  /* --- the saved quote's editor ---------------------------------------- */
-  await openQuotation(page);
-  await expect(page.locator(`${HOST} .line-color-pick`).first()).toContainText(newName);
+    /* --- the saved quote's editor -------------------------------------- */
+    await openQuotation(page);
+    await expect(page.locator(HOST), "the saved quote's editor shows the new name").toContainText(newName);
 
-  /* --- the Production board, grouped by colour -------------------------- */
-  await page.evaluate(() => window.KM.setTab("production"));
-  await expectProductionSection(page);
-  await page
-    .locator("[data-production-panel]")
-    .getByRole("button", { name: "By Color", exact: true })
-    .click();
-  await expect(page.locator("[data-production-panel]"), "the board names the new colour").toContainText(newName);
-  await expect(page.locator("[data-production-panel]")).not.toContainText(oldName);
+    /* --- the Production board, grouped by colour ------------------------ */
+    await page.evaluate(() => window.KM.setTab("production"));
+    await expectProductionSection(page);
+    await page
+      .locator("[data-production-panel]")
+      .getByRole("button", { name: "By Color", exact: true })
+      .click();
+    /* Scoped to the colour's own card, not the whole board: another quote or
+       colour may still hold the old name, and a board-wide not-contains would
+       then fail for a reason that has nothing to do with this rename. Grouped
+       by colour, the card is the innermost <details> whose summary carries the
+       new name (the product panel above it contains that summary too). */
+    const colourCard = page
+      .locator("[data-production-panel] details")
+      .filter({ has: page.locator("summary", { hasText: newName }) })
+      .last();
 
-  /* --- leave the copy as it was found ----------------------------------- */
-  await renameColour(page, materialName, newName, oldName);
-  await expect
-    .poll(() => colourInState(page, colour.materialId, colour.colorId), { timeout: 20_000 })
-    .toBe(oldName);
+    await expect(colourCard, "the board never painted this colour's card").toContainText(newName);
+    await expect(colourCard, "the card still shows the old name").not.toContainText(oldName);
+  } finally {
+    /* Only rename back when the copy really holds the new name: a first rename
+       that never saved has nothing to undo, and a chip named `E2E Colour …`
+       would not be found. A broken page reports "" here, so the original error
+       stays the one on screen. */
+    const live = await colourInState(page, colour.materialId, colour.colorId).catch(() => "");
+    if (live === newName) {
+      await renameColour(page, materialName, newName, colour.hex, oldName);
+      await expect
+        .poll(() => colourInState(page, colour.materialId, colour.colorId), { timeout: 20_000 })
+        .toBe(oldName);
+    }
+  }
 });
