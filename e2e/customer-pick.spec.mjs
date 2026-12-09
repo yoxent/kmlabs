@@ -93,8 +93,9 @@ test("a customer created in Customers survives a save and a reload", async ({ pa
   const list = await openCustomerList(page);
   await expect(list.locator(`[data-customer-pick="${minted}"]`)).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("[data-customer-picked]")).toContainText(buyer);
-  /* Pressed on the box itself: a pull can re-render the card between the click
-     and the key, which leaves focus on the body and the list open. */
+  /* Pressed on the box itself, so the key goes to the control that owns it.
+     Escape must only close the list: on a `type="search"` box Chromium also
+     clears the value and fires `input`, which the panel reads as typing. */
   await page.locator("#qCustomerSearchReact").press("Escape");
   await expect(page.locator("#qCustomerList")).toHaveCount(0);
 });

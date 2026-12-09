@@ -129,19 +129,31 @@ Not seen: no browser run of the fixed spec yet. It waits on the owner's
 `npm run e2e -- commercial-freeze`.
 
 Four more spec fixes from the owner's next run (35 passed, 1 skipped, 6 failed)
-are committed as `7d44977` and are **unverified**: `commercial-freeze` puts the
+are committed as `7d44977` and were **unverified** when written: `commercial-freeze` puts the
 qty box's `disabled` back after the stale-tab stage (the reopen handler answers
 only a disabled control, so an enabled box opened nothing), `customer-card` reads
 `#qAddressReact` instead of a placeholder "Address" the Buyer card does not have,
 `customer-pick` presses Escape on `#qCustomerSearchReact` (a pull re-render can
 leave focus on `body`), and `color-rename` turns on Show colors before it expects
-a colour line on the paper. No browser has run any of them.
+a colour line on the paper. No browser had run any of them then.
 
-`quote-color-guard`'s delivered step is still open and has no proven cause: the
-draft reads Pending after **Mark delivered** on both attempts. The guarded re-read
-in `writeIt` (see above) is the candidate fix, not an explanation — the sync pull
-that would replace the draft while the dialog is open has not been seen in a
-trace.
+That run (40 passed, 1 skipped, 1 failed, 6.4m) cleared three of the four:
+`commercial-freeze`, `customer-card` and `color-rename` are green in it. It left
+`customer-pick` red at line 99 — the list stayed open after Escape — and that red
+now has a measured cause.
+
+Measured in Chromium through Playwright on a bare page, with no app: Escape in a
+`type="search"` box clears its value and fires `input`, whatever the keydown
+handler wrote. `CustomerPicker`'s change handler reads that `input` as typing and
+calls `setOpen(true)`, so the list reopened as the Escape branch closed it. Focus
+was never on `body`; that theory was wrong. Fix: `e.preventDefault()` in the
+Escape branch, pinned in `tests/hard-c-quotation.test.mjs`. No browser has run
+that fixed panel yet.
+
+`quote-color-guard` reported no failure in that run, and the spec has no
+`test.skip`, so its delivered step is green. Nothing proves the guarded re-read in
+`writeIt` (see above) is why, and the sync-pull theory is still unproven: it stays
+watched, not explained.
 
 That earlier run was red in `quote-color-guard` too. Its line 192 (the status box sat in
 the now-folded Fulfillment card) and line 240 (the dirty dot put "Unsaved

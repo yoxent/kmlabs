@@ -595,7 +595,12 @@ function CustomerPicker({
           setOpen(true);
         }}
         onKeyDown={(e) => {
-          if (e.key === "Escape") setOpen(false);
+          if (e.key !== "Escape") return;
+          /* A `type="search"` box clears itself on Escape and fires `input`;
+             the change handler would read that as typing and reopen the list.
+             Stopping the default is what makes Escape only close it. */
+          e.preventDefault();
+          setOpen(false);
         }}
       />
       {/* The rows are reachable while the input keeps focus: a press on them does

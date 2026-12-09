@@ -106,6 +106,14 @@ test("the Buyer card picks a customer and cannot name a new one", async () => {
   assert.match(panel, /const \[open, setOpen\] = React\.useState\(false\)/, "the list has an open state");
   assert.match(panel, /setOpen\(true\)/, "focus opens it");
   assert.match(panel, /onBlur=\{\(\) => setOpen\(false\)\}/, "a blur closes it");
+  /* Escape closes it and stops the browser's own clear: a `type="search"` box
+     fires `input` when Chromium clears it, and the change handler would read
+     that as typing and open the list again. */
+  assert.match(
+    panel,
+    /if \(e\.key !== "Escape"\) return;[\s\S]{0,400}?e\.preventDefault\(\);[\s\S]{0,80}?setOpen\(false\)/,
+    "Escape closes the list without the browser's clear",
+  );
   assert.match(panel, /onPick\(key\);[\s\S]{0,80}?setOpen\(false\)/, "a pick closes it");
   assert.match(panel, /onMouseDown=\{\(e\) => e\.preventDefault\(\)\}/, "a press on a row lands before the blur");
   /* One write for the pair: the id and the name come from the same row. */
