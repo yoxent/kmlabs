@@ -456,7 +456,7 @@ Closed 2026-12-08: custom-print fee default — one shop-wide **₱15** (see §1
 
 | Item | Likely owners |
 | --- | --- |
-| Custom fee on print row | `lib/shop-model.mjs` (`quoteCustomPrintTotal`, `normalizeQuotePrintFees`, `DEFAULT_CUSTOM_PRINT_FEE`, charge group); `lib/domain-line-fields.mjs` writers; `lib/quote-print.mjs` normalize; the blob's `quotationLinePrintSnap` + `setPrintFee`; `quotation-panel.tsx` print fold; quote renderer |
+| Custom fee on print row | `lib/shop-model.mjs` (`quoteCustomPrintTotal`, `normalizeQuotePrintFees`, `DEFAULT_CUSTOM_PRINT_FEE`); `lib/domain-line-fields.mjs` writers; `lib/quote-print.mjs` normalize; the blob's `quotationLinePrintSnap` + `setPrintFee`; `quotation-panel.tsx` print fold; quote renderer (`quotePrintLines`, the fee span on the print line) |
 | Print blank guard | Sibling of `requireColors` / `quoteColorGaps`; Save/Update/Duplicate |
 | Production Low + modal | `lib/view-production.mjs` snapshot (`gramLabel`, `lowStock`, `stock.warnGrams`); `production-panel.tsx` (`TonePill`); blob tick + `noteLowStock` reading the appended `consume` rows through `onHandGrams` / `inventoryStatus` |
 | Mute until tomorrow | Device-local (presentation / localStorage), not `app_state` |
@@ -522,6 +522,31 @@ Closed 2026-12-08: custom-print fee default — one shop-wide **₱15** (see §1
   preset words lose the fee, custom words take `max(0, fee) || 15`
   (`DEFAULT_CUSTOM_PRINT_FEE`), so a stale tab cannot drop the charge and there is
   no gap branch. Goods = `quoteDownPaymentBase`, which now adds
+- 2026-12-09: §1 revised (bug). A typed `0` was a stored fee, and the buyer's copy
+  lists the Custom print `feeGroup` only when the fee is above zero: typing `30`
+  through `0` made the row vanish under Special requests, then return. `setLinePrintFee`
+  now refuses any figure not above zero, so the row keeps its stored one, and the
+  panel's `feeAboveZero` keeps a zero out of the write until a real figure is typed
+  (blur restores the stored number). The empty-box rule above is unchanged.
+- 2026-12-09: §1 revised (bug). The shop script's mirror of `normalizePrintTexts`
+  (`webapp/index.html`) still built each row as `{ part, text }` and dropped
+  `customFee`, while `lib/quote-print.mjs` kept it. Every client normalize — the
+  sync reply's `cloneQuote`, a load, the save snapshot — therefore stripped the
+  fee in place and kept the words: the Custom print row left the paper the moment
+  the write was acked, and a new fee figure was stripped on the next ack. The
+  mirror now reads and rounds `customFee` exactly as the module does, and a source
+  pin in `tests/custom-print-fee.test.mjs` holds the two together.
+- 2026-12-09: §1 revised (owner request). The paper no longer prints a Custom
+  print charge group under the items. Each print row shows under the line's colour
+  set: a preset phrase as its own words, a custom phrase as `Custom: <words>`.
+  The custom fee prints as its own amount on that same print line, right-aligned
+  in the Total column (`quoteLineCustomPrintFee`, summed by
+  `quoteCustomPrintTotal`) — a separate figure, parallel with the words, never
+  added to the item total. The goods half still counts it,
+  so the down payment is unchanged. `quoteLineTotal` is untouched: the editor and
+  Orders keep the line's own price. `customPrintChargeRows` and its
+  `feeGroup` are gone; the zero-fee guard stays, because a typed ₱0 would drop the
+  charge from the item total mid-type.
   `quoteCustomPrintTotal`; the buyer's copy lists a `feeGroup` labelled Custom
   print with the part and a 24-character peek. The reconcile check gained its own
   term and is now "value = lines + special requests + custom print + fees", so

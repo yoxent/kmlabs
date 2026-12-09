@@ -1117,7 +1117,7 @@
   .qpaper .qto .lab{font-size:var(--text-xs);letter-spacing:var(--tracking-caps-3);text-transform:uppercase;color:var(--km-muted);font-weight:var(--weight-strong);margin-bottom:2px;line-height:1}
   .qpaper .qto .who{font-size:var(--text-md);font-weight:var(--weight-strong);color:var(--ink)}
   .qpaper .who .ph{color:var(--muted-foreground);font-weight:var(--weight-mid)}
-  .qpaper table.qtable{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums}
+  .qpaper table.qtable{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums;position:relative}
   /* name column wraps to two lines and never pushes the amounts */
   .qpaper table.qtable td.qname{
     overflow-wrap:anywhere;word-break:break-word;
@@ -1135,6 +1135,13 @@
   .qpaper table.qtable td.qname .qprint{
     overflow-wrap:anywhere;word-break:break-word;
   }
+  /* The custom print fee sits on its own print line, at the Total column's right
+     edge: the table is the containing block, so `right:0` is that column and the
+     static top keeps it parallel with the words it pays for. The span comes
+     first in the line, so a wrapped phrase keeps the fee on the first line, where
+     the PNG draws it. It inherits the print line's type, so only its placement is
+     set here. */
+  .qpaper table.qtable .qprintfee{position:absolute;right:0;white-space:nowrap}
   .qpaper table.qtable th.r,.qpaper table.qtable td.r{padding-left:12px}
   .qpaper table.qtable th{
     text-align:left;font-size:var(--text-xs);letter-spacing:var(--tracking-caps-2);text-transform:uppercase;color:var(--km-muted);
@@ -4420,7 +4427,15 @@
       var text = String(row.text == null ? "" : row.text).replace(/\r\n/g, "\n").trim();
       if (!text) return;
       var part = typeof row.part === "string" ? row.part.trim() : "";
-      out.push({ part: part, text: text });
+      /* Mirror of lib/quote-print.mjs: the fee rides on the row, so a normalize
+         (sync adopt, load, save snapshot) must keep it. Dropping it here hid the
+         fee on the paper the moment the write was acked. */
+      var next = { part: part, text: text };
+      if (row.customFee != null && String(row.customFee).trim() !== "") {
+        var fee = Number(row.customFee);
+        if (isFinite(fee) && fee >= 0) next.customFee = Math.round(fee * 100) / 100;
+      }
+      out.push(next);
     });
     return out;
   }

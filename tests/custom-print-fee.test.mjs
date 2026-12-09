@@ -2,16 +2,31 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   DEFAULT_CUSTOM_PRINT_FEE,
+  ensureCustomPrintFee,
   normalizeQuotePrintFees,
   quoteChargeLines,
   quoteCustomPrintTotal,
   quoteDownPaymentBase,
   quoteGrandTotal,
+  quoteLineCustomPrintFee,
 } from "../lib/shop-model.mjs";
+import { createQuoteRenderer } from "../lib/quote-renderer.mjs";
 import { setLinePrintFee, setLinePrintText } from "../lib/domain-line-fields.mjs";
 import { normalizePrintTexts } from "../lib/quote-print.mjs";
 
 const PRESETS = [{ id: "t1", text: "Happy birthday" }];
+
+test("live stamp: custom words take ₱15 before Save, a preset drops the fee", () => {
+  const custom = { part: "Case", text: "For Ana" };
+  ensureCustomPrintFee(custom, PRESETS);
+  assert.equal(custom.customFee, DEFAULT_CUSTOM_PRINT_FEE);
+  const preset = { part: "Case", text: "Happy birthday", customFee: 40 };
+  ensureCustomPrintFee(preset, PRESETS);
+  assert.equal(preset.customFee, undefined);
+  const kept = { part: "Case", text: "For Ana", customFee: 22 };
+  ensureCustomPrintFee(kept, PRESETS);
+  assert.equal(kept.customFee, 22);
+});
 
 /* The writer rebuilt every matching row as `{ part, text }`, so the first keystroke
    after typing a custom fee erased it. */
@@ -43,6 +58,21 @@ test("the fee box writes only onto a row that has words", () => {
   assert.deepEqual(setLinePrintFee(line, "Case", "20.5"), { ok: true, customFee: 20.5 });
   assert.equal(line.printTexts[0].customFee, 20.5);
   assert.deepEqual(setLinePrintFee(line, "Case", ""), { ok: false, reason: "missing-fee" });
+});
+
+/* Typing "0" on the way to "30" used to store ₱0. The paper lists a Custom print
+   row only above zero, so the line vanished under Special requests and came back
+   on the next keystroke. The stored figure now stays until a real one is typed. */
+test("a typed zero keeps the stored fee, so the Custom print row cannot blink out", () => {
+  const line = { id: "l1", productId: "p1", qty: 1, unitPrice: 100, printTexts: [] };
+  const q = { lines: [line] };
+  setLinePrintText(line, "Case", "For Ana", 15);
+  assert.deepEqual(setLinePrintFee(line, "Case", "0"), { ok: false, reason: "missing-fee" });
+  assert.equal(line.printTexts[0].customFee, 15, "the stored fee survives a zero");
+  assert.equal(quoteCustomPrintTotal(q), 15);
+  assert.equal(quoteLineCustomPrintFee(line), 15, "the item's own total keeps the charge");
+  assert.deepEqual(setLinePrintFee(line, "Case", "30"), { ok: true, customFee: 30 });
+  assert.equal(quoteCustomPrintTotal(q), 30);
 });
 
 test("save normalizes: a preset phrase loses the fee and custom words take 15", () => {
@@ -88,15 +118,119 @@ test("the goods total carries the print fees, and so does the grand total", () =
   assert.equal(quoteGrandTotal(q), 265);
 });
 
-test("the buyer's copy names the part and a peek at its words", () => {
+/* The paper names a custom print on the item itself: "Custom: <words>" under the
+   colour set, with the fee inside that item's Total. A preset phrase stands alone
+   and costs nothing extra, so there is no separate Custom print charge group. */
+function stubRenderer(overrides) {
+  return createQuoteRenderer({
+    lineColorParts: () => [],
+    lineProduction: () => "",
+    linePrintShown: (line) => (line && typeof line.printText === "string" ? line.printText.trim() : ""),
+    quoteDisplayNumber: (quote) => (quote && quote.number) || "KM00001",
+    createCanvas: () => ({ width: 0, height: 0, getContext: () => ({}) }),
+    getLogo: () => null,
+    ...overrides,
+  });
+}
+
+function paperRows(q) {
+  return stubRenderer().quoteRows(q);
+}
+
+test("the paper puts a custom print on its item row, not in a charge group", () => {
   const long = "Happy birthday to the best sister in the whole wide world";
   const q = {
     lines: [{ qty: 1, unitPrice: 10, printTexts: [{ part: "Case", text: long, customFee: 15 }] }],
   };
-  const group = quoteChargeLines(q).find((row) => row.label === "Custom print");
-  assert.equal(group.kind, "feeGroup", "the renderer already draws a fee group");
-  assert.equal(group.items.length, 1);
-  assert.equal(group.items[0].amount, 15);
-  assert.match(group.items[0].note, /^Case — Happy birthday/);
-  assert.ok(group.items[0].note.length < 40, "the peek is short");
+  assert.deepEqual(quoteChargeLines(q), [], "no Custom print row under the items");
+  const row = paperRows(q)[0];
+  assert.deepEqual(row.printLines, [{ text: "Custom: " + long, fee: 15 }], "the words are named, not peeked");
+  assert.equal(row.total, 10, "the item total stays the line's own price");
+});
+
+test("a preset phrase prints alone and adds nothing to the item total", () => {
+  const q = { lines: [{ qty: 2, unitPrice: 10, printTexts: [{ part: "Case", text: "Happy birthday" }] }] };
+  const row = paperRows(q)[0];
+  assert.deepEqual(row.printLines, [{ text: "Happy birthday", fee: 0 }], "no fee on a preset line");
+  assert.equal(row.total, 20);
+  assert.equal(quoteLineCustomPrintFee(q.lines[0]), 0);
+});
+
+test("a quote saved before per-part rows still prints its one string", () => {
+  const row = paperRows({ lines: [{ qty: 1, unitPrice: 10, printText: "Hello" }] })[0];
+  assert.deepEqual(row.printLines, [{ text: "Hello", fee: 0 }]);
+  assert.equal(row.total, 10);
+});
+
+/* The fee span must stay inside the print line span, and before the words: the
+   absolute span takes its top from where the words start, so last in the span
+   would put the fee on the last line of a wrapped phrase while the PNG draws it
+   on the first. A move into the Total cell drops it under the item total, which
+   is the layout the owner rejected. */
+test("the paper's HTML puts the fee span inside its custom print line", () => {
+  const html = stubRenderer().renderPreviewHtml({
+    number: "KM00042", date: "2026-12-09", buyer: "Ada Buyer", showPrint: true,
+    lines: [{ qty: 1, unitPrice: 200, printTexts: [{ part: "Case", text: "HELLO", customFee: 15 }] }],
+  });
+  assert.match(
+    html,
+    /<span class="qprod qprint"><span class="qprintfee">\u20b115\.00<\/span>Custom: HELLO<\/span>/,
+    "the fee span sits inside the print line span, on the line the words start"
+  );
+  assert.match(html, /<td class="r">\u20b1200\.00<\/td>/, "the Total cell holds the item total alone");
+  assert.equal(html.split("qprintfee").length - 1, 1, "one fee span, not a copy in the Total cell");
+});
+
+test("the PNG draws the fee on its print line, not inside the item total", () => {
+  const drawn = [];
+  const ctx = {
+    font: "", fillStyle: "", strokeStyle: "", lineWidth: 1, textAlign: "left", textBaseline: "alphabetic",
+    measureText: (text) => ({ width: String(text || "").length * 8, actualBoundingBoxAscent: 10, actualBoundingBoxDescent: 3 }),
+    fillRect() {}, fillText(text, x, y) { drawn.push({ text: String(text), x, y }); }, stroke() {}, beginPath() {},
+    moveTo() {}, lineTo() {}, closePath() {}, save() {}, restore() {}, clip() {}, arc() {}, drawImage() {}, scale() {},
+  };
+  const renderer = stubRenderer({ createCanvas: () => ({ width: 0, height: 0, getContext: () => ctx }) });
+  renderer.drawCanvas({
+    number: "KM00042", date: "2026-12-09", buyer: "Ada Buyer", showPrint: true, showColors: false,
+    showProduction: false, showDiscount: false, showNotes: false, showPayments: false,
+    lines: [{ qty: 1, unitPrice: 200, printTexts: [{ part: "Case", text: "HELLO", customFee: 15 }] }],
+  });
+  const words = drawn.find((d) => d.text === "Custom: HELLO");
+  const fee = drawn.find((d) => d.text === "₱15.00");
+  const total = drawn.find((d) => d.text === "₱200.00");
+  assert.ok(words && fee && total, "the words, the fee and the item total are all drawn");
+  assert.equal(fee.y, words.y, "the fee sits on the same line as its custom text");
+  assert.ok(fee.y > total.y, "the fee is not stacked under the item total");
+  assert.ok(fee.x > total.x, "the fee is right of the item total, in its column");
+});
+
+/* The placement lives in the CSS as well as the markup: the table must be the
+   containing block (position:relative) and the fee span must take its top from
+   the words (no top, bottom or left of its own). A fixed `top` would put the fee
+   beside the header, or on the wrong line. */
+test("the paper's CSS anchors the fee to the table and the print line", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  const table = html.match(/\.qpaper table\.qtable\{([^}]*)\}/);
+  assert.ok(table, "the paper's table rule exists");
+  assert.match(table[1], /position:relative/, "the table is the containing block");
+  const fee = html.match(/\.qpaper table\.qtable \.qprintfee\{([^}]*)\}/);
+  assert.ok(fee, "the fee rule exists");
+  assert.match(fee[1], /position:absolute/);
+  assert.match(fee[1], /right:0/, "it ends at the Total column's right edge");
+  assert.match(fee[1], /white-space:nowrap/, "the amount stays on one line");
+  assert.doesNotMatch(fee[1], /(^|;)\s*(top|bottom|left)\s*:/, "its top comes from the words, not a fixed offset");
+});
+
+/* The shop script cannot import .mjs, so it keeps a mirror of normalizePrintTexts.
+   A mirror that forgets the fee strips it on the next client normalize (sync
+   adopt, load, the save snapshot): the text stays and the Custom print row goes. */
+test("the client mirror of normalizePrintTexts keeps the fee", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  const start = html.indexOf("function normalizePrintTexts(raw)");
+  assert.ok(start > 0, "the client still mirrors normalizePrintTexts");
+  const mirror = html.slice(start, html.indexOf("function migrateLegacyPrintText", start));
+  assert.match(mirror, /row\.customFee != null && String\(row\.customFee\)\.trim\(\) !== ""/);
+  assert.match(mirror, /next\.customFee = Math\.round\(fee \* 100\) \/ 100/);
 });
