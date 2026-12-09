@@ -222,15 +222,25 @@ test("the paper's CSS anchors the fee to the table and the print line", async ()
   assert.doesNotMatch(fee[1], /(^|;)\s*(top|bottom|left)\s*:/, "its top comes from the words, not a fixed offset");
 });
 
-/* The shop script cannot import .mjs, so it keeps a mirror of normalizePrintTexts.
-   A mirror that forgets the fee strips it on the next client normalize (sync
-   adopt, load, the save snapshot): the text stays and the Custom print row goes. */
-test("the client mirror of normalizePrintTexts keeps the fee", async () => {
+/* Slice 4.2: the client imports normalizePrintTexts from quote-print.mjs. A local
+   copy that forgot customFee used to strip the fee on sync adopt / load / save. */
+test("the client uses quote-print.mjs, not a local normalizePrintTexts", async () => {
   const { readFile } = await import("node:fs/promises");
+  const { createHash } = await import("node:crypto");
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
-  const start = html.indexOf("function normalizePrintTexts(raw)");
-  assert.ok(start > 0, "the client still mirrors normalizePrintTexts");
-  const mirror = html.slice(start, html.indexOf("function migrateLegacyPrintText", start));
-  assert.match(mirror, /row\.customFee != null && String\(row\.customFee\)\.trim\(\) !== ""/);
-  assert.match(mirror, /next\.customFee = Math\.round\(fee \* 100\) \/ 100/);
+  assert.equal(html.indexOf("function normalizePrintTexts(raw)"), -1, "no blob mirror");
+  assert.equal(html.indexOf("function migrateLegacyPrintText("), -1, "no blob migrate");
+  const mod = await readFile(new URL("../lib/quote-print.mjs", import.meta.url), "utf8");
+  assert.match(mod, /row\.customFee != null && String\(row\.customFee\)\.trim\(\) !== ""/);
+  assert.match(mod, /next\.customFee = Math\.round\(fee \* 100\) \/ 100/);
+  const hash = createHash("sha256").update(mod).digest("hex").slice(0, 12);
+  const client = await readFile(new URL("../public/kmlabs.js", import.meta.url), "utf8");
+  assert.match(
+    client,
+    new RegExp(
+      String.raw`import\s*\{\s*migrateLegacyPrintText\s*,\s*normalizePrintTexts\s*\}\s*from\s*"/quote-print\.mjs\?v=` +
+        hash.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+    ),
+    "kmlabs.js imports both names from the hashed quote-print module",
+  );
 });

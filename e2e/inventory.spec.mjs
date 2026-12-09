@@ -177,11 +177,11 @@ async function addUnreceivedColor(page, spoolId) {
   return { id, name };
 }
 
-/* The sidebar, as the owner uses it. The parent opens Overview (and the submenu);
+/* The sidebar, as the owner uses it. The parent opens Stock (and the submenu);
    a second press on an open parent only folds it, so the child is pressed when it
    is already showing. */
 async function goInventory(page, view) {
-  const title = view === "history" ? "History" : "Overview";
+  const title = view === "history" ? "History" : "Stock";
   /* By role inside the sidebar: the parent is a collapsible trigger rendering the
      menu button, so its data-slot is not the menu button's. */
   const sidebar = page.locator('[data-sidebar="sidebar"]');
@@ -365,7 +365,7 @@ test("receive, tick, count and the ledger agree, and the server keeps them", asy
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await expect(rows).toHaveCount(4);
 
-  /* Back to Overview through the sidebar: the weight is the counted one. */
+  /* Back to Stock through the sidebar: the weight is the counted one. */
   await goInventory(page, "overview");
   await expect(rowFor(page, seeded)).toContainText(grams(counted));
 

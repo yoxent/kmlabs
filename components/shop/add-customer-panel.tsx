@@ -3,9 +3,13 @@
 import * as React from "react";
 
 import { getKmlabsShop, type CustomerMatch } from "@/components/shop/kmlabs-shop";
-import { fieldLabelClass } from "@/components/shop/quotation-panel";
+import {
+  contactDigits,
+  fieldClass,
+  fieldLabelClass,
+} from "@/components/shop/quotation-panel";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { cn } from "cn";
 
 /**
  * Add Customer: there is no separate customer record to store. A customer is the
@@ -56,6 +60,11 @@ export function AddCustomerPanel() {
     if (result && result.ok === false) setMessage(result.message);
   };
 
+  const clearNotice = () => {
+    setMatch(null);
+    setMessage("");
+  };
+
   return (
     <div className="flex min-w-0 flex-col gap-4" data-add-customer-panel>
       <div className="min-w-0">
@@ -68,51 +77,53 @@ export function AddCustomerPanel() {
       </div>
 
       <form className="flex max-w-xl flex-col gap-4" onSubmit={submit}>
-        <div>
+        <div className="field">
           <label className={fieldLabelClass} htmlFor="addCustomerBuyer">
             Buyer name
           </label>
-          <Input
+          <input
             id="addCustomerBuyer"
+            className={fieldClass}
             value={buyer}
             onChange={(e) => {
               setBuyer(e.target.value);
-              setMatch(null);
-              setMessage("");
+              clearNotice();
             }}
             autoComplete="name"
             required
           />
         </div>
 
-        <div>
+        <div className="field">
           <label className={fieldLabelClass} htmlFor="addCustomerContact">
             Contact number
           </label>
-          <Input
+          <input
             id="addCustomerContact"
             type="tel"
+            className={fieldClass}
             value={contact}
             onChange={(e) => {
-              setContact(e.target.value);
-              setMatch(null);
-              setMessage("");
+              setContact(contactDigits(e.target.value));
+              clearNotice();
             }}
             autoComplete="tel"
+            inputMode="numeric"
+            maxLength={11}
           />
         </div>
 
-        <div>
+        <div className="field">
           <label className={fieldLabelClass} htmlFor="addCustomerAddress">
             Address
           </label>
-          <Input
+          <textarea
             id="addCustomerAddress"
+            className={cn(fieldClass, "min-h-16 py-2")}
             value={address}
             onChange={(e) => {
               setAddress(e.target.value);
-              setMatch(null);
-              setMessage("");
+              clearNotice();
             }}
             autoComplete="street-address"
           />

@@ -58,8 +58,21 @@ test("AppHeader is h-16 with shop actions", async () => {
     "utf8",
   );
   assert.match(src, /h-16/);
+  assert.match(src, /app-header-bar/);
+  assert.match(src, /px-3 md:px-4/);
   assert.match(src, /storeBack/);
-  assert.match(src, /data-theme-value/);
+  assert.match(src, /ThemeCustomizer/);
+  /* Mode lives in Customize only — no duplicate Light/Dark/System in the header. */
+  assert.doesNotMatch(src, /Color theme/);
+  assert.doesNotMatch(src, /data-theme-value/);
+});
+
+test("centered content constrains the header bar with app-main", async () => {
+  const css = await readFile(new URL("../styles/shadcn.css", import.meta.url), "utf8");
+  assert.match(
+    css,
+    /html\[data-content="centered"\] \.app-main,\s*html\[data-content="centered"\] \.app-header-bar/,
+  );
 });
 
 test("AppScript marks the document for the shop shell", async () => {

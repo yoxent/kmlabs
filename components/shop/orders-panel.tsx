@@ -12,6 +12,7 @@ import {
 } from "@remixicon/react";
 
 import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
+import { RowActionsMenu } from "@/components/shop/row-actions-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "cn";
@@ -464,7 +465,7 @@ export function OrdersPanel() {
 
       {showTable ? (
         <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full min-w-[48rem] border-collapse text-sm [&_th]:px-2.5 [&_td]:px-2.5 [&_th.col-social]:pl-8 [&_th.col-social]:pr-3 [&_td.col-social]:pl-8 [&_td.col-social]:pr-3">
+          <table className="w-full min-w-[44rem] border-collapse text-sm [&_th]:px-2.5 [&_td]:px-2.5 [&_th.col-social]:pl-8 [&_th.col-social]:pr-3 [&_td.col-social]:pl-8 [&_td.col-social]:pr-3">
             <thead>
               <tr className="border-b border-border bg-muted/40 text-left text-xs font-semibold text-muted-foreground">
                 <th className="w-10 px-2 py-2" aria-label="Order progress" />
@@ -502,8 +503,8 @@ export function OrdersPanel() {
                     </th>
                   </React.Fragment>
                 ))}
-                <th className="px-2 py-2 text-right normal-case">
-                  <span className="inline-flex items-center">Actions</span>
+                <th className="w-px px-2 py-2 text-right">
+                  <span className="sr-only">Row actions</span>
                 </th>
               </tr>
             </thead>
@@ -513,7 +514,7 @@ export function OrdersPanel() {
                   key={row.id}
                   data-record={row.id}
                   className={cn(
-                    "border-b border-border/70 last:border-b-0",
+                    "border-b border-border/70 last:border-b-0 hover:bg-muted/40",
                     row.settled && "opacity-80",
                     row.issueCount > 0 && !row.settled && "bg-amber-500/5",
                   )}
@@ -580,25 +581,26 @@ export function OrdersPanel() {
                       </td>
                     );
                   })}
-                  <td className="px-2 py-2 text-right whitespace-nowrap">
-                    <div className="inline-flex items-center justify-end gap-1.5">
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="outline"
-                        onClick={() => orders?.load(row.id)}
-                      >
-                        Load
-                      </Button>
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="destructive"
-                        onClick={() => orders?.delete(row.id)}
-                      >
-                        Delete
-                      </Button>
-                    </div>
+                  <td className="w-px px-2 py-2 text-right whitespace-nowrap">
+                    <RowActionsMenu
+                      ariaLabel={`More actions for ${row.numberLabel}`}
+                      menuAttr={{ name: "data-order-menu", value: row.id }}
+                      items={[
+                        {
+                          key: "load",
+                          label: "Load",
+                          attrs: { "data-order-load": row.id },
+                          onSelect: () => orders?.load(row.id),
+                        },
+                        {
+                          key: "delete",
+                          label: "Delete",
+                          destructive: true,
+                          attrs: { "data-order-delete": row.id },
+                          onSelect: () => orders?.delete(row.id),
+                        },
+                      ]}
+                    />
                   </td>
                 </tr>
               ))}

@@ -149,6 +149,7 @@ export const PREBUILD_MODULES = [
   "lib/view-quotation.mjs",
   "lib/quote-renderer.mjs",
   "lib/quotation-social.mjs",
+  "lib/quote-print.mjs",
 ];
 
 /* Everything whose change makes the generated output stale: the markup, the
@@ -233,6 +234,7 @@ const viewCalendarSource = await readFile("lib/view-calendar.mjs", "utf8");
 const viewQuotationSource = await readFile("lib/view-quotation.mjs", "utf8");
 const quoteRendererSource = await readFile("lib/quote-renderer.mjs", "utf8");
 const quotationSocialSource = await readFile("lib/quotation-social.mjs", "utf8");
+const quotePrintSource = await readFile("lib/quote-print.mjs", "utf8");
 const modelHash = createHash("sha256").update(modelSource).digest("hex").slice(0, 12);
 const domHash = createHash("sha256").update(domSource).digest("hex").slice(0, 12);
 const displayFormatHash = createHash("sha256")
@@ -298,6 +300,7 @@ const viewCalendarHash = createHash("sha256").update(viewCalendarSource).digest(
 const viewQuotationHash = createHash("sha256").update(viewQuotationSource).digest("hex").slice(0, 12);
 const quoteRendererHash = createHash("sha256").update(quoteRendererSource).digest("hex").slice(0, 12);
 const quotationSocialHash = createHash("sha256").update(quotationSocialSource).digest("hex").slice(0, 12);
+const quotePrintHash = createHash("sha256").update(quotePrintSource).digest("hex").slice(0, 12);
 
 if (!js.includes("/* %%MODULE_IMPORTS%% */")) {
   console.error("prebuild: shop script is missing /* %%MODULE_IMPORTS%% */");
@@ -380,7 +383,8 @@ const imports =
     "/quotation-social.mjs",
     quotationSocialHash,
     exportNames(quotationSocialSource),
-  );
+  ) +
+  moduleImportBlock("/quote-print.mjs", quotePrintHash, exportNames(quotePrintSource));
 
 const clientJs = js.replace("/* %%MODULE_IMPORTS%% */", imports);
 const version = createHash("sha256").update(clientJs).digest("hex").slice(0, 12);
@@ -805,6 +809,8 @@ if (!quotationSocialPublic.includes("dom.mjs?v=")) {
   process.exit(1);
 }
 await writeAtomic("public/quotation-social.mjs", quotationSocialPublic);
+/* quote-print has no sibling imports; serve the source as-is. */
+await writeAtomic("public/quote-print.mjs", quotePrintSource);
 await writeAtomic("app/globals.css", css);
 await writeAtomic("public/kmlabs.js", clientJs);
 await writeAtomic(

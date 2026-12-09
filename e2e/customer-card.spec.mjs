@@ -59,7 +59,8 @@ test("a rename keeps the customer's quotes and reaches the open quote", async ({
   const row = panel(page).locator(`tr[data-customer="${customerId}"]`);
   await expect(row).toContainText(buyer);
 
-  /* The row's button turns its name into a box; Save closes it. */
+  /* Rename lives under the row kebab; Save closes the inline editor. */
+  await row.locator(`[data-customer-menu="${customerId}"]`).click();
   await row.locator(`[data-customer-rename="${customerId}"]`).click();
   await page.getByLabel(`New name for ${buyer}`).fill(renamed);
   await row.getByRole("button", { name: "Save", exact: true }).click();
@@ -465,7 +466,8 @@ test("two filed customers merge into one, and the target keeps its name", async 
   await expect(firstRow).toContainText(first);
 
   /* Merge waits for a target, and its line names both sides before anything is
-     written. */
+     written. It starts from the row kebab. */
+  await firstRow.locator(`[data-customer-menu="${firstId}"]`).click();
   await firstRow.locator(`[data-customer-merge="${firstId}"]`).click();
   const select = firstRow.getByLabel(`Merge ${first} into`);
   await expect(select).toHaveValue("");

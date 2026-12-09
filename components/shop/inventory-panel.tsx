@@ -472,7 +472,7 @@ function OverviewBody({ view }: { view: OverviewSnapshot }) {
   );
 }
 
-/** Inventory Overview: snapshot and writes come from the shop bridge. */
+/** Inventory Stock: snapshot and writes come from the shop bridge. */
 export function InventoryPanel() {
   const host = useInventoryHost();
   const snap = useInventorySnapshot();

@@ -74,6 +74,15 @@ test("CalendarPanel does not paint blob DnD classes from the snapshot", async ()
   assert.match(src, /className="cal-grid"/);
 });
 
+test("grab cursor only lands on chips that can drag", async () => {
+  const panel = await readFile(new URL("../components/shop/calendar-panel.tsx", import.meta.url), "utf8");
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.match(panel, /event\.draggable && "is-draggable"/);
+  assert.match(html, /\.cal-event\.is-draggable\{cursor:grab\}/);
+  assert.doesNotMatch(html, /\.cal-event\{cursor:grab/);
+  assert.match(html, /canDrag \? " is-draggable"/);
+});
+
 test("the peek shows the status of the chip that opened it", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   const fn = html.indexOf("function calendarSummaryHtml");
@@ -120,6 +129,22 @@ test("ShopShell mounts CalendarPanel when calendar section", async () => {
   assert.match(src, /CalendarPanel/);
   assert.match(src, /calendarReact/);
   assert.match(src, /dataset\.calendarReact/);
+  assert.match(src, /getElementById\("calGrid"\)/);
+  assert.match(src, /grid\.innerHTML = ""/);
+});
+
+test("under the Calendar peel the vanilla grid is cleared so data-cal chips are not twins", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.match(html, /function clearCalendarVanillaGridForPeel\(\)/);
+  const fn = html.indexOf("function renderCalendar");
+  assert.ok(fn >= 0);
+  const end = html.indexOf("function calendarFocusable", fn);
+  const body = html.slice(fn, end > fn ? end : fn + 2500);
+  assert.match(
+    body,
+    /if \(calendarReactPeelActive\(\)\) \{\s*clearCalendarVanillaGridForPeel\(\);/,
+  );
+  assert.match(html, /getElementById\("calGrid"\)/);
 });
 
 test("calendar vanilla surface wrapper and react peel CSS", async () => {

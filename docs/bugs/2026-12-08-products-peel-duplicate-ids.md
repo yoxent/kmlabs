@@ -19,9 +19,10 @@ the wrong box.
 
 ## Decision (2026-12-09)
 
-**Products only** in this fix. Calendar chip doubles are a different shape
-(shared `data-cal-*` across two grids; blob already prefers
-`[data-calendar-panel] .cal-grid`) and stay open below.
+**Products first** (2026-12-09). Calendar chip doubles are a different shape
+(shared `data-cal-*` across two grids; blob prefers
+`[data-calendar-panel] .cal-grid`) and were fixed the same way on 2026-12-10
+(clear `#calGrid` under the peel).
 
 **Visible keeps `pn-<id>`.** React scroll/focus
 (`getElementById("pn-" + …)` in `products-panel.tsx`) and labels need the
@@ -37,28 +38,29 @@ it is painted.
 ## Status
 
 - Products `#pn-*` collision: **fixed** 2026-12-09 (clear `#plist` under peel).
-- Calendar chip doubles: **still open** (scope to `[data-calendar-panel]` in
-  specs; not part of the Products fix).
+- Calendar chip doubles: **fixed** 2026-12-10 (clear `#calGrid` under peel —
+  shell on mount + `renderCalendar` while `calendarReactPeelActive`). Specs may
+  still scope to `[data-calendar-panel]` as defence in depth.
 
-## The same trap on the Calendar (found 2026-12-08, after a spec run)
+## The same trap on the Calendar (found 2026-12-08; fixed 2026-12-10)
 
-The Calendar peel keeps its vanilla grid alive rather than removing it:
-`html[data-calendar-react="1"] #calendarVanillaSurface{display:none}` hides it,
-but `#calGrid` is still in the document and the blob keeps painting chips into
-it on every data change (`renderCalendar`). So after any save or schedule write,
-**each chip exists twice** — `#calendarReactHost .cal-grid` and
+The Calendar peel keeps its vanilla grid in the document rather than removing
+it: `html[data-calendar-react="1"] #calendarVanillaSurface{display:none}` hides
+it. `renderCalendar` already skipped *painting* vanilla while the peel is on,
+but a grid painted before the peel flag was set kept its chips, so after any
+earlier visit **each chip existed twice** — `#calendarReactHost .cal-grid` and
 `#calendarVanillaSurface #calGrid` — with identical `data-cal-quote`,
 `data-cal-kind`, `data-cal-date` and `title`.
 
-`e2e/product-rename.spec.mjs` counted chips with
+**Fix:** empty `#calGrid` whenever the peel is on (shell effect +
+`clearCalendarVanillaGridForPeel` from `renderCalendar`), same shape as Products
+`#plist`. DnD still reads the React grid via `syncCalendarGridEl`.
+
+`e2e/product-rename.spec.mjs` had counted chips with
 `[data-cal-day=…] [data-cal-quote=…][data-cal-kind="production"]`, saw 2, and
-reported it as *the scheduled set lands on today's chip* — a message about the
-rename for a duplicate in a hidden grid. Measured on the e2e copy: unscoped 2,
-`[data-calendar-panel]`-scoped 1, `#calendarVanillaSurface` `display: none`.
-The spec now scopes to the panel, the same remedy as the Products name box, and
-that is the pattern for any locator on a peeled section: scope it to the
-React panel's marker attribute, never to the bare `data-*` the two surfaces
-share.
+reported it as *the scheduled set lands on today's chip*. It still scopes to
+`[data-calendar-panel]` as defence in depth: scope peeled locators to the React
+panel's marker, never to the bare `data-*` two surfaces can share.
 
 ## The whole peel, measured (2026-12-08)
 

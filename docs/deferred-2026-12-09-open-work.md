@@ -3,7 +3,7 @@
 Still-valid leftovers after syncing against shipped code on
 `refactor/blob-responsibility-split`. Not accepted product decisions until acted
 on. Sources folded here: Quotation session follow-ups, unanswered first-order
-items, blob split slices 4.2–4.4, and the edit-conflict reopen list.
+items, blob split slices 4.3–4.4 (4.2 shipped), and the edit-conflict reopen list.
 
 Living merge / gap **reference** stays in `docs/deferred-edit-conflicts.md`
 (AGENTS cites it). Built first-order behaviour stays in
@@ -14,14 +14,6 @@ log stays in
 ---
 
 ## Shop / Quotation
-
-### Calendar peel chip doubles
-
-Still open. Products `#pn-*` fixed 2026-12-09 (visible React keeps `pn-<id>`;
-`#plist` cleared under the peel). Calendar chips still exist twice
-(`data-cal-*` on React grid + hidden vanilla `#calGrid`). Specs scope to
-`[data-calendar-panel]`. Detail:
-`docs/bugs/2026-12-08-products-peel-duplicate-ids.md`.
 
 ### Payments frozen after Quote Sent
 
@@ -103,22 +95,23 @@ trigger (~1 MB). Preset-text resurrection already **accepted no fix**
 
 ---
 
-## Blob responsibility split — slices 4.2–4.4
+## Blob responsibility split — slices 4.3–4.4
 
-Verified 2026-12-09: slices **1–3 + 4.1 shipped**; `lib/quote-print.mjs`
-exists but is **not** in `PREBUILD_MODULES` / `buildApp`; blob still has local
-`normalizePrintTexts` / `migrateLegacyPrintText` / `normalizeQuote` (~4378+);
-no `lib/quote-model.mjs`. Plan stub:
+**4.2 shipped 2026-12-10:** `lib/quote-print.mjs` in `PREBUILD_MODULES` +
+`buildApp`; blob local `normalizePrintTexts` / `migrateLegacyPrintText`
+deleted; client auto-imports both; pins in `tests/custom-print-fee.test.mjs`
++ `tests/quote-print.test.mjs`. Plan:
 `docs/superpowers/plans/2026-12-05-blob-responsibility-split.md`.
 
-1. **4.2** Serve `quote-print.mjs` (prebuild + `buildApp` + client-modules pin);
-   delete blob copies; print-text parity matrix. Do **not** export
-   `normalizePrintTexts` from `quote-model` (name collision with `quote-print`).
-2. **4.3** Add `lib/quote-model.mjs` — `todayISO`, cost/colour/overflow
+Still open (blob still has `normalizeQuote`; no `lib/quote-model.mjs`):
+
+1. **4.3** Add `lib/quote-model.mjs` — `todayISO`, cost/colour/overflow
    normalizers, `lineDiscountText`, `normalizeQuote(q, uid)`,
    `normalizeQuoteLine(l, uid)`; call sites pass `uid`; `createSync` gets
-   `q => normalizeQuote(q, uid)`; `tests/quote-model.test.mjs`.
-3. **4.4** Docs: AGENTS module list; close plan into history.
+   `q => normalizeQuote(q, uid)`; `tests/quote-model.test.mjs`. Do **not**
+   export `normalizePrintTexts` from `quote-model` (name collision with
+   `quote-print`).
+2. **4.4** Docs: AGENTS module list; close plan into history.
 
 **Stop after 4.4.** Rate slots, preset texts, production/calendar scaffolding,
 quote-records stay in the blob unless a concrete bug or second consumer

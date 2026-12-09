@@ -31,7 +31,7 @@ export const CALCULATOR_NAV_CHILDREN: ShopNavChild[] = [
 
 /** Inventory views under the nested sidebar parent (ids = `INVENTORY_VIEWS`); both roles see both. */
 export const INVENTORY_NAV_CHILDREN: ShopNavChild[] = [
-  { id: "overview", title: "Overview" },
+  { id: "overview", title: "Stock" },
   { id: "history", title: "History" },
 ];
 

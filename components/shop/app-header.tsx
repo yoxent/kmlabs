@@ -4,16 +4,12 @@ import * as React from "react";
 
 import { shopNavTitle } from "@/components/shop/shop-nav";
 import { ThemeCustomizer } from "@/components/shop/theme-customizer";
-import { useAppearance } from "@/components/shop/use-appearance";
 import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
 import { Button } from "@/components/ui/button";
 import { SidebarTrigger } from "@/components/ui/sidebar";
-import { patchAppearance } from "@/lib/appearance.mjs";
-import { cn } from "@/lib/utils";
 
 export function AppHeader() {
   const [section, setSection] = React.useState("products");
-  const appearance = useAppearance();
 
   React.useEffect(() => {
     const shop = getKmlabsShop();
@@ -38,54 +34,29 @@ export function AppHeader() {
   }, []);
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-      <SidebarTrigger className="-ml-1" />
-      <div className="mr-1 h-5 w-px shrink-0 self-center bg-border" />
-      <h1 className="truncate text-sm font-semibold tracking-tight md:text-base">
-        {shopNavTitle(section)}
-      </h1>
+    <header className="sticky top-0 z-30 shrink-0 border-b bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+      {/* Same width + horizontal pad as `.app-main`, so Customize lines up with
+          the panel edge in Full width and Centered content modes. */}
+      <div className="app-header-bar mx-auto flex h-16 w-full min-w-0 items-center gap-2 px-3 md:px-4">
+        <SidebarTrigger className="-ml-1" />
+        <div className="mr-1 h-5 w-px shrink-0 self-center bg-border" />
+        <h1 className="truncate text-sm font-semibold tracking-tight md:text-base">
+          {shopNavTitle(section)}
+        </h1>
 
-      <div className="ml-auto flex items-center gap-1.5">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="rounded-lg"
-          aria-label="Back to the order form"
-          onClick={() => document.getElementById("storeBack")?.click()}
-        >
-          Order form
-        </Button>
-        <div
-          className="flex items-center rounded-lg border border-border bg-muted/40 p-0.5"
-          role="radiogroup"
-          aria-label="Color theme"
-        >
-          {(
-            [
-              ["light", "Light"],
-              ["dark", "Dark"],
-              ["system", "System"],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              data-theme-value={value}
-              aria-pressed={appearance.mode === value}
-              className={cn(
-                "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                appearance.mode === value
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-              onClick={() => patchAppearance({ mode: value })}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="ml-auto flex items-center gap-1.5">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="rounded-lg"
+            aria-label="Back to the order form"
+            onClick={() => document.getElementById("storeBack")?.click()}
+          >
+            Order form
+          </Button>
+          <ThemeCustomizer />
         </div>
-        <ThemeCustomizer />
       </div>
     </header>
   );

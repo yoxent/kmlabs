@@ -201,7 +201,7 @@ function CalculatorNavItem({
   );
 }
 
-/** Nested views: Overview and History (see INVENTORY_NAV_CHILDREN). Both roles see both. */
+/** Nested views: Stock and History (see INVENTORY_NAV_CHILDREN). Both roles see both. */
 function InventoryNavItem({
   item,
   section,

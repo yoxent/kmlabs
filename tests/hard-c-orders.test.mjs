@@ -41,6 +41,15 @@ test("a filtered quote list says whose quotes it is showing, and clears from the
   assert.match(src, /Show all quotes/);
 });
 
+test("order Load and Delete live under a kebab with row hover", async () => {
+  const src = await readFile(new URL("../components/shop/orders-panel.tsx", import.meta.url), "utf8");
+  assert.match(src, /RowActionsMenu/);
+  assert.match(src, /data-order-load/);
+  assert.match(src, /data-order-delete/);
+  assert.match(src, /hover:bg-muted\/40/);
+  assert.doesNotMatch(src, />Actions<\/span>/);
+});
+
 test("the Orders panel no longer paints the customer directory", async () => {
   const src = await readFile(new URL("../components/shop/orders-panel.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(src, /data-orders-mode/);

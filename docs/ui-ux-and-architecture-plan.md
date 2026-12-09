@@ -8,7 +8,7 @@
 | Last rev | **2026-12-09** (ledger sync vs shipped; e2e job + post-Inventory pointer) |
 | Status | **Roadmap complete.** Stages, Phase 2 steps 1–8, seven peels, #8 renderer, typography/cascade, payment ledger, safety rails, Inventory — done. This file is **not** the product backlog. Open on *this* ledger: optional **#9 bundle** only |
 | Specs | Inventory (built) · prior: safety-rails, typography-cascade, quote-renderer. Post-Inventory product specs live under `docs/superpowers/specs/` (first-order, ads, measured draw, …) — not queued here |
-| Last plan on this roadmap | `docs/superpowers/plans/2026-12-07-inventory.md` (built). Blob extract continuation: `docs/superpowers/plans/2026-12-05-blob-responsibility-split.md` (1–3 + 4.1 shipped; 4.2–4.4 in open-work) |
+| Last plan on this roadmap | `docs/superpowers/plans/2026-12-07-inventory.md` (built). Blob extract continuation: `docs/superpowers/plans/2026-12-05-blob-responsibility-split.md` (1–3 + 4.1 + 4.2 shipped; 4.3–4.4 in open-work) |
 | History | `docs/ui-ux-and-architecture-plan.history.md` |
 | Deferred product / ops | `docs/deferred-2026-12-09-open-work.md` |
 
@@ -53,7 +53,7 @@ typography/cascade → safety rails → Inventory. Per-stage detail:
 `refactor/blob-responsibility-split`, shop product kept landing without reopening
 this ledger — Customers as its own section (`/customers`), first-order flow
 tightening, commercial freeze, measured draw + kWh, weekly ads ledger, quotation
-paper/fee/picker polish, blob slices 1–3 + 4.1. Standing rules for those live in
+paper/fee/picker polish, blob slices 1–3 + 4.1 + 4.2. Standing rules for those live in
 `AGENTS.md` and their specs; open leftovers in
 `docs/deferred-2026-12-09-open-work.md`.
 
@@ -98,7 +98,7 @@ in the browser, and `presentation-state` sits between them.
 - Rules in `shop-model.mjs` (portable: no `import`/`import.meta`/`process`/`require`); no `CostingService`
 - `presentation-state.mjs` **does** import `shop-model` (prebuild → `./shop-model.mjs?v=`)
 - Client = shell around model + presentation + domain + sync (+ served helpers such as `display-format`, `quotation-social`, `quote-renderer`, `domain-inventory`, `domain-ads`)
-- Sections: soft-C shell + hard-C peels; **Customers** is its own section (`/customers`, `/customers/new`), not an Orders mode; **Inventory** nested Overview/History; Calculator nest gated by access role
+- Sections: soft-C shell + hard-C peels; **Customers** is its own section (`/customers`, `/customers/new`), not an Orders mode; **Inventory** nested Stock/History (view id `overview` stays the default path); Calculator nest gated by access role
 - Notion *Architecture Principles* wrong: UI≠costing; hex palette regresses dark; `webapp/scripts/{tab}.js` = wrong shape; “CSS first” missed tokens+nav (both closed)
 
 ---

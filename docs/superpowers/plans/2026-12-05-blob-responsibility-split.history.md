@@ -15,6 +15,7 @@
 | Slice 2 | `lib/display-format.mjs` — `moneyOrDash`, `cents`, `displayedLines`, `gramsLoose`, `quoteGrams`, `quoteMinutes`, `tightUnits`, `hoursShort`; dropped unused `pctOrDash`/`nnum`; views + quote-renderer import shared module |
 | Slice 3 | `lib/view-product-breakdown.mjs` (`breakdownRowsFor`, `productDisplayTotals`) + `lib/status-tone.mjs`; view copies deleted |
 | Slice 4.1 | Quote number helpers exported from `shop-model.mjs` (`formatQuoteNumber`, `migrateQuoteNumber`, `quoteNumberValue`, `nextSeriesNumberFor`); five view copies + blob locals deleted. Blob keeps `nextSeriesNumber(test, exceptId)` → `nextSeriesNumberFor(state.quotes, …)`. Verified in tree 2026-12-08. |
+| Slice 4.2 | Served `lib/quote-print.mjs` (`normalizePrintTexts`, `migrateLegacyPrintText`); blob mirrors deleted; client auto-import via `%%MODULE_IMPORTS%%`. 2026-12-10. |
 
 ### Why slice 4 was narrowed (kept with 4.1)
 

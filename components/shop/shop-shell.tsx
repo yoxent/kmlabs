@@ -231,6 +231,11 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     if (calendarReact) {
       document.documentElement.dataset.calendarReact = "1";
+      /* Drop pre-peel `#calGrid` chips so React alone owns `data-cal-*` (see
+         docs/bugs/2026-12-08-products-peel-duplicate-ids.md). Blob
+         renderCalendar clears again on every paint while the peel is on. */
+      const grid = document.getElementById("calGrid");
+      if (grid) grid.innerHTML = "";
     } else {
       delete document.documentElement.dataset.calendarReact;
     }

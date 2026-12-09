@@ -169,7 +169,7 @@ export async function openCustomers(page) {
     .toBe(true);
 }
 
-/** Inventory is nested like the Calculator: `/inventory` (Overview) and `/inventory/history`. */
+/** Inventory is nested like the Calculator: `/inventory` (Stock) and `/inventory/history`. */
 export async function expectInventorySection(page, view = "overview") {
   const history = view === "history";
   await expect(page.locator("body")).toHaveAttribute("data-tab", "inventory");

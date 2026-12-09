@@ -113,6 +113,8 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async (t)
   await access(join(built, "public/view-calendar.mjs"));
   await access(join(built, "public/view-quotation.mjs"));
   await access(join(built, "public/quote-renderer.mjs"));
+  await access(join(built, "public/quotation-social.mjs"));
+  await access(join(built, "public/quote-print.mjs"));
   await access(join(built, "public/kmlabs.js"));
 
   const modelSrc = await readFile(join(root, "lib/shop-model.mjs"), "utf8");
@@ -419,6 +421,12 @@ test("prebuild copies modules and emits named imports into kmlabs.js", async (t)
     1,
     "quote-renderer must export only createQuoteRenderer",
   );
+  const quotePrintImportNames = parseImportBindingNames(
+    importBlockForPublicModule(client, "quote-print.mjs"),
+  );
+  assert.ok(quotePrintImportNames.includes("normalizePrintTexts"));
+  assert.ok(quotePrintImportNames.includes("migrateLegacyPrintText"));
+  assert.equal(quotePrintImportNames.length, 2, "quote-print exports only the two print helpers");
 
   assert.doesNotMatch(client, /^export function /m);
 
@@ -492,5 +500,6 @@ test("generated public modules are gitignored", async () => {
   assert.match(gi, /\/public\/view-quotation\.mjs/);
   assert.match(gi, /\/public\/quote-renderer\.mjs/);
   assert.match(gi, /\/public\/quotation-social\.mjs/);
+  assert.match(gi, /\/public\/quote-print\.mjs/);
   assert.match(gi, /\/public\/kmlabs\.js/);
 });

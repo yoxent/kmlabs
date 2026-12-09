@@ -2564,10 +2564,11 @@
     overflow:hidden;
   }
   .cal-event:hover{background:color-mix(in oklch, var(--primary) 26%, var(--surface))}
-  /* The chip is grabbable; the grip only shows on hover so the grid stays quiet. */
-  .cal-event{cursor:grab;touch-action:none;user-select:none}
-  .cal-event:hover{cursor:grab}
-  .cal-event:active{cursor:grabbing}
+  /* Only an open order lifts; completed chips keep the default cursor. */
+  .cal-event{touch-action:none;user-select:none}
+  .cal-event.is-draggable{cursor:grab}
+  .cal-event.is-draggable:hover{cursor:grab}
+  .cal-event.is-draggable:active{cursor:grabbing}
   /* ---------- dragging a chip onto another day ---------- */
   /* The grabbed chip is lifted out of the grid and follows the pointer, so the
      day under the pointer is what the user is aiming at rather than the chip
@@ -4455,38 +4456,8 @@
     });
     return out;
   }
-  /* Keep in step with lib/quote-print.mjs. */
-  function normalizePrintTexts(raw) {
-    if (!Array.isArray(raw)) return [];
-    var out = [];
-    raw.forEach(function (row) {
-      if (!row || typeof row !== "object") return;
-      var text = String(row.text == null ? "" : row.text).replace(/\r\n/g, "\n").trim();
-      if (!text) return;
-      var part = typeof row.part === "string" ? row.part.trim() : "";
-      /* Mirror of lib/quote-print.mjs: the fee rides on the row, so a normalize
-         (sync adopt, load, save snapshot) must keep it. Dropping it here hid the
-         fee on the paper the moment the write was acked. */
-      var next = { part: part, text: text };
-      if (row.customFee != null && String(row.customFee).trim() !== "") {
-        var fee = Number(row.customFee);
-        if (isFinite(fee) && fee >= 0) next.customFee = Math.round(fee * 100) / 100;
-      }
-      out.push(next);
-    });
-    return out;
-  }
-  function migrateLegacyPrintText(line, productParts) {
-    if (!line || typeof line.printText !== "string") return undefined;
-    var text = String(line.printText).replace(/\r\n/g, "\n").trim();
-    if (!text) return undefined;
-    var flagged = (productParts || []).filter(function (p) { return p && p.isPrintText === true; });
-    if (flagged.length === 1) {
-      var name = typeof flagged[0].name === "string" ? flagged[0].name.trim() : "";
-      return [{ part: name, text: text }];
-    }
-    return [{ part: "", text: text }];
-  }
+  /* normalizePrintTexts / migrateLegacyPrintText come from quote-print.mjs via
+     %%MODULE_IMPORTS%% — do not reintroduce local copies (customFee must stay). */
   /* Only the four numbers matter, and only when they describe a real refusal.
      Anything malformed is dropped rather than trusted, so a corrupt record cannot
      make the panel claim a number was refused when it was not. */
@@ -17668,7 +17639,8 @@
     var rank = calendarPayRank(q);
     var mark = rank >= 2 ? "✓" : (rank === 1 ? "½" : "");
     var finished = calendarChipDone(q, kind);
-    return "<div class=\"cal-event" + (kind === "production" ? " k-prod" : "") + (finished ? " is-done" : "") + " " + calendarPayClass(q) + "\""
+    var canDrag = !isCompleted(q);
+    return "<div class=\"cal-event" + (kind === "production" ? " k-prod" : "") + (finished ? " is-done" : "") + (canDrag ? " is-draggable" : "") + " " + calendarPayClass(q) + "\""
       + " data-cal-quote=\"" + esc(q.id) + "\""
       + " data-cal-kind=\"" + kind + "\" data-cal-date=\"" + esc(iso) + "\""
       + " title=\"" + esc(title) + "\">"
@@ -17875,6 +17847,19 @@
     var panel = document.getElementById("panel-production");
     if (panel) panel.focus();
   }
+  /* Under the Calendar peel the React grid owns `data-cal-*`. A grid painted
+     before the peel flag was set would leave twin chips in the hidden vanilla
+     surface; empty it whenever the peel is on so unscoped locators and
+     querySelectorAll hit one set. calGridKey is cleared so leaving the peel
+     rebuilds a full vanilla month. */
+  function clearCalendarVanillaGridForPeel() {
+    var grid = document.getElementById("calGrid");
+    if (!grid) return;
+    if (!grid.firstChild && !calGridKey) return;
+    grid.innerHTML = "";
+    calGridKey = "";
+  }
+
   function renderCalendar() {
     syncCalendarGridEl();
     /* A redraw during a drag would replace the chip under the pointer and the
@@ -17886,7 +17871,7 @@
       return;
     }
     if (calendarReactPeelActive()) {
-      calGridKey = "";
+      clearCalendarVanillaGridForPeel();
       buildCalendarShopView();
       syncCalendarGridEl();
       if (calModal.open) refreshCalendarModal();

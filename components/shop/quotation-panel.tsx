@@ -272,8 +272,12 @@ export type QuotationSnapshot = {
   footNote: string;
 };
 
-const fieldClass =
+export const fieldClass =
   "h-8 w-full min-w-0 rounded-md border border-input bg-transparent px-2 text-sm";
+/** Contact as typed: digits only, at most eleven — same rule as the public order form. */
+export function contactDigits(value: string) {
+  return String(value || "").replace(/\D/g, "").slice(0, 11);
+}
 /** Money inputs sit in `.ctl.money` — left padding leaves room for the ₱. */
 const moneyFieldClass =
   "h-8 w-full min-w-0 rounded-md border border-input bg-transparent text-sm pl-[22px] pr-2.5";
@@ -401,7 +405,7 @@ function ContactNumberField({
         aria-expanded={show}
         aria-controls={show ? "qContactSuggestionList" : undefined}
         onChange={(e) => {
-          onChange(e.target.value);
+          onChange(contactDigits(e.target.value));
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
@@ -409,6 +413,8 @@ function ContactNumberField({
           /* Clicking a pick fires before blur settles; delay the close. */
           window.setTimeout(() => setOpen(false), 120);
         }}
+        inputMode="numeric"
+        maxLength={11}
       />
       {show ? (
         <ul
@@ -423,7 +429,7 @@ function ContactNumberField({
                 className="flex w-full rounded-sm px-2 py-1.5 text-left hover:bg-muted"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
-                  onChange(number);
+                  onChange(contactDigits(number));
                   setOpen(false);
                 }}
               >

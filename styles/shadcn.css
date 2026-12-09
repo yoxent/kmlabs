@@ -184,7 +184,8 @@
   right: max(1.5rem, env(safe-area-inset-right));
   bottom: max(1.5rem, env(safe-area-inset-bottom));
 }
-html[data-content="centered"] .app-main {
+html[data-content="centered"] .app-main,
+html[data-content="centered"] .app-header-bar {
   width: min(100%, 80rem);
   margin-inline: auto;
 }

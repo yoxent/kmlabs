@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { SocialCell, type SocialRow } from "@/components/shop/orders-panel";
 import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
+import { RowActionsMenu, type RowActionItem } from "@/components/shop/row-actions-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "cn";
@@ -343,36 +344,39 @@ function CustomerRowControls({
     );
   }
 
+  const showKebab = Boolean(row.customerId);
+  const canMerge = Boolean(row.customerId && others.length);
+  const kebabItems: RowActionItem[] = [];
+  if (showKebab && row.customerId) {
+    kebabItems.push({
+      key: "rename",
+      label: "Rename",
+      attrs: { "data-customer-rename": row.customerId },
+      onSelect: () => start("rename"),
+    });
+    if (canMerge) {
+      kebabItems.push({
+        key: "merge",
+        label: "Merge",
+        title: "Merge this customer into another: its quotes join that customer",
+        attrs: { "data-customer-merge": row.customerId },
+        onSelect: () => start("merge"),
+      });
+    }
+  }
+
   return (
     <span className="inline-flex items-center gap-1">
-      {row.customerId ? (
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          data-customer-rename={row.customerId}
-          onClick={(e) => {
-            stop(e);
-            start("rename");
+      {showKebab ? (
+        <RowActionsMenu
+          ariaLabel={`More actions for ${row.name}`}
+          menuAttr={{ name: "data-customer-menu", value: row.customerId }}
+          stopRowClick
+          onOpenChange={(open) => {
+            if (open) onError("");
           }}
-        >
-          Rename
-        </Button>
-      ) : null}
-      {row.customerId && others.length ? (
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          data-customer-merge={row.customerId}
-          title="Merge this customer into another: its quotes join that customer"
-          onClick={(e) => {
-            stop(e);
-            start("merge");
-          }}
-        >
-          Merge
-        </Button>
+          items={kebabItems}
+        />
       ) : null}
       {row.customerId && (row.joins || []).length ? (
         <Button
