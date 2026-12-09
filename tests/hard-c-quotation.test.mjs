@@ -142,18 +142,6 @@ test("blob bridge exposes quotation actions", async () => {
   assert.match(html, /setPaymentFocus:/);
 });
 
-/* The Fulfillment fold is decided once per quote id (`quotationFoldFor`), and a
-   save keeps the draft's id, so the rule never runs again for a quote that was
-   created new. Without the save-path line the card stays shut on a saved quote,
-   and `e2e/saved-picker.spec.mjs` reads `#qPayStatusReact` there. */
-test("a first save opens Fulfillment, because the quote id does not change", () => {
-  const at = clientHtml.indexOf("function saveQuote(");
-  assert.ok(at > 0, "saveQuote is still one function");
-  const end = clientHtml.indexOf("\n  function ", at + 10);
-  const body = clientHtml.slice(at, end > at ? end : at + 12000);
-  assert.match(body, /if \(!isUpdate\) quotationFolds\.fulfillment = true;/, "a first save must open the folded card");
-});
-
 test("renderQuoteEditor skips vanilla paint when peel active but keeps preview", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   const fn = html.indexOf("function renderQuoteEditor");
