@@ -106,6 +106,12 @@ test("a sent quote freezes its lines, keeps its fulfillment writable, and asks b
       await page.locator("#confirmCancel").click();
       await expect(page.locator("#confirmOverlay")).toBeHidden();
     }
+    /* Put the control back the way the shop painted it. The reopen dialog only
+       opens for a *disabled* control, so leaving this box enabled would make the
+       locked-field stage below click a live input and see no question. */
+    await page.evaluate(() => {
+      document.querySelector('#quotationReactHost .litem-nums input[type="number"]').setAttribute("disabled", "");
+    });
   });
 
   await test.step("fees and payments are locked", async () => {
@@ -135,7 +141,9 @@ test("a sent quote freezes its lines, keeps its fulfillment writable, and asks b
 
   await test.step("a locked field opens the reopen dialog", async () => {
     /* No trip through Fulfillment: the click itself asks. */
-    await page.locator('#quotationReactHost .litem-nums input[type="number"]').first().click({ force: true });
+    const frozenQty = page.locator('#quotationReactHost .litem-nums input[type="number"]').first();
+    await expect(frozenQty).toBeDisabled();
+    await frozenQty.click({ force: true });
     await expect(page.locator("#confirmOverlay")).toBeVisible();
     await expect(page.locator("#confirmTitle")).toHaveText("Edit a sent quote?");
     await page.locator("#confirmCancel").click();

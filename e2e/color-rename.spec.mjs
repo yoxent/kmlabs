@@ -137,6 +137,12 @@ test("a library colour rename shows on the saved quote, the paper and the Produc
   await settle(page);
   const quoteId = await page.evaluate(() => window.KM.quotation.current().id);
   expect(quoteId, "the quote saved and has an id").toMatch(/^q/);
+  /* The paper prints a colour only while the preview's Show colors box is on,
+     so turn it on before the rename: the check below is about the name changing,
+     not about a paper that hides the line. */
+  await page.evaluate(() => window.__kmlabsShop.quotation.setPreviewFlag("showColors", true));
+  await settle(page);
+  await expect(page.locator("#qPreview"), "the paper shows the colour line").toContainText(oldName);
   await expect
     .poll(async () => {
       const quote = ((await storedState(page)).quotes || []).find((q) => q.id === quoteId);

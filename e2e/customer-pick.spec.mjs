@@ -93,7 +93,9 @@ test("a customer created in Customers survives a save and a reload", async ({ pa
   const list = await openCustomerList(page);
   await expect(list.locator(`[data-customer-pick="${minted}"]`)).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("[data-customer-picked]")).toContainText(buyer);
-  await page.keyboard.press("Escape");
+  /* Pressed on the box itself: a pull can re-render the card between the click
+     and the key, which leaves focus on the body and the list open. */
+  await page.locator("#qCustomerSearchReact").press("Escape");
   await expect(page.locator("#qCustomerList")).toHaveCount(0);
 });
 

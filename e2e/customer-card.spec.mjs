@@ -149,7 +149,7 @@ test("a pick loads the customer's number, address and handles", async ({ page })
   await pickCustomerRow(page, customerId);
 
   await expect(card(page).locator("#qContactReact")).toHaveValue(contact);
-  await expect(card(page).getByPlaceholder("Address")).toHaveValue(address);
+  await expect(card(page).locator("#qAddressReact")).toHaveValue(address);
   await expect(card(page).getByLabel("Social handle").first()).toHaveValue(handle);
 });
 
@@ -217,7 +217,7 @@ test("the card offers the customer's newer number and address without writing th
   await page.evaluate((id) => window.KM.quotation.open(id), firstId);
   await page.evaluate(() => window.__kmlabsShop.quotation.setFold("client", true));
   await expect(card(page).locator("#qContactReact")).toHaveValue(oldContact);
-  await expect(card(page).getByPlaceholder("Address")).toHaveValue(oldAddress);
+  await expect(card(page).locator("#qAddressReact")).toHaveValue(oldAddress);
   const contactHint = card(page).locator('[data-customer-hint="contact"]');
   const addressHint = card(page).locator('[data-customer-hint="address"]');
   await expect(contactHint).toContainText("Using an old contact number");
@@ -238,7 +238,7 @@ test("the card offers the customer's newer number and address without writing th
   await expect(card(page).locator("#qContactReact")).toHaveValue(newContact);
   await expect(card(page).locator('[data-customer-hint="contact"]')).toHaveCount(0);
   await addressHint.getByRole("button").click();
-  await expect(card(page).getByPlaceholder("Address")).toHaveValue(newAddress);
+  await expect(card(page).locator("#qAddressReact")).toHaveValue(newAddress);
   await expect(card(page).locator('[data-customer-hint="address"]')).toHaveCount(0);
 });
 
