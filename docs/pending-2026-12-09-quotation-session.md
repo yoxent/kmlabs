@@ -43,7 +43,7 @@ Do not treat this file as accepted product decisions — it is a handoff list.
   name while the record stays old. Owner checked it on `pg:dev`.
 - **New colour-rename browser spec.** It drives a rename through a saved quote,
   the paper and the Production board, keys the chip on its name and hex, and puts
-  the old name back in a `finally`. It joins the CI job: nineteen specs, forty
+  the old name back in a `finally`. It joins the CI job: twenty specs, forty-two
   tests.
 - **A new draft keeps Fulfillment folded.** The fold rule decides it, not the save
   path: the rule's key is the quote id plus draft or saved, so the first save

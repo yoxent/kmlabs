@@ -27,4 +27,5 @@ export const QUOTATION_SPECS = [
   "e2e/send-confirm.spec.mjs",
   "e2e/color-rename.spec.mjs",
   "e2e/customers-sort.spec.mjs",
+  "e2e/fulfillment-fold.spec.mjs",
 ];
