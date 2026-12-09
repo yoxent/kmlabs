@@ -71,6 +71,12 @@ export default defineConfig({
     /* A fixed viewport keeps layout deterministic; tests that need a phone set
        their own with test.use({ viewport }). */
     viewport: { width: 1280, height: 900 },
+    /* Without this, a click on a control that never appears waits out the whole
+       60 s test, and CI retries twice: one miss can cost three minutes and a
+       job can reach its 20-minute cap without a single clear failure. Ten
+       seconds is far more than the mounted panel needs (the copy warms in
+       about 2.4 s), on a runner too. */
+    actionTimeout: 10_000,
   },
 
   projects: [

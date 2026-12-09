@@ -70,6 +70,9 @@ async function renameColour(page, materialName, fromName, hex, toName) {
   const chip = panel.getByRole("button", {
     name: new RegExp(`^${escapeRe(fromName)} · ${escapeRe(hex)}`),
   });
+  /* Exactly one chip, so a second colour with the same name and hex cannot be
+     picked silently. The count waits 5s, so a missing chip fails there rather
+     than in the click. */
   await expect(chip, `the colour ${fromName} is in Materials`).toHaveCount(1);
   await chip.first().click();
 
