@@ -199,6 +199,14 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     if (productsReact) {
       document.documentElement.dataset.productsReact = "1";
+      /* Drop pre-peel `#plist` cards so React alone owns `pn-<id>` (see
+         docs/bugs/2026-12-08-products-peel-duplicate-ids.md). Blob
+         renderProducts clears again on every paint while the peel is on. */
+      const list = document.getElementById("plist");
+      if (list) {
+        list.innerHTML = "";
+        list.removeAttribute("data-sig");
+      }
     } else {
       delete document.documentElement.dataset.productsReact;
     }

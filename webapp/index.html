@@ -10447,11 +10447,26 @@
       + "</span>";
   }
 
+  /* Under the Products peel the React cards own `pn-<id>`. A list painted before
+     the peel flag was set would leave twin ids in the hidden vanilla surface;
+     empty the list whenever the peel is on so getElementById and labels hit one
+     node. data-sig is cleared so leaving the peel rebuilds a full vanilla list. */
+  function clearProductsVanillaListForPeel() {
+    var list = $("#plist");
+    if (!list) return;
+    if (!list.firstChild && !list.getAttribute("data-sig")) return;
+    list.innerHTML = "";
+    list.removeAttribute("data-sig");
+  }
+
   function renderProducts(c) {
     syncProductFoldButton();
     syncProductSortButton();
     buildProductsShopView();
-    if (productsReactPeelActive()) return;
+    if (productsReactPeelActive()) {
+      clearProductsVanillaListForPeel();
+      return;
+    }
     var list = $("#plist");
     if (!list) return;
     var sig = productViewSignature(

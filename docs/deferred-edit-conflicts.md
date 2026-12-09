@@ -1,10 +1,13 @@
 # Deferred: per-record edit versions
 
-Written 2026-11-19. **Not implemented.** This is a note to pick up later, not a
-plan that has been agreed. Nothing here should be treated as decided.
-**Deferred again 2026-12-08** (first-order-flow close-out / Notion page 02): the
-four product decisions below stay unanswered until two people edit products in
-the same week or a loss is reported.
+Written 2026-11-19. **Not implemented.** This is the living merge / gap
+**reference** (what protects edits today, inventory ledger, scalar LWW). Open
+reopen criteria and the four product-`rev` decisions live in
+`docs/deferred-2026-12-09-open-work.md` — pick that file up to act; keep this
+one for how merges behave.
+**Deferred again 2026-12-08** (first-order-flow close-out / Notion page 02):
+product `rev` stays unanswered until two people edit products in the same week
+or a loss is reported.
 
 The question that started it: two devices editing the same record at the same
 time. What actually happens today, what the risk is, and what the options are.
@@ -217,36 +220,9 @@ Cheapest version that closes the gap, roughly half a day:
 The trade-off: a collision on one field rejects the whole product, so the user
 re-edits. Acceptable when collisions are rare; annoying if they are common.
 
-## Decisions needed before any code
+## Decisions / before building / cost estimate
 
-These are the reason this is deferred. Each is a product decision, not a technical
-one.
-
-1. **What happens on collision?** Reject the save and show both values side by
-   side, take the newer silently, or ask the user to choose?
-2. **Granularity.** Per product (cheap, coarse) or per field inside a product
-   (expensive: ripples into the quote, the preview, and the canvas renderer)?
-3. **Backfill.** Existing products have no `rev`. What value do they get, and is
-   the backfill safe while the app is running?
-4. **The failure path.** A refused save must not lose what the user typed. This is
-   the same discipline that the 401 handling needed — see the `dirty` flag and
-   `pullIsSafe` in `webapp/index.html`. Getting this wrong would be worse than the
-   bug being fixed.
-
-## Before building it
-
-**Prove it happens in the shop.** The mechanism is confirmed (above), but it needs
-two people on the same scalar at the same moment. Until someone actually reports
-losing a value, the fix is aimed at a real-but-unobserved risk. A cheap way to
-find out: note the revision number when someone says "my change didn't stick",
-and check whether another device saved in between.
-
-## Cost estimate
-
-Reading is small: `lib/state.ts` ~3k tokens, `lib/shop-model.mjs` ~13k,
-`lib/edit-claim.mjs` ~1k. `webapp/index.html` is ~107k and `public/kmlabs.js` ~93k,
-but neither is ever read whole — targeted search only. Writing and verifying:
-roughly 15–25k tokens, comparable to the tombstone fix.
-
-Start this in a fresh session. Most of the cost of the current work is the length
-of the conversation, not the work itself.
+Moved to `docs/deferred-2026-12-09-open-work.md` (product `rev` decisions,
+prove-it-in-the-shop gate, and a doc-sync note that the old token-size estimates
+here were stale). The proportionate `rev` sketch above stays so this file still
+explains the option without becoming the task list.

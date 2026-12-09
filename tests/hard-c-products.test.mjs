@@ -96,3 +96,25 @@ test("products vanilla surface wrapper and react peel CSS", async () => {
   assert.ok(surface >= 0 && list > surface, "plist sits inside the vanilla surface");
   assert.ok(texts > list && texts < close, "texts card sits inside products before quotation");
 });
+
+/* Under the peel React owns `pn-<id>`. A list painted before the peel flag
+   would leave twin ids in the hidden surface; clear it whenever the peel is
+   on so getElementById and labels hit one node. */
+test("the Products peel clears the vanilla product list so pn- ids are not doubled", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.match(html, /function clearProductsVanillaListForPeel\(\)/);
+  const renderAt = html.indexOf("function renderProducts(c)");
+  assert.ok(renderAt > 0, "renderProducts is still in the client");
+  const body = html.slice(renderAt, renderAt + 500);
+  assert.match(body, /if \(productsReactPeelActive\(\)\) \{\s*clearProductsVanillaListForPeel\(\);\s*return;/);
+  assert.match(html, /list\.innerHTML = "";\s*list\.removeAttribute\("data-sig"\);/);
+
+  const shell = await readFile(new URL("../components/shop/shop-shell.tsx", import.meta.url), "utf8");
+  assert.match(shell, /getElementById\("plist"\)/);
+  assert.match(shell, /list\.innerHTML = ""/);
+  assert.match(shell, /removeAttribute\("data-sig"\)/);
+
+  const panel = await readFile(new URL("../components/shop/products-panel.tsx", import.meta.url), "utf8");
+  assert.match(panel, /id=\{\s*"pn-" \+ pid\s*\}/, "the visible React name box keeps pn-<id>");
+  assert.match(panel, /getElementById\("pn-" \+ snap\.selectNameId\)/, "scroll/focus still uses pn-<id>");
+});

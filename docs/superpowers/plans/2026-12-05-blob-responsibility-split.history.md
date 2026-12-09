@@ -1,7 +1,8 @@
 # Blob responsibility split — done history
 
-**Load only when verifying what already landed.** Default resume:
-`docs/superpowers/plans/2026-12-05-blob-responsibility-split.md`.
+**Load only when verifying what already landed.** Shipped status:
+`docs/superpowers/plans/2026-12-05-blob-responsibility-split.md`. Open
+4.2–4.4: `docs/deferred-2026-12-09-open-work.md`.
 
 ---
 

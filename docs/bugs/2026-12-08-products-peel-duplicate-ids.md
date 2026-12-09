@@ -1,8 +1,6 @@
 # Products: the peel's name box shares its id with the hidden vanilla row
 
-Found while repairing `e2e/product-rename.spec.mjs`, 2026-12-08. Not fixed there —
-the spec scopes to `[data-products-panel]` instead, which is also what a person
-sees.
+Found while repairing `e2e/product-rename.spec.mjs`, 2026-12-08.
 
 ## Symptom
 
@@ -18,6 +16,29 @@ Low: the in-page reader (`products-panel.tsx`, the "scroll to the selected
 product" helper) wants either, and both write the same field. The practical cost
 is on tooling and any future `label[for="pn-…"]` association, which can bind to
 the wrong box.
+
+## Decision (2026-12-09)
+
+**Products only** in this fix. Calendar chip doubles are a different shape
+(shared `data-cal-*` across two grids; blob already prefers
+`[data-calendar-panel] .cal-grid`) and stay open below.
+
+**Visible keeps `pn-<id>`.** React scroll/focus
+(`getElementById("pn-" + …)` in `products-panel.tsx`) and labels need the
+on-screen box to own that id. Do not move the id to a `pn-*-react` suffix.
+
+**Hidden vanilla does not keep a twin id.** Under the peel, `#plist` is cleared
+(shell on mount + `renderProducts` while `productsReactPeelActive`) so leftover
+cards from the pre-peel paint cannot collide. Vanilla still emits `pn-<id>` when
+the peel is off. Value mirroring does not need a shared HTML id; blob name
+lookups that use `data-field="product:…:name"` stay on the vanilla surface when
+it is painted.
+
+## Status
+
+- Products `#pn-*` collision: **fixed** 2026-12-09 (clear `#plist` under peel).
+- Calendar chip doubles: **still open** (scope to `[data-calendar-panel]` in
+  specs; not part of the Products fix).
 
 ## The same trap on the Calendar (found 2026-12-08, after a spec run)
 
@@ -67,13 +88,3 @@ empties `#qPaymentList` on purpose to prove the save reads that mirror.
 Unlike the Products case this one is not only cosmetic: a locator that happens to
 work before the blob repaints starts failing after it, which is why the spec went
 from 1 skipped to 2 chips between two runs of the same code.
-
-## Likely fix
-
-The Quotation peel already solved this by suffixing its React ids (`qRateSetReact`,
-`qDeliveryDateReact`, `qCustomerSearchReact`) and leaving the vanilla surface's
-names to the blob. The Products panel needs the same split: either give the React
-input a distinct id (`pn-<id>-react`) and keep the vanilla `pn-<id>`, or give the
-hidden row a prefixed id and leave the visible one as `pn-<id>`. Whichever is
-chosen, the label reads the same id, and the spec's `[data-products-panel]` scope
-can then be dropped.
