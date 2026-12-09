@@ -142,17 +142,36 @@ test("blob bridge exposes quotation actions", async () => {
   assert.match(html, /setPaymentFocus:/);
 });
 
-/* The Fulfillment fold is decided once per quote id (`quotationFoldFor`), and a
-   save keeps the draft's id, so the rule never runs again for a quote that was
-   created new. Without the save-path line the card stays shut on a saved quote,
-   which `e2e/saved-picker.spec.mjs` showed first hand: `#qDownPaymentDueReact`
-   times out at line 48, right after the first save. */
-test("a first save opens Fulfillment, because the quote id does not change", () => {
-  const at = clientHtml.indexOf("function saveQuote(");
-  assert.ok(at > 0, "saveQuote is still one function");
+/* The Fulfillment fold belongs to its rule, not to the save path. The rule used
+   to key on the quote id alone, and a save keeps that id, so a newly stored
+   quote never got its card opened (`e2e/saved-picker.spec.mjs` timed out on
+   `#qDownPaymentDueReact`). The key now carries the saved state, and a person's
+   own Show/Hide for that quote outranks the rule, so a shut card stays shut
+   through the save that used to force it open. */
+test("the Fulfillment fold rule decides after a save, and a person's choice wins", () => {
+  const at = clientHtml.indexOf("function buildQuotationShopView()");
+  assert.ok(at > 0, "buildQuotationShopView is still one function");
   const end = clientHtml.indexOf("\n  function ", at + 10);
-  const body = clientHtml.slice(at, end > at ? end : at + 12000);
-  assert.match(body, /if \(!isUpdate\) quotationFolds\.fulfillment = true;/, "a first save must open the folded card");
+  const body = clientHtml.slice(at, end > at ? end : at + 6000);
+  assert.match(
+    body,
+    /q\.id \+ \(findRecord\(q\.id\) \? ":saved" : ":draft"\)/,
+    "the rule must decide again when the draft becomes a stored quote",
+  );
+  assert.match(
+    body,
+    /if \(quotationFoldChosen\.fulfillment !== q\.id\) \{/,
+    "a person's Show/Hide for that quote must outrank the rule",
+  );
+  assert.match(body, /quotationFolds\.fulfillment = quoteFulfillmentDefaultOpen\(q\)/);
+  const saveAt = clientHtml.indexOf("function saveQuote(");
+  const saveEnd = clientHtml.indexOf("\n  function ", saveAt + 10);
+  const saveBody = clientHtml.slice(saveAt, saveEnd > saveAt ? saveEnd : saveAt + 12000);
+  assert.doesNotMatch(
+    saveBody,
+    /quotationFolds\.fulfillment\s*=/,
+    "saveQuote must not open the fold itself",
+  );
 });
 
 test("renderQuoteEditor skips vanilla paint when peel active but keeps preview", async () => {

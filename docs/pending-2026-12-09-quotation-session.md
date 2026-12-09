@@ -45,12 +45,13 @@ Do not treat this file as accepted product decisions — it is a handoff list.
   the paper and the Production board, keys the chip on its name and hex, and puts
   the old name back in a `finally`. It joins the CI job: nineteen specs, forty
   tests.
-- **A new draft keeps Fulfillment folded.** The fold opens on the first paint of a
-  stored quote or a non-Pending milestone, and the first save opens it too: the
-  rule runs once per quote id, and a save keeps the id, so a saved-in-place draft
-  would otherwise stay shut (`saved-picker` timed out on the due box without it).
-  An Update leaves the person's choice. `quote-color-guard` presses `Show` before
-  it selects a status.
+- **A new draft keeps Fulfillment folded.** The fold rule decides it, not the save
+  path: the rule's key is the quote id plus draft or saved, so the first save
+  makes it run again and a stored quote or a non-Pending milestone opens the card
+  (`saved-picker` timed out on the due box while the key was the id alone). A
+  person's own `Show`/`Hide` for that quote outranks the rule, so a card shut
+  before the save stays shut. `quote-color-guard` presses `Show` before it
+  selects a status.
 - **Save's dirty dot is `aria-hidden`.** The button's name stays `Save quote`; its
   `title` still says "Unsaved changes".
 - **Production board starts on All.**
