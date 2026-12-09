@@ -30,6 +30,31 @@ it without a new go-ahead.
 
 Do not treat this file as accepted product decisions — it is a handoff list.
 
+## Shipped after this cut (2026-12-09, `refactor/blob-responsibility-split`)
+
+- **Buyer card is a customer picker.** One `CustomerPicker` over the directory;
+  no typed name. New Customer mints a customer only from Customers → Add Customer.
+- **Toolbar keeps one filled Save.** New quote / Save / Rate slot sit in the editor
+  bar; Preview / Copy / Download sit above the paper, and Copy / Download carry
+  the Save fill (B amended).
+- **Colour rename is display-only.** A stored line colour keeps its own name and
+  hex; `liveColorRecord` resolves `(materialId, colorId)` against the live
+  library, so Quotation, the paper, the PNG, Production and Calendar show the new
+  name while the record stays old. Owner checked it on `pg:dev`.
+- **New colour-rename browser spec.** It drives a rename through a saved quote,
+  the paper and the Production board, keys the chip on its name and hex, and puts
+  the old name back in a `finally`. It joins the CI job: nineteen specs, forty
+  tests.
+- **A new draft keeps Fulfillment folded.** The fold opens on the first paint of a
+  stored quote or a non-Pending milestone, so `quote-color-guard` presses the
+  `Show` button before it selects a status.
+- **Save's dirty dot is `aria-hidden`.** The button's name stays `Save quote`; its
+  `title` still says "Unsaved changes".
+- **Production board starts on All.**
+- **The delivered confirm keeps its captured draft.** A re-read inside `writeIt`
+  was tried for the CI red and dropped: no test showed it was needed, and it could
+  stamp the answer onto a different quote.
+
 ---
 
 ## Pending bug fixes / engineering leftovers
@@ -76,16 +101,16 @@ miss. Built:
 Owner still owes a look in the browser: neither the line nor the pill has been
 seen on screen yet.
 
-### 3. Owner e2e for tonight’s freeze change
+### 3. Owner e2e for tonight’s freeze change — green in CI 2026-12-09
 
-Unit tests green. Browser job not owner-run after widening the freeze.
+The CI job ran and `commercial-freeze` passed: packing / payments disabled while
+Quote Sent, delivery still moves, a locked-field click opens *Edit a sent quote?*.
 
-```bash
-npm run e2e -- e2e/commercial-freeze.spec.mjs
-```
-
-(Also in `npm run e2e:quotation`.) Expect: packing / payments disabled while
-Quote Sent; delivery still moves; locked-field click opens *Edit a sent quote?*
+That run was red in `quote-color-guard` only. Its line 192 (the status box sat in
+the now-folded Fulfillment card) and line 240 (the dirty dot put "Unsaved
+changes" inside the Save button's name) are fixed. Line 203 failed once with the
+draft still Pending, and no fix explains it: watch the next run, and take the
+trace if it returns.
 
 ### 4. Live migrate `009_file_name_customers.sql`
 
@@ -287,9 +312,10 @@ on the full ink colour).
 
 ## Suggested next session order
 
-1. Owner-paste `e2e/commercial-freeze.spec.mjs` green/red
+1. Re-run the CI job on the three new commits; watch the `quote-color-guard`
+   delivered step if it fails again
 2. Look at the folded Fulfillment summary line and the Completed pill
 3. Watch the reload-on-`clientSrc` change on a hot tab (new blob, clean tree →
    reload; unsaved draft, focused text field, or open confirm → no reload)
-4. Impeccable **B**, then **C**, or explicitly defer/drop them
+4. Look at the C toolbar at a wide layout and a ~1000px window
 5. Live migrate 009 only when asked
