@@ -190,11 +190,11 @@ test("Duplicate of a finished order with a gap leaves an unsaved copy to fix, no
   const buyer = `E2e Finished ${Date.now()}`;
   await newDraft(page, one.id, 1, buyer);
   /* A new draft keeps Fulfillment folded, so it paints no status box until the
-     fold opens. Open it the way a person does. */
+     fold opens. Open it the way a person does: its toggle is the one button
+     named exactly "Show" (the other folds read "Special requests · None Show"). */
   const showFulfillment = page
-    .locator(`${HOST} button`)
-    .filter({ hasText: /^Show$/ })
-    .first();
+    .locator(HOST)
+    .getByRole("button", { name: "Show", exact: true });
   if (await showFulfillment.count()) await showFulfillment.click();
   await expect(page.locator("#qOrderStatusReact")).toBeVisible();
   await page.locator("#qOrderStatusReact").selectOption("Quote Sent");

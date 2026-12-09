@@ -7181,9 +7181,6 @@
     if (completedOrderBlocksEdit(q)) { buildQuotationShopView(); return; }
     var next = spec.field === "productionStatus" ? normalizeProductionStatus(value) : String(value || "");
     var writeIt = function () {
-      /* The question can stay open while a pull or a load replaces the draft.
-         Re-read it, or the answer lands on an object the page no longer shows. */
-      q = ensureCurrentQuote();
       setQuoteTrackStatus(q, spec.track, next, todayISO());
       /* The editor's Production dropdown and the board's checkboxes are the same
          state: Done ticks every print here too. */
