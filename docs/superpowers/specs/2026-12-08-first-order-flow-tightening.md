@@ -618,9 +618,9 @@ Closed 2026-12-08: custom-print fee default — one shop-wide **₱15** (see §1
 - 2026-12-09: §1 paper catch-up already in history above (Custom Text line + fee
   in Total column; blob `normalizePrintTexts` mirror must keep `customFee`).
 - 2026-12-09: Spec text brought in line with shipped freeze / paper / fee boxes;
-  deferred watches (payments-after-send friction, live migrate 009, Calendar
-  chip doubles, Calculator deferrals, product `rev`) live in
-  `docs/deferred-2026-12-09-open-work.md`.
+  deferred watches (payments-after-send friction, Calendar chip doubles,
+  Calculator deferrals, product `rev`) live in
+  `docs/deferred-2026-12-09-open-work.md`. Live migrate 009 closed 2026-12-09.
 
 ---
 

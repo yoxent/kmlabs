@@ -398,6 +398,31 @@ test("the paper's item column is left-aligned, as the PNG draws it", async () =>
     "the last column ends the sheet, with no gutter after it",
   );
   assert.match(html, /th,td\{text-align:right/, "the shared rule still right-aligns the amounts");
+  /* First-child left beats the shop sheet's bare right, so "#" sits on the
+     hairline the way the PNG draws it at the index column's left. */
+  assert.match(
+    html,
+    /\.qpaper table\.qtable thead th:first-child,\s*\.qpaper table\.qtable tbody td:first-child\{text-align:left\}/,
+    "the # column stays left on the paper",
+  );
+});
+
+test("the # column is left on the paper and in the image", () => {
+  const r = createQuoteRenderer(stubDeps());
+  const boxes = r.quoteColumnBoxes(888, false, false).boxes;
+  const index = boxes.find((b) => b.key === "index");
+  assert.equal(index.align, "left", "the shared column model is left");
+  const html = r.renderPreviewHtml(sampleQuote());
+  assert.match(html, /<th>#<\/th>/, "the header has no right-align class");
+  assert.match(html, /<td>1<\/td>/, "the row index has no right-align class");
+  const drawn = [];
+  createQuoteRenderer(stubDeps({ createCanvas: () => recordingCanvas(drawn) }))
+    .drawCanvas(sampleQuote(), { scale: 1 });
+  const mark = drawn.find((d) => d.text === "#");
+  assert.ok(mark, "the image draws the # header");
+  assert.equal(mark.align, "left", "the image's # is left-aligned");
+  /* Index column left edge is pad (56) + 0 — was pad + index.width when right. */
+  assert.ok(mark.x != null && mark.x <= 60, "the # sits at the content left, not the column's right");
 });
 
 /* The paper used to declare only the image's raw shares and let the browser

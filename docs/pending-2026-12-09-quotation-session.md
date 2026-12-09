@@ -2,7 +2,7 @@
 
 **Session work is done.** Deferred leftovers live in
 [`docs/deferred-2026-12-09-open-work.md`](deferred-2026-12-09-open-work.md)
-— read that file when picking up migrate / Calendar chips / invoice menu / etc.
+— read that file when picking up Calendar chips / invoice menu / etc.
 Do not treat either file as accepted product decisions.
 
 ## Shipped (this arc)

@@ -15,11 +15,6 @@ log stays in
 
 ## Shop / Quotation
 
-### Live migrate `009_file_name_customers.sql`
-
-Dry-run / PGlite path done. **Live** migrate needs explicit `KMLABS_LIVE=1`.
-Check first: `scripts/check-file-name-customers.mjs`.
-
 ### Calendar peel chip doubles
 
 Still open. Products `#pn-*` fixed 2026-12-09 (visible React keeps `pn-<id>`;
