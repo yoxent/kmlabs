@@ -201,6 +201,7 @@ test("renderPreviewHtml carries columns, buyer, fees labels, and notes", () => {
   assert.match(html, /Down payment/);
   assert.match(html, /Remaining balance/);
   assert.match(html, /Lead time note/);
+  assert.match(html, /class="qtotal-lab" colspan="2">TOTAL</);
 });
 
 test("show flags gate preview content", () => {
@@ -272,6 +273,82 @@ test("color lines stay one set per line in HTML", () => {
   assert.equal(spans.length, 2);
 });
 
+/* Records every baseline and every full-width rule, so the drawn sheet can be
+   measured after the fact. A hairline that sits on a line of text shows up as a
+   small gap here. */
+function gapCanvas(log) {
+  const ctx = {
+    font: "",
+    fillStyle: "",
+    strokeStyle: "",
+    lineWidth: 1,
+    textAlign: "left",
+    textBaseline: "alphabetic",
+    measureText(text) {
+      return {
+        width: String(text || "").length * 8,
+        actualBoundingBoxAscent: 10,
+        actualBoundingBoxDescent: 3,
+      };
+    },
+    fillRect() {},
+    fillText(text, x, y) { log.push({ kind: "text", text: String(text), y }); },
+    beginPath() { this._from = null; },
+    moveTo(x, y) { this._from = { x: x, y: y }; },
+    lineTo(x, y) {
+      /* Full-width rules only: a strike-through is a short line of its own. */
+      if (this._from && this._from.y === y && Math.abs(x - this._from.x) >= 400) {
+        log.push({ kind: "rule", y: y });
+      }
+    },
+    stroke() {},
+    closePath() {},
+    save() {},
+    restore() {},
+    clip() {},
+    arc() {},
+    drawImage() {},
+    scale() {},
+  };
+  return { width: 0, height: 0, getContext: () => ctx };
+}
+
+test("no rule crowds the text above or below it in the PNG", () => {
+  const log = [];
+  const r = createQuoteRenderer(stubDeps({ createCanvas: () => gapCanvas(log) }));
+  r.drawCanvas(
+    sampleQuote({
+      packing: 120,
+      rushFee: 60,
+      shipping: 80,
+      payments: [{ id: "p1", amount: 500, date: "2026-12-05" }],
+      specialRequests: [{ id: "s1", label: "Rush job", amount: 50 }],
+    }),
+    { scale: 1 },
+  );
+  const rules = log.filter((e) => e.kind === "rule");
+  const texts = log.filter((e) => e.kind === "text");
+  assert.ok(rules.length >= 3, "the sheet draws its rules (" + rules.length + ")");
+  const ASCENT = 10;
+  const DESCENT = 3;
+  const GAP = 8;
+  for (const rule of rules) {
+    for (const t of texts) {
+      if (t.y <= rule.y) {
+        assert.ok(
+          rule.y - (t.y + DESCENT) >= GAP,
+          `rule at ${rule.y} crowds "${t.text}" above it`,
+        );
+      } else {
+        assert.ok(
+          (t.y - ASCENT) - rule.y >= GAP,
+          `rule at ${rule.y} crowds "${t.text}" below it`,
+        );
+      }
+    }
+  }
+});
+
 test("formatQuoteDate and drawCanvas run without throwing", () => {
   const r = createQuoteRenderer(stubDeps());
   assert.equal(r.formatQuoteDate("2026-12-04"), "4 Dec 2026");
@@ -279,4 +356,246 @@ test("formatQuoteDate and drawCanvas run without throwing", () => {
   assert.ok(canvas);
   assert.ok(canvas.width > 0);
   assert.ok(canvas.height > 0);
+});
+
+/* The PNG draws item names from the name column's left edge. The paper's shared
+   `th,td` rule right-aligns every cell, so the name cell has to say left or the
+   two copies of the same paper disagree: names right on screen, left in the image. */
+test("the paper's item column is left-aligned, as the PNG draws it", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  const rule = html.match(/\.qpaper table\.qtable td\.qname\{([^}]*)\}/);
+  assert.ok(rule, "the name cell rule exists");
+  assert.match(rule[1], /text-align:left/, "names read from the left");
+  /* The gutter rides on the right of each cell, so the text starts at the
+     image's column edge instead of 12px inside it. */
+  assert.match(html, /\.qpaper table\.qtable th\{[^}]*padding:0 3% 9px 0/, "the header keeps the 3% gutter on its right");
+  assert.match(html, /\.qpaper table\.qtable td\{[^}]*padding:9px 3% 9px 0/, "the cells keep it too");
+  assert.match(
+    html,
+    /\.qpaper table\.qtable th:last-child,\.qpaper table\.qtable td:last-child\{padding-right:0\}/,
+    "the last column ends the sheet, with no gutter after it",
+  );
+  assert.match(html, /th,td\{text-align:right/, "the shared rule still right-aligns the amounts");
+});
+
+/* The paper used to declare only the image's raw shares and let the browser
+   spread the spare 12% equally: Item 58%, Line total 16.5%. The image gives the
+   spare to its last column: Item 53%, Line total 11.8%. Each paper column now
+   carries its image column plus the gutter after it, so every column starts at
+   the image's own left edge, and the last column takes the rest. */
+test("the paper's columns start where the image's columns start", () => {
+  const r = createQuoteRenderer(stubDeps());
+  const contentW = r.Q_IMG.w - r.Q_IMG.pad * 2;
+  for (const discount of [false, true]) {
+    const html = r.renderPreviewHtml(sampleQuote({ showDiscount: discount }));
+    const group = html.match(/<table class="qtable"><colgroup>([\s\S]*?)<\/colgroup>/)[1];
+    const widths = [...group.matchAll(/width:([\d.]+)%/g)].map((m) => Number(m[1]));
+    const boxes = r.quoteColumnBoxes(contentW, discount, false).boxes;
+    assert.equal(widths.length, boxes.length - 1, "every column but the last sets its width");
+    let paperLeft = 0;
+    boxes.forEach((b, i) => {
+      const imageLeft = (b.left / contentW) * 100;
+      assert.ok(
+        Math.abs(paperLeft - imageLeft) < 0.4,
+        `${b.key} starts at ${imageLeft.toFixed(1)}% in the image and ${paperLeft.toFixed(1)}% on the paper`,
+      );
+      paperLeft += widths[i] || 0;
+    });
+    assert.ok(paperLeft > 80 && paperLeft < 92, "the last column starts where the image's does");
+  }
+});
+
+/* A blank buyer must read the same on the paper and in the image. The paper
+   printed "Buyer name" and the PNG drew "Buyer", so the same draft looked like
+   two different documents. */
+test("the paper and the image share one buyer placeholder, drawn muted", () => {
+  const html = createQuoteRenderer(stubDeps()).renderPreviewHtml(sampleQuote({ buyer: "" }));
+  assert.match(html, /<span class="ph">Buyer name<\/span>/, "the paper says Buyer name");
+  const drawn = [];
+  const r = createQuoteRenderer(stubDeps({ createCanvas: () => recordingCanvas(drawn) }));
+  r.drawCanvas(sampleQuote({ buyer: "" }), { scale: 1 });
+  assert.ok(drawn.some((d) => d.text === "Buyer name"), "the image draws Buyer name too");
+  assert.equal(drawn.some((d) => d.text === "Buyer"), false, "no second placeholder");
+  /* Muted ink, as the paper's <span class="ph"> has: a draft must not look
+     filled in. A real name keeps the full buyer ink. */
+  const placeholder = drawn.find((d) => d.text === "Buyer name");
+  assert.equal(placeholder.fill, "#64748b", "the placeholder is muted");
+  const named = [];
+  createQuoteRenderer(stubDeps({ createCanvas: () => recordingCanvas(named) }))
+    .drawCanvas(sampleQuote({ buyer: "Ada Buyer" }), { scale: 1 });
+  assert.equal(named.find((d) => d.text === "Ada Buyer").fill, "#0f172a", "a real name keeps full ink");
+});
+
+/* A fake <html> for the renderer's theme read: its tokens answer
+   getComputedStyle, and its `dark` class can be on. `tokens` is one map, or
+   `{ light, dark }` when the two themes differ. */
+function fakeDocument(initial, tokens) {
+  const classes = new Set(initial);
+  globalThis.document = {
+    documentElement: {
+      classList: {
+        contains: (name) => classes.has(name),
+        remove: (name) => classes.delete(name),
+        add: (name) => classes.add(name),
+      },
+    },
+  };
+  globalThis.getComputedStyle = () => ({
+    getPropertyValue: (name) => {
+      const map = tokens.light ? (classes.has("dark") ? tokens.dark : tokens.light) : tokens;
+      return map[name] || "";
+    },
+  });
+  return classes;
+}
+function restoreDocument() {
+  delete globalThis.document;
+  delete globalThis.getComputedStyle;
+}
+
+/* The image's ink and muted greys come from the shop theme, so a pasted PNG
+   matches the paper on screen. The old hexes stay as the fallback for Node,
+   which has no document and never draws a pixel. */
+test("the image takes its greys from the shop theme", () => {
+  const tokens = {
+    "--ink": "rgb(10, 20, 30)",
+    "--ink-2": "rgb(40, 50, 60)",
+    "--km-muted": "rgb(110, 120, 130)",
+    "--line": "rgb(150, 160, 170)",
+    "--line-2": "rgb(190, 200, 210)",
+  };
+  fakeDocument([], tokens);
+  const drawn = [];
+  const r = createQuoteRenderer(stubDeps({ createCanvas: () => recordingCanvas(drawn) }));
+  try {
+    r.resetFontCache();
+    r.drawCanvas(sampleQuote({ buyer: "Ada Buyer" }), { scale: 1 });
+    /* Two rows, so the hairline between them is drawn as well. */
+    const two = sampleQuote({ buyer: "Ada Buyer" });
+    two.lines = [two.lines[0], { ...two.lines[0], id: "l2", name: "Second" }];
+    r.drawCanvas(two, { scale: 1 });
+    assert.equal(drawn.find((d) => d.text === "Ada Buyer").fill, tokens["--ink"], "ink follows --ink");
+    assert.equal(drawn.find((d) => d.text === "Case").fill, tokens["--ink-2"], "item names follow --ink-2");
+    assert.equal(
+      drawn.find((d) => d.text === "PREPARED FOR").fill,
+      tokens["--km-muted"],
+      "muted follows --km-muted",
+    );
+    const stroke = (color) => drawn.some((d) => d.kind === "stroke" && d.color === color);
+    assert.ok(stroke(tokens["--line"]), "the header and balance rules follow --line");
+    assert.ok(stroke(tokens["--line-2"]), "the row hairline follows --line-2");
+  } finally {
+    restoreDocument();
+  }
+});
+
+/* The sheet is always white, so the image must take the light theme's ink even
+   when the app is in dark mode. In dark mode the ink is near-white, and the
+   image drew white on white: the preview looked empty. The dark class is off
+   only for the read and must be put back. */
+test("the image is a white sheet in dark mode too", () => {
+  const light = { "--ink": "rgb(10, 20, 30)", "--ink-2": "rgb(40, 50, 60)", "--km-muted": "rgb(110, 120, 130)" };
+  const dark = { "--ink": "rgb(250, 250, 250)", "--ink-2": "rgb(240, 240, 240)", "--km-muted": "rgb(200, 200, 200)" };
+  const classes = fakeDocument(["dark"], { light, dark });
+  const drawn = [];
+  const r = createQuoteRenderer(stubDeps({ createCanvas: () => recordingCanvas(drawn) }));
+  try {
+    r.resetFontCache();
+    r.drawCanvas(sampleQuote({ buyer: "Ada Buyer" }), { scale: 1 });
+    assert.equal(drawn.find((d) => d.text === "Ada Buyer").fill, light["--ink"], "the image keeps dark ink");
+    assert.ok(classes.has("dark"), "the page is still in dark mode");
+  } finally {
+    restoreDocument();
+    r.resetFontCache();
+  }
+});
+
+/* A canvas that records every draw with the alignment it was drawn in. */
+function recordingCanvas(drawn) {
+  const ctx = {
+    font: "",
+    fillStyle: "",
+    strokeStyle: "",
+    lineWidth: 1,
+    textAlign: "left",
+    textBaseline: "alphabetic",
+    measureText: (text) => ({
+      width: String(text || "").length * 8,
+      actualBoundingBoxAscent: 10,
+      actualBoundingBoxDescent: 3,
+    }),
+    fillRect() {},
+    fillText(text, x, y) {
+      drawn.push({ text: String(text), x, y, align: this.textAlign, fill: this.fillStyle });
+    },
+    stroke() {
+      drawn.push({ kind: "stroke", color: this.strokeStyle, width: this.lineWidth });
+    },
+    beginPath() {},
+    moveTo() {},
+    lineTo() {},
+    closePath() {},
+    save() {},
+    restore() {},
+    clip() {},
+    arc() {},
+    drawImage() {},
+    scale() {},
+  };
+  return { width: 0, height: 0, getContext: () => ctx };
+}
+
+/* The other half of that pair: the image must draw the name at the name column's
+   left edge, with left alignment. A right-aligned or right-edge draw would make
+   the PNG disagree with the paper again, and the CSS pin would not see it. */
+test("the PNG draws item names at the name column's left edge", () => {
+  const drawn = [];
+  const r = createQuoteRenderer(stubDeps({ createCanvas: () => recordingCanvas(drawn) }));
+  r.drawCanvas(sampleQuote(), { scale: 1 });
+  const boxes = r.quoteColumnBoxes(r.Q_IMG.w - r.Q_IMG.pad * 2, true, false);
+  const nameLeft = r.Q_IMG.pad + boxes.boxes.find((b) => b.key === "name").left;
+  const name = drawn.find((d) => d.text === "Case");
+  assert.ok(name, "the item name is drawn");
+  assert.equal(name.align, "left", "names read from the left");
+  assert.equal(name.x, nameLeft, "at the name column's left edge");
+});
+
+/* One TOTAL line holds both numbers: the item count under the Qty column and the
+   grand total on the Total column's edge. It is a one-row table with the item
+   table's columns, because a full-width row cannot land on those edges. */
+test("the paper's TOTAL row carries the count and the grand total", () => {
+  const r = createQuoteRenderer(stubDeps());
+  const html = r.renderPreviewHtml(sampleQuote());
+  assert.match(html, /<table class="qtotal"><colgroup>/, "one row, the item table's columns");
+  assert.match(
+    html,
+    /<td class="qtotal-lab" colspan="2">TOTAL<\/td><td class="r qtotal-qty">2<\/td>/,
+    "the count sits in the Qty cell",
+  );
+  assert.match(
+    html,
+    /<td class="r qtotal-val" colspan="3">\u20b1180\.00<\/td>/,
+    "the amount ends on the Total column and spans the columns left of it",
+  );
+  assert.equal(html.includes("Total qty"), false, "the separate Total qty row is gone");
+  assert.equal(html.includes("qsum"), false, "no old sum row");
+});
+
+test("the PNG draws the count and the total on one TOTAL line", () => {
+  const drawn = [];
+  const r = createQuoteRenderer(stubDeps({ createCanvas: () => recordingCanvas(drawn) }));
+  r.drawCanvas(sampleQuote(), { scale: 1 });
+  const boxes = r.quoteColumnBoxes(r.Q_IMG.w - r.Q_IMG.pad * 2, true, false);
+  const qtyRight = r.Q_IMG.pad + boxes.boxes.find((b) => b.key === "qty").right;
+  const label = drawn.find((d) => d.text === "TOTAL");
+  assert.ok(label, "the TOTAL label is drawn");
+  assert.equal(label.x, r.Q_IMG.pad, "the label stays at the left edge");
+  assert.equal(drawn.some((d) => d.text === "TOTAL QTY"), false, "no separate TOTAL QTY row");
+  const count = drawn.find((d) => d.text === "2" && d.y === label.y);
+  assert.ok(count, "the count is drawn on the TOTAL line");
+  assert.equal(count.align, "right", "the count ends on its right edge");
+  assert.equal(count.x, qtyRight, "at the Qty column's right edge");
+  const amount = drawn.find((d) => d.text === "\u20b1180.00");
+  assert.ok(amount, "the grand total is drawn");
+  assert.equal(amount.x, r.Q_IMG.w - r.Q_IMG.pad, "on the Total column's edge");
 });
