@@ -1,15 +1,16 @@
 # Deferred open work
 
-Re-synced **2026-12-10** against the shipped tree (branch
-`ops/live-migrate-009`; blob split plan complete through 4.4). Not accepted
-product decisions until acted on. Sources: Quotation session follow-ups,
-first-order close-out, edit-conflict reopen list.
+Re-synced **2026-12-10** against the shipped tree (HEAD includes blob 4.4,
+rate-bar portals, print-energy scrub). Not accepted product decisions until
+acted on. Sources: Quotation session follow-ups, first-order close-out,
+edit-conflict reopen list.
 
 Living merge / gap **reference**: `docs/deferred-edit-conflicts.md` (AGENTS
 cites it). Built first-order behaviour:
 `docs/superpowers/specs/2026-12-08-first-order-flow-tightening.md`. Blob status:
 `docs/superpowers/plans/2026-12-05-blob-responsibility-split.md` (complete;
-stop rule there).
+stop rule there). Architecture ledger (roadmap closed):
+`docs/ui-ux-and-architecture-plan.md`.
 
 ---
 
@@ -44,12 +45,15 @@ is wanted instead of a reload.
 ## First-order / Calculator (accepted deferrals — not build tickets)
 
 From `2026-12-08-first-order-flow-tightening.md` close-out / Notion page 02.
-Shipped and staying: measured draw + product-card kWh; weekly ads ledger on the
-Calculator Ads card (`lib/domain-ads.mjs` / `mergeAdWeeks`). Reopen only on the
-trigger named.
+Shipped and staying: measured draw + product-card kWh (`printerDrawWatts`);
+weekly ads ledger on the Calculator Ads card (`lib/domain-ads.mjs` /
+`mergeAdWeeks`). A Calculator **monthly print-kWh** readout was tried and
+**fully removed** 2026-12-10 (helpers + UI + tests) — do not rebuild from this
+list. Reopen only on the trigger named.
 
-1. **Ads on the Orders screen** — ledger + share stay on Calculator only.
-   Reopen if the shop looks for ad spend while working an order.
+1. **Ads on the Orders screen** — ledger + share stay on Calculator only
+   (no Orders surface). Reopen if the shop looks for ad spend while working an
+   order.
 2. **§5.2 note** — file `docs/bugs/` only if `onHandGrams` reads null for a
    colour the ledger has tracked. Still not observed; no bug file.
 
@@ -75,19 +79,15 @@ edit products in the same week or a loss is reported.
 **Before building:** prove it happens in the shop (revision when someone says
 "my change didn't stick"; check whether another device saved in between).
 
-### Doc sync on `deferred-edit-conflicts.md` (still valid)
+### Doc sync on `deferred-edit-conflicts.md` — merge names done 2026-12-10
 
-Shipped merges the living doc's "What protects edits today" still does not name
-(verified present in code / `lib/state.ts` write path):
+"What protects edits today" now names `mergeCategories`,
+`mergeCustomerNames` / `mergeCustomerAliases`, and `mergeAdWeeks`. The quote
+cost/status helpers and the inventory pairing notes were already there.
 
-- `mergeCategories` (write-list-wins) — `shop-model.mjs`
-- `mergeCustomerNames` / `mergeCustomerAliases` — `shop-model.mjs`
-- `mergeAdWeeks` — `lib/domain-ads.mjs` (keep unread weeks)
-- Quote helpers already used in AGENTS: `mergeQuoteCostSnapshots`,
-  `mergeStatusDates`, and the inventory pairing notes
-
-Also refresh the cost-estimate token sizes (blob / `shop-model` grew since
-2026-11-19). Do this when next touching that file — not a product change.
+Still open, small: refresh the cost-estimate token sizes (blob / `shop-model`
+grew since 2026-11-19). Do it when next touching that file — not a product
+change.
 
 ### Accepted gaps (reopen only if shop loss) — stay documented in living doc
 
@@ -111,4 +111,6 @@ consumer appears.
 
 Also shipped this arc (not open work): Inventory nav label **Stock**; shared
 `RowActionsMenu` kebabs; Add Customer field chrome; calendar grab only when
-`is-draggable` + peel `#calGrid` clear.
+`is-draggable` + peel `#calGrid` clear; Products + Calculator peels portal under
+`#rateHeader` like Materials (`#productsReactHost` / `#calculatorReactHost`);
+monthly print-kWh helpers removed.

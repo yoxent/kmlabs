@@ -5,8 +5,8 @@
 | | |
 |---|---|
 | Created | 2026-11-29 |
-| Last rev | **2026-12-10** (blob extract closed through 4.4) |
-| Status | **Roadmap complete.** Stages, Phase 2 steps 1–8, seven peels, #8 renderer, typography/cascade, payment ledger, safety rails, Inventory — done. This file is **not** the product backlog. Open on *this* ledger: optional **#9 bundle** only |
+| Last rev | **2026-12-10** (blob 4.4 closed; rate-tab peels under `#rateHeader`) |
+| Status | **Roadmap complete.** Stages, Phase 2 steps 1–8, seven peels, #8 renderer, typography/cascade, payment ledger, safety rails, Inventory, blob extract 1–3 + 4.1–4.4 — done. This file is **not** the product backlog. Open on *this* ledger: optional **#9 bundle** only |
 | Specs | Inventory (built) · prior: safety-rails, typography-cascade, quote-renderer. Post-Inventory product specs live under `docs/superpowers/specs/` (first-order, ads, measured draw, …) — not queued here |
 | Last plan on this roadmap | `docs/superpowers/plans/2026-12-07-inventory.md` (built). Blob extract: `docs/superpowers/plans/2026-12-05-blob-responsibility-split.md` (**complete** through 4.4; stop rule on that file) |
 | History | `docs/ui-ux-and-architecture-plan.history.md` |
@@ -49,12 +49,13 @@ Complete. Stage A → 7a → soft-C → hard-C (7 peels) → #8 renderer → Loo
 typography/cascade → safety rails → Inventory. Per-stage detail:
 `docs/ui-ux-and-architecture-plan.history.md`.
 
-**After this roadmap (not stages of it):** on
-`refactor/blob-responsibility-split`, shop product kept landing without reopening
-this ledger — Customers as its own section (`/customers`), first-order flow
-tightening, commercial freeze, measured draw + kWh, weekly ads ledger, quotation
-paper/fee/picker polish, blob slices 1–3 + 4.1 + 4.2. Standing rules for those live in
-`AGENTS.md` and their specs; open leftovers in
+**After this roadmap (not stages of it):** shop product kept landing without
+reopening this ledger — Customers as its own section (`/customers`), first-order
+flow tightening, commercial freeze, measured draw + product-card kWh, weekly ads
+ledger (Calculator only), quotation paper/fee/picker polish, blob slices
+**1–3 + 4.1–4.4** (`quote-print`, `quote-model`, docs close), and rate-editing
+peels (Materials / Products / Calculator 3D) portaling under `#rateHeader`.
+Standing rules live in `AGENTS.md` and their specs; open leftovers in
 `docs/deferred-2026-12-09-open-work.md`.
 
 **Why soft-C won:** vanilla `view-*`×7 then React under Orbyn = double tax. Soft-C =
@@ -97,8 +98,8 @@ in the browser, and `presentation-state` sits between them.
 
 - Rules in `shop-model.mjs` (portable: no `import`/`import.meta`/`process`/`require`); no `CostingService`
 - `presentation-state.mjs` **does** import `shop-model` (prebuild → `./shop-model.mjs?v=`)
-- Client = shell around model + presentation + domain + sync (+ served helpers such as `display-format`, `quotation-social`, `quote-renderer`, `domain-inventory`, `domain-ads`)
-- Sections: soft-C shell + hard-C peels; **Customers** is its own section (`/customers`, `/customers/new`), not an Orders mode; **Inventory** nested Stock/History (view id `overview` stays the default path); Calculator nest gated by access role
+- Client = shell around model + presentation + domain + sync (+ served helpers such as `display-format`, `quotation-social`, `quote-renderer`, `quote-print`, `quote-model`, `domain-inventory`, `domain-ads`)
+- Sections: soft-C shell + hard-C peels; **Customers** is its own section (`/customers`, `/customers/new`), not an Orders mode; **Inventory** nested Stock/History (view id `overview` stays the default path); Calculator nest gated by access role; rate tabs portal under `#rateHeader` (see Traps)
 - Notion *Architecture Principles* wrong: UI≠costing; hex palette regresses dark; `webapp/scripts/{tab}.js` = wrong shape; “CSS first” missed tokens+nav (both closed)
 
 ---
@@ -136,7 +137,7 @@ in the browser, and `presentation-state` sits between them.
 | `syncFlushOnUnload` | Keep `baseRevision` **and** dirty flag |
 | a11y measure | Accessible name, not `textContent` / `aria-hidden` tips |
 | `[hidden]` on a `.btn` | Does nothing: `.btn{display:inline-flex}` beats the UA `display:none`. Needs an id/class-scoped `[hidden]` rule beside it |
-| Rate-tab peel | Portal into the section under `#rateHeader` (`#materialsReactHost`). Mounting in `app-main` puts Update below the table |
+| Rate-tab peel | Portal into the section under `#rateHeader` (`#materialsReactHost`, `#productsReactHost`, `#calculatorReactHost`). Mounting the peel in `app-main` puts Update below the table |
 
 ---
 

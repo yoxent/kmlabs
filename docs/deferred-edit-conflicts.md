@@ -58,6 +58,18 @@ page that is *behind*:
   (`mergeShowInOrderForm`). A save that omits the flag, or that still has an
   older value, leaves the stored tick alone. That is one field, not a general
   per-field version.
+- the category list (`mergeCategories`) is write-list-wins: a list the write
+  sends wins outright, which is what lets a removed category stick, and a page
+  that sends no key keeps the stored list
+- the customer name map (`mergeCustomerNames`) and the join map
+  (`mergeCustomerAliases`) are write-list-wins too, and each is pruned against
+  the **merged** quote list: an id no stored quote carries is dropped, so a stale
+  page's shorter list cannot delete a name. A rename sticks; a file/unfile or
+  merge is a map write, and no stored quote is rewritten
+- ad weeks (`mergeAdWeeks`) are the opposite, because they are money records: a
+  week the write sends wins for the ids both hold (a corrected amount is not
+  undone), entries only this write knew are added, and entries only the store
+  knew are kept, so a stale page cannot delete a week it never read
 - saved rate sets only grow (`mergeRateSets`), and preset texts survive a save
   that omits the key (`mergeTextPresets`). Neither is a union of *removals*: a
   list the write does send wins outright, which is what lets a removal stick.
