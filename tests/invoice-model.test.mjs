@@ -568,3 +568,20 @@ test("both send paths bill, and the next Update quote does not bill again", asyn
     "the draft-only press writes no bill",
   );
 });
+
+/* A save paints the editor and the Orders row before its bill is written, and
+   `Billed INV…` comes from the invoice list at paint time. Without a second paint
+   after the bill the mark waited for the next paint or a reload; the owner saw a
+   send land with no mark on the paper that was on screen. */
+test("the save repaints the editor and Orders after it bills", async () => {
+  const blob = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  const at = blob.indexOf("if (opts.markSent || !isUpdate) {");
+  assert.ok(at > 0, "the send branch of saveQuote is where it was");
+  const send = blob.slice(at, at + 500);
+  assert.match(send, /var sentBill = billSentQuote\(final\);/, "the save bills what it filed");
+  const billAt = send.indexOf("billSentQuote(final)");
+  const quoteAt = send.indexOf("buildQuotationShopView()");
+  const ordersAt = send.indexOf("renderOrders()");
+  assert.ok(quoteAt > billAt, "the editor is painted after the bill, not before it");
+  assert.ok(ordersAt > billAt, "and the Orders row too");
+});

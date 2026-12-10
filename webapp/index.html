@@ -4446,9 +4446,12 @@
 
   /* A record is just a saved quote with a savedAt stamp; state.quotes holds them
      all, and state.current.id links the live draft to its record when loaded. */
+  /* A lookup reads; it never writes. The fee is stamped when a state is adopted
+     (`normalizeState`) and when the draft is loaded, so a record reached here
+     already carries it. */
   function findRecord(id) {
     for (var i = 0; i < state.quotes.length; i++) {
-      if (state.quotes[i].id === id) return stampPrintFees(state.quotes[i]);
+      if (state.quotes[i].id === id) return state.quotes[i];
     }
     return null;
   }
@@ -7060,6 +7063,11 @@
     paintQuoteEditorFields(ensureCurrentQuote());
   }
   function buildOrdersShopView() {
+    /* The rows and their summary read `state.quotes` directly, so this reader
+       stamps too: a book that never passed the state rebuild (a seeded or
+       imported one) read ₱15 under the paper here. */
+    var listed = state.quotes || [];
+    for (var i = 0; i < listed.length; i++) stampPrintFees(listed[i]);
     var snap = ordersView(state, ui, {
       findProduct: findProduct,
       rates: compute(state.inputs),
@@ -15412,6 +15420,13 @@
     if (opts.markSent || !isUpdate) {
       var sentBill = billSentQuote(final);
       if (sentBill) msg = msg + " · " + sentBill;
+      /* This save painted the editor and the Orders row above, before the bill
+         existed, and `Billed INV…` is read from the invoice list at paint time:
+         without this repaint the mark waited for the next paint or a reload. */
+      if (sentBill) {
+        buildQuotationShopView();
+        renderOrders();
+      }
     }
     if (!opts.silent) toast(msg);
     return { record: JSON.parse(JSON.stringify(final)), created: !isUpdate, message: msg };

@@ -277,9 +277,9 @@ test("Fully Paid reaches the total only when the fee rule runs first", () => {
   assert.equal(derivePayStatusFromPayments(flown), "DP paid", "the record comes back DP paid");
 });
 
-/* One seam: every quote is stamped before its total is read, so no caller can
-   hold a pre-fee total. */
-test("the print fee is stamped once, where every quote is read", async () => {
+/* The fee is stamped where a quote enters the page: the adopted state, the loaded
+   draft, and each Orders row. A lookup reads only, so it writes nothing. */
+test("the print fee is stamped where a quote enters, not on a lookup", async () => {
   const { readFile } = await import("node:fs/promises");
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   assert.equal((html.match(/normalizeQuotePrintFees\(/g) || []).length, 1, "one call in the page");
@@ -292,8 +292,12 @@ test("the print fee is stamped once, where every quote is read", async () => {
   );
   const ensure = html.slice(html.indexOf("function ensureCurrentQuote()"), html.indexOf("function ensureCurrentQuote()") + 400);
   const find = html.slice(html.indexOf("function findRecord(id)"), html.indexOf("function findRecord(id)") + 400);
-  assert.match(ensure, /stampPrintFees\(state\.current\)/, "the open draft is stamped");
-  assert.match(find, /stampPrintFees\(state\.quotes\[i\]\)/, "a stored record is stamped");
+  assert.match(ensure, /stampPrintFees\(state\.current\)/, "the open draft is stamped when it is loaded");
+  assert.doesNotMatch(
+    find,
+    /stampPrintFees/,
+    "a lookup reads: a record reached by id is never written by the read",
+  );
   /* The third way a quote enters the page: a whole state adopted at boot, on a
      pull or on a save's reply. Every direct reader of `state.quotes` — the
      Orders total, the Customers value, the calendar, the invoices picker label
@@ -309,6 +313,61 @@ test("the print fee is stamped once, where every quote is read", async () => {
     "every stored record in the adopted state is stamped",
   );
   assert.match(rebuild, /if \(current\) stampPrintFees\(current, feePresets\);/, "and the draft that came with it");
+  /* The Orders list reads `state.quotes` rows itself, so it stamps them itself
+     before the row totals are built: a book that never passed the rebuild read
+     the pre-fee figure there while the editor showed the stamped one. */
+  const ordersAt = html.indexOf("function buildOrdersShopView()");
+  assert.ok(ordersAt > 0, "the Orders snapshot builder is where it was");
+  const orders = html.slice(ordersAt, ordersAt + 1400);
+  assert.ok(orders.indexOf("ordersView(state, ui") > 0, "the window reaches the read");
+  assert.match(orders, /stampPrintFees\(listed\[i\]\);/, "the list stamps every row it reads");
+  assert.ok(
+    orders.indexOf("stampPrintFees(listed[i])") < orders.indexOf("ordersView(state, ui"),
+    "and the stamp lands before any row total is read",
+  );
+});
+
+/* What the row gate is worth, in money: the list's own row and summary read the
+   fee-less figure until the fee rule runs, and that is the figure the shop
+   compared with the balance beside it. */
+test("an Orders row takes the fee before it reads a total", async () => {
+  const { ordersView } = await import("../lib/view-orders.mjs");
+  const { createUi } = await import("../lib/presentation-state.mjs");
+  const { deriveRates } = await import("../lib/shop-model.mjs");
+  const record = {
+    id: "q1",
+    number: "KM00001",
+    buyer: "Ana",
+    date: "2026-12-01",
+    orderStatus: "Quote Sent",
+    payStatus: "Fully Paid",
+    deliveryStatus: "Pending",
+    payments: [{ id: "p1", amount: 100, date: "2026-12-01" }],
+    lines: [{ qty: 1, unitPrice: 100, printTexts: [{ part: "Case", text: "For Ana" }] }],
+  };
+  const state = { quotes: [record], current: null, inputs: { filaments: [] } };
+  const opts = {
+    findProduct: () => null,
+    rates: deriveRates({ filaments: [] }),
+    todayYm: "2026-12",
+    lineColorParts: () => [],
+  };
+  const before = ordersView(state, createUi(), opts);
+  assert.equal(before.rows[0].totalLabel, "₱100.00", "unstamped: the row read its own figure");
+  assert.equal(before.summary.totalLabel, "₱100.00", "and the summary did too");
+  /* The gate the page applies, then the same read: the row agrees with the paper. */
+  normalizeQuotePrintFees(state.quotes[0], PRESETS);
+  const after = ordersView(state, createUi(), opts);
+  assert.equal(after.rows[0].totalLabel, "₱115.00", "stamped: the row carries the fee");
+  assert.equal(after.summary.totalLabel, "₱115.00");
+  /* The badge word is the derived one, like the editor's: a stored Fully Paid
+     over the paper the fee raised would sit above a balance it does not cover. */
+  assert.equal(
+    after.rows[0].statuses.find((s) => s.track === "payment").label,
+    "DP paid",
+    "the row prints the word the ledger supports",
+  );
+  assert.equal(derivePayStatusFromPayments(state.quotes[0]), "DP paid", "the same word the ledger derives");
 });
 
 /* The size of the error the state seam closes, in money: a record that predates
