@@ -159,6 +159,11 @@ issued. The Invoices list then showed `INV00008` void with that reason, and
 `INV00009` live. So the two call sites are recorded together, each with the bill
 it wrote.
 
+The filing half was measured the same way, with the test quote `KT00001`: the
+dropdown set Quote Sent, the server's record then read `Quote Sent` while the
+panel froze, and reopening wrote `Pending` back. A test quote writes no bill, so
+the bill half is the spec's third test.
+
 ### The send test's first red run
 
 The walk's first run failed at "the seeded quote did not load": the status select
@@ -171,16 +176,6 @@ Pending draft keeps that card folded, so the locator found nothing.
 The fix is one line in the spec: `reloadShop` after the seed, which is the pull.
 `npm run e2e -- 4010 invoices` then gave 2 passed. That is this spec alone, not
 the 21-spec job above.
-
-### The send files the record
-
-Measured on `pg:dev` (:3999) with the test quote `KT00001` (Pending, and a test
-quote writes no bill of its own): the dropdown was set to Quote Sent, and the
-server's record then read `Quote Sent` while the panel froze. Reopening it wrote
-`Pending` back to the record and unfroze it. That is the filing half only. The
-bill half is the spec's third test, `e2e/invoices.spec.mjs`: it sends once, reads
-`Quote Sent|1` from the server, reloads, checks the frozen line, then presses
-Update quote and finds one bill and the same line price.
 
 One bill per send. A quote that is already Quote Sent writes nothing when it is
 copied again, because the paper did not change. The Update quote that follows a

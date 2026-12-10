@@ -762,6 +762,12 @@ export function QuotationPanel() {
   /* A frozen order keeps production, delivery, and buyer notes alive.
      Lines, fees, specials, and payments sit on the paper and stay locked. */
   const frozen = !!snap.frozen;
+  /* A closed order keeps the paper shut; its payment rows stay open, because a
+     short ledger can only be settled there. A sent paper that is not completed
+     keeps them frozen with the rest. The add button stays pressable whenever the
+     ledger has room and the blob's guard answers: the reopen dialog on a sent
+     paper, nothing on a completed one. */
+  const moneyOpen = !frozen || !!snap.completedLocked;
   const q = getKmlabsShop()?.quotation;
   /* The blob builds this snapshot from its own copy of view-quotation.mjs, so an
      open tab can hand over one built before these keys existed. Paint an empty
@@ -1103,7 +1109,7 @@ export function QuotationPanel() {
                             type="number"
                             className={moneyFieldClass}
                             value={p.amountText}
-                            disabled={snap.completedLocked || frozen}
+                            disabled={!moneyOpen}
                             aria-label="Payment amount"
                             onFocus={(e) => {
                               /* Remember the committed figure before a keystroke
@@ -1121,7 +1127,7 @@ export function QuotationPanel() {
                               const copy = snap.paymentCheck(e.target.value, prior.had);
                               /* Ask before the blur commit, so a revert restores the
                                  stored figure rather than rewriting a saved one. */
-                              if (!copy || snap.completedLocked) {
+                              if (!copy) {
                                 q?.setPaymentFocus(false);
                                 return;
                               }
@@ -1155,7 +1161,7 @@ export function QuotationPanel() {
                           type="date"
                           className={fieldClass}
                           value={p.date}
-                          disabled={snap.completedLocked || frozen}
+                          disabled={!moneyOpen}
                           aria-label="Payment date"
                           onFocus={() => q?.setPaymentFocus(true)}
                           onBlur={() => q?.setPaymentFocus(false)}
@@ -1167,7 +1173,7 @@ export function QuotationPanel() {
                         variant="destructive"
                         size="sm"
                         className="h-8 w-8 shrink-0 px-0"
-                        disabled={snap.completedLocked}
+                        disabled={!moneyOpen}
                         aria-label="Remove payment"
                         onClick={() => q?.removePayment(p.id)}
                       >
@@ -1181,7 +1187,7 @@ export function QuotationPanel() {
                   variant="outline"
                   size="sm"
                   className="self-start w-auto"
-                  disabled={snap.completedLocked || !snap.canAddPayment}
+                  disabled={!snap.canAddPayment}
                   onClick={() => q?.addPayment()}
                 >
                   Add payment

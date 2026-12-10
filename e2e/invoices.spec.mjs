@@ -180,6 +180,16 @@ async function goInvoices(page) {
   await expect(page.locator("[data-invoices-panel]")).toBeVisible();
 }
 
+/* A loaded record paints its lines folded: the qty and price boxes do not exist
+   until the line is opened, so a check of a frozen line has to open it first. */
+async function openTheLine(page) {
+  const toggle = page.locator("#quotationReactHost .litem-toggle").first();
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  /* The React host only: the vanilla card under the peel carries the same
+     placeholder, and a bare `getByPlaceholder` matches both. */
+  await expect(page.locator('#quotationReactHost [placeholder="Search a product"]')).toBeVisible();
+}
+
 /* The peso figure out of a label like "KM00020 · Ana · ₱1,690.00". */
 const amountIn = (label) => (String(label).match(/₱[\d,]+\.\d{2}/) || [""])[0];
 
@@ -481,16 +491,9 @@ test("a send issues the bill, and a re-send voids the old one with Invoice updat
   const buyer = uniqueName("Sent");
   const seeded = await seedQuote(page, buyer);
 
-  /* A blank draft first: a page that opens a quote over unsaved work asks before
-     replacing it, and this test is about the status, not that question.
-
-     The reload is the seed's pull. It was written through the state API, behind
-     the page's back, and `openSavedQuoteById` reads the page's own copy of the
-     quotes — it returns false for a record this page has not pulled, which left
-     the blank draft on screen and its folded Fulfillment card with no status
-     select to find. */
+  /* The seed was written through the state API, behind the page's back, and a
+     quote this page has not pulled cannot be opened: the reload is that pull. */
   await reloadShop(page);
-  await page.evaluate(() => window.KM.quotation.newQuote());
   await openQuotation(page);
   await page.evaluate((id) => window.KM.quotation.open(id), seeded.id);
 
@@ -523,6 +526,27 @@ test("a send issues the bill, and a re-send voids the old one with Invoice updat
   await expect(firstRow, "the send's bill has no row").toHaveCount(1, { timeout: 20_000 });
   await expect(firstRow).toContainText(firstBill);
   await expect(firstRow.locator("[data-void-badge]")).toHaveCount(0);
+
+  /* The same press leaves the mark on the open editor and on the Orders row, with
+     no reload: both read the bill list at paint time, and the bill is written after
+     the first paint, so this is the repaint after the bill rather than a pull. */
+  const editorMark = page.locator("[data-invoice-billed]");
+  await expect(editorMark, "the editor does not say the quote was billed").toHaveCount(1, {
+    timeout: 20_000,
+  });
+  await expect(editorMark).toHaveAttribute("data-invoice-billed", firstBill);
+  await expect(editorMark).toHaveText(`Billed ${firstBill}`);
+  await page
+    .locator('[data-sidebar="sidebar"]')
+    .getByRole("button", { name: "Orders", exact: true })
+    .click();
+  await expect(page.locator("body")).toHaveAttribute("data-tab", "orders");
+  const sentRow = page.locator(`[data-orders-panel] tr[data-record="${seeded.id}"]`);
+  await expect(sentRow, "the billed quote has no row in Orders").toBeAttached({ timeout: 20_000 });
+  const sentMark = sentRow.locator("[data-order-billed]");
+  await expect(sentMark, "the Orders row does not say the quote was billed").toHaveCount(1);
+  await expect(sentMark).toHaveAttribute("data-order-billed", firstBill);
+  await expect(sentMark).toHaveText(`Billed ${firstBill}`);
 
   /* Reopen, then send again. The paper changed between the sends, so the bill the
      first one froze is history and the second takes the next number. */
@@ -581,7 +605,6 @@ test("a dropdown send files the record, so Update quote adds no second bill", as
   const seeded = await seedQuote(page, buyer);
 
   await reloadShop(page);
-  await page.evaluate(() => window.KM.quotation.newQuote());
   await openQuotation(page);
   await page.evaluate((id) => window.KM.quotation.open(id), seeded.id);
 
@@ -611,6 +634,7 @@ test("a dropdown send files the record, so Update quote adds no second bill", as
     timeout: 20_000,
   });
   await expect(page.locator("[data-quote-frozen]"), "the filed record is not frozen").toHaveCount(1);
+  await openTheLine(page);
   await expect(
     page.locator('#quotationReactHost .litem-nums input[type="number"]').first(),
     "a line a live bill froze is still editable",

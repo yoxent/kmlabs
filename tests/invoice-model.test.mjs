@@ -263,6 +263,26 @@ test("a voided bill is a shape, not a rewritten record", () => {
   assert.equal(voidedInvoiceOf([{ id: "inv-3", reason: "x".repeat(200) }], "inv-3").reason.length, 80);
 });
 
+/* The day a void carries is the day of the send, and the page writes it. The
+   reader keeps a day and drops a clock time, so the writer must pass one: a void
+   with no day prints a bare "VOID" and cannot be sorted by when it happened. */
+test("a send's void carries the day of the send", async () => {
+  const blob = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  const at = blob.indexOf("function writeVoidFor(id, reason)");
+  assert.ok(at > 0, "the void writer is where it was");
+  /* The body to its own closing brace, so a longer comment inside cannot move the
+     window past the line under test. */
+  const body = blob.slice(at, blob.indexOf("\n  }", at));
+  assert.match(body, /at: todayISO\(\)/, "the void carries today's day, not a clock time");
+  /* The rule behind that: a day is kept, a timestamp is dropped. */
+  assert.equal(normalizeVoidedInvoices([{ id: "inv-1", at: "2026-12-10" }])[0].at, "2026-12-10");
+  assert.equal(
+    normalizeVoidedInvoices([{ id: "inv-1", at: "2026-12-10T10:20:30Z" }])[0].at,
+    "",
+    "the reader keeps a day only, which is why the writer passes one",
+  );
+});
+
 test("the void list only grows, and the stored entry wins", () => {
   const stored = normalizeVoidedInvoices([
     { id: "inv-1", at: "2026-12-10", reason: "pricing mistake" },
@@ -489,6 +509,31 @@ test("the move to Quote Sent bills the quote, and replaces the bill an older pap
   assert.equal(paid.paid, 300, "the bill freezes the payments on the quote");
 });
 
+/* The void moves no cash: the money lives on the quote, so the replacement
+   freezes what the quote holds when it is issued, while the voided bill keeps the
+   figure it froze. A bill is not linked back to later payments. */
+test("a replacement freezes the paid figure the quote has when it is issued", () => {
+  const q = quote({ orderStatus: "Quote Sent" });
+  const first = invoiceFromQuote(q, {
+    id: "i1",
+    number: "INV00001",
+    quoteNumber: "KM00001",
+    issuedAt: "2026-12-01",
+  });
+  assert.equal(first.paid, 300, "the first bill freezes the payment on the quote");
+  q.payments = q.payments.concat([{ id: "p2", amount: 150, date: "2026-12-02" }]);
+  const second = invoiceFromQuote(q, {
+    id: "i2",
+    number: "INV00002",
+    quoteNumber: "KM00001",
+    issuedAt: "2026-12-02",
+  });
+  assert.equal(second.paid, 450, "the replacement freezes the money the quote holds now");
+  assert.equal(first.paid, 300, "and the voided bill keeps the figure it froze");
+  q.payments.push({ id: "p3", amount: 50, date: "2026-12-03" });
+  assert.equal(second.paid, 450, "a payment after the issue leaves both bills alone");
+});
+
 test("a send writes no bill for a test quote, an empty quote, or an unsent one", () => {
   const sent = quote({ orderStatus: "Quote Sent" });
   assert.deepEqual(sentBillPlan(quote({ orderStatus: "Quote Sent", isTest: true }), [], []), {
@@ -545,6 +590,20 @@ test("both send paths bill, and the next Update quote does not bill again", asyn
     "the filed record replaces the stored one",
   );
   assert.match(blob, /filed\.isDraft = false;/, "the filed record is a record, not a draft");
+  /* A copy: `state.quotes[index]` must not be the live draft object, or a later
+     keystroke would edit the record with no save. */
+  assert.match(
+    blob,
+    /var filed = normalizeQuote\(JSON\.parse\(JSON\.stringify\(q\)\), uid\);/,
+    "the record is a copy of the draft, not the draft itself",
+  );
+  /* The void and the bill are written into the state, so the write must follow
+     them: without it a replacement leaves the void unsaved while the bill lands. */
+  assert.match(
+    blob,
+    /function billSentQuote\(q\) \{[\s\S]{0,900}?var record = writeBillFor\(q\);[\s\S]{0,80}?commit\(\);/,
+    "the bill and its void are committed",
+  );
   assert.match(blob, /var bill = billSentQuote\(q\);/, "the dropdown hands the filed paper to the rule");
   assert.match(
     blob,

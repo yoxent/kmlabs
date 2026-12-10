@@ -138,23 +138,24 @@ test("a locked order's hint is the agreed price, not the suggestion", () => {
   assert.ok(hint.indexOf("unitPriceIsDiscounted") < hint.indexOf("Suggested price at "), "the discount is decided before the plain suggestion");
 });
 
-/* The paid word in the completed rule is the derived one, the same word the
-   editor shows. A stored "Fully Paid" beside a short ledger locked the payment
-   pick and answered "Completed order KM… cannot be changed" with no way in. */
-test("the completed rule reads the paid word the editor shows, in every copy", () => {
+/* The completed rule reads the stored paid word in both copies. A short ledger
+   does not reopen a closed order: the order stays closed as its record says, and
+   the payments box is the one field left writable, so the money can be settled. */
+test("the completed rule reads the stored paid word, in both live copies", () => {
   const client = fnBody(html, "isCompleted(q)");
   const locked = fnBody(html, "quoteIsLocked(q)");
-  const server = fnBody(record, "isCompleted(q");
   const orders = fnBody(ordersView, "isCompleted(q)");
-  for (const [name, body] of [["isCompleted", client], ["record.ts", server], ["view-orders", orders]]) {
-    assert.match(body, /effectivePayStatus\(q\) === "Fully Paid"/, name + " asks for the derived word");
+  for (const [name, body] of [["isCompleted", client], ["view-orders", orders]]) {
+    assert.match(body, /q\.payStatus === "Fully Paid" \|\| q\.payStatus === "Paid"/, name + " reads the stored word");
     assert.match(body, /orderStatus === "Quote Sent"/, name + " keeps the sent order");
     assert.match(body, /orderStatus === "Sent to buyer"/, name + " keeps the old name");
     assert.match(body, /deliveryStatus === "Delivered"/, name + " keeps the delivery");
-    assert.equal(body.includes('payStatus === "Fully Paid"'), false, name + " must not read the stored word");
+    assert.equal(body.includes("effectivePayStatus"), false, name + " must not derive the word");
   }
   assert.match(locked, /isCompleted\(q\)/, "quoteIsLocked is one rule, not a second copy");
   assert.ok(!client.includes("productionStatus"), "production being done is not part of the lock");
+  /* The third copy in `lib/record.ts` ran on no route; it stays cut. */
+  assert.doesNotMatch(record, /function isCompleted/, "record.ts holds no dead copy");
 });
 
 /* The money rule must not travel. Stock, an import file and the calendar ask

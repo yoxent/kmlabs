@@ -61,7 +61,15 @@ test("the blob stops every frozen writer and says why", async () => {
   assert.match(html, /addLine: function \(\) \{\r?\n        var q = ensureCurrentQuote\(\);\r?\n        if \(sentQuoteBlocksEdit\(\)\) return;/);
   assert.match(html, /removeLine: function \(id\) \{\r?\n        var q = ensureCurrentQuote\(\);\r?\n        if \(sentQuoteBlocksEdit\(\)\) return;/);
   assert.match(html, /addSpecial: function \(\) \{\r?\n        var q = ensureCurrentQuote\(\);\r?\n        if \(sentQuoteBlocksEdit\(\)\) return;/);
-  assert.match(html, /addPayment: function \(\) \{\r?\n        var q = ensureCurrentQuote\(\);\r?\n        if \(completedOrderBlocksEdit\(q\) \|\| sentQuoteBlocksEdit\(\)\)/);
+  /* The money is the one write a closed order still takes: a completed record
+     passes, a sent paper stays frozen, and the silent lock is asked because the
+     guard toasts on any probe. */
+  const addPayAt = html.indexOf("addPayment: function () {");
+  assert.ok(addPayAt > 0, "addPayment is in the blob");
+  assert.match(
+    html.slice(addPayAt, addPayAt + 800),
+    /if \(!completedOrderLocked\(q\) && sentQuoteBlocksEdit\(\)\)/,
+  );
   assert.match(html, /key === "packing" \|\| key === "rushFee" \|\| key === "shipping"\) && sentQuoteBlocksEdit\(\)/);
   assert.match(html, /function markQuoteSentFromCopy\(\)/);
 });
@@ -176,21 +184,28 @@ test("the snapshot carries the freeze, and the panel disables only the paper's h
   assert.match(panel, /data-quote-reopen[\s\S]{0,60}?offerReopen\(\)/);
   assert.match(panel, /offerReopen/);
   const locked = (panel.match(/snap\.completedLocked \|\| frozen/g) || []).length;
-  assert.ok(locked >= 6, "the money and text fields carry the freeze (" + locked + " found)");
+  assert.ok(locked >= 5, "the text and fee fields carry the freeze (" + locked + " found)");
 
   /* A press on a frozen button has to reach the blob, or the reopen dialog never
      opens: a disabled button fires nothing. The paper's buttons stay pressable
      while frozen and the guard answers with the dialog (pinned above); a completed
      order stays fully disabled. */
-  for (const label of ["Remove payment", "Remove line", "Remove special request"]) {
+  for (const label of ["Remove line", "Remove special request"]) {
     const at = panel.indexOf('aria-label="' + label + '"');
     assert.ok(at > 0, label + " is in the panel");
     const before = panel.slice(at - 260, at);
     assert.match(before, /disabled=\{snap\.completedLocked\}/, label + " stays pressable while frozen");
     assert.doesNotMatch(before, /frozen/, label + " must not swallow the press");
   }
-  const addPayment = panel.indexOf("Add payment");
-  assert.match(panel.slice(addPayment - 320, addPayment), /disabled=\{snap\.completedLocked \|\| !snap\.canAddPayment\}/);
+  /* The payments box is the one thing a closed order leaves writable: its rows
+     answer to `moneyOpen`, its add button to `canAddPayment`. */
+  const removePayment = panel.indexOf('aria-label="Remove payment"');
+  assert.ok(removePayment > 0, "Remove payment is in the panel");
+  assert.match(panel.slice(removePayment - 260, removePayment), /disabled=\{!moneyOpen\}/);
+  /* The add button is pressable whenever the ledger has room, so a frozen paper
+     answers through the reopen dialog and a completed one through the blob. */
+  assert.match(panel, /disabled=\{!snap\.canAddPayment\}\s*onClick=\{\(\) => q\?\.addPayment\(\)\}/);
+  assert.match(panel, /const moneyOpen = !frozen \|\| !!snap\.completedLocked;/, "the money opens on a closed order");
   const addLine = panel.indexOf("Add line");
   assert.match(panel.slice(addLine - 260, addLine), /disabled=\{snap\.completedLocked\}/, "Add line answers through the guard");
   const addSpecial = panel.indexOf("Add special request");
@@ -201,7 +216,7 @@ test("the snapshot carries the freeze, and the panel disables only the paper's h
 
   /* Fees, specials, and payments sit on the paper — locked with the freeze.
      Notes for the buyer stay open (completed lock only). */
-  assert.match(panel, /disabled=\{snap\.completedLocked \|\| frozen\}\s*\n\s*aria-label="Payment amount"/);
+  assert.match(panel, /disabled=\{!moneyOpen\}\s*\n\s*aria-label="Payment amount"/);
   assert.match(panel, /disabled=\{snap\.completedLocked \|\| frozen\}\s*\n\s*aria-label="Special request amount"/);
   assert.match(panel, /disabled=\{snap\.completedLocked \|\| frozen\}\s*\n\s*aria-label=\{key === "rushFee"/);
   const notesAt = panel.indexOf("value={snap.notes}");

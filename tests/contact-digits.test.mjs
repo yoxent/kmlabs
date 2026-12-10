@@ -60,9 +60,9 @@ test("neither contact field takes a character cap", async () => {
   }
 });
 
-/* Grouping is for reading, in the place the shop reads a number at a glance: the
-   bill. The paper carries no number, the field and the record keep the digits as
-   typed, and nothing writes the grouped form back. */
+/* Grouping is for reading, in the places the shop reads a number at a glance: the
+   bill and the directory row. The paper carries no number, the field and the
+   record keep the digits as typed, and nothing writes the grouped form back. */
 test("a number is grouped for reading, and a short one is left as it is", () => {
   assert.equal(contactGrouped("09175550123"), "0917 555 0123");
   assert.equal(contactGrouped("0917 555 0123"), "0917 555 0123", "grouping twice changes nothing");
@@ -73,8 +73,10 @@ test("a number is grouped for reading, and a short one is left as it is", () => 
 
 /* The bill's two renders, the paper's silence, and the served side's silence: a
    second copy of the grouping would drift, and an import on the served side would
-   ask the browser for a file the prebuild does not write. */
-test("only the bill reads the grouped number, and no served view imports it", async () => {
+   ask the browser for a file the prebuild does not write. The directory row is
+   the other reader: its panel groups from the same module (pin in
+   `tests/view-customers.test.mjs`). */
+test("the bill groups both of its renders, and no served view imports the rule", async () => {
   const panel = await readFile(
     new URL("../components/shop/invoices-panel.tsx", import.meta.url),
     "utf8",

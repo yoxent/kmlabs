@@ -30,6 +30,7 @@ import {
   lineCostIsSnapshotted,
   materialRequirementsFor,
   nonNeg,
+  normalizeQuotePrintFees,
   parseDurationText,
   parseMaterialText,
   pieceCost,
@@ -90,6 +91,9 @@ function makeContext(payload) {
   const products = Array.isArray(payload.products) ? payload.products.filter(Boolean) : [];
   const quotes = Array.isArray(payload.quotes) ? payload.quotes.filter(Boolean) : [];
   const findProduct = (id) => products.find((p) => p && p.id === id) || null;
+  /* The fee is part of the paper: stamp in memory, or a record written before it
+     reads ₱15 low per custom row. The copy on disk is never written. */
+  quotes.forEach((q) => normalizeQuotePrintFees(q, payload.texts));
   return { payload, products, quotes, findProduct, rates: deriveRates(payload.inputs || {}) };
 }
 

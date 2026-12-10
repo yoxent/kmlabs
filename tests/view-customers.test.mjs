@@ -52,9 +52,10 @@ test("the directory lists one row per customer and leaves the test quote out", (
   assert.ok(snap.rows.every((r) => !("id" in r)));
 });
 
-/* The directory is served, so it prints what the record holds: a record written
-   before the field's rule keeps its spaces here, and the bill groups it. */
-test("the directory prints the stored contact as it was written", () => {
+/* The directory snapshot is served, so it carries what the record holds: a number
+   written before the field's rule keeps its spaces. The panel groups it for the
+   row, the way the bill does. */
+test("the directory snapshot carries the stored contact as it was written", () => {
   const snap = customersView(
     state([quote("q-old", "Ada Lovelace", { contact: "0917 555 0123" })]),
     createUi(),
@@ -308,4 +309,17 @@ test("the Customers section keeps the one grouping rule in shop-model", async ()
   /* The directory must not price or group on its own: a second rule is drift. */
   assert.doesNotMatch(src, /function customerKeyOf/);
   assert.doesNotMatch(src, /normalizeBuyerName/);
+});
+
+/* The directory row reads a contact number the way the bill does. The served view
+   keeps the stored digits (it cannot import the field's rule), so the panel groups
+   each number it paints: a customer with two filed numbers groups both. */
+test("the directory groups a contact number the way the bill does", async () => {
+  const panel = await readFile(
+    new URL("../components/shop/customers-panel.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(panel, /import \{ contactGrouped \} from "@\/lib\/contact-digits\.mjs";/);
+  assert.match(panel, /contactGrouped\(part\)/, "each number is grouped on its own");
+  assert.match(panel, /\{contactCell\(row\.contactLabel\)\}/, "the row paints the grouped cell");
 });

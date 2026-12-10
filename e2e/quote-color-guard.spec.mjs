@@ -23,7 +23,10 @@
    product). That is setup, not the thing under test.
 
    The copy is a real `app_state` and the other specs add quotes to it, so nothing
-   here asserts a total: each test compares the stored count with itself. */
+   here asserts a total: each test compares the stored count with itself.
+
+   Each phase is its own `test.step`, so a 60 s timeout names the phase that used
+   the time instead of reporting an empty step and losing the trace with it. */
 
 import {
   test, expect, addCustomerQuote, openQuotation, ensurePalette, ensureTwoPartProduct, reloadShop,
@@ -126,134 +129,164 @@ const nameList = (labels) =>
   new RegExp(labels.map((l) => l.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(",\\s*"));
 
 test("a one-part line with no color cannot be saved, and saves once colored", async ({ page }) => {
-  await openQuotation(page);
-  const { one } = await findProducts(page);
+  const one = await test.step("find a one-part product with a palette", async () => {
+    await openQuotation(page);
+    return (await findProducts(page)).one;
+  });
 
-  await newDraft(page, one.id, 2, `E2e Guard ${Date.now()}`);
-  const before = (await storedQuotes(page)).length;
+  const before = await test.step("build a draft with the product uncolored", async () => {
+    await newDraft(page, one.id, 2, `E2e Guard ${Date.now()}`);
+    return (await storedQuotes(page)).length;
+  });
 
-  await saveButton(page).click();
-  await expect(page.locator("#toast")).toContainText("Pick the missing colors first");
-  await expect(page.locator("#toast")).toContainText(one.labels[0]);
-  /* The panel opens and names the part, which a blank one-part line did not do
-     while it was being built. */
-  await expect(page.locator(`${HOST} .colorway-warn`)).toContainText(
-    `Choose a color for ${one.labels[0]}`,
-  );
-  await expectNothingWritten(page, before);
+  await test.step("the Save button refuses and names the part", async () => {
+    await saveButton(page).click();
+    await expect(page.locator("#toast")).toContainText("Pick the missing colors first");
+    await expect(page.locator("#toast")).toContainText(one.labels[0]);
+    /* The panel opens and names the part, which a blank one-part line did not do
+       while it was being built. */
+    await expect(page.locator(`${HOST} .colorway-warn`)).toContainText(
+      `Choose a color for ${one.labels[0]}`,
+    );
+    await expectNothingWritten(page, before);
+  });
 
-  await pickFirstEmpty(page);
-  await expect(page.locator(`${HOST} .colorway-warn`)).toHaveCount(0);
+  await test.step("color the part and save", async () => {
+    await pickFirstEmpty(page);
+    await expect(page.locator(`${HOST} .colorway-warn`)).toHaveCount(0);
 
-  await saveButton(page).click();
-  await expect(page.locator("#toast")).toContainText(/^Saved as /);
-  await expect.poll(async () => (await storedQuotes(page)).length).toBe(before + 1);
+    await saveButton(page).click();
+    await expect(page.locator("#toast")).toContainText(/^Saved as /);
+    await expect.poll(async () => (await storedQuotes(page)).length).toBe(before + 1);
+  });
 });
 
 test("an Update is refused for a gap on a saved quote, and the message narrows as parts are colored", async ({ page }) => {
-  await openQuotation(page);
-  const { one, two } = await findProducts(page);
+  const { one, two } = await test.step("find a one-part and a two-part product", async () => {
+    await openQuotation(page);
+    return findProducts(page);
+  });
 
   /* A saved, fully colored quote to update. */
-  await newDraft(page, one.id, 1, `E2e Update ${Date.now()}`);
-  /* No refusal has opened the Colors fold yet, so open it the way a person does. */
-  await page.locator(`${HOST} .line-colors-toggle`).first().click();
-  await pickFirstEmpty(page);
-  await saveButton(page).click();
-  await expect(page.locator("#toast")).toContainText(/^Saved as /);
-  await expect(saveButton(page)).toHaveText("Update quote");
-  const saved = (await storedQuotes(page)).length;
+  const saved = await test.step("save a fully colored quote", async () => {
+    await newDraft(page, one.id, 1, `E2e Update ${Date.now()}`);
+    /* No refusal has opened the Colors fold yet, so open it the way a person does. */
+    await page.locator(`${HOST} .line-colors-toggle`).first().click();
+    await pickFirstEmpty(page);
+    await saveButton(page).click();
+    await expect(page.locator("#toast")).toContainText(/^Saved as /);
+    await expect(saveButton(page)).toHaveText("Update quote");
+    return (await storedQuotes(page)).length;
+  });
 
-  /* Add a two-part line with nothing picked, then Update. */
-  await page.evaluate((id) => window.KM.quotation.addLine(id, 3), two.id);
-  await saveButton(page).click();
-  await expect(page.locator("#toast")).toContainText("Pick the missing colors first");
-  await expect(page.locator(`${HOST} .colorway-warn`)).toContainText(nameList(two.labels));
-  await expectNothingWritten(page, saved);
+  await test.step("a two-part gap is refused, and the message names both parts", async () => {
+    /* Add a two-part line with nothing picked, then Update. */
+    await page.evaluate((id) => window.KM.quotation.addLine(id, 3), two.id);
+    await saveButton(page).click();
+    await expect(page.locator("#toast")).toContainText("Pick the missing colors first");
+    await expect(page.locator(`${HOST} .colorway-warn`)).toContainText(nameList(two.labels));
+    await expectNothingWritten(page, saved);
+  });
 
-  /* One part colored: the message names only the other one. */
-  await pickFirstEmpty(page);
-  await saveButton(page).click();
-  await expect(page.locator("#toast")).toContainText(two.labels[1]);
-  await expect(page.locator("#toast")).not.toContainText(two.labels[0]);
-  await expect(page.locator(`${HOST} .colorway-warn`)).toContainText(two.labels[1]);
-  await expectNothingWritten(page, saved);
+  await test.step("coloring one part narrows the message to the other", async () => {
+    await pickFirstEmpty(page);
+    await saveButton(page).click();
+    await expect(page.locator("#toast")).toContainText(two.labels[1]);
+    await expect(page.locator("#toast")).not.toContainText(two.labels[0]);
+    await expect(page.locator(`${HOST} .colorway-warn`)).toContainText(two.labels[1]);
+    await expectNothingWritten(page, saved);
+  });
 
-  await pickFirstEmpty(page);
-  await saveButton(page).click();
-  await expect(page.locator("#toast")).toContainText(/^Updated /);
+  await test.step("the last color lets the Update through", async () => {
+    await pickFirstEmpty(page);
+    await saveButton(page).click();
+    await expect(page.locator("#toast")).toContainText(/^Updated /);
+  });
 });
 
 test("Duplicate of a finished order with a gap leaves an unsaved copy to fix, not a saved gap", async ({ page }) => {
-  await openQuotation(page);
-  const { one } = await findProducts(page);
-
-  /* A finished order with a gap is what a quote saved before the guard looks like.
-     The button refuses to make one, so the test hook builds it. */
-  const buyer = `E2e Finished ${Date.now()}`;
-  await newDraft(page, one.id, 1, buyer);
-  /* A new draft keeps Fulfillment folded, so it paints no status box until the
-     fold opens. Open it the way a person does: its toggle is the one button
-     named exactly "Show" (the other folds read "Special requests · None Show"). */
-  const showFulfillment = page
-    .locator(HOST)
-    .getByRole("button", { name: "Show", exact: true });
-  if (await showFulfillment.count()) await showFulfillment.click();
-  await expect(page.locator("#qOrderStatusReact")).toBeVisible();
-  await page.locator("#qOrderStatusReact").selectOption("Quote Sent");
-  await page.locator("#qPayStatusReact").selectOption("Fully Paid");
-  /* Delivered asks when production is still open (§10). Cancel would leave
-     Pending and the save below would store an unfinished order. */
-  await page.locator("#qDeliveryStatusReact").selectOption("Delivered");
-  await expect(page.locator("#confirmOverlay")).toBeVisible();
-  await expect(page.locator("#confirmOk")).toHaveText("Mark delivered");
-  await page.locator("#confirmOk").click();
-  await expect(page.locator("#confirmOverlay")).toBeHidden();
-  await expect
-    .poll(() => page.evaluate(() => window.KM.quotation.current().deliveryStatus))
-    .toBe("Delivered");
-  /* Await the save: a fire-and-forget return of the id raced the write under a
-     full suite load and left the stored delivery on Pending. */
-  const originalId = await page.evaluate(async () => {
-    await window.KM.quotation.save();
-    return window.KM.quotation.current().id;
+  const one = await test.step("find a one-part product with a palette", async () => {
+    await openQuotation(page);
+    return (await findProducts(page)).one;
   });
-  /* Ten seconds, not twenty: a stored read is 27 ms and a write 78 ms on a copy
-     with 122 quotes. The shorter allowance makes this poll's own message the one
-     the run reports; a 20 s poll started late can lose to the 60 s test clock,
-     which names nothing. */
-  await expect
-    .poll(async () => (await storedQuotes(page)).find((q) => q.id === originalId)?.deliveryStatus, {
-      timeout: 10_000,
-    })
-    .toBe("Delivered");
 
-  /* Reload the finished record the way a person reaches it. */
-  await page.evaluate(() => window.KM.setTab("orders"));
-  await page.evaluate((id) => window.KM.orders.load(id), originalId);
-  await expect(page.locator("#panel-quotation")).toBeVisible();
-  await expect(saveButton(page)).toHaveText("Duplicate quote");
-  const before = (await storedQuotes(page)).length;
+  const originalId = await test.step("build a finished order with a gap", async () => {
+    /* A finished order with a gap is what a quote saved before the guard looks like.
+       The button refuses to make one, so the test hook builds it. */
+    const buyer = `E2e Finished ${Date.now()}`;
+    await newDraft(page, one.id, 1, buyer);
+    /* A new draft keeps Fulfillment folded, so it paints no status box until the
+       fold opens. Open it the way a person does: its toggle is the one button
+       named exactly "Show" (the other folds read "Special requests · None Show"). */
+    const showFulfillment = page
+      .locator(HOST)
+      .getByRole("button", { name: "Show", exact: true });
+    if (await showFulfillment.count()) await showFulfillment.click();
+    await expect(page.locator("#qOrderStatusReact")).toBeVisible();
+    await page.locator("#qOrderStatusReact").selectOption("Quote Sent");
+    await page.locator("#qPayStatusReact").selectOption("Fully Paid");
+    /* Delivered asks when production is still open (§10). Cancel would leave
+       Pending and the save below would store an unfinished order. */
+    await page.locator("#qDeliveryStatusReact").selectOption("Delivered");
+    await expect(page.locator("#confirmOverlay")).toBeVisible();
+    await expect(page.locator("#confirmOk")).toHaveText("Mark delivered");
+    await page.locator("#confirmOk").click();
+    await expect(page.locator("#confirmOverlay")).toBeHidden();
+    await expect
+      .poll(() => page.evaluate(() => window.KM.quotation.current().deliveryStatus))
+      .toBe("Delivered");
+    /* Await the save: a fire-and-forget return of the id raced the write under a
+       full suite load and left the stored delivery on Pending. */
+    const id = await page.evaluate(async () => {
+      await window.KM.quotation.save();
+      return window.KM.quotation.current().id;
+    });
+    /* Ten seconds, not twenty: a stored read is 27 ms and a write 78 ms on a copy
+       with 122 quotes. The shorter allowance makes this poll's own message the one
+       the run reports; a 20 s poll started late can lose to the 60 s test clock,
+       which names nothing. */
+    await expect
+      .poll(async () => (await storedQuotes(page)).find((q) => q.id === id)?.deliveryStatus, {
+        timeout: 10_000,
+      })
+      .toBe("Delivered");
+    return id;
+  });
 
-  await saveButton(page).click();
-  await expect(page.locator("#toast")).toContainText("This copy is not saved yet");
-  await expect(page.locator(`${HOST} .colorway-warn`)).toContainText(
-    `Choose a color for ${one.labels[0]}`,
-  );
-  await expectNothingWritten(page, before);
+  const before = await test.step("open the finished record and press Duplicate", async () => {
+    /* Reload the finished record the way a person reaches it. */
+    await page.evaluate(() => window.KM.setTab("orders"));
+    await page.evaluate((id) => window.KM.orders.load(id), originalId);
+    await expect(page.locator("#panel-quotation")).toBeVisible();
+    await expect(saveButton(page)).toHaveText("Duplicate quote");
+    return (await storedQuotes(page)).length;
+  });
 
-  /* The copy is its own, unsaved quote, so the button now says Save, and the
-     finished order it came from is untouched. */
-  await expect(saveButton(page)).toHaveText("Save quote");
-  await pickFirstEmpty(page);
-  await saveButton(page).click();
-  await expect(page.locator("#toast")).toContainText(/^Saved as /);
-  await expect.poll(async () => (await storedQuotes(page)).length).toBe(before + 1);
+  await test.step("the copy is refused and left unsaved", async () => {
+    await saveButton(page).click();
+    await expect(page.locator("#toast")).toContainText("This copy is not saved yet");
+    await expect(page.locator(`${HOST} .colorway-warn`)).toContainText(
+      `Choose a color for ${one.labels[0]}`,
+    );
+    await expectNothingWritten(page, before);
+  });
 
-  const after = await storedQuotes(page);
-  const original = after.find((q) => q.id === originalId);
-  expect(original.deliveryStatus, "the finished order was changed").toBe("Delivered");
-  expect(original.lines[0].colors?.length ?? 0, "the finished order gained a color").toBe(0);
+  await test.step("coloring the copy lets it save", async () => {
+    /* The copy is its own, unsaved quote, so the button now says Save, and the
+       finished order it came from is untouched. */
+    await expect(saveButton(page)).toHaveText("Save quote");
+    await pickFirstEmpty(page);
+    await saveButton(page).click();
+    await expect(page.locator("#toast")).toContainText(/^Saved as /);
+    await expect.poll(async () => (await storedQuotes(page)).length).toBe(before + 1);
+  });
+
+  await test.step("the finished order is unchanged", async () => {
+    const after = await storedQuotes(page);
+    const original = after.find((q) => q.id === originalId);
+    expect(original.deliveryStatus, "the finished order was changed").toBe("Delivered");
+    expect(original.lines[0].colors?.length ?? 0, "the finished order gained a color").toBe(0);
+  });
 });
 
 /* Put every color of one spool in or out of stock through the Materials color
@@ -282,8 +315,10 @@ async function setSpoolStock(page, materialId, inStock) {
 }
 
 test("a part whose every color is out of stock says so and does not block a save", async ({ page }) => {
-  await openQuotation(page);
-  const { one } = await findProducts(page);
+  const one = await test.step("find a one-part product with a palette", async () => {
+    await openQuotation(page);
+    return (await findProducts(page)).one;
+  });
   const pick = page.locator(`${HOST} .line-color-pick`).first();
   const metrics = () =>
     pick.evaluate((el) => {
@@ -298,37 +333,43 @@ test("a part whose every color is out of stock says so and does not block a save
     });
 
   try {
-    await newDraft(page, one.id, 1, `E2e OutOfStock ${Date.now()}`);
-    await page.locator(`${HOST} .line-colors-toggle`).first().click();
-    await expect(pick).toBeVisible();
-    const before = await metrics();
+    const before = await test.step("open a draft and its Colors fold", async () => {
+      await newDraft(page, one.id, 1, `E2e OutOfStock ${Date.now()}`);
+      await page.locator(`${HOST} .line-colors-toggle`).first().click();
+      await expect(pick).toBeVisible();
+      return metrics();
+    });
 
-    await setSpoolStock(page, one.materialId, false);
-    await expect(pick).toHaveClass(/is-unavailable/);
-    await expect(pick).toContainText("None in stock");
-    await expect(pick).toHaveAttribute("title", /out of stock in Materials/);
-    const after = await metrics();
-    /* The explanation sits inside the existing chip: the chip and its row keep
-       their size, the text still fits, and it reads in a different color. */
-    expect(after.width, "the chip changed width").toBe(before.width);
-    expect(after.rowHeight, "the row changed height").toBe(before.rowHeight);
-    expect(after.clipped, "the text is cut off").toBe(false);
-    expect(after.color, "the text kept the empty-chip color").not.toBe(before.color);
+    await test.step("an empty spool changes the chip's words, not its size", async () => {
+      await setSpoolStock(page, one.materialId, false);
+      await expect(pick).toHaveClass(/is-unavailable/);
+      await expect(pick).toContainText("None in stock");
+      await expect(pick).toHaveAttribute("title", /out of stock in Materials/);
+      const after = await metrics();
+      /* The explanation sits inside the existing chip: the chip and its row keep
+         their size, the text still fits, and it reads in a different color. */
+      expect(after.width, "the chip changed width").toBe(before.width);
+      expect(after.rowHeight, "the row changed height").toBe(before.rowHeight);
+      expect(after.clipped, "the text is cut off").toBe(false);
+      expect(after.color, "the text kept the empty-chip color").not.toBe(before.color);
+    });
 
-    /* Nothing to pick, so nothing is demanded: the save goes through. */
-    const count = (await storedQuotes(page)).length;
-    await saveButton(page).click();
-    await expect(page.locator("#toast")).toContainText(/^Saved as /);
-    await expect.poll(async () => (await storedQuotes(page)).length).toBe(count + 1);
+    await test.step("nothing to pick means nothing is demanded, so the save goes through", async () => {
+      const count = (await storedQuotes(page)).length;
+      await saveButton(page).click();
+      await expect(page.locator("#toast")).toContainText(/^Saved as /);
+      await expect.poll(async () => (await storedQuotes(page)).length).toBe(count + 1);
+    });
 
-    /* Back in stock, the chip asks again and the guard returns. */
-    await setSpoolStock(page, one.materialId, true);
-    await expect(pick).not.toHaveClass(/is-unavailable/);
-    await newDraft(page, one.id, 1, `E2e BackInStock ${Date.now()}`);
-    const again = (await storedQuotes(page)).length;
-    await saveButton(page).click();
-    await expect(page.locator("#toast")).toContainText("Pick the missing colors first");
-    await expectNothingWritten(page, again);
+    await test.step("back in stock, the chip asks again and the guard returns", async () => {
+      await setSpoolStock(page, one.materialId, true);
+      await expect(pick).not.toHaveClass(/is-unavailable/);
+      await newDraft(page, one.id, 1, `E2e BackInStock ${Date.now()}`);
+      const again = (await storedQuotes(page)).length;
+      await saveButton(page).click();
+      await expect(page.locator("#toast")).toContainText("Pick the missing colors first");
+      await expectNothingWritten(page, again);
+    });
   } finally {
     /* The copy is shared with the other tests, which need a pickable color: leave
        every color of the spool in stock whatever happened above. */

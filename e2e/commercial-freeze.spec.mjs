@@ -87,16 +87,7 @@ test("a sent quote freezes its lines, keeps its fulfillment writable, and asks b
     /* The rate slot and the buyer are paper too, but their press has to reach the
        guard that asks the question, so they stay pressable. */
     await expect(page.locator("#qRateSetReact")).toBeEnabled();
-    await expect(page.locator("#qCustomerSearchReact")).toBeEnabled();
-  });
-
-  await test.step("a frozen button asks to reopen instead of doing nothing", async () => {
-    const before = await page.evaluate(() => window.KM.quotation.current().lines.length);
-    await page.locator("#quotationReactHost [data-qdel]").first().click();
-    await expect(page.locator("#confirmTitle")).toHaveText("Edit a sent quote?");
-    await page.locator("#confirmCancel").click();
-    await expect(page.locator("#confirmOverlay")).toBeHidden();
-    expect(await page.evaluate(() => window.KM.quotation.current().lines.length)).toBe(before);
+    await expect(page.locator('#quotationReactHost [aria-label="Search customers"]')).toBeEnabled();
   });
 
   await test.step("a typed value on a frozen line is refused", async () => {
@@ -126,20 +117,24 @@ test("a sent quote freezes its lines, keeps its fulfillment writable, and asks b
     });
   });
 
-  await test.step("fees and payments are locked", async () => {
+  await test.step("a frozen button asks to reopen and writes nothing", async () => {
     await page.getByRole("button", { name: /Packing, rush fee & shipping/ }).click();
     await expect(page.locator("#quotationReactHost").getByLabel("Packing")).toBeDisabled();
-    /* Add payment is a button, so it stays pressable and the guard answers. */
+    /* Add payment is a button, so it stays pressable and the guard asks instead. */
     const addPayment = page.getByRole("button", { name: "Add payment", exact: true });
     await expect(addPayment).toBeEnabled();
-    const paymentsBefore = await page.evaluate(() => (window.KM.quotation.current().payments || []).length);
-    /* The press reaches the panel's own handler without depending on the fold
-       being open; the dialog is the claim under test. */
-    await addPayment.evaluate((el) => el.click());
+    const before = await page.evaluate(() => ({
+      lines: window.KM.quotation.current().lines.length,
+      payments: (window.KM.quotation.current().payments || []).length,
+    }));
+    await addPayment.click();
     await expect(page.locator("#confirmTitle")).toHaveText("Edit a sent quote?");
     await page.locator("#confirmCancel").click();
     await expect(page.locator("#confirmOverlay")).toBeHidden();
-    expect(await page.evaluate(() => (window.KM.quotation.current().payments || []).length)).toBe(paymentsBefore);
+    expect(await page.evaluate(() => ({
+      lines: window.KM.quotation.current().lines.length,
+      payments: (window.KM.quotation.current().payments || []).length,
+    }))).toEqual(before);
   });
 
   await test.step("delivery still moves", async () => {

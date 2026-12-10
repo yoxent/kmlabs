@@ -283,13 +283,10 @@ test("the print fee is stamped where a quote enters, not on a lookup", async () 
   const { readFile } = await import("node:fs/promises");
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   assert.equal((html.match(/normalizeQuotePrintFees\(/g) || []).length, 1, "one call in the page");
-  const seam = html.indexOf("function stampPrintFees(q, presets)");
-  assert.ok(seam > -1, "the seam exists, and takes the preset list it must judge by");
-  assert.ok(
-    html.indexOf("normalizeQuotePrintFees(", seam) > seam
-      && html.indexOf("normalizeQuotePrintFees(", seam) < html.indexOf("function ensureCurrentQuote()"),
-    "and the one call sits inside stampPrintFees",
-  );
+  const seamAt = html.indexOf("function stampPrintFees(q, presets)");
+  assert.ok(seamAt > -1, "the seam exists, and takes the preset list it must judge by");
+  const seam = html.slice(seamAt, html.indexOf("\n  function ", seamAt + 10));
+  assert.match(seam, /normalizeQuotePrintFees\(q, presets \|\|/, "and the one call sits inside it");
   const ensure = html.slice(html.indexOf("function ensureCurrentQuote()"), html.indexOf("function ensureCurrentQuote()") + 400);
   const find = html.slice(html.indexOf("function findRecord(id)"), html.indexOf("function findRecord(id)") + 400);
   assert.match(ensure, /stampPrintFees\(state\.current\)/, "the open draft is stamped when it is loaded");
@@ -319,7 +316,6 @@ test("the print fee is stamped where a quote enters, not on a lookup", async () 
   const ordersAt = html.indexOf("function buildOrdersShopView()");
   assert.ok(ordersAt > 0, "the Orders snapshot builder is where it was");
   const orders = html.slice(ordersAt, ordersAt + 1400);
-  assert.ok(orders.indexOf("ordersView(state, ui") > 0, "the window reaches the read");
   assert.match(orders, /stampPrintFees\(listed\[i\]\);/, "the list stamps every row it reads");
   assert.ok(
     orders.indexOf("stampPrintFees(listed[i])") < orders.indexOf("ordersView(state, ui"),
@@ -360,14 +356,6 @@ test("an Orders row takes the fee before it reads a total", async () => {
   const after = ordersView(state, createUi(), opts);
   assert.equal(after.rows[0].totalLabel, "₱115.00", "stamped: the row carries the fee");
   assert.equal(after.summary.totalLabel, "₱115.00");
-  /* The badge word is the derived one, like the editor's: a stored Fully Paid
-     over the paper the fee raised would sit above a balance it does not cover. */
-  assert.equal(
-    after.rows[0].statuses.find((s) => s.track === "payment").label,
-    "DP paid",
-    "the row prints the word the ledger supports",
-  );
-  assert.equal(derivePayStatusFromPayments(state.quotes[0]), "DP paid", "the same word the ledger derives");
 });
 
 /* The size of the error the state seam closes, in money: a record that predates
@@ -378,4 +366,136 @@ test("an unstamped record reads ₱15 under the paper", () => {
   assert.equal(quoteGrandTotal(record), 100, "unstamped: what a direct reader of state.quotes got");
   normalizeQuotePrintFees(record, PRESETS);
   assert.equal(quoteGrandTotal(record), 115, "stamped: what the editor and a save use");
+});
+
+/* The migration stamps its own figure into stored records, and SQL cannot import
+   the constant. A later change to DEFAULT_CUSTOM_PRINT_FEE would therefore leave
+   it stamping the old amount on every closed order. This pin reads the SQL and
+   fails on any other figure. */
+test("the migration stamps the same figure as DEFAULT_CUSTOM_PRINT_FEE", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const sql = await readFile(new URL("../migrations/010_custom_print_fee.sql", import.meta.url), "utf8");
+  const stamps = [...sql.matchAll(/'customFee'\s*,\s*(-?\d+(?:\.\d+)?)/g)].map((m) => Number(m[1]));
+  assert.ok(stamps.length > 0, "the migration still writes a customFee");
+  stamps.forEach((fee) => {
+    assert.equal(fee, DEFAULT_CUSTOM_PRINT_FEE, "the migration's figure equals the constant in shop-model.mjs");
+  });
+});
+
+/* A broken migration is otherwise found by `npm run migrate`, on the database.
+   These run the real file on a throwaway PGlite, the engine `pg:dev` uses, so a
+   syntax break or a rule that drifted from `ensureCustomPrintFee` fails here. */
+const { readFile: readMigration } = await import("node:fs/promises");
+const { PGlite } = await import("@electric-sql/pglite");
+const MIGRATION_SQL = await readMigration(new URL("../migrations/010_custom_print_fee.sql", import.meta.url), "utf8");
+
+/* A small shop: a custom row with no fee, one with its own figure, a zero, a
+   blank row, a quote with no lines and one with no lines key at all. */
+function feeFixture() {
+  return {
+    texts: [{ id: "t1", text: "Happy birthday" }],
+    quotes: [
+      {
+        id: "q1",
+        number: "KM00001",
+        lines: [
+          {
+            qty: 1,
+            unitPrice: 100,
+            printTexts: [
+              { part: "Case", text: "For Ana" },
+              { part: "Lid", text: "For Mia", customFee: 22.5 },
+              { part: "Base", text: "   " },
+              { part: "Sleeve", text: "Happy birthday" },
+            ],
+          },
+          { qty: 2, unitPrice: 50, printTexts: [{ part: "Case", text: "For Lea", customFee: 0 }] },
+        ],
+      },
+      { id: "q2", number: "KM00002", lines: [] },
+      { id: "q3", number: "KM00003" },
+    ],
+  };
+}
+
+async function runMigration(payload) {
+  const db = await new PGlite();
+  await db.exec(
+    "create table app_state (id text primary key, payload jsonb not null,"
+    + " revision bigint not null default 1, updated_at timestamptz not null default now())",
+  );
+  await db.query("insert into app_state (id, payload) values ($1, $2)", ["shared", payload]);
+  await db.exec(MIGRATION_SQL);
+  const once = (await db.query("select payload, revision from app_state where id = 'shared'")).rows[0];
+  await db.exec(MIGRATION_SQL);
+  const twice = (await db.query("select payload, revision from app_state where id = 'shared'")).rows[0];
+  await db.close();
+  return { once, twice };
+}
+
+/* Every `customFee` key out, so a rebuild that drops a line or turns an empty
+   array into null cannot pass as "only the fee moved". */
+function withoutFees(value) {
+  if (Array.isArray(value)) return value.map(withoutFees);
+  if (!value || typeof value !== "object") return value;
+  const out = {};
+  for (const [key, inner] of Object.entries(value)) {
+    if (key === "customFee") continue;
+    out[key] = withoutFees(inner);
+  }
+  return out;
+}
+
+test("the migration parses and stamps what ensureCustomPrintFee would", async () => {
+  const { once } = await runMigration(feeFixture());
+  const expected = feeFixture();
+  expected.quotes.forEach((q) => {
+    (q.lines || []).forEach((l) => (l.printTexts || []).forEach((row) => ensureCustomPrintFee(row, PRESETS)));
+  });
+  const after = once.payload.quotes;
+  assert.equal(after.length, expected.quotes.length, "every quote survives");
+  expected.quotes.forEach((q, qi) => {
+    assert.equal(after[qi].number, q.number, "the quotes keep their order");
+    (q.lines || []).forEach((l, li) => {
+      (l.printTexts || []).forEach((row, ri) => {
+        const got = after[qi].lines[li].printTexts[ri];
+        assert.equal(got.text, row.text, "the words are unchanged");
+        assert.deepEqual(
+          got.customFee,
+          row.customFee,
+          `${q.number} "${row.text}": the migration agrees with ensureCustomPrintFee`,
+        );
+      });
+    });
+  });
+  const rows = after[0].lines[0].printTexts;
+  assert.equal(rows[0].customFee, DEFAULT_CUSTOM_PRINT_FEE, "custom words with no fee take the default");
+  assert.equal(rows[1].customFee, 22.5, "a typed figure is kept");
+  assert.equal(rows[2].customFee, undefined, "a blank row takes no fee");
+  assert.equal(rows[3].customFee, undefined, "a preset phrase takes no fee");
+  assert.equal(after[0].lines[1].printTexts[0].customFee, DEFAULT_CUSTOM_PRINT_FEE, "a zero takes the default");
+  assert.deepEqual(after[1].lines, [], "a quote with no lines keeps its empty array");
+  assert.equal(after[2].lines, undefined, "a quote with no lines key gets none");
+});
+
+test("the migration moves nothing but the fee, and a second run is a no-op", async () => {
+  const fixture = feeFixture();
+  const { once, twice } = await runMigration(fixture);
+  assert.deepEqual(withoutFees(once.payload), withoutFees(fixture), "only customFee changed");
+  assert.equal(twice.revision, once.revision, "the second run does not stamp again");
+  assert.deepEqual(twice.payload, once.payload, "and writes the same payload");
+});
+
+/* The one place the two rules differ: the page drops a leftover fee from a preset
+   phrase, and the migration only ever adds. Pinned so a change on either side
+   shows up here, and so the difference is named rather than assumed away. */
+test("a preset row's leftover fee stays: the migration never removes one", async () => {
+  const fixture = feeFixture();
+  fixture.quotes[0].lines[0].printTexts.push({ part: "Tag", text: "Happy birthday", customFee: 40 });
+  const { once } = await runMigration(fixture);
+  const got = once.payload.quotes[0].lines[0].printTexts[4];
+  assert.equal(got.customFee, 40, "the stored figure stays on the paper");
+  const page = { part: "Tag", text: "Happy birthday", customFee: 40 };
+  ensureCustomPrintFee(page, PRESETS);
+  assert.equal(page.customFee, undefined, "while the page's rule drops it");
 });

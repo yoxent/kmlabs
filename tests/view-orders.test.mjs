@@ -98,24 +98,24 @@ test("hide completed filters settled rows and counts hidden", () => {
   assert.equal(snap.hiddenCompletedCount, 1);
 });
 
-/* The hide reads the paid word the editor shows, so a delivered order whose
-   ledger fell short is an open row: Show completed is not needed to find it. */
-test("a delivered order with a short ledger is not hidden as completed", () => {
+/* The hide reads the stored paid word, so a delivered order whose ledger fell
+   short is still closed: Show completed is what finds it, and its payments box is
+   where the ledger is settled. */
+test("a delivered order with a short ledger is closed by its stored word", () => {
   const short = {
     ...completedQuote("q-short", "Short buyer"),
     lines: [{ qty: 2, unitPrice: 500, productId: "", production: "" }],
     payments: [{ id: "p1", amount: 500, date: "2025-12-01" }],
   };
+  const world = { quotes: [short], current: null, inputs: { filaments: [PLA] } };
   const ui = createUi();
   ui.custShowCompleted = false;
-  const snap = ordersView(
-    { quotes: [short], current: null, inputs: { filaments: [PLA] } },
-    ui,
-    baseOpts(),
-  );
-  assert.deepEqual(snap.rows.map((r) => r.id), ["q-short"]);
-  assert.equal(snap.hiddenCompletedCount, 0);
-  assert.equal(snap.rows[0].settled, false, "and it wears no settled seal");
+  const hidden = ordersView(world, ui, baseOpts());
+  assert.deepEqual(hidden.rows.map((r) => r.id), []);
+  assert.equal(hidden.hiddenCompletedCount, 1);
+  ui.custShowCompleted = true;
+  const shown = ordersView(world, ui, baseOpts());
+  assert.equal(shown.rows[0].settled, true, "and it wears the settled seal");
 });
 
 test("search miss with only completed match → hidden-match empty state", () => {
@@ -375,6 +375,61 @@ test("an orders row carries the live INV number, and loses it on a void", () => 
     "a voided bill does not mark the row as billed",
   );
   assert.equal(ordersView({ ...state, invoices: [] }, ui, baseOpts()).rows[0].invoiceNumber, "");
+});
+
+/* A delivered record whose stored paid word is not Fully Paid is not completed,
+   so it shows as an open order with no ✓ and wears the chip, or finished work
+   reads as still to do. A stored Fully Paid closes the row, short ledger or not. */
+test("a delivered row without the paid word says delivered", () => {
+  const ui = createUi();
+  ui.custShowCompleted = true;
+  const state = { quotes: [], current: null, inputs: { filaments: [PLA] } };
+  const dp = { ...completedQuote("q-dp", "Ada"), payStatus: "DP paid" };
+  const dpRow = ordersView({ ...state, quotes: [dp] }, ui, baseOpts()).rows[0];
+  assert.equal(dpRow.settled, false, "the stored word is not the paid one, so the row is open");
+  assert.equal(dpRow.deliveredOpen, true, "and it says delivered");
+  const short = {
+    ...completedQuote("q-short", "Ada"),
+    payments: [{ id: "p1", amount: 10, date: "2025-12-01" }],
+  };
+  const shortRow = ordersView({ ...state, quotes: [short] }, ui, baseOpts()).rows[0];
+  assert.equal(shortRow.settled, true, "the stored word closes the row, though the ledger is short");
+  assert.equal(shortRow.deliveredOpen, false, "a completed row wears the seal, not a chip");
+  const open = ordersView({ ...state, quotes: [openQuote("q-open", "Ada")] }, ui, baseOpts()).rows[0];
+  assert.equal(open.deliveredOpen, false, "an undelivered row is not marked");
+});
+
+test("the Orders panel paints the delivered mark", async () => {
+  const panel = await readFile(
+    new URL("../components/shop/orders-panel.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(panel, /row\.deliveredOpen/);
+  assert.match(panel, /data-order-delivered/);
+  /* One unbreakable wrapper, so Test and Delivered never split across lines. */
+  assert.match(panel, /ml-2 inline-block whitespace-nowrap align-middle/);
+  /* Amber, not the Delivery column's green: a second green word reads as a
+     second status. */
+  assert.match(panel, /bg-amber-500\/15 text-amber-800 dark:text-amber-400/);
+  assert.doesNotMatch(panel, /bg-emerald-500\/15 px-1\.5/, "the tag no longer copies the status green");
+});
+
+test("the payment badge reads the derived word", () => {
+  /* A stored Fully Paid over a short ledger shows DP paid on the row, the same
+     word the editor shows, so the badge cannot claim money the ledger lacks. */
+  const ui = createUi();
+  const q = openQuote("q1", "Ada");
+  q.payStatus = "Fully Paid";
+  q.lines = [{ qty: 1, unitPrice: 100, productId: "", production: "" }];
+  q.payments = [{ id: "p1", amount: 60, date: "2025-12-01" }];
+  const short = ordersView({ quotes: [q], current: null, inputs: { filaments: [PLA] } }, ui, baseOpts());
+  const payShort = short.rows[0].statuses.find((s) => s.track === "payment");
+  assert.equal(payShort.label, "DP paid", "a short ledger is not Fully Paid on the row");
+
+  q.payments = q.payments.concat([{ id: "p2", amount: 40, date: "2025-12-02" }]);
+  const whole = ordersView({ quotes: [q], current: null, inputs: { filaments: [PLA] } }, ui, baseOpts());
+  const payWhole = whole.rows[0].statuses.find((s) => s.track === "payment");
+  assert.equal(payWhole.label, "Fully Paid", "a covered paper says Fully Paid");
 });
 
 test("the Orders panel paints the billed number under the quote number", async () => {

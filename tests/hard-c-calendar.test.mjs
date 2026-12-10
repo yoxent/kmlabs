@@ -147,6 +147,41 @@ test("under the Calendar peel the vanilla grid is cleared so data-cal chips are 
   assert.match(html, /getElementById\("calGrid"\)/);
 });
 
+/* The drag note and the refused drop say one sentence per rule. Two endings for
+   the same refusal made the aiming hint and the kept toast disagree. */
+test("the drag note and the refused drop say the same sentence", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  /* Each sentence is read in the function that says it, so a copy in the wrong
+     branch cannot pass by being counted twice in the file. */
+  const bodyOf = (name) => {
+    const at = html.indexOf("function " + name);
+    assert.ok(at >= 0, name + " is in the blob");
+    return html.slice(at, html.indexOf("\n  function ", at + 10));
+  };
+  const note = bodyOf("calendarDeliveryRefusal");
+  const drop = bodyOf("setDeliveryDate");
+  for (const sentence of [
+    "so delivery must be later than that",
+    "A delivery date cannot be before the quote date,",
+  ]) {
+    assert.ok(note.includes(sentence), "the drag note says \"" + sentence + "\"");
+    assert.ok(drop.includes(sentence), "the refused drop says it too");
+  }
+});
+
+/* The shell empties `#calGrid` when the peel mounts and cannot reach the blob's
+   key, and the peel's grid was taken even with the flag off, so the vanilla month
+   could not be painted (and so could not be checked) at all. */
+test("the vanilla month paints into `#calGrid`, and an emptied grid is painted again", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  const at = html.indexOf("function syncCalendarGridEl");
+  assert.ok(at >= 0);
+  const body = html.slice(at, html.indexOf("\n  function ", at + 10));
+  assert.match(body, /var peels = calendarReactPeelActive\(\);/);
+  assert.match(body, /peels \? document\.querySelector\("\[data-calendar-panel\] \.cal-grid"\) : null/);
+  assert.match(html, /if \(calGridKey && calEls\.grid && !calEls\.grid\.firstChild\) calGridKey = "";/);
+});
+
 test("calendar vanilla surface wrapper and react peel CSS", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   assert.match(html, /id="calendarVanillaSurface"/);

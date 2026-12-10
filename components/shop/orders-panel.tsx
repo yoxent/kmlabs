@@ -31,6 +31,8 @@ type OrderRow = {
   id: string;
   editing: boolean;
   settled: boolean;
+  /** Delivered while the ledger is short: open, and marked as delivered. */
+  deliveredOpen: boolean;
   issueCount: number;
   numberLabel: string;
   /** The live INV number this quote was billed as; "" before one is issued. */
@@ -169,6 +171,12 @@ function statToneClass(tone: string): string {
   }
   return "border-border bg-muted text-muted-foreground";
 }
+
+/* The tags beside a buyer name share one shape. The Delivered tag is amber, not
+   the status pill's green: the row already shows a green `Delivered` in the
+   Delivery column, and a second green word reads as a status, not a note. */
+const rowTagClass =
+  "inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide";
 
 function StatusPill({ status }: { status: StatusCell }) {
   const title = status.dateLabel
@@ -564,9 +572,31 @@ export function OrdersPanel() {
                   </td>
                   <td className="px-2 py-2">
                     <span className="font-medium">{row.buyer}</span>
-                    {row.isTest ? (
-                      <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                        Test
+                    {/* One unbreakable run: separate inline spans broke between
+                        each other under a long buyer name and dropped the pair
+                        onto two lines. */}
+                    {row.isTest || row.deliveredOpen ? (
+                      <span className="ml-2 inline-block whitespace-nowrap align-middle">
+                        {row.isTest ? (
+                          <span className={cn(rowTagClass, "ml-1 first:ml-0 bg-muted text-muted-foreground")}>
+                            Test
+                          </span>
+                        ) : null}
+                        {/* Out, but the money is short, so the row is open:
+                            without this chip a delivered order looks like work
+                            still to do. */}
+                        {row.deliveredOpen ? (
+                          <span
+                            className={cn(
+                              rowTagClass,
+                              "ml-1 first:ml-0 bg-amber-500/15 text-amber-800 dark:text-amber-400",
+                            )}
+                            title="Delivered. The payments are short of the total, so the row stays open."
+                            data-order-delivered
+                          >
+                            Delivered
+                          </span>
+                        ) : null}
                       </span>
                     ) : null}
                   </td>

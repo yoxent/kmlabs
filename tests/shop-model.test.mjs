@@ -1495,6 +1495,48 @@ test("the money on a completed order can still be settled, its paper cannot", ()
 
   const shrink = { ...prior, payments: [{ id: "p1", amount: 100, date: "2026-12-01" }] };
   assert.equal(mergeQuoteRecords([prior], [shrink], [])[0].payments[0].amount, 500, "nor lower an amount");
+
+  /* Keeping every row and not lowering the total is not enough. A wrong extra
+     row passes both and still overpays a closed order, and a completed order has
+     no reopen path, so it would be permanent. The money may not pass the paper. */
+  const overpaid = {
+    ...prior, payments: [...prior.payments, { id: "p4", amount: 800, date: "2026-12-05" }],
+  };
+  const held = mergeQuoteRecords([prior], [overpaid], [])[0];
+  assert.equal(held.payments.length, 1, "a row that overshoots the paper is refused");
+  assert.equal(held.payStatus, "Fully Paid", "the stored record stands");
+
+  /* The cap is the paper itself, to the cent: half a peso over is already more
+     than the paper says, and a closed order cannot correct it. */
+  const over = {
+    ...prior, payments: [...prior.payments, { id: "p5", amount: 500.5, date: "2026-12-05" }],
+  };
+  const capped = mergeQuoteRecords([prior], [over], [])[0];
+  assert.equal(capped.payments.length, 1, "half a peso over the paper is refused");
+  assert.equal(capped.payStatus, "Fully Paid", "and the stored record stands");
+});
+
+test("a paper that totals nothing cannot judge, so its money still settles", () => {
+  /* The cap is skipped when the stored paper totals zero. A completed order whose
+     lines are gone still holds a ledger, and the shop has no figure to compare a
+     settlement against, so the row lands and only the upward rules apply. */
+  const prior = {
+    id: "z1",
+    savedAt: "2026-12-01T00:00:00.000Z",
+    orderStatus: "Quote Sent",
+    payStatus: "Fully Paid",
+    deliveryStatus: "Delivered",
+    lines: [],
+    payments: [{ id: "p1", amount: 500, date: "2026-12-01" }],
+  };
+  const settling = {
+    ...prior,
+    payments: [...prior.payments, { id: "p2", amount: 500, date: "2026-12-05" }],
+  };
+  const out = mergeQuoteRecords([prior], [settling], [])[0];
+  assert.equal(quoteGrandTotal(prior), 0, "the paper says nothing to compare against");
+  assert.equal(out.payments.length, 2, "the row still lands, because no paper total judges it");
+  assert.equal(out.payStatus, "Fully Paid", "and the word follows the ledger");
 });
 
 test("an open order is still editable", () => {

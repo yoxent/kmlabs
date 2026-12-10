@@ -92,4 +92,27 @@ test("Copy image → Set Quote Sent files the record with the lines on screen", 
 
   /* And the freeze is on, because the record says the paper is out. */
   await expect(page.locator("[data-quote-frozen]")).toBeVisible();
+
+  /* The same press bills the quote, and both marks read that bill at paint time:
+     the editor's under Quote no. and the Orders row's under its quote number.
+     Nothing is reloaded here, so this proves the repaint after the bill, not a
+     fresh pull that would show the mark whatever the repaint did. */
+  const billed = page.locator("[data-invoice-billed]");
+  await expect(billed, "the editor does not say the quote was billed").toHaveCount(1, {
+    timeout: 20_000,
+  });
+  const billNumber = await billed.getAttribute("data-invoice-billed");
+  expect(billNumber, "the editor's mark carries no bill number").toMatch(/^INV\d{5}$/);
+  await expect(billed).toHaveText(`Billed ${billNumber}`);
+  await page
+    .locator('[data-sidebar="sidebar"]')
+    .getByRole("button", { name: "Orders", exact: true })
+    .click();
+  await expect(page.locator("body")).toHaveAttribute("data-tab", "orders");
+  const orderRow = page.locator(`[data-orders-panel] tr[data-record="${record.id}"]`);
+  await expect(orderRow, "the billed quote has no row in Orders").toBeAttached({ timeout: 20_000 });
+  const orderMark = orderRow.locator("[data-order-billed]");
+  await expect(orderMark, "the Orders row does not say the quote was billed").toHaveCount(1);
+  await expect(orderMark).toHaveAttribute("data-order-billed", billNumber);
+  await expect(orderMark).toHaveText(`Billed ${billNumber}`);
 });

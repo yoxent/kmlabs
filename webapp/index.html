@@ -4463,13 +4463,14 @@
      both ask the user to type DELETE first, and the way to make a new order for
      the same buyer is Duplicate quote. */
   /* A completed order is locked: sent, paid, and delivered. The paid word is the
-     one the screen shows (`effectivePayStatus`), not the stored word: a record
-     whose payments add up to less than the paper reads DP paid in the editor, so
-     it must stay editable — a stored "Fully Paid" beside a short ledger locked
-     the payment pick and answered "cannot be changed" with no way in. */
+     stored one, in both copies of the rule: a short ledger does not reopen the
+     paper. The order is closed as its record says, and the payments box is the
+     only thing left writable, so that ledger can still be settled. */
   function isCompleted(q) {
     if (!q) return false;
-    return (q.orderStatus === "Quote Sent" || q.orderStatus === "Sent to buyer") && effectivePayStatus(q) === "Fully Paid" && q.deliveryStatus === "Delivered";
+    return (q.orderStatus === "Quote Sent" || q.orderStatus === "Sent to buyer")
+      && (q.payStatus === "Fully Paid" || q.payStatus === "Paid")
+      && q.deliveryStatus === "Delivered";
   }
   /* Quote sent, paid, delivered, and production done. The order has been through
      the whole process, so unfinished-work warnings no longer belong on it. */
@@ -7063,9 +7064,8 @@
     paintQuoteEditorFields(ensureCurrentQuote());
   }
   function buildOrdersShopView() {
-    /* The rows and their summary read `state.quotes` directly, so this reader
-       stamps too: a book that never passed the state rebuild (a seeded or
-       imported one) read ₱15 under the paper here. */
+    /* The rows read `state.quotes` themselves, so they stamp too: a book that
+       never passed the state rebuild read ₱15 under the paper here. */
     var listed = state.quotes || [];
     for (var i = 0; i < listed.length; i++) stampPrintFees(listed[i]);
     var snap = ordersView(state, ui, {
@@ -7537,10 +7537,14 @@
     shopViews.calendar = snap;
     notifyShopView("calendar");
   }
+  /* The peel's grid is taken only while the peel is on. With the flag off but the
+     panel still mounted, the vanilla paint went into the React grid and `#calGrid`
+     stayed empty, so the vanilla month could not be checked at all. */
   function syncCalendarGridEl() {
-    var reactGrid = document.querySelector("[data-calendar-panel] .cal-grid");
+    var peels = calendarReactPeelActive();
+    var reactGrid = peels ? document.querySelector("[data-calendar-panel] .cal-grid") : null;
     calEls.grid = reactGrid || document.getElementById("calGrid");
-    var reactTitle = document.querySelector("[data-calendar-panel] [data-cal-title]");
+    var reactTitle = peels ? document.querySelector("[data-calendar-panel] [data-cal-title]") : null;
     calEls.title = reactTitle || document.getElementById("calTitle");
   }
   function applyReactCalculatorField(key, raw) {
@@ -8453,7 +8457,11 @@
       },
       addPayment: function () {
         var q = ensureCurrentQuote();
-        if (completedOrderBlocksEdit(q) || sentQuoteBlocksEdit()) { buildQuotationShopView(); return; }
+        /* The money is the one write a closed order still takes, and the server
+           keeps the row; a sent paper that is not completed stays frozen. Ask the
+           silent lock: the guard toasts, so a probe would write "cannot be
+           changed" while refusing nothing. */
+        if (!completedOrderLocked(q) && sentQuoteBlocksEdit()) { buildQuotationShopView(); return; }
         ensureQuotePaymentLedger(q);
         var list = paymentRowsForEditor(q);
         list.push({ id: uid("pay"), amount: 0, date: todayISO() });
@@ -8463,7 +8471,7 @@
       },
       removePayment: function (id) {
         var q = ensureCurrentQuote();
-        if (completedOrderBlocksEdit(q) || sentQuoteBlocksEdit()) { buildQuotationShopView(); return; }
+        if (!completedOrderLocked(q) && sentQuoteBlocksEdit()) { buildQuotationShopView(); return; }
         var list = paymentRowsForEditor(q);
         var next = list.filter(function (row) { return row.id !== id; });
         if (next.length === list.length) return;
@@ -8477,7 +8485,7 @@
       },
       setPayment: function (id, field, raw) {
         var q = ensureCurrentQuote();
-        if (completedOrderBlocksEdit(q) || sentQuoteBlocksEdit()) { buildQuotationShopView(); return; }
+        if (!completedOrderLocked(q) && sentQuoteBlocksEdit()) { buildQuotationShopView(); return; }
         ensureQuotePaymentLedger(q);
         var list = paymentRowsForEditor(q);
         var row = null;
@@ -17914,6 +17922,9 @@
       (q.production || []).forEach(function (e) { keyParts.push(e.date || "", String(nonNeg(e.minutes))); });
     });
     var key = keyParts.join("\u0001");
+    /* The shell empties `#calGrid` when the peel mounts and cannot reach this key,
+       so an empty grid means the key lies: drop it and paint the month again. */
+    if (calGridKey && calEls.grid && !calEls.grid.firstChild) calGridKey = "";
     if (key !== calGridKey) {
       calGridKey = key;
       var firstDow = new Date(calView.year, calView.month, 1).getDay();
@@ -17999,14 +18010,17 @@
   /* Why a delivery chip may not be dropped on a day, or "" when it may. A
      delivery cannot precede the quotation, and cannot land on or before work
      already booked, because production has to finish first. */
+  /* The note is the sentence the refused drop says, word for word. Two endings for
+     one rule made the shop read a different sentence while aiming than the one it
+     kept after the drop. */
   function calendarDeliveryRefusal(q, iso) {
     var refusal = deliveryDateRefusal(iso, q.date, (q.production || []).map(function (e) { return e && e.date; }));
     if (refusal === "before-quote") {
-      return "Delivery cannot be before the quote date, " + formatQuoteDate(q.date);
+      return "A delivery date cannot be before the quote date, " + formatQuoteDate(q.date);
     }
     if (refusal === "before-production") {
       return "Production is booked on " + formatQuoteDate(latestOfDates((q.production || []).map(function (e) { return e && e.date; })))
-        + ", so delivery has to be later";
+        + ", so delivery must be later than that";
     }
     return refusal ? "That is not a date" : "";
   }

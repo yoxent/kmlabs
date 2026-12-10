@@ -1,11 +1,8 @@
 import { sql, transaction } from "./db";
 import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteCostSnapshots, mergeQuotePayments, mergeQuoteRecords, mergeRateSets, mergeSharedAssembly, mergeShowInOrderForm, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeStatusDates,     mergeCategories, mergeCustomerNames, mergeCustomerAliases, mergeInventory,     mergeInvoices, mergeTextPresets, mergeVoidedInvoices, duplicateLiveBill,     mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";import { mergeAdWeeks } from "./domain-ads.mjs";
-import { isCompleted, type QuoteRecord } from "./record";
+import type { QuoteRecord } from "./record";
 
 export const ROW_ID = "shared";
-
-export { isCompleted };
-export type { QuoteRecord };
 
 /* The record shape the client sends. Kept loose on purpose: the server validates
    the fields it must protect and stores the rest as the client sent it. */

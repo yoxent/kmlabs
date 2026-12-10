@@ -17,7 +17,12 @@
      node scripts/audit-payment-rows.mjs --env-file              (live, read only) */
 
 import { readFile } from "node:fs/promises";
-import { quoteGrandTotal, quoteDownPaymentDue, quotePaymentsTotal } from "../lib/shop-model.mjs";
+import {
+  normalizeQuotePrintFees,
+  quoteGrandTotal,
+  quoteDownPaymentDue,
+  quotePaymentsTotal,
+} from "../lib/shop-model.mjs";
 
 function arg(name, fallback = "") {
   const i = process.argv.indexOf(name);
@@ -84,6 +89,9 @@ if (!payload) {
 }
 
 const quotes = Array.isArray(payload.quotes) ? payload.quotes : [];
+/* The fee is part of the paper: stamp in memory, or a record written before it
+   reads ₱15 low per custom row. The source is never written. */
+for (const q of quotes) if (q) normalizeQuotePrintFees(q, payload.texts);
 console.log(`source   : ${label}`);
 console.log(`revision : ${revision}`);
 console.log(`quotes   : ${quotes.length}`);
