@@ -23,10 +23,15 @@ specials, and payments with the paper half (`tests/commercial-freeze.test.mjs`,
 `e2e/commercial-freeze.spec.mjs`). Recording DP after send needs reopen →
 Pending first. Revisit only if that friction is wrong for the shop.
 
-### Paper → own invoice menu
+### Paper → own invoice menu — hybrid built 2026-12-10
 
-Not built. The paper stays beside the Quotation editor. Moving it into its own
-invoice menu needs a **new go-ahead** — do not start from this list alone.
+Built: the **Invoices** section lists issued bills (`state.invoices`, frozen at
+issue, `INV` series) and hands out a read-only copy with Print. Spec:
+`docs/superpowers/specs/2026-12-10-invoices-section.md`.
+
+Still deferred: **moving** the paper out of Quotation. The paper stays beside
+the editor. That move needs a **new go-ahead** — do not start from this list
+alone.
 
 ### Optional: `impeccable detect` / shot
 
@@ -83,11 +88,9 @@ edit products in the same week or a loss is reported.
 
 "What protects edits today" now names `mergeCategories`,
 `mergeCustomerNames` / `mergeCustomerAliases`, and `mergeAdWeeks`. The quote
-cost/status helpers and the inventory pairing notes were already there.
-
-Still open, small: refresh the cost-estimate token sizes (blob / `shop-model`
-grew since 2026-11-19). Do it when next touching that file — not a product
-change.
+cost/status helpers and the inventory pairing notes were already there. Nothing
+else is owed here: the token-size estimates this item used to ask for were
+removed from that file in the 2026-12-09 prune, so there is nothing to refresh.
 
 ### Accepted gaps (reopen only if shop loss) — stay documented in living doc
 

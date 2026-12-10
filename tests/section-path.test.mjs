@@ -26,7 +26,7 @@ import {
 test("SHOP_SECTIONS lists every shop tab id", () => {
   assert.deepEqual(
     [...SHOP_SECTIONS].sort(),
-    ["calculator", "calendar", "customers", "inventory", "materials", "orders", "production", "products", "quotation"].sort(),
+    ["calculator", "calendar", "customers", "inventory", "invoices", "materials", "orders", "production", "products", "quotation"].sort(),
   );
   assert.equal(DEFAULT_SECTION, "products");
 });
@@ -36,6 +36,13 @@ test("isShopSection and pathForSection", () => {
   assert.equal(isShopSection("nope"), false);
   assert.equal(pathForSection("quotation"), "/quotation");
   assert.equal(pathForSection("nope"), null);
+});
+
+test("invoices is a flat section with no child view", () => {
+  assert.equal(isShopSection("invoices"), true);
+  assert.equal(pathForSection("invoices"), "/invoices");
+  assert.equal(sectionFromPathname("/invoices"), "invoices");
+  assert.equal(sectionFromPathname("/invoices/extra"), null);
 });
 
 test("sectionFromPathname reads the first segment only", () => {

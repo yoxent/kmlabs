@@ -334,3 +334,34 @@ test("a filtered no-match counts only that customer's finished orders", () => {
   assert.equal(hidden.empty.kind, "hidden-match");
   assert.equal(hidden.empty.hiddenMatch, 2);
 });
+
+/* The Orders list says a quote was billed without opening Invoices, and a void
+   takes the mark back. Both the row and the Quotation editor read
+   `invoiceNumberForQuote`, so the two surfaces cannot disagree. */
+test("an orders row carries the live INV number, and loses it on a void", () => {
+  const ui = createUi();
+  const state = {
+    quotes: [openQuote("q-billed", "Ada")],
+    current: null,
+    inputs: { filaments: [PLA] },
+    invoices: [{ id: "inv-1", number: "INV00007", quoteId: "q-billed" }],
+    voidedInvoices: [],
+  };
+  assert.equal(ordersView(state, ui, baseOpts()).rows[0].invoiceNumber, "INV00007");
+  assert.equal(
+    ordersView({ ...state, voidedInvoices: [{ id: "inv-1", at: "2026-12-10" }] }, ui, baseOpts())
+      .rows[0].invoiceNumber,
+    "",
+    "a voided bill does not mark the row as billed",
+  );
+  assert.equal(ordersView({ ...state, invoices: [] }, ui, baseOpts()).rows[0].invoiceNumber, "");
+});
+
+test("the Orders panel paints the billed number under the quote number", async () => {
+  const panel = await readFile(
+    new URL("../components/shop/orders-panel.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(panel, /data-order-billed=\{row\.invoiceNumber\}/);
+  assert.match(panel, /Billed \{row\.invoiceNumber\}/);
+});

@@ -3717,6 +3717,11 @@
       </div>
     </section>
 
+    <!-- ============ INVOICES ============ -->
+    <!-- An empty panel: the React peel is the only surface. A new section has no
+         pre-peel table to mirror, and `applyTab` still needs the element to toggle. -->
+    <section class="tabpanel" id="panel-invoices" role="tabpanel" aria-labelledby="tab-invoices" tabindex="0" hidden></section>
+
     <!-- ============ PRODUCTION ============ -->
     <section class="tabpanel" id="panel-production" role="tabpanel" aria-labelledby="tab-production" tabindex="0" hidden>
       <div id="productionVanillaSurface">
@@ -4046,6 +4051,7 @@
     { id: "quotation",  label: "Quotation",  panel: "panel-quotation" },
     { id: "orders",     label: "Orders",     panel: "panel-orders" },
     { id: "customers",  label: "Customers",  panel: "panel-customers" },
+    { id: "invoices",   label: "Invoices",   panel: "panel-invoices" },
     { id: "production", label: "Production", panel: "panel-production" },
     { id: "calendar",   label: "Calendar",   panel: "panel-calendar" }
   ];
@@ -4758,13 +4764,21 @@
        dropped on the first save after the shop entered a week. A record that
        predates Ads becomes an empty ledger. */
     var adWeeks = normalizeAdWeeks(raw.adWeeks);
+    /* Issued bills, named here for the same reason: this rebuilt state is what
+       every later write sends back. A record that predates Invoices becomes an
+       empty list. */
+    var invoices = normalizeInvoices(raw.invoices);
+    /* Voided bills, named here for the same reason: this rebuilt state is what
+       every later write sends back. */
+    var voidedInvoices = normalizeVoidedInvoices(raw.voidedInvoices);
 
     return {
       state: {
         version: shopVersion, tab: tab, inputs: inputs, products: products,
         quotes: quotes, current: current, rateSets: rateSets, texts: texts,
         categories: categories, customerNames: customerNames,
-        customerAliases: customerAliases, inventory: inventory, adWeeks: adWeeks
+        customerAliases: customerAliases, inventory: inventory, adWeeks: adWeeks,
+        invoices: invoices, voidedInvoices: voidedInvoices
       },
       replaced: replaced
     };
@@ -6064,6 +6078,8 @@
     if (active === "inventory") buildInventoryShopView();
     /* The directory reads the same book; wire its surface once and repaint. */
     if (active === "customers") { wireCustomers(); renderCustomers(); }
+    /* Bills are written from another section, so the list is rebuilt on entry. */
+    if (active === "invoices") buildInvoicesShopView();
     notifyShopSection();
   }
 
@@ -6341,8 +6357,8 @@
     else adopt();
   }
 
-  var shopViews = { orders: null, customers: null, materials: null, inventory: null, production: null, products: null, calculator: null, calendar: null, quotation: null };
-  var shopViewListeners = { orders: [], customers: [], materials: [], inventory: [], production: [], products: [], calculator: [], calendar: [], quotation: [] };
+  var shopViews = { orders: null, customers: null, invoices: null, materials: null, inventory: null, production: null, products: null, calculator: null, calendar: null, quotation: null };
+  var shopViewListeners = { orders: [], customers: [], invoices: [], materials: [], inventory: [], production: [], products: [], calculator: [], calendar: [], quotation: [] };
   /* Quotation folds are device-local (React peel). Vanilla keeps its own on the
      card elements. Client / special / fee auto-open once per loaded quote, the
      way syncClientPanel / syncSpecialPanel / syncFeePanel do. */
@@ -7063,6 +7079,91 @@
     notifyShopView("customers");
     return snap;
   }
+  /* Issued bills. The paper stays beside the Quotation editor, so this section
+     has no writer of its own: it lists the bills and hands out a read-only copy
+     of one. Every number is frozen at issue (`invoiceFromQuote`), which is what
+     makes the list a record rather than a second view of the quote book. */
+  function invoiceDayLabel(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+    if (!m) return String(iso || "");
+    var d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    return d.getDate() + " " + months[d.getMonth()] + " " + d.getFullYear();
+  }
+  function invoiceRow(inv, voidedAt) {
+    var totalCents = Math.round((Number(inv.total) || 0) * 100);
+    var paidCents = Math.round((Number(inv.paid) || 0) * 100);
+    var balanceCents = totalCents - paidCents;
+    var voided = !!voidedAt;
+    return {
+      id: inv.id,
+      number: inv.number || "",
+      quoteNumber: inv.quoteNumber || "",
+      buyer: inv.buyer || "No buyer",
+      contact: inv.contact || "",
+      address: inv.address || "",
+      deliveryMode: inv.deliveryMode || "",
+      /* Already a label: a stored day that failed the shape reads as written, so
+         the panel never needs the raw value beside it. */
+      issuedLabel: invoiceDayLabel(inv.issuedAt),
+      lines: (inv.lines || []).map(function (l) {
+        return { title: l.title, qty: l.qty, amountLabel: money(Number(l.amount) || 0) };
+      }),
+      specials: (inv.specials || []).map(function (s) {
+        return { note: s.note, amountLabel: money(Number(s.amount) || 0) };
+      }),
+      fees: (inv.fees || []).map(function (f) {
+        return { label: f.label, amountLabel: money(Number(f.amount) || 0) };
+      }),
+      goodsLabel: money(Number(inv.goods) || 0),
+      totalLabel: money(totalCents / 100),
+      paidLabel: money(paidCents / 100),
+      /* A void bill owes nothing: the page and the printout show no balance for
+         one, so nothing suggests it is still to be paid. */
+      balanceLabel: !voided && balanceCents > 0 ? money(balanceCents / 100) : "—",
+      hasPaid: paidCents > 0,
+      voided: voided,
+      voidedAtLabel: voided ? invoiceDayLabel(voidedAt) : "",
+    };
+  }
+  function buildInvoicesShopView() {
+    var term = String(ui.invoiceSearch || "").trim().toLowerCase();
+    /* Only a live bill blocks its quote from being billed again: a void bill is
+       history, and its quote goes back into the picker. */
+    var invoiced = {};
+    (state.invoices || []).forEach(function (inv) {
+      if (!inv.quoteId || voidedInvoiceAt(state.voidedInvoices, inv.id)) return;
+      invoiced[inv.quoteId] = true;
+    });
+    var rows = (state.invoices || []).slice().sort(function (a, b) {
+      if (a.issuedAt !== b.issuedAt) return a.issuedAt < b.issuedAt ? 1 : -1;
+      return String(a.number) < String(b.number) ? 1 : -1;
+    }).map(function (inv) {
+      return invoiceRow(inv, voidedInvoiceAt(state.voidedInvoices, inv.id));
+    });
+    var visible = term ? rows.filter(function (row) {
+      return [row.number, row.buyer, row.quoteNumber, row.contact]
+        .join("\n").toLowerCase().indexOf(term) >= 0;
+    }) : rows;
+    /* A test quote is never money, and a bill is issued once, so neither is a
+       candidate. The label carries what the shop needs to pick the right one. */
+    var candidates = (state.quotes || []).filter(function (q) {
+      return q && q.isTest !== true && !invoiced[q.id];
+    }).map(function (q) {
+      return {
+        id: q.id,
+        label: quoteDisplayNumberFor(q, state.quotes) + " · "
+          + (String(q.buyer || "").trim() || "No buyer") + " · "
+          + money(quoteGrandTotal(q))
+      };
+    }).sort(function (a, b) { return a.label < b.label ? 1 : -1; });
+    shopViews.invoices = {
+      search: String(ui.invoiceSearch || ""),
+      rows: visible,
+      candidates: candidates
+    };
+    notifyShopView("invoices");
+  }
   function customersReactPeelActive() {
     return document.documentElement.dataset.customersReact === "1";
   }
@@ -7476,6 +7577,49 @@
       };
     },
     requestCustomerView: requestCustomerView,
+    /* Issued bills: the one write freezes a saved quote into a bill, so the
+       section never edits a stored quote and never rewrites a bill. */
+    invoices: {
+      setSearch: function (text) {
+        ui.invoiceSearch = String(text || "");
+        buildInvoicesShopView();
+      },
+      issue: function (quoteId) {
+        var q = findRecord(String(quoteId || ""));
+        if (!q) return { ok: false, message: "That quote is no longer in the book." };
+        if (q.isTest === true) return { ok: false, message: "A test quote is not a bill." };
+        if (invoiceNumberForQuote(state.invoices, q.id, state.voidedInvoices)) {
+          return { ok: false, message: "That quote is already invoiced." };
+        }
+        var record = invoiceFromQuote(q, {
+          id: uid(),
+          number: nextInvoiceNumber(state.invoices),
+          quoteNumber: quoteDisplayNumberFor(q, state.quotes),
+          issuedAt: todayISO(),
+          titles: (q.lines || []).map(function (l) { return lineProductLabel(l, findProduct); })
+        });
+        state.invoices = mergeInvoices(state.invoices, [record]);
+        commit();
+        buildInvoicesShopView();
+        return { ok: true, number: record.number };
+      },
+      /* Void one bill. The record is not touched: this list is the only place a
+         cancellation is written, and it only grows. The quote becomes billable
+         again, and the replacement takes the next number. */
+      void: function (invoiceId) {
+        var id = String(invoiceId || "");
+        var held = (state.invoices || []).some(function (inv) { return inv.id === id; });
+        if (!held) return { ok: false, message: "That bill is not on record any more." };
+        /* Already void, on this page or another: the list is the answer, so the
+           press reports the same success and writes nothing. */
+        if (!voidedInvoiceAt(state.voidedInvoices, id)) {
+          state.voidedInvoices = mergeVoidedInvoices(state.voidedInvoices, [{ id: id, at: todayISO() }]);
+          commit();
+          buildInvoicesShopView();
+        }
+        return { ok: true };
+      }
+    },
     getView: function (sectionId) {
       if (Object.prototype.hasOwnProperty.call(shopViews, sectionId)) return shopViews[sectionId];
       return null;

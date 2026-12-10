@@ -33,6 +33,8 @@ type OrderRow = {
   settled: boolean;
   issueCount: number;
   numberLabel: string;
+  /** The live INV number this quote was billed as; "" before one is issued. */
+  invoiceNumber?: string;
   buyer: string;
   isTest: boolean;
   social: SocialRow[];
@@ -549,7 +551,16 @@ export function OrdersPanel() {
                       row.editing && "font-semibold text-primary",
                     )}
                   >
-                    {row.numberLabel}
+                    <div>{row.numberLabel}</div>
+                    {row.invoiceNumber ? (
+                      <div
+                        className="font-sans text-[10px] font-normal text-muted-foreground"
+                        title="This quote has been billed. The bill does not change when the quote does."
+                        data-order-billed={row.invoiceNumber}
+                      >
+                        Billed {row.invoiceNumber}
+                      </div>
+                    ) : null}
                   </td>
                   <td className="px-2 py-2">
                     <span className="font-medium">{row.buyer}</span>

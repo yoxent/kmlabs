@@ -1,5 +1,5 @@
 import { sql, transaction } from "./db";
-import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteCostSnapshots, mergeQuotePayments, mergeQuoteRecords, mergeRateSets, mergeSharedAssembly, mergeShowInOrderForm, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeStatusDates,     mergeCategories, mergeCustomerNames, mergeCustomerAliases, mergeInventory, mergeTextPresets,     mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";import { mergeAdWeeks } from "./domain-ads.mjs";
+import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteCostSnapshots, mergeQuotePayments, mergeQuoteRecords, mergeRateSets, mergeSharedAssembly, mergeShowInOrderForm, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeStatusDates,     mergeCategories, mergeCustomerNames, mergeCustomerAliases, mergeInventory, mergeInvoices, mergeTextPresets, mergeVoidedInvoices,     mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";import { mergeAdWeeks } from "./domain-ads.mjs";
 import { isCompleted, type QuoteRecord } from "./record";
 
 export const ROW_ID = "shared";
@@ -61,6 +61,15 @@ export type AppState = {
      sends); only the threshold is last-write-wins. A page built before Inventory
      sends no key, and the merge keeps what is stored. */
   inventory?: unknown;
+  /* The bills the shop has issued ({ id, number, quoteId, issuedAt, lines,
+     totals }). A bill is written once and frozen: `mergeInvoices` is a union by
+     id, and an id both sides hold keeps the stored copy, so a stale page can add
+     a bill but never rewrite the numbers a buyer already holds. */
+  invoices?: unknown[];
+  /* The bills marked void ({ id, at }). A union by id that only grows: the entry
+     is what says a bill was cancelled, so a page that never heard of it cannot
+     remove it, and a bill record is never rewritten to carry it. */
+  voidedInvoices?: unknown[];
   [key: string]: unknown;
 };
 
@@ -309,6 +318,19 @@ export async function writeState(
     merged.inventory = mergeInventory(
       current?.state.inventory,
       (clean as Record<string, unknown>).inventory,
+    );
+    /* An issued bill is a record of what a buyer was given, so it is never
+       rewritten: this is a union by id and the stored copy wins any collision. A
+       page built before Invoices sends no key, and the stored bills survive it. */
+    merged.invoices = mergeInvoices(
+      current?.state.invoices,
+      (clean as Record<string, unknown>).invoices,
+    );
+    /* A void is permanent, so this list is a union by id and the stored entry wins:
+       a page can mark a bill void, never un-mark one. */
+    merged.voidedInvoices = mergeVoidedInvoices(
+      current?.state.voidedInvoices,
+      (clean as Record<string, unknown>).voidedInvoices,
     );
     /* `current` is each device's own draft, so it is not part of the shared
        dataset and must never be stored where another device could adopt it. */

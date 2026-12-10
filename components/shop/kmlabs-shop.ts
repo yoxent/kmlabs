@@ -23,6 +23,10 @@ export type CustomerWriteResult =
   | { ok: false; message: string };
 /** A stock write either lands or says why it did not; the panel shows the message. */
 export type InventoryWriteResult = { ok: true } | { ok: false; message: string };
+/** Issuing an invoice either lands with its number or says why it did not. */
+export type InvoiceWriteResult = { ok: true; number: string } | { ok: false; message: string };
+/** A void either lands (it was already set, or is now) or says why it did not. */
+export type InvoiceVoidResult = { ok: true } | { ok: false; message: string };
 
 /** Bridge the React shell uses to talk to the vanilla shop blob. */
 export type KmlabsShopBridge = {
@@ -45,6 +49,8 @@ export type KmlabsShopBridge = {
   subscribeUnlocked: (listener: (unlocked: boolean) => void) => () => void;
   getView: (sectionId: string) => unknown | null;
   subscribeView: (sectionId: string, listener: (snap: unknown) => void) => () => void;
+  /** The shop's one confirm dialog, so a panel asks a question the same way. */
+  openConfirm?: (opts: Record<string, unknown>) => void;
   customers: {
     setSearch: (text: string) => void;
     /** The directory column the shop pressed: `name`, `balance` or `activity`.
@@ -78,6 +84,13 @@ export type KmlabsShopBridge = {
     merge: (from: string, to: string) => CustomerWriteResult;
     /** Rename one customer: the id and its quotes stay, only the name changes. */
     rename: (id: string, name: string) => CustomerWriteResult;
+  };
+  invoices: {
+    /** The one write: freeze a saved quote into a bill with the next INV number. */
+    issue: (quoteId: string) => InvoiceWriteResult;
+    /** Cancel a bill. The record stays; the quote can be billed again. */
+    void: (invoiceId: string) => InvoiceVoidResult;
+    setSearch: (text: string) => void;
   };
   orders: {
     clearCustomerFilter: () => void;

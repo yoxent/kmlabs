@@ -28,4 +28,7 @@ export const QUOTATION_SPECS = [
   "e2e/color-rename.spec.mjs",
   "e2e/customers-sort.spec.mjs",
   "e2e/fulfillment-fold.spec.mjs",
+  /* Not quotation chrome, but it writes the same full state row: a bill and a void
+     are lost by the same merge faults this job exists to catch. */
+  "e2e/invoices.spec.mjs",
 ];

@@ -73,6 +73,13 @@ page that is *behind*:
 - saved rate sets only grow (`mergeRateSets`), and preset texts survive a save
   that omits the key (`mergeTextPresets`). Neither is a union of *removals*: a
   list the write does send wins outright, which is what lets a removal stick.
+- voided bills (`mergeVoidedInvoices`, `state.voidedInvoices = [{ id, at }]`) are
+  a union by id where the stored entry wins, so a stale page can mark a bill void
+  and never un-mark one. The bill record is not touched: `mergeInvoices` keeps
+  the stored copy of a bill whole, dropping an incoming bill whose id it already
+  holds, so a "void" field on the bill could never land. There is no delete and no un-void: the
+  entry is the only record of the cancellation, and a quote it frees is billed
+  again with a new number instead of restoring the old one.
 
 **Preset texts: a removal can come back.** Measured against the model: device A
 removes `Adulting Hurts` and saves; the store now holds only the other preset. A
@@ -234,7 +241,6 @@ re-edits. Acceptable when collisions are rare; annoying if they are common.
 
 ## Decisions / before building / cost estimate
 
-Moved to `docs/deferred-2026-12-09-open-work.md` (product `rev` decisions,
-prove-it-in-the-shop gate, and a doc-sync note that the old token-size estimates
-here were stale). The proportionate `rev` sketch above stays so this file still
-explains the option without becoming the task list.
+Moved to `docs/deferred-2026-12-09-open-work.md` (product `rev` decisions and
+the prove-it-in-the-shop gate). The proportionate `rev` sketch above stays so
+this file still explains the option without becoming the task list.

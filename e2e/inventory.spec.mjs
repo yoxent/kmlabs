@@ -32,8 +32,10 @@
    `buildPublicOrder` in Node, written through the state API with `baseRevision`,
    so the stored set has exactly the fields a real order gives it.
 
-   Run it on a throwaway copy, never on :3999 or the live shop:
-     npm run e2e -- e2e/inventory.spec.mjs
+   Run it on a throwaway copy, never on :3999 or the live shop. The argument is a
+   file name from `e2e/`, not a path — the runner matches `inventory` or
+   `inventory.spec.mjs`, and a path is refused as "no spec named":
+     npm run e2e -- 4010 inventory
    Red looks like: a weight that did not move after the tick (the stock hook is not
    wired), a weight that moved by a different amount (grams or rounding changed), a
    status that flipped while typing (the threshold applies on input), a ledger

@@ -1,5 +1,6 @@
 import type { RemixiconComponentType } from "@remixicon/react";
 import {
+  RiBillLine,
   RiBox3Line,
   RiCalculatorLine,
   RiCalendarLine,
@@ -50,6 +51,9 @@ export const SHOP_NAV: ShopNavItem[] = [
   { id: "quotation", title: "Quotation", icon: RiFileList3Line },
   { id: "orders", title: "Orders", icon: RiShoppingBagLine },
   { id: "customers", title: "Customers", icon: RiGroupLine },
+  /* Issued bills. The section is its own list (no nested view): the paper stays
+     beside the Quotation editor, so there is no second place to write one. */
+  { id: "invoices", title: "Invoices", icon: RiBillLine },
   { id: "production", title: "Production", icon: RiPrinterLine },
   { id: "calendar", title: "Calendar", icon: RiCalendarLine },
 ];

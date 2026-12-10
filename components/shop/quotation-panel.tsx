@@ -169,6 +169,8 @@ export type QuotationSnapshot = {
   /** Unsaved draft mark for the toolbar — label text stays Save/Update. */
   draftDirty?: boolean;
   numberLabel: string;
+  /** The INV number this saved quote was billed as; "" before one is issued. */
+  invoiceNumber: string;
   date: string;
   deliveryDate: string;
   isTest: boolean;
@@ -870,6 +872,15 @@ export function QuotationPanel() {
                   <output className="ro-field block rounded-md border border-input px-2 py-1.5 text-sm" aria-live="polite">
                     {snap.numberLabel}
                   </output>
+                  {snap.invoiceNumber ? (
+                    <div
+                      className="mt-1 text-xs text-muted-foreground"
+                      title="This quote has been billed. The bill does not change when the quote does."
+                      data-invoice-billed={snap.invoiceNumber}
+                    >
+                      Billed {snap.invoiceNumber}
+                    </div>
+                  ) : null}
                 </div>
                 <div>
                   <label className={fieldLabelClass} htmlFor="qDateReact">

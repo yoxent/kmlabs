@@ -10,6 +10,7 @@ import { OrdersPanel } from "@/components/shop/orders-panel";
 import { MaterialsPanel } from "@/components/shop/materials-panel";
 import { InventoryPanel } from "@/components/shop/inventory-panel";
 import { InventoryHistoryPanel } from "@/components/shop/inventory-history-panel";
+import { InvoicesPanel } from "@/components/shop/invoices-panel";
 import { ProductionPanel } from "@/components/shop/production-panel";
 import { ProductsPanel } from "@/components/shop/products-panel";
 import { CalculatorPanel } from "@/components/shop/calculator-panel";
@@ -138,6 +139,7 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
     section === "calculator" &&
     (calculatorKind === "cricut" || calculatorKind === "laser") &&
     canAccessCalculatorKind(role, calculatorKind);
+  const invoicesReact = unlocked && section === "invoices";
   const calendarReact = unlocked && section === "calendar";
   const quotationReact = unlocked && section === "quotation";
 
@@ -245,6 +247,17 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
   }, [calendarReact]);
 
   React.useEffect(() => {
+    if (invoicesReact) {
+      document.documentElement.dataset.invoicesReact = "1";
+    } else {
+      delete document.documentElement.dataset.invoicesReact;
+    }
+    return () => {
+      delete document.documentElement.dataset.invoicesReact;
+    };
+  }, [invoicesReact]);
+
+  React.useEffect(() => {
     if (quotationReact) {
       document.documentElement.dataset.quotationReact = "1";
     } else {
@@ -268,6 +281,7 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
             {materialsReact ? <MaterialsPanel /> : null}
             {inventoryReact && inventoryView === "overview" ? <InventoryPanel /> : null}
             {inventoryReact && inventoryView === "history" ? <InventoryHistoryPanel /> : null}
+            {invoicesReact ? <InvoicesPanel /> : null}
             {productionReact ? <ProductionPanel /> : null}
             {productsReact ? <ProductsPanel /> : null}
             {calculatorReact ? <CalculatorPanel /> : null}

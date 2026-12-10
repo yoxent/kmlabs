@@ -77,6 +77,9 @@ const COUNT_WORDS = new Map([
   ["seven", 7], ["eight", 8], ["nine", 9], ["ten", 10], ["eleven", 11], ["twelve", 12], ["thirteen", 13],
   ["fourteen", 14], ["fifteen", 15], ["sixteen", 16], ["seventeen", 17],
   ["eighteen", 18], ["nineteen", 19], ["twenty", 20],
+  ["twenty-one", 21], ["twenty-two", 22], ["twenty-three", 23], ["twenty-four", 24],
+  ["twenty-five", 25], ["twenty-six", 26], ["twenty-seven", 27], ["twenty-eight", 28],
+  ["twenty-nine", 29],
 ]);
 
 /* Reads "five" or "5" out of one line. A count written some other way fails
@@ -110,12 +113,14 @@ test("the docs count and name the browser specs that e2e:quotation runs", async 
   const specNames = new Set(QUOTATION_SPECS);
   const specCount = specNames.size;
 
+  /* `[\w-]` because a count above twenty is one of the hyphenated words, and a
+     plain `\w+` would stop at the hyphen and stop matching the line. */
   const claims = [
-    statedSpecs("the e2e:quotation npm line", "README.md", readme, /# the (\w+) shop browser specs/),
-    statedSpecs("the e2e-quotation job description", "README.md", readme, /runs (\w+) browser specs/),
-    statedSpecs("the e2e job comment", ".github/workflows/verify.yml", verify, /# The (\w+) shop browser specs/),
-    statedSpecs("the shop-specs line", "AGENTS.md", agents, /The (\w+) shop browser specs are outside/),
-    statedSpecs("the e2e:quotation sentence", "AGENTS.md", agents, /`npm run e2e:quotation` runs all (\w+) \(/),
+    statedSpecs("the e2e:quotation npm line", "README.md", readme, /# the ([\w-]+) shop browser specs/),
+    statedSpecs("the e2e-quotation job description", "README.md", readme, /runs ([\w-]+) browser specs/),
+    statedSpecs("the e2e job comment", ".github/workflows/verify.yml", verify, /# The ([\w-]+) shop browser specs/),
+    statedSpecs("the shop-specs line", "AGENTS.md", agents, /The ([\w-]+) shop browser specs are outside/),
+    statedSpecs("the e2e:quotation sentence", "AGENTS.md", agents, /`npm run e2e:quotation` runs all ([\w-]+) \(/),
   ];
   const wrong = claims.filter((claim) => claim.count !== specCount);
 
@@ -134,7 +139,7 @@ test("the docs count and name the browser specs that e2e:quotation runs", async 
      goes stale while the count stays right. The slice runs between the two anchors
      the count claims read, so a spec named earlier in that bullet — customer-pick,
      in the seam sentence — never reaches this comparison. */
-  const listed = agents.match(/The \w+ shop browser specs are outside[\s\S]*?runs all \w+ \(/);
+  const listed = agents.match(/The [\w-]+ shop browser specs are outside[\s\S]*?runs all [\w-]+ \(/);
   assert.ok(listed, "AGENTS.md still lists its shop browser specs in a form this check reads");
   const listedNames = new Set(listed[0].match(SPEC_FILE) || []);
 
