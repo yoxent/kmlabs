@@ -253,7 +253,7 @@ test("Duplicate of a finished order with a gap leaves an unsaved copy to fix, no
     return id;
   });
 
-  const before = await test.step("open the finished record and press Duplicate", async () => {
+  const before = await test.step("open the finished record, whose save reads Duplicate quote", async () => {
     /* Reload the finished record the way a person reaches it. */
     await page.evaluate(() => window.KM.setTab("orders"));
     await page.evaluate((id) => window.KM.orders.load(id), originalId);
