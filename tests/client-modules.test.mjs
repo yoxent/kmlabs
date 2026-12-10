@@ -517,3 +517,65 @@ test("generated public modules are gitignored", async () => {
   assert.match(gi, /\/public\/quote-model\.mjs/);
   assert.match(gi, /\/public\/kmlabs\.js/);
 });
+
+/* The blob is one plain script, and prebuild prefixes it with an `import { … }`
+   for every export of every PREBUILD_MODULES file. A helper a module keeps
+   private is therefore not in scope, and calling it throws only when that line
+   runs: `invoiceText is not defined` reached the shop that way, and only a live
+   click found it. This reads the same two sources the build reads. */
+test("the blob calls only helpers the prebuilt modules export", async () => {
+  const prebuild = await readFile(join(root, "scripts/prebuild.mjs"), "utf8");
+  const list = prebuild.match(/export const PREBUILD_MODULES = \[([\s\S]*?)\];/);
+  assert.ok(list, "prebuild lists its modules in a form this check reads");
+  const modules = [...list[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(modules.length > 5, "the module list is not empty");
+
+  const html = await readFile(join(root, "webapp/index.html"), "utf8");
+  const start = html.indexOf("<script>");
+  const end = html.lastIndexOf("</script>");
+  assert.ok(start > 0 && end > start, "webapp/index.html keeps one shop <script> block");
+  const blob = html.slice(start + "<script>".length, end);
+
+  /* A name the blob declares itself is the blob's business, not the module's. */
+  const blobOwn = new Set(
+    [...blob.matchAll(/(?:function|const|let|var|class)\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1]),
+  );
+  const exported = new Set();
+  const privateIn = new Map();
+  for (const file of modules) {
+    const source = await readFile(join(root, file), "utf8");
+    for (const name of exportNames(source)) exported.add(name);
+    for (const m of source.matchAll(
+      /^(?:export )?(?:async )?(?:function\*?|const|let|var|class) ([A-Za-z0-9_$]+)/gm,
+    )) {
+      if (!privateIn.has(m[1])) privateIn.set(m[1], file);
+    }
+  }
+
+  const offenders = [];
+  for (const [name, file] of privateIn) {
+    if (exported.has(name) || blobOwn.has(name)) continue;
+    /* A call, not a property or a longer name: scan for `name(` and look at the
+       character before it. Done by hand because a name may contain `$`, and
+       because a pattern built inside a template literal loses `\s` to `s`. */
+    const needle = name + "(";
+    let at = blob.indexOf(needle);
+    while (at >= 0) {
+      const before = at === 0 ? "" : blob[at - 1];
+      if (!/[A-Za-z0-9_$.]/.test(before)) {
+        offenders.push(`${name} (private in ${file})`);
+        break;
+      }
+      at = blob.indexOf(needle, at + 1);
+    }
+  }
+
+  assert.deepEqual(
+    offenders,
+    [],
+    "the blob calls a helper its module does not export, so that line throws at runtime:\n"
+      + offenders.map((o) => `  ${o}`).join("\n")
+      + "\nExport the helper from the module, or give the blob its own local.",
+  );
+  assert.ok(privateIn.size > 0, "the modules do keep helpers private, so the check has a subject");
+});

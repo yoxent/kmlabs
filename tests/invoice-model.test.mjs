@@ -197,6 +197,8 @@ test("a voided bill is a shape, not a rewritten record", () => {
   /* A reason is a short word from the shop, not a paragraph. */
   const long = normalizeVoidedInvoices([{ id: "inv-3", reason: "x".repeat(200) }]);
   assert.equal(long[0].reason.length, 80);
+  /* Both readers share that cap, so a raw entry cannot reach a screen long. */
+  assert.equal(voidedInvoiceOf([{ id: "inv-3", reason: "x".repeat(200) }], "inv-3").reason.length, 80);
 });
 
 test("the void list only grows, and the stored entry wins", () => {

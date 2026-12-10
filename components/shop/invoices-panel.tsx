@@ -370,8 +370,10 @@ export function InvoicesPanel() {
   const voidBill = (row: InvoiceRow, trigger: HTMLElement) => {
     const shop = getKmlabsShop();
     if (!shop?.invoices?.void) return;
+    /* The model trims the reason and caps its length, so the press passes what
+       the field holds, empty or not. */
     const done = (reason?: string) => {
-      const result = shop.invoices.void(row.id, typeof reason === "string" ? reason : "");
+      const result = shop.invoices.void(row.id, reason);
       if (!result.ok) {
         setNotice({ kind: "bad", text: result.message });
         return;
@@ -512,7 +514,6 @@ export function InvoicesPanel() {
                       {row.voided && row.voidReason ? (
                         <div
                           className="mt-0.5 text-[11px] font-normal text-muted-foreground"
-                          title={row.voidReason}
                           data-void-reason={row.voidReason}
                         >
                           {row.voidReason}
