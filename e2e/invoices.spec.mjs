@@ -17,14 +17,14 @@
      5. The quote's line price doubles on the server; after a reload the bill still
         reads the old total. A bill is frozen at issue, which is the whole reason the
         section exists.
-     6. The quote's own editor wears `Billed INV…`, so the shop sees a billed quote
-        without opening Invoices.
+     6. The quote's own editor and its Orders row both wear `Billed INV…`, so the
+        shop sees a billed quote without opening Invoices.
      7. The same quote cannot be billed twice: the picker no longer offers it, and the
         bridge refuses it with a message.
      8. After a reload the row is still there, with the same number and total.
-     9. Void sits behind the row menu and asks in the shop's dialog first; after the
-        confirm the row reads `Void`, the bill says `VOID`, and the server holds the
-        void.
+     9. Void sits behind the row menu and asks in the shop's dialog first, with an
+        optional reason typed in it; after the confirm the row reads `Void` with that
+        reason, the open bill says `VOID` with it too, and the server holds both.
     10. The voided bill no longer blocks its quote: the picker offers it again, and
         the replacement takes the next number.
     11. Both rows survive a reload, and no void press is left on the voided row.
@@ -41,7 +41,8 @@
    read-only document), a picker that still offers the billed quote (the candidate
    filter), a bridge that issues it again (the one-bill guard), a row that is gone
    after the reload (the write path or a whitelist that does not name `invoices`), no
-   `Billed INV…` line in the quote's editor (the snapshot field or the panel), a bill
+   `Billed INV…` line in the quote's editor or its Orders row (the snapshot field or
+   the panel), that mark still on the order after a void, a bill
    voided before the confirm (the press is not behind the dialog), or a voided quote
    still missing from the picker (the candidates filter still counts a void bill). */
 
@@ -142,6 +143,7 @@ const amountIn = (label) => (String(label).match(/₱[\d,]+\.\d{2}/) || [""])[0]
 
 test("a quote becomes one frozen bill, and only once", async ({ page }) => {
   const buyer = uniqueName("Invoice");
+  const reason = "Buyer cancelled";
   const seeded = await seedQuote(page, buyer);
 
   await reloadShop(page);
@@ -251,6 +253,17 @@ test("a quote becomes one frozen bill, and only once", async ({ page }) => {
   });
   await expect(billed).toHaveAttribute("data-invoice-billed", numberCell);
   await expect(billed).toHaveText(`Billed ${numberCell}`);
+  /* The Orders list wears the same mark under its quote number (`ordersView`
+     reads the same helper), so a shop working the order sees it there too. */
+  await sidebar.getByRole("button", { name: "Orders", exact: true }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-tab", "orders");
+  const orderRow = page.locator(`[data-orders-panel] tr[data-record="${seeded.id}"]`);
+  await expect(orderRow, "the billed quote has no row in Orders").toBeAttached({ timeout: 20_000 });
+  const orderMark = orderRow.locator("[data-order-billed]");
+  await expect(orderMark, "the Orders row does not say the quote was billed").toHaveCount(1);
+  await expect(orderMark).toHaveAttribute("data-order-billed", numberCell);
+  await expect(orderMark).toHaveText(`Billed ${numberCell}`);
+
   /* Back to Invoices: every step after this one reads that section. */
   await sidebar.getByRole("button", { name: "Invoices", exact: true }).click();
   await expect(page.locator("body")).toHaveAttribute("data-tab", "invoices");
@@ -285,11 +298,17 @@ test("a quote becomes one frozen bill, and only once", async ({ page }) => {
   await expect(confirm.locator("#confirmTitle")).toHaveText("Void this bill?");
   await expect(confirm.locator("#confirmBody")).toContainText(numberCell);
   await expect(rowAgain.locator("[data-void-badge]"), "the bill was voided before the confirm").toHaveCount(0);
+  /* The reason is optional and typed into the same dialog. */
+  await expect(confirm.locator("#confirmTypeLabel")).toHaveText("Reason (optional)");
+  await confirm.locator("#confirmType").fill(reason);
   await confirm.getByRole("button", { name: "Void bill" }).click();
   await expect(rowAgain.locator("[data-void-badge]")).toHaveAttribute("data-void-badge", numberCell);
+  await expect(rowAgain.locator("[data-void-reason]")).toHaveText(reason);
   await expect(panel.locator("[data-issue-note]")).toHaveText(`Invoice ${numberCell} voided.`);
   await rowAgain.getByRole("button", { name: "Open" }).click();
-  await expect(panel.locator("[data-invoice-doc] [data-invoice-void]")).toBeVisible();
+  const voidMark = panel.locator("[data-invoice-doc] [data-invoice-void]");
+  await expect(voidMark).toBeVisible();
+  await expect(voidMark, "the opened bill does not say why it was voided").toContainText(reason);
 
   /* The server names the voided bill by id; the row names it by number. */
   let voidId = "";
@@ -300,7 +319,9 @@ test("a quote becomes one frozen bill, and only once", async ({ page }) => {
         const bill = (stored.state.invoices || []).find((i) => i.number === numberCell);
         voidId = bill ? bill.id : "";
         return voidId
-          ? (stored.state.voidedInvoices || []).some((v) => v.id === voidId)
+          ? (stored.state.voidedInvoices || []).some(
+              (v) => v.id === voidId && v.reason === reason,
+            )
           : false;
       },
       { timeout: 15_000, message: "the void never reached the server" },
@@ -325,8 +346,26 @@ test("a quote becomes one frozen bill, and only once", async ({ page }) => {
     "the replacement reused or rewound the number",
   ).toBeGreaterThan(Number(numberCell.replace(/\D/g, "")));
 
-  /* 10. Both rows survive a reload: the void is history, not a delete. */
+  /* 10. The Orders mark goes with the void: the quote is billable again, so the
+     order must not still read as billed. */
+  await sidebar.getByRole("button", { name: "Orders", exact: true }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-tab", "orders");
+  const orderRowAfter = page.locator(`[data-orders-panel] tr[data-record="${seeded.id}"]`);
+  await expect(orderRowAfter).toBeAttached({ timeout: 20_000 });
+  await expect(
+    orderRowAfter.locator("[data-order-billed]"),
+    "a voided bill still marks its order as billed",
+  ).toHaveCount(0);
+  /* 11. Reload where we stand: the order still has no mark, and both bills are
+     still on record. The void is history, not a delete. */
   await reloadShop(page);
+  await expect(page.locator("body")).toHaveAttribute("data-tab", "orders");
+  const orderRowReloaded = page.locator(`[data-orders-panel] tr[data-record="${seeded.id}"]`);
+  await expect(orderRowReloaded).toBeAttached({ timeout: 20_000 });
+  await expect(
+    orderRowReloaded.locator("[data-order-billed]"),
+    "the reload put the billed mark back on a voided quote",
+  ).toHaveCount(0);
   await goInvoices(page);
   const rowsAgain = page.locator("[data-invoices-panel] tbody tr").filter({ hasText: buyer });
   await expect(rowsAgain, "a reload lost a bill").toHaveCount(2, { timeout: 20_000 });

@@ -81,6 +81,28 @@ test("the config takes its seed from that one resolver", async () => {
   );
 });
 
+/* A section that is not warmed pays its Next compile inside the first test that
+   opens it. That is how the e2e job once reached its 20-minute cap with no report,
+   and why `globalTimeout` exists. Invoices was added to the sidebar and the CI job
+   without being warmed; this keeps the next section from repeating it. */
+test("every shop section is warmed before the first test", async () => {
+  const { SHOP_SECTIONS } = await import("../lib/section-path.mjs");
+  const setup = await readFile("e2e/global-setup.mjs", "utf8");
+  const list = setup.match(/const SECTIONS = \[([\s\S]*?)\];/);
+  assert.ok(list, "global-setup still lists its sections in a form this check reads");
+  const warmed = new Set([...list[1].matchAll(/"([\w-]+)"/g)].map((m) => m[1]));
+  const missing = [...SHOP_SECTIONS].filter((id) => !warmed.has(id));
+
+  assert.deepEqual(
+    missing,
+    [],
+    "these sections are not warmed, so the first test to open one pays its compile:\n"
+      + missing.map((id) => `  /${id}`).join("\n")
+      + "\nAdd each to SECTIONS in e2e/global-setup.mjs.",
+  );
+  assert.ok(warmed.size > 0, "the warm-up list is not empty");
+});
+
 test("the committed fixture has something to quote from", async () => {
   const seed = JSON.parse(await readFile(SEED_FIXTURE, "utf8"));
   assert.ok(seed.payload.products.length > 0, "every spec quotes products[0]");

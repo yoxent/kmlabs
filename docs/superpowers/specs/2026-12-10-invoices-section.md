@@ -63,8 +63,10 @@ vanilla editor and its Orders table do not paint it: both surfaces are peels.
 
 ## Void
 
-A void is a list of its own: `state.voidedInvoices = [{ id, at }]`, with the bill
-id and the day. The bill record is never touched. `mergeVoidedInvoices` is a
+A void is a list of its own: `state.voidedInvoices = [{ id, at, reason }]`, with the
+bill id, the day, and an optional short reason the shop types in the same dialog
+(80 characters; empty is allowed). The reason separates a cancelled order from a
+pricing mistake without touching the bill. The bill record is never touched. `mergeVoidedInvoices` is a
 union by id and the stored entry wins, so a stale page can mark a bill void but
 never un-mark one. There is no delete and no un-void.
 
@@ -72,8 +74,8 @@ What a void changes:
 
 - The row stays, muted, with the number struck through and a `Void` badge; the
   balance cell says the void day instead of a balance nobody will pay.
-- The open bill and its print carry a `VOID` mark, so a printout cannot pass as a
-  live bill.
+- The row shows the reason under the number, and the open bill and its print carry
+  `VOID · day · reason`, so a printout cannot pass as a live bill and says why.
 - The picker offers that quote again, and the replacement bill takes the **next**
   number. A void frees the quote, never a number.
 - The Quotation editor drops its `Billed INV…` line, because

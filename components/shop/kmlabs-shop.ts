@@ -89,7 +89,7 @@ export type KmlabsShopBridge = {
     /** The one write: freeze a saved quote into a bill with the next INV number. */
     issue: (quoteId: string) => InvoiceWriteResult;
     /** Cancel a bill. The record stays; the quote can be billed again. */
-    void: (invoiceId: string) => InvoiceVoidResult;
+    void: (invoiceId: string, reason?: string) => InvoiceVoidResult;
     setSearch: (text: string) => void;
   };
   orders: {

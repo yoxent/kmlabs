@@ -9,7 +9,7 @@ import {
   normalizeVoidedInvoices,
   mergeInvoices,
   mergeVoidedInvoices,
-  voidedInvoiceAt,
+  voidedInvoiceOf,
   invoiceFromQuote,
 } from "../lib/shop-model.mjs";
 import { quotationView } from "../lib/view-quotation.mjs";
@@ -182,28 +182,34 @@ test("a voided bill is a shape, not a rewritten record", () => {
   const list = normalizeVoidedInvoices([
     null,
     { id: "", at: "2026-12-10" },
-    { id: "inv-1", at: "2026-12-10" },
-    { id: "inv-1", at: "2026-12-11" },
+    { id: "inv-1", at: "2026-12-10", reason: "  buyer cancelled  " },
+    { id: "inv-1", at: "2026-12-11", reason: "pricing mistake" },
     { id: "inv-2", at: "not a day" },
   ]);
   assert.deepEqual(list, [
-    { id: "inv-1", at: "2026-12-10" },
-    { id: "inv-2", at: "" },
+    { id: "inv-1", at: "2026-12-10", reason: "buyer cancelled" },
+    { id: "inv-2", at: "", reason: "" },
   ]);
-  assert.equal(voidedInvoiceAt(list, "inv-1"), "2026-12-10");
-  assert.equal(voidedInvoiceAt(list, "inv-9"), "");
-  assert.equal(voidedInvoiceAt(undefined, "inv-1"), "");
+  assert.equal(voidedInvoiceOf(list, "inv-1").at, "2026-12-10");
+  assert.equal(voidedInvoiceOf(list, "inv-1").reason, "buyer cancelled");
+  assert.equal(voidedInvoiceOf(list, "inv-9"), null);
+  assert.equal(voidedInvoiceOf(undefined, "inv-1"), null);
+  /* A reason is a short word from the shop, not a paragraph. */
+  const long = normalizeVoidedInvoices([{ id: "inv-3", reason: "x".repeat(200) }]);
+  assert.equal(long[0].reason.length, 80);
 });
 
 test("the void list only grows, and the stored entry wins", () => {
-  const stored = normalizeVoidedInvoices([{ id: "inv-1", at: "2026-12-10" }]);
+  const stored = normalizeVoidedInvoices([
+    { id: "inv-1", at: "2026-12-10", reason: "pricing mistake" },
+  ]);
   const merged = mergeVoidedInvoices(stored, [
-    { id: "inv-1", at: "2026-12-20" },
-    { id: "inv-2", at: "2026-12-11" },
+    { id: "inv-1", at: "2026-12-20", reason: "buyer cancelled" },
+    { id: "inv-2", at: "2026-12-11", reason: "buyer cancelled" },
   ]);
   assert.deepEqual(merged, [
-    { id: "inv-1", at: "2026-12-10" },
-    { id: "inv-2", at: "2026-12-11" },
+    { id: "inv-1", at: "2026-12-10", reason: "pricing mistake" },
+    { id: "inv-2", at: "2026-12-11", reason: "buyer cancelled" },
   ]);
   /* A page that sends no key keeps what is stored; nothing can un-void. */
   assert.deepEqual(mergeVoidedInvoices(stored, undefined), stored);
@@ -291,6 +297,10 @@ test("the panel puts Void behind the row menu and marks the bill", async () => {
   assert.match(panel, /data-void-badge=\{row\.voided \? row\.number : undefined\}/);
   assert.match(panel, /className=\{row\.voided \? "line-through" : undefined\}/);
   /* The printed page, not just the screen, says VOID and the day it happened. */
-  assert.match(panel, /<p class="void">VOID\$\{row\.voidedAtLabel \? " · " \+ escapeHtml\(row\.voidedAtLabel\) : ""\}<\/p>/);
+  assert.match(panel, /<p class="void">VOID\$\{row\.voidedAtLabel/);
+  assert.match(panel, /row\.voidReason \? " · " \+ escapeHtml\(row\.voidReason\) : ""/);
   assert.match(panel, /\$\{voidLine\}/);
+  /* The reason is asked for in the same dialog and shown on the row. */
+  assert.match(panel, /inputLabel: "Reason \(optional\)"/);
+  assert.match(panel, /data-void-reason=\{row\.voidReason\}/);
 });

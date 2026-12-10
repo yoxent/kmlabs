@@ -73,9 +73,10 @@ page that is *behind*:
 - saved rate sets only grow (`mergeRateSets`), and preset texts survive a save
   that omits the key (`mergeTextPresets`). Neither is a union of *removals*: a
   list the write does send wins outright, which is what lets a removal stick.
-- voided bills (`mergeVoidedInvoices`, `state.voidedInvoices = [{ id, at }]`) are
-  a union by id where the stored entry wins, so a stale page can mark a bill void
-  and never un-mark one. The bill record is not touched: `mergeInvoices` keeps
+- voided bills (`mergeVoidedInvoices`, `state.voidedInvoices = [{ id, at, reason }]`)
+  are a union by id where the stored entry wins, so a stale page can mark a bill
+  void and never un-mark one, and a second device's reason for the same bill does
+  not replace the first. The bill record is not touched: `mergeInvoices` keeps
   the stored copy of a bill whole, dropping an incoming bill whose id it already
   holds, so a "void" field on the bill could never land. There is no delete and no un-void: the
   entry is the only record of the cancellation, and a quote it frees is billed

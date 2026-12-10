@@ -7090,11 +7090,11 @@
     var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     return d.getDate() + " " + months[d.getMonth()] + " " + d.getFullYear();
   }
-  function invoiceRow(inv, voidedAt) {
+  function invoiceRow(inv, voidEntry) {
     var totalCents = Math.round((Number(inv.total) || 0) * 100);
     var paidCents = Math.round((Number(inv.paid) || 0) * 100);
     var balanceCents = totalCents - paidCents;
-    var voided = !!voidedAt;
+    var voided = !!voidEntry;
     return {
       id: inv.id,
       number: inv.number || "",
@@ -7123,7 +7123,8 @@
       balanceLabel: !voided && balanceCents > 0 ? money(balanceCents / 100) : "—",
       hasPaid: paidCents > 0,
       voided: voided,
-      voidedAtLabel: voided ? invoiceDayLabel(voidedAt) : "",
+      voidedAtLabel: voided ? invoiceDayLabel(voidEntry.at) : "",
+      voidReason: voided ? voidEntry.reason : "",
     };
   }
   function buildInvoicesShopView() {
@@ -7132,14 +7133,14 @@
        history, and its quote goes back into the picker. */
     var invoiced = {};
     (state.invoices || []).forEach(function (inv) {
-      if (!inv.quoteId || voidedInvoiceAt(state.voidedInvoices, inv.id)) return;
+      if (!inv.quoteId || voidedInvoiceOf(state.voidedInvoices, inv.id)) return;
       invoiced[inv.quoteId] = true;
     });
     var rows = (state.invoices || []).slice().sort(function (a, b) {
       if (a.issuedAt !== b.issuedAt) return a.issuedAt < b.issuedAt ? 1 : -1;
       return String(a.number) < String(b.number) ? 1 : -1;
     }).map(function (inv) {
-      return invoiceRow(inv, voidedInvoiceAt(state.voidedInvoices, inv.id));
+      return invoiceRow(inv, voidedInvoiceOf(state.voidedInvoices, inv.id));
     });
     var visible = term ? rows.filter(function (row) {
       return [row.number, row.buyer, row.quoteNumber, row.contact]
@@ -7606,14 +7607,18 @@
       /* Void one bill. The record is not touched: this list is the only place a
          cancellation is written, and it only grows. The quote becomes billable
          again, and the replacement takes the next number. */
-      void: function (invoiceId) {
+      void: function (invoiceId, reason) {
         var id = String(invoiceId || "");
         var held = (state.invoices || []).some(function (inv) { return inv.id === id; });
         if (!held) return { ok: false, message: "That bill is not on record any more." };
         /* Already void, on this page or another: the list is the answer, so the
            press reports the same success and writes nothing. */
-        if (!voidedInvoiceAt(state.voidedInvoices, id)) {
-          state.voidedInvoices = mergeVoidedInvoices(state.voidedInvoices, [{ id: id, at: todayISO() }]);
+        if (!voidedInvoiceOf(state.voidedInvoices, id)) {
+          /* The merge's reader trims the reason and caps its length, so the
+             page passes what was typed. */
+          state.voidedInvoices = mergeVoidedInvoices(state.voidedInvoices, [{
+            id: id, at: todayISO(), reason: reason
+          }]);
           commit();
           buildInvoicesShopView();
         }

@@ -33,6 +33,8 @@ type InvoiceRow = {
   /** Cancelled. The record stays; the quote can be billed again. */
   voided: boolean;
   voidedAtLabel: string;
+  /** The shop's optional word on why it was voided; "" when none was typed. */
+  voidReason: string;
 };
 
 type InvoicesSnapshot = {
@@ -113,7 +115,9 @@ function invoiceHtml(row: InvoiceRow) {
      was voided, under the invoice number. A printout must not pass as a live bill,
      and the day is the one fact the shop needs beside the number. */
   const voidLine = row.voided
-    ? `<p class="void">VOID${row.voidedAtLabel ? " · " + escapeHtml(row.voidedAtLabel) : ""}</p>`
+    ? `<p class="void">VOID${row.voidedAtLabel ? " · " + escapeHtml(row.voidedAtLabel) : ""}${
+        row.voidReason ? " · " + escapeHtml(row.voidReason) : ""
+      }</p>`
     : "";
   return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(
     row.number,
@@ -220,6 +224,7 @@ function InvoiceDocument({ row }: { row: InvoiceRow }) {
             >
               VOID
               {row.voidedAtLabel ? ` · ${row.voidedAtLabel}` : ""}
+              {row.voidReason ? ` · ${row.voidReason}` : ""}
             </div>
           ) : null}
           <div className="text-xs text-muted-foreground">
@@ -365,8 +370,8 @@ export function InvoicesPanel() {
   const voidBill = (row: InvoiceRow, trigger: HTMLElement) => {
     const shop = getKmlabsShop();
     if (!shop?.invoices?.void) return;
-    const done = () => {
-      const result = shop.invoices.void(row.id);
+    const done = (reason?: string) => {
+      const result = shop.invoices.void(row.id, typeof reason === "string" ? reason : "");
       if (!result.ok) {
         setNotice({ kind: "bad", text: result.message });
         return;
@@ -379,6 +384,8 @@ export function InvoicesPanel() {
       done();
       return;
     }
+    /* The reason rides in the dialog's own text field: one question, one press.
+       It is free text, so an empty one is a void with no reason, not a refusal. */
     shop.openConfirm({
       title: "Void this bill?",
       body:
@@ -387,6 +394,9 @@ export function InvoicesPanel() {
         + " It stays on record and cannot be un-voided. Issue a new bill for the quote to replace it.",
       confirmLabel: "Void bill",
       trigger,
+      inputValue: "",
+      inputLabel: "Reason (optional)",
+      inputPlaceholder: "Buyer cancelled, pricing mistake…",
       onConfirm: done,
     });
   };
@@ -498,6 +508,15 @@ export function InvoicesPanel() {
                         <span className="ml-2 rounded border border-border px-1 text-[10px] uppercase tracking-wide">
                           Void
                         </span>
+                      ) : null}
+                      {row.voided && row.voidReason ? (
+                        <div
+                          className="mt-0.5 text-[11px] font-normal text-muted-foreground"
+                          title={row.voidReason}
+                          data-void-reason={row.voidReason}
+                        >
+                          {row.voidReason}
+                        </div>
                       ) : null}
                     </td>
                     <td className="px-3 py-2">{row.issuedLabel || "—"}</td>

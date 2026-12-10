@@ -21,6 +21,8 @@ const SECTIONS = [
   "calculator",
   "quotation",
   "orders",
+  "customers",
+  "invoices",
   "production",
   "calendar",
 ];
