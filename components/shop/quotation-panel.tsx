@@ -215,6 +215,8 @@ export type QuotationSnapshot = {
   paymentBalanceLabel: string;
   /** False while the last row is blank or the rows already cover the total. */
   canAddPayment: boolean;
+  /** What still needs work on this draft, worded by `quoteIssues`; empty when none. */
+  issues: string[];
   /** Worded confirmation for one typed amount, or null when nothing is asked. */
   paymentCheck: (amount: string, hadValue?: boolean) => {
     title: string;
@@ -859,6 +861,23 @@ export function QuotationPanel() {
   const editor = (
     <div className={cn("mb-4 flex min-w-0 flex-col gap-3", shopThTd)} data-quotation-panel>
       <div className="qeditor stack flex flex-col gap-3">
+        {/* The same sentences the Orders badge lists on hover, said on the screen
+            where they can be fixed. One line each, so a long list stays readable. */}
+        {snap.issues.length ? (
+          <section
+            className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-400"
+            data-quote-issues
+            aria-label="What still needs work on this quote"
+          >
+            <ul className="m-0 flex list-none flex-col gap-1 p-0">
+              {snap.issues.map((issue) => (
+                <li key={issue} className="m-0">
+                  {issue}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
         <section className={cn("card rounded-lg border border-border", snap.folds.quote ? "p-3" : "px-3 py-2")}>
           <div className={cn("flex items-center justify-between gap-2", snap.folds.quote && "mb-2")}>
             <h2 className={cardHeadClass}>Quote</h2>
@@ -1173,7 +1192,10 @@ export function QuotationPanel() {
                         variant="destructive"
                         size="sm"
                         className="h-8 w-8 shrink-0 px-0"
-                        disabled={!moneyOpen}
+                        /* The box opens on a completed record so a short ledger can
+                           be settled, but the server refuses any drop in the paid
+                           total, so a Remove there could never land. */
+                        disabled={!moneyOpen || snap.completedLocked}
                         aria-label="Remove payment"
                         onClick={() => q?.removePayment(p.id)}
                       >

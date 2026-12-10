@@ -34,6 +34,8 @@ type OrderRow = {
   /** Delivered while the ledger is short: open, and marked as delivered. */
   deliveredOpen: boolean;
   issueCount: number;
+  /** The sentences the same `quoteIssues` call gave the Quotation strip. */
+  issueTexts: string[];
   numberLabel: string;
   /** The live INV number this quote was billed as; "" before one is issued. */
   invoiceNumber?: string;
@@ -93,7 +95,9 @@ const SORT_COLUMNS: {
   aria: string;
 }[] = [
   { key: "number", label: "Quote no.", aria: "Sort by quote number" },
-  { key: "buyer", label: "Buyer", aria: "Sort by buyer" },
+  /* Wide enough for a short name and one tag on one line; a long name then
+     pushes the tag run to the next line instead of squeezing the name. */
+  { key: "buyer", label: "Buyer", className: "min-w-[11.5rem]", aria: "Sort by buyer" },
   { key: "date", label: "Quote date", className: "hidden lg:table-cell", aria: "Sort by quote date" },
   {
     key: "deliveryDate",
@@ -175,6 +179,9 @@ function statToneClass(tone: string): string {
 /* The tags beside a buyer name share one shape. The Delivered tag is amber, not
    the status pill's green: the row already shows a green `Delivered` in the
    Delivery column, and a second green word reads as a status, not a note. */
+/* One sentence per line: the badge's title and its tooltip read one string. */
+const ISSUE_SEPARATOR = String.fromCharCode(10);
+
 const rowTagClass =
   "inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide";
 
@@ -197,6 +204,42 @@ function StatusPill({ status }: { status: StatusCell }) {
   );
 }
 
+/* Hover or focus lists the sentences the Quotation strip shows, so the count
+   never hides what it counts. React state, not a CSS variant: the list must
+   open on keyboard focus as well, and it closes when the pointer or the focus
+   leaves. */
+function IssueBadge({ count, texts }: { count: number; texts: string[] }) {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <span
+      className="relative inline-flex min-w-6 items-center justify-center rounded-full bg-amber-500/15 px-1.5 text-xs font-semibold text-amber-800"
+      tabIndex={0}
+      title={texts.join(ISSUE_SEPARATOR)}
+      aria-label={`${count} open issue${count === 1 ? "" : "s"}: ${texts.join(" ")}`}
+      data-order-issues={texts.join(ISSUE_SEPARATOR)}
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+      onFocus={() => setOpen(true)}
+      onBlur={() => setOpen(false)}
+    >
+      {count}
+      {open ? (
+        <span
+          role="tooltip"
+          className="absolute left-0 top-full z-30 mt-1 w-max max-w-[22rem] rounded-md border border-border bg-popover px-2 py-1.5 text-left text-xs font-normal whitespace-normal text-popover-foreground shadow-md"
+        >
+          <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+            {texts.map((issue) => (
+              <li key={issue} className="m-0">
+                {issue}
+              </li>
+            ))}
+          </ul>
+        </span>
+      ) : null}
+    </span>
+  );
+}
 function socialPlatformIcon(platform: string): RemixiconComponentType {
   if (platform === "Instagram") return RiInstagramLine;
   if (platform === "Threads") return RiThreadsLine;
@@ -475,7 +518,10 @@ export function OrdersPanel() {
 
       {showTable ? (
         <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full min-w-[44rem] border-collapse text-sm [&_th]:px-2.5 [&_td]:px-2.5 [&_th.col-social]:pl-8 [&_th.col-social]:pr-3 [&_td.col-social]:pl-8 [&_td.col-social]:pr-3">
+          {/* The cells carry 6px, not 10px: the Buyer column needs the width for
+              a short name and its tag on one line, and with it the table still
+              fits the panel without a horizontal scrollbar. */}
+          <table className="w-full min-w-[44rem] border-collapse text-sm [&_th]:px-1.5 [&_td]:px-1.5 [&_th.col-social]:pl-8 [&_th.col-social]:pr-3 [&_td.col-social]:pl-8 [&_td.col-social]:pr-3">
             <thead>
               <tr className="border-b border-border bg-muted/40 text-left text-xs font-semibold text-muted-foreground">
                 <th className="w-10 px-2 py-2" aria-label="Order progress" />
@@ -539,18 +585,7 @@ export function OrdersPanel() {
                         ✓
                       </span>
                     ) : row.issueCount > 0 ? (
-                      <span
-                        className="inline-flex min-w-6 items-center justify-center rounded-full bg-amber-500/15 px-1.5 text-xs font-semibold text-amber-800"
-                        title={`${row.issueCount} open issue${row.issueCount === 1 ? "" : "s"}`}
-                      >
-                        {/* No optical nudge. The vanilla mark shifts its digit by
-                            1.16px (webapp/index.html:1631) because line-height:1 inside
-                            a fixed circle leaves the ink high; this pill's line box
-                            already carries the leading, so the residual measures
-                            0.375px — under one device pixel at 1x and inside the layout
-                            spec's 0.75px ink guard. */}
-                        {row.issueCount}
-                      </span>
+                      <IssueBadge count={row.issueCount} texts={row.issueTexts} />
                     ) : null}
                   </td>
                   <td
@@ -570,35 +605,38 @@ export function OrdersPanel() {
                       </div>
                     ) : null}
                   </td>
-                  <td className="px-2 py-2">
-                    <span className="font-medium">{row.buyer}</span>
-                    {/* One unbreakable run: separate inline spans broke between
-                        each other under a long buyer name and dropped the pair
-                        onto two lines. */}
-                    {row.isTest || row.deliveredOpen ? (
-                      <span className="ml-2 inline-block whitespace-nowrap align-middle">
-                        {row.isTest ? (
-                          <span className={cn(rowTagClass, "ml-1 first:ml-0 bg-muted text-muted-foreground")}>
-                            Test
-                          </span>
-                        ) : null}
-                        {/* Out, but the money is short, so the row is open:
-                            without this chip a delivered order looks like work
-                            still to do. */}
-                        {row.deliveredOpen ? (
-                          <span
-                            className={cn(
-                              rowTagClass,
-                              "ml-1 first:ml-0 bg-amber-500/15 text-amber-800 dark:text-amber-400",
-                            )}
-                            title="Delivered. The payments are short of the total, so the row stays open."
-                            data-order-delivered
-                          >
-                            Delivered
-                          </span>
-                        ) : null}
-                      </span>
-                    ) : null}
+                  <td className="min-w-[11.5rem] px-2 py-2">
+                    {/* The tags ride beside the name when the cell has room and
+                        drop to the next line together when it does not: a wrap
+                        inside the tag run is what split Test from Delivered, and
+                        a plain inline run dropped both under short names too. */}
+                    <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
+                      <span className="font-medium">{row.buyer}</span>
+                      {row.isTest || row.deliveredOpen ? (
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                          {row.isTest ? (
+                            <span className={cn(rowTagClass, "bg-muted text-muted-foreground")}>
+                              Test
+                            </span>
+                          ) : null}
+                          {/* Out, but the money is short, so the row is open:
+                              without this chip a delivered order looks like
+                              work still to do. */}
+                          {row.deliveredOpen ? (
+                            <span
+                              className={cn(
+                                rowTagClass,
+                                "bg-amber-500/15 text-amber-800 dark:text-amber-400",
+                              )}
+                              title="Delivered. The payments are short of the total, so the row stays open."
+                              data-order-delivered
+                            >
+                              Delivered
+                            </span>
+                          ) : null}
+                        </span>
+                      ) : null}
+                    </div>
                   </td>
                   <td className="col-social hidden w-px whitespace-nowrap py-2 text-center lg:table-cell">
                     <SocialCell social={row.social} />

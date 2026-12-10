@@ -198,10 +198,8 @@ test("the snapshot carries the freeze, and the panel disables only the paper's h
     assert.doesNotMatch(before, /frozen/, label + " must not swallow the press");
   }
   /* The payments box is the one thing a closed order leaves writable: its rows
-     answer to `moneyOpen`, its add button to `canAddPayment`. */
-  const removePayment = panel.indexOf('aria-label="Remove payment"');
-  assert.ok(removePayment > 0, "Remove payment is in the panel");
-  assert.match(panel.slice(removePayment - 260, removePayment), /disabled=\{!moneyOpen\}/);
+     answer to `moneyOpen`, its add button to `canAddPayment`. Remove sits on the
+     completed lock as well; the test below pins that pair. */
   /* The add button is pressable whenever the ledger has room, so a frozen paper
      answers through the reopen dialog and a completed one through the blob. */
   assert.match(panel, /disabled=\{!snap\.canAddPayment\}\s*onClick=\{\(\) => q\?\.addPayment\(\)\}/);
@@ -224,4 +222,36 @@ test("the snapshot carries the freeze, and the panel disables only the paper's h
   const notes = panel.slice(notesAt - 120, notesAt + 80);
   assert.match(notes, /disabled=\{snap\.completedLocked\}/);
   assert.doesNotMatch(notes, /frozen/, "buyer notes stay editable while frozen");
+});
+
+/* A completed order's payments box opens so a short ledger can be settled in it,
+   and the server refuses any drop in the paid total (`quotePaymentsSettle`). A
+   Remove there would come back on the reply and the button would look broken, so
+   it is disabled; Add stays open, because money is the one write a closed order
+   accepts. */
+test("a completed order settles money in its payments box and cannot remove a row", async () => {
+  const panel = await readFile(
+    new URL("../components/shop/quotation-panel.tsx", import.meta.url),
+    "utf8",
+  );
+  const removeAt = panel.indexOf('aria-label="Remove payment"');
+  assert.ok(removeAt > 0, "the Remove payment button is where it was");
+  const button = panel.slice(panel.lastIndexOf("<Button", removeAt), removeAt);
+  assert.match(
+    button,
+    /disabled=\{!moneyOpen \|\| snap\.completedLocked\}/,
+    "a closed order cannot remove a payment row",
+  );
+  assert.match(
+    panel,
+    /disabled=\{!snap\.canAddPayment\}/,
+    "and Add follows the ledger, so money can still land",
+  );
+  /* The un-peeled list applies the same rule through the stored record. */
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.match(
+    html,
+    /aria-label=\\"Remove payment\\"" \+ \(locked \? " disabled" : ""\)/,
+    "the vanilla list disables its Remove button on a locked record",
+  );
 });

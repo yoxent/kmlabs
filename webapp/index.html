@@ -6543,6 +6543,9 @@
       deleteSavedVisible: !!saved,
       savedLabel: saved ? savedQuoteLabel(saved) : "",
       lineUnitPriceReadOnly: lineUnitPriceReadOnly,
+      /* The strip on this screen and the Orders badge read `quoteIssues` once,
+         through the same colour parts the Orders row uses. */
+      lineColorParts: function (line) { return lineColorParts(line); },
       draftDirty: !loadedRecordIsCompleted() && quoteDraftIsDirty(q, saved),
     });
     /* Mid-type text survives the round trip so "0." and a cleared box are not

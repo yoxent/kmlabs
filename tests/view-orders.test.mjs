@@ -406,8 +406,11 @@ test("the Orders panel paints the delivered mark", async () => {
   );
   assert.match(panel, /row\.deliveredOpen/);
   assert.match(panel, /data-order-delivered/);
-  /* One unbreakable wrapper, so Test and Delivered never split across lines. */
-  assert.match(panel, /ml-2 inline-block whitespace-nowrap align-middle/);
+  /* The tags are one unbreakable run inside a wrapping row: Test and Delivered
+     never split, and the pair drops under the name only when the cell cannot
+     hold it beside the name. */
+  assert.match(panel, /flex flex-wrap items-baseline gap-x-1\.5 gap-y-1/);
+  assert.match(panel, /inline-flex items-center gap-1 whitespace-nowrap/);
   /* Amber, not the Delivery column's green: a second green word reads as a
      second status. */
   assert.match(panel, /bg-amber-500\/15 text-amber-800 dark:text-amber-400/);

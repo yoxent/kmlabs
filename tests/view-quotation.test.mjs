@@ -419,3 +419,56 @@ test("an id-less quote picks its buyer's name row, not a customer", () => {
   );
   assert.equal(snap.customerPick, "name:ada lovelace");
 });
+
+/* One source for what still needs work: the strip on this screen and the Orders
+   badge's hover/focus list both come from `quoteIssues`, so they cannot name
+   different work, and neither view words its own sentences. */
+test("the quotation strip and the Orders badge list the same issue sentences", async () => {
+  const { ordersView } = await import("../lib/view-orders.mjs");
+  const { createUi } = await import("../lib/presentation-state.mjs");
+  const { deriveRates } = await import("../lib/shop-model.mjs");
+  const parts = () => [];
+  const quote = {
+    id: "q1",
+    number: "KM00001",
+    buyer: "Ana",
+    date: "2026-12-01",
+    deliveryDate: "",
+    orderStatus: "Pending",
+    payStatus: "Pending",
+    deliveryStatus: "Pending",
+    lines: [{ id: "l1", qty: 0, unitPrice: 100, name: "Case", colorways: [] }],
+  };
+  const strip = quotationView(
+    { current: quote, quotes: [quote], inputs: {} },
+    { saveLabel: "Save", lineColorParts: parts },
+  );
+  const orders = ordersView(
+    { quotes: [quote], current: null, inputs: { filaments: [] } },
+    createUi(),
+    {
+      findProduct: () => null,
+      rates: deriveRates({ filaments: [] }),
+      todayYm: "2026-12",
+      lineColorParts: parts,
+    },
+  );
+  assert.ok(strip.issues.length > 0, "the strip has sentences to show");
+  assert.deepEqual(orders.rows[0].issueTexts, strip.issues, "both surfaces list the same sentences");
+  assert.equal(orders.rows[0].issueCount, strip.issues.length, "and the badge counts them");
+
+  /* The surfaces themselves: the strip on the panel, the list on hover and focus. */
+  const quotationPanel = await readFile(
+    new URL("../components/shop/quotation-panel.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(quotationPanel, /data-quote-issues/);
+  assert.match(quotationPanel, /\{snap\.issues\.map\(/, "the strip paints every sentence");
+  const ordersPanel = await readFile(
+    new URL("../components/shop/orders-panel.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(ordersPanel, /data-order-issues=\{texts\.join\(ISSUE_SEPARATOR\)\}/);
+  assert.match(ordersPanel, /onMouseEnter=\{\(\) => setOpen\(true\)\}/, "the badge lists them on hover");
+  assert.match(ordersPanel, /onFocus=\{\(\) => setOpen\(true\)\}/, "and on focus");
+});
