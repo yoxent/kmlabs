@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 
 import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
 import { Button } from "@/components/ui/button";
+import { contactDigits } from "@/lib/contact-digits.mjs";
 import { filterCustomerPicks } from "@/lib/customer-search.mjs";
 import { cn } from "cn";
 
@@ -276,10 +277,6 @@ export type QuotationSnapshot = {
 
 export const fieldClass =
   "h-8 w-full min-w-0 rounded-md border border-input bg-transparent px-2 text-sm";
-/** Contact as typed: digits only, at most eleven — same rule as the public order form. */
-export function contactDigits(value: string) {
-  return String(value || "").replace(/\D/g, "").slice(0, 11);
-}
 /** Money inputs sit in `.ctl.money` — left padding leaves room for the ₱. */
 const moneyFieldClass =
   "h-8 w-full min-w-0 rounded-md border border-input bg-transparent text-sm pl-[22px] pr-2.5";
@@ -416,7 +413,6 @@ function ContactNumberField({
           window.setTimeout(() => setOpen(false), 120);
         }}
         inputMode="numeric"
-        maxLength={11}
       />
       {show ? (
         <ul
@@ -821,7 +817,7 @@ export function QuotationPanel() {
             id="qRateSetReact"
             aria-label="Which rate slot this order costs at"
             value={snap.rateSets.find((r) => r.selected)?.id || ""}
-            disabled={frozen}
+            disabled={snap.completedLocked}
             onChange={(e) => q?.setRateSet(e.target.value)}
           >
             {snap.rateSets.map((r) => (
@@ -1171,7 +1167,7 @@ export function QuotationPanel() {
                         variant="destructive"
                         size="sm"
                         className="h-8 w-8 shrink-0 px-0"
-                        disabled={snap.completedLocked || frozen}
+                        disabled={snap.completedLocked}
                         aria-label="Remove payment"
                         onClick={() => q?.removePayment(p.id)}
                       >
@@ -1185,7 +1181,7 @@ export function QuotationPanel() {
                   variant="outline"
                   size="sm"
                   className="self-start w-auto"
-                  disabled={snap.completedLocked || frozen || !snap.canAddPayment}
+                  disabled={snap.completedLocked || !snap.canAddPayment}
                   onClick={() => q?.addPayment()}
                 >
                   Add payment
@@ -1215,7 +1211,7 @@ export function QuotationPanel() {
                   picks={customerPicks}
                   current={customerPick}
                   currentLabel={snap.buyer || ""}
-                  disabled={snap.completedLocked || frozen}
+                  disabled={snap.completedLocked}
                   onPick={(key) => q?.pickCustomer(key)}
                   onNewCustomer={() => getKmlabsShop()?.customers?.openAdd()}
                 />
@@ -1362,8 +1358,11 @@ export function QuotationPanel() {
             <span className="text-sm text-muted-foreground">{snap.lineCountLabel}</span>
           </div>
           {frozen ? (
-            <p className="mb-2 text-xs text-muted-foreground" data-quote-frozen>
-              Quote sent — click a locked field to reopen and edit.
+            <p className="mb-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-quote-frozen>
+              Quote sent — the paper is out.
+              <button type="button" className="underline" data-quote-reopen onClick={() => q?.offerReopen()}>
+                Reopen and edit
+              </button>
             </p>
           ) : null}
           <div className="lineitems flex flex-col gap-2">
@@ -1406,7 +1405,7 @@ export function QuotationPanel() {
                     variant="destructive"
                     size="sm"
                     className="h-7 w-7 shrink-0 px-0"
-                    disabled={snap.completedLocked || frozen}
+                    disabled={snap.completedLocked}
                     aria-label="Remove line"
                     data-qdel={line.id}
                     onClick={() => q?.removeLine(line.id)}
@@ -1813,7 +1812,7 @@ export function QuotationPanel() {
             ))}
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button type="button" variant="outline" className="w-auto" disabled={snap.completedLocked || frozen} onClick={() => q?.addLine()}>
+            <Button type="button" variant="outline" className="w-auto" disabled={snap.completedLocked} onClick={() => q?.addLine()}>
               Add line
             </Button>
           </div>
@@ -1882,7 +1881,7 @@ export function QuotationPanel() {
                       variant="destructive"
                       size="sm"
                       className="size-7 shrink-0 px-0"
-                      disabled={snap.completedLocked || frozen}
+                      disabled={snap.completedLocked}
                       aria-label="Remove special request"
                       onClick={() => q?.removeSpecial(s.id)}
                     >
@@ -1895,7 +1894,7 @@ export function QuotationPanel() {
                   variant="outline"
                   size="sm"
                   className="self-start w-auto"
-                  disabled={snap.completedLocked || frozen}
+                  disabled={snap.completedLocked}
                   onClick={() => q?.addSpecial()}
                 >
                   Add special request

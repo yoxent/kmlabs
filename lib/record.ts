@@ -1,3 +1,5 @@
+import { effectivePayStatus } from "./shop-model.mjs";
+
 /* Pure helpers shared by the state and number-allocation modules. Kept in their
    own file so state.ts and numbers.ts do not import each other. */
 
@@ -38,14 +40,16 @@ export function numberValue(v: unknown): number {
 }
 
 /* A record is completed only when all three statuses say so. This mirrors the
-   client rule and is enforced here too, so a modified client cannot unlock one. */
+   client rule and is enforced here too, so a modified client cannot unlock one.
+   The paid word is the derived one (`effectivePayStatus`), the same word the
+   editor shows: a stored "Fully Paid" beside a short ledger is not closed money,
+   and locking it stranded the record with no way to settle it. */
 export function isCompleted(q: QuoteRecord | null | undefined): boolean {
   if (!q) return false;
   return (
     /* "Sent to buyer" is the previous name of "Quote Sent" */
     (q.orderStatus === "Quote Sent" || q.orderStatus === "Sent to buyer") &&
-    /* "Paid" is the previous name of "Fully Paid" */
-    (q.payStatus === "Fully Paid" || q.payStatus === "Paid") &&
+    effectivePayStatus(q) === "Fully Paid" &&
     q.deliveryStatus === "Delivered"
   );
 }

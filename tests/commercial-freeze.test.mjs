@@ -171,12 +171,33 @@ test("the snapshot carries the freeze, and the panel disables only the paper's h
 
   const panel = await readFile(new URL("../components/shop/quotation-panel.tsx", import.meta.url), "utf8");
   assert.match(panel, /const frozen = !!snap\.frozen;/);
-  assert.match(panel, /data-quote-frozen[\s\S]{0,120}?Quote sent — click a locked field to reopen and edit\./);
+  assert.match(panel, /data-quote-frozen[\s\S]{0,400}?Quote sent — the paper is out\./);
+  /* One press that always works, whatever is disabled: it asks the same dialog. */
+  assert.match(panel, /data-quote-reopen[\s\S]{0,60}?offerReopen\(\)/);
   assert.match(panel, /offerReopen/);
   const locked = (panel.match(/snap\.completedLocked \|\| frozen/g) || []).length;
-  assert.ok(locked >= 15, "every frozen control carries the freeze (" + locked + " found)");
-  /* The rate slot is money: a different slot rewrites unit prices. */
-  assert.match(panel, /rateSets\.find\(\(r\) => r\.selected\)\?\.id \|\| ""\}[\s\S]{0,60}?disabled=\{frozen\}/);
+  assert.ok(locked >= 6, "the money and text fields carry the freeze (" + locked + " found)");
+
+  /* A press on a frozen button has to reach the blob, or the reopen dialog never
+     opens: a disabled button fires nothing. The paper's buttons stay pressable
+     while frozen and the guard answers with the dialog (pinned above); a completed
+     order stays fully disabled. */
+  for (const label of ["Remove payment", "Remove line", "Remove special request"]) {
+    const at = panel.indexOf('aria-label="' + label + '"');
+    assert.ok(at > 0, label + " is in the panel");
+    const before = panel.slice(at - 260, at);
+    assert.match(before, /disabled=\{snap\.completedLocked\}/, label + " stays pressable while frozen");
+    assert.doesNotMatch(before, /frozen/, label + " must not swallow the press");
+  }
+  const addPayment = panel.indexOf("Add payment");
+  assert.match(panel.slice(addPayment - 320, addPayment), /disabled=\{snap\.completedLocked \|\| !snap\.canAddPayment\}/);
+  const addLine = panel.indexOf("Add line");
+  assert.match(panel.slice(addLine - 260, addLine), /disabled=\{snap\.completedLocked\}/, "Add line answers through the guard");
+  const addSpecial = panel.indexOf("Add special request");
+  assert.match(panel.slice(addSpecial - 220, addSpecial), /disabled=\{snap\.completedLocked\}/, "Add special request too");
+  /* The rate slot is money: a different slot rewrites unit prices. Picking one
+     while frozen asks through setRateSet's guard. */
+  assert.match(panel, /rateSets\.find\(\(r\) => r\.selected\)\?\.id \|\| ""\}[\s\S]{0,60}?disabled=\{snap\.completedLocked\}/);
 
   /* Fees, specials, and payments sit on the paper — locked with the freeze.
      Notes for the buyer stay open (completed lock only). */

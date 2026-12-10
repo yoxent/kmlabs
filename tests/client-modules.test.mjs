@@ -507,6 +507,7 @@ test("generated public modules are gitignored", async () => {
   assert.match(gi, /\/public\/domain-line-fields\.mjs/);
   assert.match(gi, /\/public\/domain-inventory\.mjs/);
   assert.match(gi, /\/public\/customer-search\.mjs/);
+  assert.match(gi, /\/public\/contact-digits\.mjs/);
   assert.match(gi, /\/public\/sync\.mjs/);
   assert.match(gi, /\/public\/view-inventory\.mjs/);
   assert.match(gi, /\/public\/view-customers\.mjs/);

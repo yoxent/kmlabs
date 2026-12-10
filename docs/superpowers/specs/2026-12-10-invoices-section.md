@@ -79,9 +79,15 @@ tests) inside `globalTimeout` 15 min, under the CI job's `timeout-minutes: 20`.
 That job has **not** been run since the invoices spec joined it, so two facts stay
 open:
 
-1. **The invoices spec is not flaky against the seeded copy.** It seeds its own
-   quote through `buildPublicOrder` and retries on `409`, because the committed
-   catalogue seed holds no quotes — a fragility no other spec has.
+1. **The invoices spec is not flaky against the seeded copy.** It writes its own
+   saved quote as a plain record and retries on `409`. Nothing in that quote comes
+   from the catalogue: the bill copies the line's title and amount, so the seed
+   needs no product, no spool colour and no stock. The committed catalogue's one
+   quote (`KM00001`) cannot serve the walk: it is completed (`Quote Sent` +
+   `Fully Paid` + `Delivered`), and a completed record is locked —
+   `mergeQuoteRecords` re-imposes it and the editor refuses changes — so the price
+   move in step 5 can never land. Owning a quote is the one fragility no other
+   spec has.
 2. **The job still fits 15 min, with one retry allowed in CI.** The cap was reached
    once before, by an unwarmed route compiling inside the first test that opened
    it; `SECTIONS` in `e2e/global-setup.mjs` now names every section for that
@@ -90,8 +96,8 @@ open:
 To close it: a green run, and a duration in the final line (e.g. `43 passed
 (9.4m)`) comfortably below 15 min with no `⚠ flaky` entry for the invoices spec. A
 red or flaky invoices spec points at the seed or the section warm-up, not at the
-merge. If the seed proves fragile, the fix is a quote in the committed catalogue,
-not a retry.
+merge. If the seed proves fragile, the fix is an open (not completed) quote in the
+committed catalogue, not a retry.
 
 ## Two devices, one bill
 
@@ -109,6 +115,116 @@ which is the point: the buyer holds one paper.
 A void frees its quote, so the replacement a void invites is never refused. The
 check is on the incoming bill's quote, not on the numbers, and it runs inside the
 write's transaction, so the two devices cannot pass it at once.
+
+### What the losing page says
+
+Measured before the fix, with `tests/invoices-409.test.mjs`: the retry carried the
+twin again (renumbered `INV00002`), the server refused it a second time, and the
+page kept both bills. The note read "Invoice INV00001 issued." because it was
+matched by number, and that number was the other device's bill. The page's own
+bill stayed on screen, never stored, while the sync retried every 350 ms.
+
+Now `twinInvoiceIds` names the bill the reply already bills live, the retry sends
+it no more, and the write lands. The note is `invoiceIssueNote`: it finds the bill
+by the id this page minted, and when that id is gone it names the live bill on the
+same quote — "Invoice INV00001 was already issued on another device. This page
+adopted that bill." A press with no row behind it still withdraws its note. A void
+this page made in the same write is merged first, so its replacement is not read
+as a twin.
+
+## A send issues the bill
+
+The paper a buyer holds is what they pay against, so the move to Quote Sent
+issues its bill. `sentBillPlan` is the rule and `billSentQuote` carries it out. A
+quote with no live bill gets one. A quote a live bill already covers was frozen
+from an older paper — the shop billed it before sending, or reopened it, changed
+the price and sent it again — and an issued bill never changes, so that bill is
+voided with the reason **Invoice update** and the send takes the next number.
+Numbers are not reused, so a re-send spends one.
+
+Both paths that send call it: the Order status dropdown, and the copy's Yes
+inside `saveQuote`. The dropdown **files the record in the same press**
+(`fileSentQuote` writes the draft as the stored record, then `commit()`, then the
+bill) and bills that record. It used to stamp only the draft and bill it: the
+record stayed Pending, so after a reload nothing was frozen — the editor took new
+lines a live bill had frozen, and Update quote saved them with no new bill. No
+field guards run on this path; the copy's Yes keeps them in `saveQuoteFromButton`,
+and a draft with no record still writes nothing, because a bill needs a number.
+
+The copy path has browser evidence, not only a reading of the code. Measured on
+`pg:dev` (:3999), quote `KM00021` was copied with **Yes** and `INV00008` was
+issued. The same quote was reopened, copied again and answered **Yes**:
+`INV00008` was voided with the reason **Invoice update** and `INV00009` was
+issued. The Invoices list then showed `INV00008` void with that reason, and
+`INV00009` live. So the two call sites are recorded together, each with the bill
+it wrote.
+
+### The send test's first red run
+
+The walk's first run failed at "the seeded quote did not load": the status select
+was not in the page for 20 s. The seed writes through the state API, behind the
+page's back, and `openSavedQuoteById` reads the page's own copy of the quotes — it
+answered false for a record the page had never pulled, so the blank draft stayed
+on screen. The select mounts only while the Fulfillment card is open, and a blank
+Pending draft keeps that card folded, so the locator found nothing.
+
+The fix is one line in the spec: `reloadShop` after the seed, which is the pull.
+`npm run e2e -- 4010 invoices` then gave 2 passed. That is this spec alone, not
+the 21-spec job above.
+
+### The send files the record
+
+Measured on `pg:dev` (:3999) with the test quote `KT00001` (Pending, and a test
+quote writes no bill of its own): the dropdown was set to Quote Sent, and the
+server's record then read `Quote Sent` while the panel froze. Reopening it wrote
+`Pending` back to the record and unfroze it. That is the filing half only. The
+bill half is the spec's third test, `e2e/invoices.spec.mjs`: it sends once, reads
+`Quote Sent|1` from the server, reloads, checks the frozen line, then presses
+Update quote and finds one bill and the same line price.
+
+One bill per send. A quote that is already Quote Sent writes nothing when it is
+copied again, because the paper did not change. The Update quote that follows a
+dropdown send writes no second bill either, or the bill just issued would be
+voided for the same paper. A test quote, a quote with no lines, and a draft with
+no record write nothing: a draft has no number to bill against, so its first
+save is when the bill follows.
+
+A bill with money paid against it is not a refusal. The void moves no cash: the
+payments live on the quote, and the replacement freezes them again, so the new
+bill carries the paid figure.
+
+## The first run failed on a shop it never seeded
+
+The first run of the walk died at its seed step: "the copy has no product whose
+parts can take a color the spool offers". The page snapshot in
+`error-context.md` shows why. It listed `E2E Test Part` — the committed
+catalogue's only product — next to `Katinko 3g Hinge Type Case`,
+`Katinko 3g Pickleball` and `Pop Grip`, and rate slots `E2E rates` and
+`Rates 10 Dec 2026`. No file in the repository holds that mixture: the catalogue
+holds one product, and `test-data/shop-copy.json` holds the seven real products
+and none named `E2E Test Part`.
+
+So the run read a shop it never seeded. **The exact server was never identified.**
+The run's own seed file was overwritten by the wrapper's restore, and the trace
+kept no response bodies, so the evidence is the page and nothing else. The
+`Dev mode` banner was on, which rules out the live Postgres shop.
+
+The two fixes come from that, not from a guess at the stray server:
+
+1. **A bare run cannot attach to someone else's server.** `reuseExistingServer`
+is now `false` in `playwright.config.mjs`; a busy port fails clearly instead of
+answering as another book. That was the way a run could silently read the wrong
+shop.
+2. **The seed needs no product, colour or stock.** The walk writes a plain saved
+quote, so neither the catalogue nor a spool can stop it. (An earlier version
+built the quote from a real product and had to put a colour back in stock; the
+plain record removed that.) The failure message still names the shop it read —
+products, filaments, quotes and revision — so the next wrong-shop run says so.
+
+One more defect came out of the same run: the seed wrote the state it had read
+instead of the copy it had changed, so the product flag and the colour never
+landed. The plain-quote seed removes that class of mistake: it changes only the
+quote list.
 
 ## Checks
 

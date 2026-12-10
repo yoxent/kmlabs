@@ -3,11 +3,8 @@
 import * as React from "react";
 
 import { getKmlabsShop, type CustomerMatch } from "@/components/shop/kmlabs-shop";
-import {
-  contactDigits,
-  fieldClass,
-  fieldLabelClass,
-} from "@/components/shop/quotation-panel";
+import { fieldClass, fieldLabelClass } from "@/components/shop/quotation-panel";
+import { contactDigits } from "@/lib/contact-digits.mjs";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 
@@ -109,7 +106,6 @@ export function AddCustomerPanel() {
             }}
             autoComplete="tel"
             inputMode="numeric"
-            maxLength={11}
           />
         </div>
 

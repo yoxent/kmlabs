@@ -7,9 +7,13 @@
 
    One test walks the path in order, because every step reads what the one before
    wrote:
-     1. A quote is seeded the way the public order form builds one (`buildPublicOrder`
-        in Node, written through the state API with `baseRevision`), because the
-        committed catalogue seed holds no quotes.
+     1. A saved quote is seeded as a plain record through the state API with
+        `baseRevision`: no product, no spool colour and no stock, because the bill
+        copies the line's own title and amount and step 5 moves that same line
+        price. The committed catalogue's one quote (`KM00001`) cannot serve: it is
+        completed, and a completed record is locked — `mergeQuoteRecords`
+        re-imposes it and the editor refuses changes — so the price move in step 5
+        would never land. The shared catalogue is left as it is.
      2. The sidebar reaches Invoices, and the seeded quote is offered by the picker.
      3. Issue invoice writes a row: `INV00001`-shaped number, the buyer, the quote's
         display number, and the quote's grand total.
@@ -40,6 +44,18 @@
    quote again after the void, and the void's note wrote the second. A third bill
    would only repeat what step 3 already pinned.
 
+   A second test walks the send path, which is a call site of its own: the Order
+   status dropdown issues the bill (`billSentQuote` from `quotationSetStatus`), and
+   a re-send after a reopen voids the bill the older paper froze, with the reason
+   "Invoice update". The copy/download Yes is the same function inside `saveQuote`,
+   and `e2e/send-confirm.spec.mjs` owns that question.
+
+   A third test sends once, then reloads. The send files the record, so the
+   reload finds Quote Sent and the paper is frozen; Update quote on that frozen
+   paper mints no second bill and leaves the record's line as it was. Before the
+   record was filed the reload found Pending, the editor took new lines a live
+   bill had frozen, and Update quote saved them silently.
+
    Run it on a throwaway copy, never on :3999 or the live shop. The argument is a
    file name from `e2e/`, not a path — the runner matches `invoices` or
    `invoices.spec.mjs`, and a path is refused as "no spec named":
@@ -60,8 +76,8 @@
    missing from the picker (the candidates filter still counts a void bill), or a
    reload that loses a bill or the live mark. */
 
-import { test, expect, reloadShop } from "./fixtures.mjs";
-import { buildPublicOrder, manilaToday } from "../lib/public-order.mjs";
+import { test, expect, openQuotation, reloadShop } from "./fixtures.mjs";
+import { manilaToday } from "../lib/public-order.mjs";
 
 const INVOICE_NUMBER = /^INV\d{5}$/;
 const QUOTE_NUMBER = /^KM\d{5}$/;
@@ -75,103 +91,81 @@ const readServer = async (page) => {
 };
 
 /* What shop the copy served, for a failure that has to say so. A spec that reads
-   the wrong book used to fail with "no product", which named nothing. */
+   the wrong book should name it rather than fail on a missing row. */
 const shopMark = (state, revision) =>
   `${(state.products || []).length} products, ${(state.inputs?.filaments || []).length} filaments, `
   + `${(state.quotes || []).length} quotes, revision ${revision}`;
 
-/* A product whose parts can all take a color the spool already offers, so the
-   public order builder accepts the line and its price is real. Nothing about the
-   weight matters here: this spec never touches stock. */
-function findProduct(state) {
-  const palette = new Map(
-    (state.inputs.filaments || []).filter((f) => (f.colors || []).length).map((f) => [f.id, f]),
-  );
-  for (const p of state.products || []) {
-    const reqs = (p.materialRequirements || []).filter((r) => palette.has(r.materialId));
-    if (!reqs.length) continue;
-    const everySpoolInStock = reqs.every((r) =>
-      (palette.get(r.materialId).colors || []).some((c) => c.inStock !== false));
-    if (!everySpoolInStock) continue;
-    return { product: p, palette };
-  }
-  return null;
+/* The quote the walk bills, written as a plain saved record. Nothing here comes
+   from the catalogue: the bill copies this line's title and amount, and step 5
+   moves that same price on the server. So the seed needs no product, no spool
+   colour and no stock, and it cannot fail on what the copy happens to hold. */
+function plainQuote(id, buyer, today) {
+  return {
+    id,
+    number: "",
+    date: today,
+    deliveryDate: today,
+    buyer,
+    contact: "09170000000",
+    address: "1 Test St, Manila",
+    deliveryMode: "Courier",
+    notes: "",
+    orderStatus: "Pending",
+    payStatus: "Pending",
+    deliveryStatus: "Pending",
+    isDraft: false,
+    savedAt: new Date().toISOString(),
+    packing: 0,
+    rushFee: 0,
+    shipping: 0,
+    specialRequests: [],
+    payments: [],
+    rateSetId: "",
+    rateSetAt: "",
+    lines: [
+      {
+        id: "l-" + id,
+        productId: "",
+        name: "E2E Invoice Part",
+        qty: 2,
+        unitPrice: 500,
+        discountMode: "pct",
+        discountScope: "piece",
+        discountPct: 0,
+        discountAmount: 0,
+        colors: [],
+        printTexts: [],
+        notes: "",
+      },
+    ],
+  };
 }
 
-/* A product whose spool has colors but none of them in stock. Stock is a real
-   shop fact and this spec never touches it, so the seeded copy puts one color
-   back in stock rather than skipping the product: an invoices walk must not fail
-   because the book happens to be sold out. The flip is written with the quote in
-   the same request, so it never reaches a shop that did not take the quote. */
-function takeProduct(shop) {
-  const palette = new Map(
-    (shop.inputs?.filaments || []).filter((f) => (f.colors || []).length).map((f) => [f.id, f]),
-  );
-  for (const p of shop.products || []) {
-    const reqs = (p.materialRequirements || []).filter((r) => palette.has(r.materialId));
-    if (!reqs.length) continue;
-    for (const r of reqs) {
-      const color = (palette.get(r.materialId).colors || [])[0];
-      if (color && color.inStock === false) color.inStock = true;
-    }
-    return { product: p, palette };
-  }
-  return null;
-}
-
+/* Write the quote, and retry on 409: another tab or spec can move the revision
+   between the read and the write. The shared catalogue is never touched. */
 async function seedQuote(page, buyer) {
+  const id = "q" + Math.random().toString(16).slice(2, 10) + Date.now().toString(16);
+  let seen = null;
   for (let attempt = 0; attempt < 6; attempt++) {
     const { state, revision } = await readServer(page);
-    /* The copy is cloned first, so a color the spec puts back in stock travels
-       with the quote it seeds, and the product it picks is the clone's. */
-    const shop = JSON.parse(JSON.stringify(state));
-    const found = findProduct(shop) || takeProduct(shop);
-    expect(
-      found,
-      "the copy has no product whose parts can take a color the spool offers ("
-        + shopMark(state, revision)
-        + "). Run on the committed catalogue: KMLABS_E2E_SEED=e2e/fixtures/catalogue.json",
-    ).not.toBeNull();
-    const { product, palette } = found;
-    shop.products.find((p) => p.id === product.id).showInOrderForm = true;
-    shop.rateSets = [];
-    const colorablePart = (product.parts || []).filter((part) => palette.has(part.materialId));
-    const built = buildPublicOrder(
-      {
-        name: buyer,
-        contact: "09170000000",
-        address: "1 Test St, Manila",
-        neededBy: manilaToday(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)),
-        deliveryMode: "Courier",
-        items: [{
-          productId: product.id,
-          qty: 2,
-          colors: colorablePart.map((part) => ({
-            partId: part.id,
-            colorId: (palette.get(part.materialId).colors || []).find((c) => c.inStock !== false).id,
-          })),
-          printTexts: [],
-          notes: "",
-        }],
-      },
-      manilaToday(new Date()),
-      "q" + Math.random().toString(16).slice(2, 10) + Date.now().toString(16),
-      new Date().toISOString(),
-      shop,
-    );
-    expect(built.ok, "the real public order builder refused the line: " + built.message).toBe(true);
+    seen = { state, revision };
     const reply = await page.request.post("/api/state/write", {
       headers: { "content-type": "application/json" },
-      /* The clone, not the read copy: a product flag or a colour the spec
-         changed for the builder has to land with the quote, or the panel reads
-         a shop that never saw it. */
-      data: { ...shop, quotes: [...(shop.quotes || []), built.quote], baseRevision: revision },
+      data: {
+        ...state,
+        quotes: [...(state.quotes || []), plainQuote(id, buyer, manilaToday(new Date()))],
+        baseRevision: revision,
+      },
     });
     if (reply.status() === 409) continue;
     expect(reply.ok(), "writing the seeded quote failed: " + reply.status()).toBe(true);
-    return { id: built.quote.id, buyer };
+    return { id, buyer };
   }
-  throw new Error("could not seed the quote: the revision kept moving");
+  throw new Error(
+    "could not seed the quote: the revision kept moving ("
+      + shopMark(seen.state, seen.revision) + ")",
+  );
 }
 
 /* The sidebar, as the owner uses it. Invoices is a flat item, so one press is the
@@ -346,7 +340,9 @@ test("a quote becomes one frozen bill, and only once", async ({ page }) => {
   await confirm.getByRole("button", { name: "Void bill" }).click();
   await expect(rowAgain.locator("[data-void-badge]")).toHaveAttribute("data-void-badge", numberCell);
   await expect(rowAgain.locator("[data-void-reason]")).toHaveText(reason);
-  await expect(panel.locator("[data-issue-note]")).toHaveText(`Invoice ${numberCell} voided.`);
+  /* The note span also holds the replacement button, so its whole text is the
+     sentence plus "Issue replacement": the sentence is what this step means. */
+  await expect(panel.locator("[data-issue-note]")).toContainText(`Invoice ${numberCell} voided.`);
   await rowAgain.getByRole("button", { name: "Open" }).click();
   const voidMark = panel.locator("[data-invoice-doc] [data-invoice-void]");
   await expect(voidMark).toBeVisible();
@@ -474,4 +470,160 @@ test("a quote becomes one frozen bill, and only once", async ({ page }) => {
   expect(first.ok, "the voided quote could not be billed again").toBe(true);
   expect(second.ok, "two fast presses minted two live bills").toBe(false);
   expect(second.message).toMatch(/already invoiced/i);
+});
+
+/* The send path, end to end: one dropdown sends the paper and writes its bill, a
+   reopen and a second dropdown send replace that bill, and the section shows both
+   — the old one void with the shop's reason, the new one live. The bridge functions
+   that do the writing are pinned in `tests/invoice-model.test.mjs`; this is the
+   part only a page can prove: the control, the question, the panel row. */
+test("a send issues the bill, and a re-send voids the old one with Invoice update", async ({ page }) => {
+  const buyer = uniqueName("Sent");
+  const seeded = await seedQuote(page, buyer);
+
+  /* A blank draft first: a page that opens a quote over unsaved work asks before
+     replacing it, and this test is about the status, not that question.
+
+     The reload is the seed's pull. It was written through the state API, behind
+     the page's back, and `openSavedQuoteById` reads the page's own copy of the
+     quotes — it returns false for a record this page has not pulled, which left
+     the blank draft on screen and its folded Fulfillment card with no status
+     select to find. */
+  await reloadShop(page);
+  await page.evaluate(() => window.KM.quotation.newQuote());
+  await openQuotation(page);
+  await page.evaluate((id) => window.KM.quotation.open(id), seeded.id);
+
+  const status = page.locator("#qOrderStatusReact");
+  await expect(status, "the seeded quote did not load").toHaveValue("Pending", { timeout: 20_000 });
+
+  /* Send it. The bill follows the status in the same press, so nothing else is
+     pressed before the row is read. */
+  await status.selectOption("Quote Sent");
+
+  let firstBill = "";
+  let firstId = "";
+  await expect
+    .poll(
+      async () => {
+        const stored = await readServer(page);
+        const bill = (stored.state.invoices || []).find((inv) => inv.quoteId === seeded.id);
+        firstBill = bill ? bill.number : "";
+        firstId = bill ? bill.id : "";
+        return firstBill;
+      },
+      { timeout: 20_000, message: "the send wrote no bill" },
+    )
+    .not.toBe("");
+  expect(firstBill, "the send's bill carries no INV series number").toMatch(INVOICE_NUMBER);
+
+  await goInvoices(page);
+  const panel = page.locator("[data-invoices-panel]");
+  const firstRow = panel.locator("tbody tr").filter({ hasText: buyer });
+  await expect(firstRow, "the send's bill has no row").toHaveCount(1, { timeout: 20_000 });
+  await expect(firstRow).toContainText(firstBill);
+  await expect(firstRow.locator("[data-void-badge]")).toHaveCount(0);
+
+  /* Reopen, then send again. The paper changed between the sends, so the bill the
+     first one froze is history and the second takes the next number. */
+  await openQuotation(page);
+  await expect(status, "the quote shut after its send").toHaveValue("Quote Sent");
+  await status.selectOption("Pending");
+  const confirm = page.locator("#confirmCard");
+  await expect(confirm, "reopening a sent quote did not ask").toBeVisible();
+  await expect(confirm.locator("#confirmTitle")).toHaveText("Edit a sent quote?");
+  await confirm.getByRole("button", { name: "Reopen and edit" }).click();
+  await expect(status).toHaveValue("Pending");
+  await status.selectOption("Quote Sent");
+
+  let secondBill = "";
+  await expect
+    .poll(
+      async () => {
+        const stored = await readServer(page);
+        const bills = (stored.state.invoices || []).filter((inv) => inv.quoteId === seeded.id);
+        const live = bills.filter(
+          (inv) => !(stored.state.voidedInvoices || []).some((v) => v.id === inv.id),
+        );
+        secondBill = live.length === 1 ? live[0].number : "";
+        return `${bills.length}|${live.length}`;
+      },
+      { timeout: 20_000, message: "the re-send did not leave two bills, one live" },
+    )
+    .toBe("2|1");
+
+  const stored = await readServer(page);
+  const voidEntry = (stored.state.voidedInvoices || []).find((v) => v.id === firstId);
+  expect(voidEntry, "the re-send left the first bill live").toBeTruthy();
+  expect(voidEntry.reason, "the void did not carry the shop's reason").toBe("Invoice update");
+  expect(secondBill).toMatch(INVOICE_NUMBER);
+  expect(secondBill, "the re-send reused the voided bill's number").not.toBe(firstBill);
+
+  /* The section reads the same: the old row says VOID and why, the new one is live. */
+  await goInvoices(page);
+  const both = page.locator("[data-invoices-panel] tbody tr").filter({ hasText: buyer });
+  await expect(both, "the re-send did not write a second bill").toHaveCount(2, { timeout: 20_000 });
+  const oldRow = both.filter({ hasText: firstBill });
+  await expect(oldRow.locator("[data-void-badge]")).toHaveAttribute("data-void-badge", firstBill);
+  await expect(oldRow.locator("[data-void-reason]")).toHaveText("Invoice update");
+  const newRow = both.filter({ hasNotText: firstBill });
+  await expect(newRow).toContainText(secondBill);
+  await expect(newRow.locator("[data-void-badge]")).toHaveCount(0);
+});
+
+/* The dropdown send must file the paper it sent, not only bill it. The record used
+   to stay Pending, so a reload found nothing to freeze: the editor let the shop
+   change lines a live bill had already frozen, and Update quote saved them with no
+   second bill. This walks the whole chain on a page — the record the server keeps,
+   the reload, the freeze, and Update quote writing nothing. */
+test("a dropdown send files the record, so Update quote adds no second bill", async ({ page }) => {
+  const buyer = uniqueName("Filed");
+  const seeded = await seedQuote(page, buyer);
+
+  await reloadShop(page);
+  await page.evaluate(() => window.KM.quotation.newQuote());
+  await openQuotation(page);
+  await page.evaluate((id) => window.KM.quotation.open(id), seeded.id);
+
+  const status = page.locator("#qOrderStatusReact");
+  await expect(status, "the seeded quote did not load").toHaveValue("Pending", { timeout: 20_000 });
+  await status.selectOption("Quote Sent");
+
+  /* One press, two writes read back from the server: the record says the status
+     the press chose, and one bill froze it. */
+  await expect
+    .poll(
+      async () => {
+        const stored = await readServer(page);
+        const record = (stored.state.quotes || []).find((q) => q.id === seeded.id);
+        const bills = (stored.state.invoices || []).filter((inv) => inv.quoteId === seeded.id);
+        return `${record ? record.orderStatus : "missing"}|${bills.length}`;
+      },
+      { timeout: 20_000, message: "the send did not file the record and bill it" },
+    )
+    .toBe("Quote Sent|1");
+
+  /* The reload proves the server kept it, and the freeze follows the record. */
+  await reloadShop(page);
+  await openQuotation(page);
+  await page.evaluate((id) => window.KM.quotation.open(id), seeded.id);
+  await expect(status, "the reload lost the sent status").toHaveValue("Quote Sent", {
+    timeout: 20_000,
+  });
+  await expect(page.locator("[data-quote-frozen]"), "the filed record is not frozen").toHaveCount(1);
+  await expect(
+    page.locator('#quotationReactHost .litem-nums input[type="number"]').first(),
+    "a line a live bill froze is still editable",
+  ).toBeDisabled();
+
+  /* Update quote on that frozen paper: no second bill, and the record's line is
+     still the one the bill froze. */
+  await page.getByRole("button", { name: /Update quote/ }).first().click();
+  await page.waitForTimeout(1200);
+  const stored = await readServer(page);
+  const bills = (stored.state.invoices || []).filter((inv) => inv.quoteId === seeded.id);
+  expect(bills.length, "Update quote minted a second bill").toBe(1);
+  const record = (stored.state.quotes || []).find((q) => q.id === seeded.id);
+  expect(record.orderStatus, "Update quote dropped the sent status").toBe("Quote Sent");
+  expect(((record.lines || [])[0] || {}).unitPrice, "the frozen line moved").toBe(500);
 });

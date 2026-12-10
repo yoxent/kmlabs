@@ -142,7 +142,7 @@ export async function expectCustomersSection(page) {
 /* The sidebar nests Customers → All Customers / Add Customer, so the section is
    reached the way a person reaches it: a parent that does not open its children,
    or a child with no path of its own, fails here. */
-export async function openCustomers(page) {
+export async function showCustomers(page) {
   const sidebar = page.locator('[data-sidebar="sidebar"]');
   const parent = sidebar.getByRole("button", { name: "Customers", exact: true });
   const addChild = sidebar.getByRole("button", { name: "Add Customer", exact: true });
@@ -156,6 +156,18 @@ export async function openCustomers(page) {
     await parent.click();
     await expect(addChild).toBeVisible();
   }
+}
+
+/* The screen, settled: `showCustomers` plus the wait for the first pull, for the
+   specs that read the directory rows.
+
+   The pull is not part of reaching the screen, so a mint does not pay for it:
+   `addCustomerQuote` uses `showCustomers`. Paid per mint, this wait is what ate
+   two specs' 60 s budget — quote-color-guard mints five quotes, and five 20 s
+   settles can never fit beside the test's own work. A timeout inside a poll has
+   its own bound, so the run reported no failed assertion, only the clock. */
+export async function openCustomers(page) {
+  await showCustomers(page);
   await expect
     .poll(
       async () =>
@@ -239,7 +251,9 @@ export async function addLineAndColor(page) {
    filed, so the caller lands in Quotation with a draft that only needs its line
    (`addLineAndColor`). Returns the id the form minted. */
 export async function addCustomerQuote(page, { buyer, contact = "", address = "" }) {
-  await openCustomers(page);
+  /* No pull wait: the mint writes locally, and the assertions after it are the
+     checks. Its directory is not read here. */
+  await showCustomers(page);
   await page
     .locator('[data-sidebar="sidebar"]')
     .getByRole("button", { name: "Add Customer", exact: true })

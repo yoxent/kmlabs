@@ -4368,6 +4368,11 @@
       lines: [],
       payments: [],
       showProduction: false,
+      /* A new paper shows the colours and the printed words until the shop
+         turns them off. A saved quote keeps what it stored, so an old record
+         with no key still reads as off. */
+      showColors: true,
+      showPrint: true,
       rateSetId: startSet,
       rateSetAt: startSet ? new Date().toISOString() : "",
       isDraft: true
@@ -4380,9 +4385,20 @@
     return quoteDisplayNumberFor(q, state.quotes);
   }
   /* The live quote being edited; created on demand so old saves upgrade cleanly. */
+  /* One seam for the custom print fee: a row without one takes ₱15 and a preset
+     drops it, so every total read from a quote has the fee already in it. The
+     three ways this script reaches a quote go through here: the draft, a stored
+     record, and the rebuild that adopts a whole state (`normalizeState`). The
+     last one stamps a state whose preset library is not the live one yet, so it
+     passes its own list; every other caller lets the live library decide. */
+  function stampPrintFees(q, presets) {
+    if (!q || typeof q !== "object") return q;
+    normalizeQuotePrintFees(q, presets || textPresetsByName(ensureTexts()));
+    return q;
+  }
   function ensureCurrentQuote() {
     if (!state.current) state.current = newQuote();
-    return state.current;
+    return stampPrintFees(state.current);
   }
   /* The number the Discount box holds, in whatever unit the line is in.
      The unit, the clamp, and the money-carrying switch live in
@@ -4431,7 +4447,9 @@
   /* A record is just a saved quote with a savedAt stamp; state.quotes holds them
      all, and state.current.id links the live draft to its record when loaded. */
   function findRecord(id) {
-    for (var i = 0; i < state.quotes.length; i++) if (state.quotes[i].id === id) return state.quotes[i];
+    for (var i = 0; i < state.quotes.length; i++) {
+      if (state.quotes[i].id === id) return stampPrintFees(state.quotes[i]);
+    }
     return null;
   }
   function recordIsSaved(q) { return !!(q && findRecord(q.id)); }
@@ -4441,9 +4459,14 @@
      buyer, and rate slot all stay as they were. Either tab can delete one, but
      both ask the user to type DELETE first, and the way to make a new order for
      the same buyer is Duplicate quote. */
+  /* A completed order is locked: sent, paid, and delivered. The paid word is the
+     one the screen shows (`effectivePayStatus`), not the stored word: a record
+     whose payments add up to less than the paper reads DP paid in the editor, so
+     it must stay editable — a stored "Fully Paid" beside a short ledger locked
+     the payment pick and answered "cannot be changed" with no way in. */
   function isCompleted(q) {
     if (!q) return false;
-    return (q.orderStatus === "Quote Sent" || q.orderStatus === "Sent to buyer") && (q.payStatus === "Fully Paid" || q.payStatus === "Paid") && q.deliveryStatus === "Delivered";
+    return (q.orderStatus === "Quote Sent" || q.orderStatus === "Sent to buyer") && effectivePayStatus(q) === "Fully Paid" && q.deliveryStatus === "Delivered";
   }
   /* Quote sent, paid, delivered, and production done. The order has been through
      the whole process, so unfinished-work warnings no longer belong on it. */
@@ -4484,11 +4507,25 @@
      writable from the editor: they describe what the buyer agreed to and when it
      happened, and a delivered order is closed business. Editing them is what
      Duplicate quote is for — the copy starts a new order with every status
-     Pending, and this record stays as it was. */
-  function completedOrderBlocksEdit(q) {
+     Pending, and this record stays as it was.
+
+     The test is the record, and isCompleted reads the paid word the editor shows
+     (derived from the payments): a record saved Fully Paid over a short ledger
+     reads DP paid, so it is not closed and its money stays open. Judged by the
+     draft instead, the same rule refused the date stamp of the very pick that
+     settled it, and the shop saw "cannot be changed" after a change that worked. */
+  /* The lock without the message. A paint asks this one: the payment list, the
+     down-payment box and Add payment all repaint on every render, and through the
+     guard below each repaint wrote "Completed order KM… cannot be changed" into the
+     toast on its own — at page load, before the shop touched anything. */
+  function completedOrderLocked(q) {
     var existing = findRecord(q && q.id);
-    if (!existing || !isCompleted(existing)) return false;
-    toast("Completed order " + migrateQuoteNumber(existing.number) + " cannot be changed");
+    return !!(existing && isCompleted(existing));
+  }
+  function completedOrderBlocksEdit(q) {
+    if (!completedOrderLocked(q)) return false;
+    var existing = findRecord(q.id);
+    toast("Completed order " + migrateQuoteNumber(existing && existing.number) + " cannot be changed");
     return true;
   }
   /* Same dialog for status → Pending and for a click on a frozen field. The
@@ -4741,6 +4778,15 @@
        dropped rather than trusted. An absent key is a normal upgrade from a
        record that predates the feature, and becomes an empty library. */
     var texts = normalizeTextPresets(raw.texts);
+    /* The fee is stamped where a quote enters the page, and this rebuild is where
+       every copy outside the editor comes from: the Orders total, the Customers
+       value, the calendar, the invoices picker label and its replacement question
+       all read `state.quotes` directly. A record stored before the fee existed
+       therefore read ₱15 below the editor and the save until someone opened it.
+       This state's own library decides, because `state` is not assigned yet. */
+    var feePresets = textPresetsByName(texts);
+    quotes.forEach(function (q) { stampPrintFees(q, feePresets); });
+    if (current) stampPrintFees(current, feePresets);
     /* The shop's categories, named here or the first save's reply drops them: a
        state this function rebuilds is what every later write sends back. One
        label is one category: two rows differing only in case keep the first
@@ -4883,6 +4929,7 @@
     writeSectionPath: function (tab, mode) { return writeSectionPath(tab, mode); },
     renderQuote: function () { return renderQuote(); },
     renderOrders: function () { return renderOrders(); },
+    renderInvoices: function () { return buildInvoicesShopView(); },
     render: function () { return render(); },
     toast: function (msg) { return toast(msg); },
     gateError: function (msg) { return gateError(msg); },
@@ -5007,13 +5054,11 @@
     return compute(state.inputs);
   }
 
-  /* A completed order is locked: sent, paid, and delivered. The same three
-     comparisons as isCompleted, restated here because this script cannot import
-     that module. An open order, including one that is only partly paid, still
-     follows its slot. Production being done is not part of it. */
+  /* The same rule as isCompleted, for the agreed-price hint. An open order,
+     including one that is only partly paid, still follows its slot. Production
+     being done is not part of it. */
   function quoteIsLocked(q) {
-    if (!q) return false;
-    return (q.orderStatus === "Quote Sent" || q.orderStatus === "Sent to buyer") && (q.payStatus === "Fully Paid" || q.payStatus === "Paid") && q.deliveryStatus === "Delivered";
+    return isCompleted(q);
   }
 
   /* The product as this quote's slot costed it. The name and the round-to-peso
@@ -6898,6 +6943,7 @@
     /* A completed order is closed; the field snaps back to the stored value. */
     if (completedOrderBlocksEdit(q)) { buildQuotationShopView(); return; }
     var next = spec.field === "productionStatus" ? normalizeProductionStatus(value) : String(value || "");
+    var was = String(q.orderStatus || "");
     var writeIt = function () {
       /* The dialog stays open while a sync pull can replace the live draft with a
          fresh copy. A stamp written into the captured object would land on a
@@ -6916,7 +6962,17 @@
       /* Keep the hidden vanilla selects in step so a save that still mirrors
          them cannot revive the pre-confirm status. */
       if (quotationReactPeelActive()) paintQuoteEditorFields(q);
+      /* A changed order status may be a send. File the paper before the bill, so
+         the record and its bill say the same thing: a record left Pending let the
+         editor change lines a live bill had frozen, and Update quote then saved
+         them with no new bill. Picking the same status twice is not a new paper. */
+      var sending = spec.field === "orderStatus" && was !== String(q.orderStatus || "");
+      if (sending) q = fileSentQuote(q);
       commit();
+      if (sending) {
+        var bill = billSentQuote(q);
+        if (bill) toast(bill);
+      }
       buildQuotationShopView();
       renderQuotePreview();
       renderOrders();
@@ -7098,6 +7154,8 @@
     return {
       id: inv.id,
       number: inv.number || "",
+      /* The quote it bills, so the panel can name the bill a race adopted. */
+      quoteId: inv.quoteId || "",
       quoteNumber: inv.quoteNumber || "",
       buyer: inv.buyer || "No buyer",
       contact: inv.contact || "",
@@ -7129,6 +7187,66 @@
       voidedAtLabel: voided ? invoiceDayLabel(voidEntry.at) : "",
       voidReason: voided ? voidEntry.reason : "",
     };
+  }
+  /* One bill, built from one quote and added to the book. The freeze lives in
+     `invoiceFromQuote`; the guards and the words stay in the callers. */
+  function writeBillFor(q) {
+    var record = invoiceFromQuote(q, {
+      id: uid(),
+      number: nextInvoiceNumber(state.invoices),
+      quoteNumber: quoteDisplayNumberFor(q, state.quotes),
+      issuedAt: todayISO(),
+      titles: (q.lines || []).map(function (l) { return lineProductLabel(l, findProduct); })
+    });
+    state.invoices = mergeInvoices(state.invoices, [record]);
+    return record;
+  }
+  /* One void, written to the list the server owns. The merge's reader trims the
+     reason and caps its length, so the page passes what was typed or the
+     default word. */
+  function writeVoidFor(id, reason) {
+    state.voidedInvoices = mergeVoidedInvoices(state.voidedInvoices, [{
+      id: id, at: todayISO(), reason: reason
+    }]);
+  }
+  /* The dropdown send files the paper it was pressed on, in the same press. The
+     record used to stay Pending while the bill was written from the draft: after
+     a reload `quoteSentFrozen` saw a Pending record, so the editor let the shop
+     change lines a live bill had already frozen, and Update quote saved them with
+     no new bill. No field guards here: the shop pressed the status on the paper it
+     means to send, and the copy's Yes runs them in `saveQuoteFromButton`. */
+  function fileSentQuote(q) {
+    if (!q) return q;
+    var index = -1;
+    for (var i = 0; i < state.quotes.length; i++) {
+      if (state.quotes[i] && state.quotes[i].id === q.id) { index = i; break; }
+    }
+    /* A draft with no record has no number to bill: the next save files it. */
+    if (index < 0) return q;
+    var filed = normalizeQuote(JSON.parse(JSON.stringify(q)), uid);
+    filed.savedAt = new Date().toISOString();
+    filed.isDraft = false;
+    state.quotes[index] = filed;
+    return filed;
+  }
+  /* A paper that has just gone out gets its bill. `sentBillPlan` decides whether
+     that means a new bill or a replacement, and this writes it, so the page and
+     the pins read one answer. The caller passes the draft from the dropdown (the
+     paper on screen) or the record a save just filed, so the bill copies what the
+     shop just sent; a draft with no record writes nothing, because a bill needs a
+     number and the next save is when that record exists. Returns the sentence for
+     the caller's toast, or null when nothing was written. */
+  function billSentQuote(q) {
+    if (!q || !findRecord(q.id)) return null;
+    var plan = sentBillPlan(q, state.invoices, state.voidedInvoices);
+    if (plan.action === "skip") return null;
+    if (plan.action === "replace") writeVoidFor(plan.voidId, SENT_BILL_VOID_REASON);
+    var record = writeBillFor(q);
+    commit();
+    buildInvoicesShopView();
+    return plan.action === "replace"
+      ? "Invoice " + plan.voidNumber + " voided (" + SENT_BILL_VOID_REASON + "). Invoice " + record.number + " issued."
+      : "Invoice " + record.number + " issued.";
   }
   function buildInvoicesShopView() {
     var term = String(ui.invoiceSearch || "").trim().toLowerCase();
@@ -7598,17 +7716,12 @@
         if (invoiceNumberForQuote(state.invoices, q.id, state.voidedInvoices)) {
           return { ok: false, message: "That quote is already invoiced." };
         }
-        var record = invoiceFromQuote(q, {
-          id: uid(),
-          number: nextInvoiceNumber(state.invoices),
-          quoteNumber: quoteDisplayNumberFor(q, state.quotes),
-          issuedAt: todayISO(),
-          titles: (q.lines || []).map(function (l) { return lineProductLabel(l, findProduct); })
-        });
-        state.invoices = mergeInvoices(state.invoices, [record]);
+        var record = writeBillFor(q);
         commit();
         buildInvoicesShopView();
-        return { ok: true, number: record.number };
+        /* The id, so a note can tell this page's bill from the one a race
+           adopted; the quote, so it can find that bill. */
+        return { ok: true, number: record.number, id: record.id, quoteId: q.id };
       },
       /* Void one bill. The record is not touched: this list is the only place a
          cancellation is written, and it only grows. The quote becomes billable
@@ -7622,11 +7735,7 @@
         /* Already void, on this page or another: the list is the answer, so the
            press reports the same success and writes nothing. */
         if (!voidedInvoiceOf(state.voidedInvoices, id)) {
-          /* The merge's reader trims the reason and caps its length, so the
-             page passes what was typed. */
-          state.voidedInvoices = mergeVoidedInvoices(state.voidedInvoices, [{
-            id: id, at: todayISO(), reason: reason
-          }]);
+          writeVoidFor(id, reason);
           commit();
           buildInvoicesShopView();
         }
@@ -8307,7 +8416,7 @@
            number, address and handles are the newest values any of that
            customer's quotes holds. A field it has never had is left as typed,
            so a pick can never blank work by accident. */
-        if (group.contact) q.contact = String(group.contact);
+        if (group.contact) q.contact = contactDigits(String(group.contact));
         if (group.address) q.address = String(group.address);
         if (Array.isArray(group.socials) && group.socials.length) {
           q.socials = group.socials.map(function (row) {
@@ -12140,7 +12249,7 @@
       : null;
     var activeKind = active && active.getAttribute && active.hasAttribute("data-payment-date")
       ? "date" : "amount";
-    var locked = completedOrderBlocksEdit(q);
+    var locked = completedOrderLocked(q);
     root.innerHTML = list.map(function (row, index) {
       var amountVal = row.amount > 0 ? String(row.amount) : "";
       return "<div class=\"payment-row\" data-payment-id=\"" + esc(row.id || ("pay" + index)) + "\">"
@@ -12179,9 +12288,9 @@
     if (qEls.qDownPaymentDue) {
       qEls.qDownPaymentDue.value = String(quoteDownPaymentDue(q));
       qEls.qDownPaymentDue.readOnly = true;
-      qEls.qDownPaymentDue.disabled = completedOrderBlocksEdit(q);
+      qEls.qDownPaymentDue.disabled = completedOrderLocked(q);
     }
-    if (qEls.qAddPayment) qEls.qAddPayment.disabled = completedOrderBlocksEdit(q) || !canAddPayment(q);
+    if (qEls.qAddPayment) qEls.qAddPayment.disabled = completedOrderLocked(q) || !canAddPayment(q);
     if (qEls.qPaymentBalance) qEls.qPaymentBalance.textContent = money(quotePaymentSummary(q).balance);
     renderPayments(q);
   }
@@ -14081,7 +14190,8 @@
     openConfirm({
       title: "Set this quote to Quote Sent?",
       body: "Saves this quote, then sets the status to <strong>Quote Sent</strong> "
-        + "with today's date. The lines, prices and buyer details lock until you reopen.",
+        + "with today's date, and issues the quote's invoice. An invoice already live "
+        + "for this quote is voided first. The lines, prices and buyer details lock until you reopen.",
       confirmLabel: "Set Quote Sent",
       cancelLabel: "Keep Pending",
       quietConfirm: true,
@@ -14912,10 +15022,21 @@
       var cur = ensureCurrentQuote();
       if (quoteIsBlank(cur)) {
         /* A blank quote is reused rather than replaced, but it still needs a basis:
-           the newest slot, which is what `newQuote()` would have stamped. */
+           the newest slot, which is what `newQuote()` would have stamped. The
+           press is still "new", so a draft held from before the colours and the
+           printed words defaulted on shows them too. */
+        var seeded = false;
         if (!cur.rateSetId && newestRateSetId()) {
           cur.rateSetId = newestRateSetId();
           cur.rateSetAt = new Date().toISOString();
+          seeded = true;
+        }
+        if (cur.showColors !== true || cur.showPrint !== true) {
+          cur.showColors = true;
+          cur.showPrint = true;
+          seeded = true;
+        }
+        if (seeded) {
           commit();
           renderQuote();
         }
@@ -15198,6 +15319,7 @@
       q.deliveryStatus = qEls.qDeliveryStatus.value || DELIVERY_STATUSES[0];
       q.productionStatus = normalizeProductionStatus(qEls.qProductionStatus && qEls.qProductionStatus.value);
     }
+    /* The print fee is in `q` already (ensureCurrentQuote), so this derive counts it. */
     /* DP due floats at half of goods; do not pin a custom amount from the field. */
     delete q.downPaymentDue;
     if (quoteUsesPaymentLedger(q) || (qEls.qPaymentList && qEls.qPaymentList.querySelector(".payment-row"))) {
@@ -15233,10 +15355,6 @@
        change afterwards cannot reach back into it. */
     captureMissingLineCosts(q);
 
-    /* Save-time fee rule, in the shop model: a preset phrase loses any fee, and a
-       custom row without one takes the default. Runs on the draft, so the screen
-       and the saved copy agree, and a stale tab cannot drop the charge. */
-    normalizeQuotePrintFees(q, textPresetsByName(ensureTexts()));
     /* Copy image / Download PNG, answered Yes: the paper the buyer got is already
        on screen, so the status goes on the draft just before it is filed, and the
        record and the copy show the same lines. The hidden select and date box are
@@ -15285,6 +15403,16 @@
 
     var shown = final.number ? migrateQuoteNumber(final.number) : "pending";
     var msg = (isUpdate ? "Updated " : "Saved as ") + shown;
+    /* The send act that filed this record: the copy's Yes (`markSent`), or a first
+       save whose draft already said Quote Sent (set while it had no record, so no
+       bill could follow yet). A later Update quote writes none: the dropdown
+       already billed this paper, and a second bill would void the first for
+       nothing. Whether this record is sent is the rule's question, not this
+       line's. */
+    if (opts.markSent || !isUpdate) {
+      var sentBill = billSentQuote(final);
+      if (sentBill) msg = msg + " · " + sentBill;
+    }
     if (!opts.silent) toast(msg);
     return { record: JSON.parse(JSON.stringify(final)), created: !isUpdate, message: msg };
   }
@@ -16754,6 +16882,10 @@
     var q = findRecord(quoteId);
     if (!q || !Array.isArray(q.production)) return false;
     if (fromIso === toIso) return false;
+    if (q.deliveryStatus === "Delivered") {
+      toast("Delivered order " + migrateQuoteNumber(q.number) + " cannot be moved");
+      return false;
+    }
     if (isCompleted(q)) {
       toast("Completed order " + migrateQuoteNumber(q.number) + " cannot be changed");
       return false;
@@ -17514,7 +17646,9 @@
     var rank = calendarPayRank(q);
     var mark = rank >= 2 ? "✓" : (rank === 1 ? "½" : "");
     var finished = calendarChipDone(q, kind);
-    var canDrag = !isCompleted(q);
+    /* The calendar asks whether the job is delivered, not whether the money is
+       settled: a delivered order has left the schedule, whatever its balance. */
+    var canDrag = !(q.deliveryStatus === "Delivered" || isCompleted(q));
     return "<div class=\"cal-event" + (kind === "production" ? " k-prod" : "") + (finished ? " is-done" : "") + (canDrag ? " is-draggable" : "") + " " + calendarPayClass(q) + "\""
       + " data-cal-quote=\"" + esc(q.id) + "\""
       + " data-cal-kind=\"" + kind + "\" data-cal-date=\"" + esc(iso) + "\""
@@ -17958,7 +18092,7 @@
     var kind = btn.getAttribute("data-cal-kind") || "";
     var from = btn.getAttribute("data-cal-date") || "";
     if (!kind || !from) return;
-    if (isCompleted(q)) return;
+    if (q.deliveryStatus === "Delivered" || isCompleted(q)) return;
     calDrag.active = true;
     calDrag.kind = kind;
     calDrag.quoteId = q.id;
@@ -18970,13 +19104,18 @@
     if (onClose) onClose();
   }
 
-  /* Completed records an incoming state would drop or alter. Verification uses
-     this so a payload can be checked without applying it. */
+  /* Records an incoming state would drop or alter. Verification uses this so a
+     payload can be checked without applying it.
+
+     The reader here is the stored word (`quoteIsCompleted`), not the editor's
+     derived one: an import must not overwrite a delivered order whose ledger fell
+     short either — that record is closed paper, and a payment row does not open
+     its lines, buyer or dates to a file. */
   function importBlockers(incomingState) {
     var incoming = {};
     (incomingState.quotes || []).forEach(function (r) { incoming[r.id] = r; });
     var blockers = [];
-    completedRecords().forEach(function (cur) {
+    state.quotes.filter(quoteIsCompleted).forEach(function (cur) {
       var inc = incoming[cur.id];
       if (!inc) {
         blockers.push(migrateQuoteNumber(cur.number) + (cur.buyer ? " for " + cur.buyer : "")

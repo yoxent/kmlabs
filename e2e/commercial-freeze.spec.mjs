@@ -1,7 +1,8 @@
 /* §6 commercial freeze, on a paper that is already out.
 
-   A sent quote keeps its buyer-facing half still — lines, colours, print,
-   rate slot, buyer, fees, specials and payments are disabled — while
+   A sent quote keeps its buyer-facing half still: lines, colours, print, rate
+   slot, buyer, fees, specials and payments are locked. The paper's buttons stay
+   pressable, so a press asks the reopen question instead of doing nothing, while
    production, delivery, and buyer notes keep moving. Reopening is the way
    back, and it asks first because the buyer may still be holding the old paper.
 
@@ -76,15 +77,26 @@ test("a sent quote freezes its lines, keeps its fulfillment writable, and asks b
     await setOrderStatus(page, "Quote Sent");
   });
 
-  await test.step("the frozen half is disabled and says so", async () => {
+  await test.step("the frozen half is locked and says so", async () => {
     await expect(page.locator("[data-quote-frozen]")).toBeVisible();
-    await expect(page.locator("[data-quote-frozen]")).toHaveText(
-      "Quote sent — click a locked field to reopen and edit.",
-    );
+    await expect(page.locator("[data-quote-frozen]")).toContainText("Quote sent — the paper is out.");
+    /* One press that always works, whatever else is disabled. */
+    await expect(page.locator("[data-quote-reopen]")).toBeVisible();
     await expect(page.getByPlaceholder("Search a product")).toBeDisabled();
     await expect(page.locator('#quotationReactHost .litem-nums input[type="number"]').first()).toBeDisabled();
-    await expect(page.locator("#qRateSetReact")).toBeDisabled();
-    await expect(page.locator("#qCustomerSearchReact")).toBeDisabled();
+    /* The rate slot and the buyer are paper too, but their press has to reach the
+       guard that asks the question, so they stay pressable. */
+    await expect(page.locator("#qRateSetReact")).toBeEnabled();
+    await expect(page.locator("#qCustomerSearchReact")).toBeEnabled();
+  });
+
+  await test.step("a frozen button asks to reopen instead of doing nothing", async () => {
+    const before = await page.evaluate(() => window.KM.quotation.current().lines.length);
+    await page.locator("#quotationReactHost [data-qdel]").first().click();
+    await expect(page.locator("#confirmTitle")).toHaveText("Edit a sent quote?");
+    await page.locator("#confirmCancel").click();
+    await expect(page.locator("#confirmOverlay")).toBeHidden();
+    expect(await page.evaluate(() => window.KM.quotation.current().lines.length)).toBe(before);
   });
 
   await test.step("a typed value on a frozen line is refused", async () => {
@@ -117,7 +129,17 @@ test("a sent quote freezes its lines, keeps its fulfillment writable, and asks b
   await test.step("fees and payments are locked", async () => {
     await page.getByRole("button", { name: /Packing, rush fee & shipping/ }).click();
     await expect(page.locator("#quotationReactHost").getByLabel("Packing")).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Add payment", exact: true })).toBeDisabled();
+    /* Add payment is a button, so it stays pressable and the guard answers. */
+    const addPayment = page.getByRole("button", { name: "Add payment", exact: true });
+    await expect(addPayment).toBeEnabled();
+    const paymentsBefore = await page.evaluate(() => (window.KM.quotation.current().payments || []).length);
+    /* The press reaches the panel's own handler without depending on the fold
+       being open; the dialog is the claim under test. */
+    await addPayment.evaluate((el) => el.click());
+    await expect(page.locator("#confirmTitle")).toHaveText("Edit a sent quote?");
+    await page.locator("#confirmCancel").click();
+    await expect(page.locator("#confirmOverlay")).toBeHidden();
+    expect(await page.evaluate(() => (window.KM.quotation.current().payments || []).length)).toBe(paymentsBefore);
   });
 
   await test.step("delivery still moves", async () => {

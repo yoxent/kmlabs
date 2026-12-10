@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 import {
+  SENT_BILL_VOID_REASON,
   invoiceNumberForQuote,
+  liveInvoiceForQuote,
+  sentBillPlan,
   nextInvoiceNumber,
   normalizeInvoices,
   normalizeVoidedInvoices,
@@ -12,7 +15,9 @@ import {
   voidedInvoiceOf,
   duplicateLiveBill,
   invoiceFromQuote,
+  quoteGrandTotal,
 } from "../lib/shop-model.mjs";
+import { normalizeQuote } from "../lib/quote-model.mjs";
 import { quotationView } from "../lib/view-quotation.mjs";
 
 function quote(over) {
@@ -141,19 +146,20 @@ test("a page that sends no key keeps the stored bills", () => {
 /* Issue invoice has to say what it did. A press that paints nothing reads as a dead
    button (the owner reported exactly that), and a note left saying "issued" after a
    refused save was rolled back names a bill no row carries. The e2e spec checks the
-   note in a real page; this pins the two halves that make it honest. */
+   note in a real page; this pins the two halves that make it honest: the panel shows
+   the model's note, and the model ties it to a bill the list holds. */
 test("the panel says what Issue did, and only over a row that exists", async () => {
   const panel = await readFile(
     new URL("../components/shop/invoices-panel.tsx", import.meta.url),
     "utf8",
   );
-  assert.match(panel, /Invoice \$\{result\.number\} issued\./, "the success note names the bill");
-  assert.match(panel, /kind: "bad", text: result\.message/, "a refusal shows the bridge's message");
+  assert.match(panel, /import \{ invoiceIssueNote \} from "@\/lib\/shop-model\.mjs";/);
   assert.match(
     panel,
-    /rows\.some\(\(row\) => row\.number === notice\.number\)/,
-    "the note is tied to a row, so a rolled-back issue stops claiming it",
+    /invoiceIssueNote\(notice, rows\)/,
+    "the note is the model's answer about the rows, so a rolled-back or adopted issue says the truth",
   );
+  assert.match(panel, /kind: "bad", text: result\.message/, "a refusal shows the bridge's message");
   assert.match(panel, /data-issue-note=\{shownNotice\.kind\}/, "the note carries its kind for the spec");
 });
 
@@ -182,15 +188,28 @@ test("a second live bill for one quote is caught, and a void frees the quote", (
 
 /* A 409 retry re-reads the server and re-adds this page's own records. Bills and
    voids were not in that list, so a press that lost the race vanished while its
-   note still said it landed. Both are only ever added, so a union is enough. */
+   note still said it landed. Both are only ever added, so a union is enough —
+   but a bill for a quote the reply already bills live is a twin the server would
+   refuse again, so that one is dropped instead (the page adopts the stored bill;
+   `tests/invoices-409.test.mjs` drives that race). */
 test("the conflict retry carries this page's bills and voids", async () => {
   const sync = await readFile(new URL("../lib/sync.mjs", import.meta.url), "utf8");
   assert.match(sync, /var mineInvoices = \(stateHost\.state\.invoices \|\| \[\]\)\.slice\(\);/);
   assert.match(sync, /var mineVoids = \(stateHost\.state\.voidedInvoices \|\| \[\]\)\.slice\(\);/);
   assert.match(
     sync,
-    /stateHost\.state\.invoices = mergeInvoices\(stateHost\.state\.invoices, mineInvoices\);/,
+    /stateHost\.state\.invoices = mergeInvoices\(/,
     "the bill is re-added after the adopt",
+  );
+  assert.match(
+    sync,
+    /var twins = twinInvoiceIds\(\s*stateHost\.state\.invoices,\s*mineInvoices,\s*stateHost\.state\.voidedInvoices,?\s*\);/,
+    "the twin is named before the merge",
+  );
+  assert.match(
+    sync,
+    /mineInvoices\.filter\(function \(inv\) \{ return twins\.indexOf\(inv\.id\) < 0; \}\)/,
+    "the twin is dropped from the retry",
   );
   assert.match(
     sync,
@@ -348,6 +367,12 @@ test("the panel puts Void behind the row menu and marks the bill", async () => {
   /* The reason is asked for in the same dialog and shown on the row. */
   assert.match(panel, /inputLabel: "Reason \(optional\)"/);
   assert.match(panel, /data-void-reason=\{row\.voidReason\}/);
+  /* A voided row has no action, but the kebab's slot stays: without it its Open
+     button slid one kebab-width right and stopped lining up with the rows above.
+     Measured on the page: both Open buttons ended at 1181px, and hiding the slot
+     moved the voided one to 1217px. */
+  assert.match(panel, /\{actions\.length \? \(/);
+  assert.match(panel, /<span aria-hidden="true" className="size-8" \/>/);
 });
 
 /* A void is where the replacement usually comes from, so its note offers one
@@ -360,7 +385,11 @@ test("a void's note offers the replacement, and asks when the quote has moved", 
     "utf8",
   );
   assert.match(panel, /data-issue-replacement=\{replaceOffer\.quoteId\}/);
-  assert.match(panel, /const replaceOffer = shownNotice\?\.replace;/, "the offer is bound once, for the press");
+  assert.match(
+    panel,
+    /const replaceOffer = shownNotice \? notice\?\.replace : undefined;/,
+    "the offer is bound once, for the press",
+  );
   assert.match(panel, /title: "Issue the replacement\?"/);
   assert.match(panel, /confirmLabel: "Issue replacement"/);
   assert.match(
@@ -373,8 +402,9 @@ test("a void's note offers the replacement, and asks when the quote has moved", 
     /candidate\.label\.lastIndexOf\(" · "\)/,
     "the label is read for the wording the question shows",
   );
-  /* The note replaces itself, so a second press cannot offer a bill it just wrote. */
-  assert.match(panel, /text: `Invoice \$\{result\.number\} issued\.`/);
+  /* The note replaces itself, so a second press cannot offer a bill it just wrote,
+     and it carries the id and quote the model needs to name the settled bill. */
+  assert.match(panel, /number: result\.number, id: result\.id, quoteId \}/);
 });
 
 /* Wording is not a comparison key. A change to `money()` — a different symbol, a
@@ -396,4 +426,145 @@ test("the picker and the bill compare totals in cents, not in words", async () =
 test("the void bridge answers with the quote the bill froze", async () => {
   const blob = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   assert.match(blob, /return \{ ok: true, quoteId: bill\.quoteId \|\| "" \};/);
+});
+
+/* The browser walk owns its seed. It must not read the catalogue, a spool or
+   stock: the old seed built the quote from a real product and had to put a
+   colour back in stock. A plain saved quote needs none of that — the bill copies
+   the line's own name and amount, and the freeze step doubles its unit price.
+   These two facts are what make the plain record enough. */
+test("the invoices walk seeds a plain quote, so no product or stock is needed", async () => {
+  const spec = await readFile(new URL("../e2e/invoices.spec.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(spec, /buildPublicOrder/, "the seed no longer builds from the catalogue");
+  assert.doesNotMatch(spec, /findProduct|takeProduct/, "no product or colour lookup is left");
+  assert.match(spec, /function plainQuote\(/, "the walk writes a plain saved quote");
+  assert.match(spec, /reply\.status\(\) === 409/, "a moved revision is still retried");
+  assert.match(spec, /baseRevision: revision/);
+
+  const seeded = normalizeQuote(
+    {
+      id: "q-seeded",
+      number: "",
+      buyer: "E Invoice Seed",
+      lines: [{ id: "l-1", productId: "", name: "E2E Invoice Part", qty: 2, unitPrice: 500 }],
+    },
+    (prefix) => prefix + "-1",
+  );
+  assert.equal(quoteGrandTotal(seeded), 1000, "two pieces at ₱500 is ₱1,000");
+  const bill = invoiceFromQuote(seeded, { id: "i-1", number: "INV00001", issuedAt: "2026-12-10" });
+  assert.equal(bill.total, 1000, "the bill freezes the quote's own total");
+  assert.deepEqual(
+    bill.lines.map((l) => [l.title, l.qty, l.amount]),
+    [["E2E Invoice Part", 2, 1000]],
+    "a line with no product behind it still prints its own name",
+  );
+  seeded.lines[0].unitPrice = 1000;
+  assert.equal(quoteGrandTotal(seeded), 2000, "doubling the price moves the total, so the freeze is provable");
+});
+
+/* A quote that goes out is what the buyer pays against, so the send makes its
+   bill. A bill already live for that quote was frozen from an older paper, and an
+   issued bill never changes, so the send voids it and issues the next number.
+   These pins hold the rule the Order status dropdown and the copy's Yes share. */
+test("the move to Quote Sent bills the quote, and replaces the bill an older paper left", () => {
+  const sent = quote({ orderStatus: "Quote Sent" });
+  assert.deepEqual(sentBillPlan(sent, [], []), {
+    action: "issue",
+    reason: "no-bill",
+    voidId: "",
+    voidNumber: "",
+  });
+  const live = [{ id: "i1", number: "INV00004", quoteId: "q-1", total: 1350 }];
+  assert.deepEqual(sentBillPlan(sent, live, []), {
+    action: "replace",
+    reason: "live-bill",
+    voidId: "i1",
+    voidNumber: "INV00004",
+  });
+  /* A voided bill is history, so the quote is billable again. */
+  assert.equal(sentBillPlan(sent, live, [{ id: "i1", at: "2026-12-10" }]).action, "issue");
+  /* The void does not ask what was paid: the money lives on the quote, so the
+     replacement freezes it again and the new bill carries it. */
+  const paid = invoiceFromQuote(sent, { id: "i1", number: "INV00004" });
+  assert.equal(paid.paid, 300, "the bill freezes the payments on the quote");
+});
+
+test("a send writes no bill for a test quote, an empty quote, or an unsent one", () => {
+  const sent = quote({ orderStatus: "Quote Sent" });
+  assert.deepEqual(sentBillPlan(quote({ orderStatus: "Quote Sent", isTest: true }), [], []), {
+    action: "skip",
+    reason: "test-quote",
+    voidId: "",
+    voidNumber: "",
+  });
+  assert.equal(sentBillPlan(quote({ orderStatus: "Pending" }), [], []).reason, "not-sent");
+  assert.equal(
+    sentBillPlan(quote({ orderStatus: "Quote Sent", lines: [] }), [], []).reason,
+    "no-lines",
+    "a quote with nothing on it bills nothing",
+  );
+  assert.equal(
+    sentBillPlan({ orderStatus: "Quote Sent", lines: sent.lines }, [], []).reason,
+    "no-quote",
+    "a bill needs the record's id",
+  );
+});
+
+test("the live bill lookup answers with the number and nothing to edit", () => {
+  const live = [{ id: "i1", number: "INV00004", quoteId: "q-1", buyer: "Ana" }];
+  assert.deepEqual(liveInvoiceForQuote(live, "q-1", []), {
+    id: "i1",
+    number: "INV00004",
+    quoteId: "q-1",
+  });
+  assert.equal(liveInvoiceForQuote(live, "q-1", [{ id: "i1", at: "2026-12-10" }]), null);
+  assert.equal(liveInvoiceForQuote(live, "", []), null);
+  assert.equal(invoiceNumberForQuote(live, "q-1", []), "INV00004");
+});
+
+/* The page hangs the rule on the two moments a paper goes out: the Order status
+   dropdown, and the copy's Yes. The save that follows a dropdown bill writes no
+   second bill, or the bill just issued would be voided for the same paper. */
+test("both send paths bill, and the next Update quote does not bill again", async () => {
+  const blob = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.match(
+    blob,
+    /var sending = spec\.field === "orderStatus" && was !== String\(q\.orderStatus \|\| ""\);/,
+    "the dropdown asks the rule after the status lands, so an alias cannot skip the bill",
+  );
+  /* The send files the paper first: a record left Pending froze nothing after a
+     reload, so the editor changed lines a live bill had frozen and Update quote
+     saved them with no new bill. The bill is written from the filed record. */
+  const sendAt = blob.indexOf('var sending = spec.field === "orderStatus"');
+  const send = blob.slice(sendAt, sendAt + 420);
+  assert.match(send, /if \(sending\) q = fileSentQuote\(q\);/, "the send files the record");
+  assert.match(send, /commit\(\);[\s\S]{0,120}?if \(sending\) \{[\s\S]{0,80}?billSentQuote\(q\)/, "the file lands before the bill");
+  assert.match(
+    blob,
+    /function fileSentQuote\(q\) \{[\s\S]{0,700}?state\.quotes\[index\] = filed;/,
+    "the filed record replaces the stored one",
+  );
+  assert.match(blob, /filed\.isDraft = false;/, "the filed record is a record, not a draft");
+  assert.match(blob, /var bill = billSentQuote\(q\);/, "the dropdown hands the filed paper to the rule");
+  assert.match(
+    blob,
+    /if \(opts\.markSent \|\| !isUpdate\) \{/,
+    "the copy's Yes and a first save bill; a later Update quote does not",
+  );
+  assert.match(blob, /writeVoidFor\(plan\.voidId, SENT_BILL_VOID_REASON\)/, "the old bill is voided first");
+  assert.match(
+    blob,
+    /"Invoice " \+ plan\.voidNumber \+ " voided \(" \+ SENT_BILL_VOID_REASON \+ "\)\. Invoice "/,
+    "the toast names both bills",
+  );
+  assert.equal(SENT_BILL_VOID_REASON, "Invoice update");
+  /* A paper that is already Quote Sent is the same paper: a copy asks nothing, so
+     the send act never starts and no bill can be voided for it. */
+  assert.match(blob, /if \(String\(q\.orderStatus \|\| ""\) === "Quote Sent"\) return;/);
+  /* A draft with no record bills nothing: a bill needs the record it froze. */
+  assert.match(
+    blob,
+    /function billSentQuote\(q\) \{[\s\S]{0,80}?if \(!q \|\| !findRecord\(q\.id\)\) return null;/,
+    "the draft-only press writes no bill",
+  );
 });

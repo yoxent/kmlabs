@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
+import { invoiceIssueNote } from "@/lib/shop-model.mjs";
 import { RowActionsMenu, type RowActionItem } from "@/components/shop/row-actions-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +16,8 @@ type InvoiceLine = { title: string; qty: number; amountLabel: string };
 type InvoiceRow = {
   id: string;
   number: string;
+  /** The quote it bills, so a note can find the bill a race adopted. */
+  quoteId: string;
   quoteNumber: string;
   buyer: string;
   contact: string;
@@ -324,11 +327,20 @@ export function InvoicesPanel() {
   const snap = useInvoicesSnapshot();
   const [openId, setOpenId] = React.useState("");
   const [pick, setPick] = React.useState("");
-  /* What the last Issue press did. `number` is the bill it named, so the note can
-     be tied to a row that exists: a save the server refuses is rolled back, the
-     row goes, and a note that said "issued" over nothing would be a lie. */
+  /* What the last Issue press did. `id` is the bill this page minted and
+     `quoteId` the quote it billed, so the note can be tied to a row that exists:
+     a save the server refuses is rolled back and the row goes. A bill another
+     device issued first replaces this page's, and the same two fields let the
+     note name the bill that landed. */
   const [notice, setNotice] = React.useState<
-    { kind: "ok" | "bad"; text: string; number?: string; replace?: ReplaceOffer } | null
+    {
+      kind: "ok" | "bad";
+      text: string;
+      number?: string;
+      id?: string;
+      quoteId?: string;
+      replace?: ReplaceOffer;
+    } | null
   >(null);
   const [printNote, setPrintNote] = React.useState("");
 
@@ -347,12 +359,16 @@ export function InvoicesPanel() {
     if (list.some((candidate) => candidate.id === pick)) return;
     setPick("");
   }, [pick, snap]);
-  const shownNotice =
-    notice && (notice.kind === "bad" || !notice.number || rows.some((row) => row.number === notice.number))
-      ? notice
-      : null;
+  /* The book settles after the press: another device may have billed the quote
+     first, so this page adopted that bill. The rule lives in the model, where it
+     is pinned, and the note quotes whatever bill the list really holds. */
+  const shownNotice = React.useMemo(
+    () =>
+      invoiceIssueNote(notice, rows) as { kind: "ok" | "bad"; text: string; number: string } | null,
+    [notice, rows],
+  );
   /* Bound once: a property read inside a click handler loses the render's check. */
-  const replaceOffer = shownNotice?.replace;
+  const replaceOffer = shownNotice ? notice?.replace : undefined;
 
   /* One place writes and words the note, so the picker and the void's offer
      cannot say different things about the same write. */
@@ -362,7 +378,7 @@ export function InvoicesPanel() {
     const result = shop.invoices.issue(quoteId);
     setNotice(
       result.ok
-        ? { kind: "ok", text: `Invoice ${result.number} issued.`, number: result.number }
+        ? { kind: "ok", text: "", number: result.number, id: result.id, quoteId }
         : { kind: "bad", text: result.message },
     );
     if (result.ok) setPick("");
@@ -599,11 +615,18 @@ export function InvoicesPanel() {
                         >
                           {row.id === openId ? "Close" : "Open"}
                         </Button>
-                        <RowActionsMenu
-                          ariaLabel={`More actions for ${row.number}`}
-                          items={actions}
-                          menuAttr={{ name: "data-invoice-menu", value: row.id }}
-                        />
+                        {actions.length ? (
+                          <RowActionsMenu
+                            ariaLabel={`More actions for ${row.number}`}
+                            items={actions}
+                            menuAttr={{ name: "data-invoice-menu", value: row.id }}
+                          />
+                        ) : (
+                          /* A voided row has no action, but the kebab's slot
+                             stays: without it its Open button slid right and
+                             no longer lined up with the rows above. */
+                          <span aria-hidden="true" className="size-8" />
+                        )}
                       </span>
                     </td>
                   </tr>

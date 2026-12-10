@@ -92,6 +92,7 @@ import {
   quoteUsesPaymentLedger,
   normalizeQuotePayments,
   compactQuotePayments,
+  quoteIsCompleted,
   quotePaymentsTotal,
   quoteDownPaymentDue,
   derivePayStatusFromPayments,
@@ -1430,6 +1431,70 @@ test("a restamped milestone date on a delivered order is refused", () => {
     mergeQuoteRecords([prior], [backfill], [])[0].statusDates.delivery.Delivered,
     "2026-12-01",
   );
+});
+
+/* Two readers, on purpose: the editor and the save ask whether the money is
+   settled (derived), while stock, an import and the calendar ask whether the work
+   is closed (the stored word). A short ledger must not open a delivered order to a
+   production tick. */
+test("closed work reads the stored paid word, so a short ledger keeps it closed", () => {
+  const delivered = {
+    id: "c1", orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered",
+    lines: [{ id: "l1", qty: 2, unitPrice: 500 }],
+    payments: [{ id: "p1", amount: 500, date: "2026-12-01" }],
+  };
+  assert.equal(derivePayStatusFromPayments(delivered), "DP paid", "the editor reads DP paid");
+  assert.equal(quoteIsCompleted(delivered), true, "stock and an import still read closed");
+  assert.equal(quoteIsCompleted({ ...delivered, payStatus: "Paid" }), true, "the old word still closes it");
+});
+
+test("the money on a completed order can still be settled, its paper cannot", () => {
+  /* A balance can be taken after the delivery, and a Fully Paid pick once left its
+     row out of the record. That write may grow the ledger — never drop a row — and
+     the pay word follows the ledger. Lines, buyer and dates stay as delivered. */
+  /* The live state: the word says Fully Paid, the ledger is half of a 1000 paper. */
+  const prior = {
+    id: "c1", buyer: "Ada", savedAt: "2026-12-01T00:00:00.000Z",
+    orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered",
+    lines: [{ id: "l1", qty: 2, unitPrice: 500 }],
+    payments: [{ id: "p1", amount: 500, date: "2026-12-01" }],
+  };
+  const settling = {
+    ...prior, savedAt: "2026-12-05T00:00:00.000Z",
+    payments: [...prior.payments, { id: "p2", amount: 500, date: "2026-12-05" }],
+    lines: [{ id: "l1", qty: 99, unitPrice: 1 }],
+    buyer: "Mallory",
+  };
+  const out = mergeQuoteRecords([prior], [settling], [])[0];
+  assert.equal(out.payments.length, 2, "the picked payment lands");
+  assert.equal(out.payStatus, "Fully Paid", "and the word follows the ledger");
+  assert.equal(out.lines[0].qty, 2, "the paper stays as delivered");
+  assert.equal(out.lines[0].unitPrice, 500);
+  assert.equal(out.buyer, "Ada", "the buyer stays");
+
+  const partial = {
+    ...prior, payments: [...prior.payments, { id: "p3", amount: 250, date: "2026-12-05" }],
+  };
+  assert.equal(
+    mergeQuoteRecords([prior], [partial], [])[0].payStatus,
+    "DP paid",
+    "a part payment leaves the record open, and the word says so",
+  );
+
+  /* A plain Update quote on a stuck record repairs its word: same rows, and the
+     status becomes the one the ledger supports, which opens the record. */
+  const same = { ...prior, savedAt: "2026-12-05T00:00:00.000Z" };
+  const plain = mergeQuoteRecords([prior], [same], [])[0];
+  assert.equal(plain.payments.length, 1, "the ledger stands");
+  assert.equal(plain.payStatus, "DP paid", "and the word says what it is");
+
+  const dropping = { ...prior, payments: [] };
+  const kept = mergeQuoteRecords([prior], [dropping], [])[0];
+  assert.equal(kept.payments.length, 1, "a stale page cannot drop a payment row");
+  assert.equal(kept.payStatus, "Fully Paid", "nor move the word");
+
+  const shrink = { ...prior, payments: [{ id: "p1", amount: 100, date: "2026-12-01" }] };
+  assert.equal(mergeQuoteRecords([prior], [shrink], [])[0].payments[0].amount, 500, "nor lower an amount");
 });
 
 test("an open order is still editable", () => {

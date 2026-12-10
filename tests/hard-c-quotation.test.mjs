@@ -56,6 +56,17 @@ test("a new draft starts with no customer", () => {
   assert.match(body, /customerId: ""/, "a fresh quote names no customer");
 });
 
+/* A new paper shows the buyer the colours and the printed words until the shop
+   turns them off. Only a new draft is seeded: `normalizeQuote` still reads an
+   absent key as off, so a stored record does not flip when it is reopened. */
+test("a new draft shows colors and print text", () => {
+  const start = clientHtml.indexOf("function newQuote()");
+  assert.ok(start > 0, "newQuote is still in the client");
+  const body = clientHtml.slice(start, start + 1500);
+  assert.match(body, /showColors: true/, "a new quote shows its colours");
+  assert.match(body, /showPrint: true/, "a new quote shows its printed words");
+});
+
 test("only a minted id or none can be written", () => {
   const start = clientHtml.indexOf("function quotationSetField(key, raw)");
   assert.ok(start > 0, "quotationSetField is still the one write path");
@@ -124,7 +135,13 @@ test("the Buyer card picks a customer and cannot name a new one", async () => {
   assert.match(body, /q\.buyer = String\(group\.displayName\)/, "and its name is the buyer");
   /* The pick loads the customer's details with the name, and only the ones the
      customer has: a field it never had is left as typed. */
-  assert.match(body, /if \(group\.contact\) q\.contact = String\(group\.contact\)/);
+  /* The pick loads the number as digits, like the field: a stored record written
+     before the rule must not put groups back into the draft. */
+  assert.match(
+    body,
+    /if \(group\.contact\) q\.contact = contactDigits\(String\(group\.contact\)\)/,
+    "the pick loads the number as digits",
+  );
   assert.match(body, /if \(group\.address\) q\.address = String\(group\.address\)/);
   assert.match(body, /if \(Array\.isArray\(group\.socials\) && group\.socials\.length\)/);
   assert.match(body, /q\.socials = group\.socials\.map\(/, "handles are copied, not shared");

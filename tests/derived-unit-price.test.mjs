@@ -121,6 +121,7 @@ test("a price without peso rounding is kept to the centavo", () => {
 
 const html = await readFile("webapp/index.html", "utf8");
 const record = await readFile("lib/record.ts", "utf8");
+const ordersView = await readFile("lib/view-orders.mjs", "utf8");
 
 function fnBody(source, signature) {
   const start = source.indexOf("function " + signature);
@@ -137,20 +138,45 @@ test("a locked order's hint is the agreed price, not the suggestion", () => {
   assert.ok(hint.indexOf("unitPriceIsDiscounted") < hint.indexOf("Suggested price at "), "the discount is decided before the plain suggestion");
 });
 
-test("the client's quoteIsLocked matches isCompleted for the same status triples", () => {
-  const client = fnBody(html, "quoteIsLocked(q)");
+/* The paid word in the completed rule is the derived one, the same word the
+   editor shows. A stored "Fully Paid" beside a short ledger locked the payment
+   pick and answered "Completed order KM… cannot be changed" with no way in. */
+test("the completed rule reads the paid word the editor shows, in every copy", () => {
+  const client = fnBody(html, "isCompleted(q)");
+  const locked = fnBody(html, "quoteIsLocked(q)");
   const server = fnBody(record, "isCompleted(q");
-  for (const clause of [
-    'orderStatus === "Quote Sent"',
-    'orderStatus === "Sent to buyer"',
-    'payStatus === "Fully Paid"',
-    'payStatus === "Paid"',
-    'deliveryStatus === "Delivered"',
-  ]) {
-    assert.ok(client.includes(clause), "quoteIsLocked must restate " + clause);
-    assert.ok(server.includes(clause), "isCompleted must still say " + clause);
+  const orders = fnBody(ordersView, "isCompleted(q)");
+  for (const [name, body] of [["isCompleted", client], ["record.ts", server], ["view-orders", orders]]) {
+    assert.match(body, /effectivePayStatus\(q\) === "Fully Paid"/, name + " asks for the derived word");
+    assert.match(body, /orderStatus === "Quote Sent"/, name + " keeps the sent order");
+    assert.match(body, /orderStatus === "Sent to buyer"/, name + " keeps the old name");
+    assert.match(body, /deliveryStatus === "Delivered"/, name + " keeps the delivery");
+    assert.equal(body.includes('payStatus === "Fully Paid"'), false, name + " must not read the stored word");
   }
+  assert.match(locked, /isCompleted\(q\)/, "quoteIsLocked is one rule, not a second copy");
   assert.ok(!client.includes("productionStatus"), "production being done is not part of the lock");
+});
+
+/* The money rule must not travel. Stock, an import file and the calendar ask
+   whether the work is closed, not whether the balance is settled: a delivered
+   order has left the schedule, and a file must not overwrite it. */
+test("stock, import and the calendar keep the closed-work reader", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const model = await readFile(new URL("../lib/shop-model.mjs", import.meta.url), "utf8");
+  const closed = fnBody(model, "quoteIsCompleted(q)");
+  assert.match(closed, /payStatus === "Fully Paid"/, "the stored word, for closed work");
+  assert.equal(closed.includes("effectivePayStatus"), false, "the derived word stays out of it");
+
+  const imports = fnBody(html, "importBlockers(incomingState)");
+  assert.match(imports, /state\.quotes\.filter\(quoteIsCompleted\)/, "an import protects a short-ledger delivered order");
+  assert.equal(imports.includes("completedRecords()"), false, "not the editor's rule");
+
+  const chip = fnBody(html, "calendarEventButton(q, kind, iso, text, title)");
+  assert.match(chip, /q\.deliveryStatus === "Delivered" \|\| isCompleted\(q\)/, "a delivered chip is not draggable");
+  const start = fnBody(html, "calDragStart(btn, ev)");
+  assert.match(start, /q\.deliveryStatus === "Delivered" \|\| isCompleted\(q\)\) return;/, "and a drag cannot start on one");
+  const run = fnBody(html, "moveProductionRun(quoteId, fromIso, toIso)");
+  assert.match(run, /Delivered order /, "a delivered run says why it cannot move");
 });
 
 test("a completed order's status controls refuse to write, and open orders still save", () => {
@@ -158,7 +184,27 @@ test("a completed order's status controls refuse to write, and open orders still
      touching the draft, and put the screen back to the stored value. A guard
      placed after the mutation would leave an unsaved edit on screen. */
   const body = fnBody(html, "completedOrderBlocksEdit(q)");
-  assert.match(body, /isCompleted\(existing\)/, "the lock is the three-status rule");
+  const quiet = fnBody(html, "completedOrderLocked(q)");
+  assert.match(quiet, /isCompleted\(existing\)/, "the lock is the three-status rule on the stored record");
+  assert.equal(quiet.includes("toast"), false, "the quiet check never speaks");
+  assert.match(body, /completedOrderLocked\(q\)/, "the guard asks the quiet check first");
+  assert.match(body, /cannot be changed/, "and only then says so");
+
+  /* The paint path takes the quiet check: a repaint must not report a refusal the
+     shop never asked for. */
+  for (const paint of ["renderPayments(q, opts)", "syncPaymentLedger(q)"]) {
+    const paintBody = fnBody(html, paint);
+    assert.match(paintBody, /completedOrderLocked\(q\)/, paint + " takes the quiet lock");
+    assert.equal(paintBody.includes("completedOrderBlocksEdit"), false, paint + " must not toast");
+  }
+  const ask = fnBody(html, "askQuoteSent()");
+  assert.match(ask, /completedOrderBlocksEdit\(q\)/, "a press still answers");
+  /* Save answers with the same rule, so the button and the dropdowns cannot
+     disagree about a closed order. */
+  const saveAt = html.indexOf("async function saveQuote(opts)");
+  assert.ok(saveAt > 0, "saveQuote exists");
+  const save = html.slice(saveAt, saveAt + 1500);
+  assert.match(save, /isUpdate && isCompleted\(existing\)/, "the save reads the stored record too");
   assert.match(body, /cannot be changed/, "and it says so");
   for (const removed of ["statusDates =", "orderStatus =", "unitPrice", "savedAt ="]) {
     assert.equal(body.includes(removed), false, "the block must not write " + removed);

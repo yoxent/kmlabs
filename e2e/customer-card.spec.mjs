@@ -105,7 +105,8 @@ test("a pick loads the customer's number, address and handles", async ({ page })
 
   const stamp = Date.now();
   const buyer = `E2e Loaded ${stamp}`;
-  const contact = "0917 555 0123";
+  /* The card stores digits only (`contactDigits`), so this is what is compared. */
+  const contact = "09175550123";
   const address = "12 Picker Street";
   const handle = `e2e.loaded.${stamp}`;
 
@@ -161,9 +162,9 @@ test("the card offers the customer's newer number and address without writing th
 
   const stamp = Date.now();
   const buyer = `E2e Hint ${stamp}`;
-  const oldContact = "0917 400 0001";
+  const oldContact = "09174000001";
   const oldAddress = "1 Earlier Street";
-  const newContact = "0917 400 0002";
+  const newContact = "09174000002";
   const newAddress = "2 Later Street";
 
   /* One customer, two quotes. The second carries the newer number and address,

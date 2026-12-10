@@ -42,6 +42,7 @@ out/
 /public/view-materials.mjs
 /public/view-inventory.mjs
 /public/customer-search.mjs
+/public/contact-digits.mjs
 /public/view-customers.mjs
 /public/view-products.mjs
 /public/view-production.mjs

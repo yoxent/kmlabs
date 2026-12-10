@@ -98,6 +98,26 @@ test("hide completed filters settled rows and counts hidden", () => {
   assert.equal(snap.hiddenCompletedCount, 1);
 });
 
+/* The hide reads the paid word the editor shows, so a delivered order whose
+   ledger fell short is an open row: Show completed is not needed to find it. */
+test("a delivered order with a short ledger is not hidden as completed", () => {
+  const short = {
+    ...completedQuote("q-short", "Short buyer"),
+    lines: [{ qty: 2, unitPrice: 500, productId: "", production: "" }],
+    payments: [{ id: "p1", amount: 500, date: "2025-12-01" }],
+  };
+  const ui = createUi();
+  ui.custShowCompleted = false;
+  const snap = ordersView(
+    { quotes: [short], current: null, inputs: { filaments: [PLA] } },
+    ui,
+    baseOpts(),
+  );
+  assert.deepEqual(snap.rows.map((r) => r.id), ["q-short"]);
+  assert.equal(snap.hiddenCompletedCount, 0);
+  assert.equal(snap.rows[0].settled, false, "and it wears no settled seal");
+});
+
 test("search miss with only completed match → hidden-match empty state", () => {
   const ui = createUi();
   ui.custSearch = "done buyer";

@@ -52,6 +52,17 @@ test("the directory lists one row per customer and leaves the test quote out", (
   assert.ok(snap.rows.every((r) => !("id" in r)));
 });
 
+/* The decision: a contact shows as digits, the same as the public order form.
+   A record written before the rule may hold groups, and the directory reads it
+   as the same eleven digits the field and the bill show. */
+test("a grouped stored contact reads as digits in the directory", () => {
+  const snap = customersView(
+    state([quote("q-old", "Ada Lovelace", { contact: "0917 555 0123" })]),
+    createUi(),
+  );
+  assert.equal(snap.rows[0].contactLabel, "09175550123");
+});
+
 test("two quotes under one id are one directory row, and their value adds up", () => {
   const ui = createUi();
   const snap = customersView(

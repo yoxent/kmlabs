@@ -34,6 +34,11 @@ test("picking a saved quote repaints the editor and its payments", async ({ page
   test.skip(!(await addLineAndColor(page)), "the copy has no products to quote");
   await toolbar(page, "Save quote").click();
 
+  /* Ten seconds, not twenty. The read is a GET of the whole book, measured at
+     27 ms on a copy holding 122 quotes, so a real server answers long before
+     this. The allowance only decides which failure the run reports: at ten the
+     poll's own "waiting for" line wins, at twenty a 60 s test clock can end the
+     test first and name nothing. */
   let paidQuote = null;
   await expect
     .poll(
@@ -41,7 +46,7 @@ test("picking a saved quote repaints the editor and its payments", async ({ page
         paidQuote = await storedQuoteByBuyer(page, paidBuyer);
         return paidQuote ? paidQuote.id : "";
       },
-      { timeout: 20_000 },
+      { timeout: 10_000 },
     )
     .not.toBe("");
 
@@ -61,7 +66,7 @@ test("picking a saved quote repaints the editor and its payments", async ({ page
         const row = (stored?.payments || [])[0] || {};
         return stored ? `${(stored.payments || []).length}|${row.amount}|${stored.payStatus}` : "";
       },
-      { timeout: 20_000 },
+      { timeout: 10_000 },
     )
     .toBe(`1|${dp}|DP paid`);
 
@@ -78,7 +83,7 @@ test("picking a saved quote repaints the editor and its payments", async ({ page
         emptyQuote = await storedQuoteByBuyer(page, emptyBuyer);
         return emptyQuote ? emptyQuote.id : "";
       },
-      { timeout: 20_000 },
+      { timeout: 10_000 },
     )
     .not.toBe("");
 

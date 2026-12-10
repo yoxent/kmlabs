@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   DEFAULT_CUSTOM_PRINT_FEE,
+  derivePayStatusFromPayments,
   ensureCustomPrintFee,
   normalizeQuotePrintFees,
   quoteChargeLines,
@@ -9,7 +10,9 @@ import {
   quoteDownPaymentBase,
   quoteGrandTotal,
   quoteLineCustomPrintFee,
+  quotePaymentsTotal,
 } from "../lib/shop-model.mjs";
+import { applyPayStatusShortcut } from "../lib/domain-status.mjs";
 import { createQuoteRenderer } from "../lib/quote-renderer.mjs";
 import { setLinePrintFee, setLinePrintText } from "../lib/domain-line-fields.mjs";
 import { normalizePrintTexts } from "../lib/quote-print.mjs";
@@ -243,4 +246,77 @@ test("the client uses quote-print.mjs, not a local normalizePrintTexts", async (
     ),
     "kmlabs.js imports both names from the hashed quote-print module",
   );
+});
+
+/* The owner's report: a record set to Fully Paid came back as DP paid after the
+   reload, but only some records — the ones whose custom print fee was not stamped
+   yet. The shortcut added the shortfall of a total that the fee rule was about to
+   raise, so the saved ledger stayed short of the paper by the fee. */
+test("Fully Paid reaches the total only when the fee rule runs first", () => {
+  const make = () => ({
+    lines: [{ qty: 2, unitPrice: 1890, printTexts: [{ part: "Case", text: "For Ana" }] }],
+    payments: [{ id: "p1", amount: 1890, date: "2026-11-28" }],
+    payStatus: "DP paid",
+  });
+
+  const fixed = make();
+  normalizeQuotePrintFees(fixed, PRESETS);
+  applyPayStatusShortcut(fixed, "Fully Paid", "2026-12-10");
+  assert.equal(quoteGrandTotal(fixed), 3795, "goods 3780 plus the ₱15 custom print fee");
+  assert.equal(quotePaymentsTotal(fixed), 3795, "the shortfall counts the fee");
+  assert.equal(fixed.payStatus, "Fully Paid");
+  assert.equal(derivePayStatusFromPayments(fixed), "Fully Paid", "the reload derives the same");
+
+  /* The order that shipped: pick on the total before the fee, then the save stamps
+     the fee. Paid stays 3780 on a 3795 paper, and the next load derives DP paid. */
+  const flown = make();
+  applyPayStatusShortcut(flown, "Fully Paid", "2026-12-10");
+  normalizeQuotePrintFees(flown, PRESETS);
+  assert.equal(quotePaymentsTotal(flown), 3780, "the added row was the pre-fee remainder");
+  assert.equal(quoteGrandTotal(flown), 3795);
+  assert.equal(derivePayStatusFromPayments(flown), "DP paid", "the record comes back DP paid");
+});
+
+/* One seam: every quote is stamped before its total is read, so no caller can
+   hold a pre-fee total. */
+test("the print fee is stamped once, where every quote is read", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.equal((html.match(/normalizeQuotePrintFees\(/g) || []).length, 1, "one call in the page");
+  const seam = html.indexOf("function stampPrintFees(q, presets)");
+  assert.ok(seam > -1, "the seam exists, and takes the preset list it must judge by");
+  assert.ok(
+    html.indexOf("normalizeQuotePrintFees(", seam) > seam
+      && html.indexOf("normalizeQuotePrintFees(", seam) < html.indexOf("function ensureCurrentQuote()"),
+    "and the one call sits inside stampPrintFees",
+  );
+  const ensure = html.slice(html.indexOf("function ensureCurrentQuote()"), html.indexOf("function ensureCurrentQuote()") + 400);
+  const find = html.slice(html.indexOf("function findRecord(id)"), html.indexOf("function findRecord(id)") + 400);
+  assert.match(ensure, /stampPrintFees\(state\.current\)/, "the open draft is stamped");
+  assert.match(find, /stampPrintFees\(state\.quotes\[i\]\)/, "a stored record is stamped");
+  /* The third way a quote enters the page: a whole state adopted at boot, on a
+     pull or on a save's reply. Every direct reader of `state.quotes` — the
+     Orders total, the Customers value, the calendar, the invoices picker label
+     and its replacement question — reads those objects and nothing else, so a
+     fee-less record from before the fee existed read ₱15 under the paper there. */
+  const rebuildAt = html.indexOf("var texts = normalizeTextPresets(raw.texts);");
+  assert.ok(rebuildAt > 0, "the state rebuild is where it was");
+  const rebuild = html.slice(rebuildAt, rebuildAt + 900);
+  assert.match(rebuild, /var feePresets = textPresetsByName\(texts\);/, "this state's own library decides");
+  assert.match(
+    rebuild,
+    /quotes\.forEach\(function \(q\) \{ stampPrintFees\(q, feePresets\); \}\);/,
+    "every stored record in the adopted state is stamped",
+  );
+  assert.match(rebuild, /if \(current\) stampPrintFees\(current, feePresets\);/, "and the draft that came with it");
+});
+
+/* The size of the error the state seam closes, in money: a record that predates
+   the fee reads and bills its own figure, then the editor reads ₱15 more. A
+   direct reader (the invoices picker, the Orders total) saw the smaller one. */
+test("an unstamped record reads ₱15 under the paper", () => {
+  const record = { lines: [{ qty: 1, unitPrice: 100, printTexts: [{ part: "Case", text: "For Ana" }] }] };
+  assert.equal(quoteGrandTotal(record), 100, "unstamped: what a direct reader of state.quotes got");
+  normalizeQuotePrintFees(record, PRESETS);
+  assert.equal(quoteGrandTotal(record), 115, "stamped: what the editor and a save use");
 });

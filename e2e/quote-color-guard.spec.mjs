@@ -69,7 +69,10 @@ async function findProducts(page) {
       const f = await look();
       return Boolean(f.one && f.two);
     }, {
-      timeout: 30_000,
+      /* Fifteen, not thirty: the mounted page needs about 2.4 s, so this is six
+         times the real cost. Thirty was half the test's whole budget, spent from
+         the allowance before a single check ran. */
+      timeout: 15_000,
       message: "the page never showed a one-part and a two-part product with a color palette "
         + "(the two-part one is added by ensureTwoPartProduct when the copy has none)",
     })
@@ -215,9 +218,13 @@ test("Duplicate of a finished order with a gap leaves an unsaved copy to fix, no
     await window.KM.quotation.save();
     return window.KM.quotation.current().id;
   });
+  /* Ten seconds, not twenty: a stored read is 27 ms and a write 78 ms on a copy
+     with 122 quotes. The shorter allowance makes this poll's own message the one
+     the run reports; a 20 s poll started late can lose to the 60 s test clock,
+     which names nothing. */
   await expect
     .poll(async () => (await storedQuotes(page)).find((q) => q.id === originalId)?.deliveryStatus, {
-      timeout: 20_000,
+      timeout: 10_000,
     })
     .toBe("Delivered");
 

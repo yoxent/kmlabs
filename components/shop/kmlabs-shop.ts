@@ -23,8 +23,12 @@ export type CustomerWriteResult =
   | { ok: false; message: string };
 /** A stock write either lands or says why it did not; the panel shows the message. */
 export type InventoryWriteResult = { ok: true } | { ok: false; message: string };
-/** Issuing an invoice either lands with its number or says why it did not. */
-export type InvoiceWriteResult = { ok: true; number: string } | { ok: false; message: string };
+/** Issuing an invoice either lands with its number or says why it did not. The id
+    is the bill this page minted and `quoteId` the quote it billed, so a note can
+    name the bill the list really holds when a race replaced this one. */
+export type InvoiceWriteResult =
+  | { ok: true; number: string; id?: string; quoteId?: string }
+  | { ok: false; message: string };
 /** A void either lands (it was already set, or is now) or says why it did not. It
     names the quote the bill froze, so the page can offer the replacement. */
 export type InvoiceVoidResult =
