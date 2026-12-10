@@ -153,7 +153,7 @@ test("an Update keeps the customer the quote was filed under", async ({ page }) 
   });
 
   /* The write is asynchronous, so wait for the server before reloading. */
-  await test.step("wait for the stored record", async () => {
+  await test.step("the server keeps the customer on the edited quote", async () => {
     await expect
       .poll(
         async () => {
