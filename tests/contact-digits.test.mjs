@@ -12,7 +12,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-import { contactDigits, contactGrouped } from "../lib/contact-digits.mjs";
+import { contactDigits, contactGrouped, contactGroupedList } from "../lib/contact-digits.mjs";
 
 test("a contact typed in groups keeps every digit", () => {
   assert.equal(contactDigits("0917 555 0123"), "09175550123");
@@ -69,6 +69,19 @@ test("a number is grouped for reading, and a short one is left as it is", () => 
   assert.equal(contactGrouped("091755501"), "091755501", "ten digits get no invented gap");
   assert.equal(contactGrouped("(0917) 555-0123"), "0917 555 0123", "the brackets are not digits");
   assert.equal(contactGrouped(""), "");
+  assert.equal(contactGrouped("\u2014"), "\u2014", "a value with no digits keeps its face");
+});
+
+/* A merged customer's cell holds several numbers joined by ", ", and a row with no
+   number holds a dash. Each number is grouped on its own and the dash survives,
+   which a plain group of the whole cell would flatten into one run of digits. */
+test("a cell with several numbers groups each one and keeps the separator", () => {
+  assert.equal(contactGroupedList("09175550123"), "0917 555 0123");
+  assert.equal(contactGroupedList("09175550123, 09991234567"), "0917 555 0123, 0999 123 4567");
+  assert.equal(contactGroupedList("09175550123, \u2014"), "0917 555 0123, \u2014");
+  assert.equal(contactGroupedList("\u2014"), "\u2014", "a row with no number keeps its dash");
+  assert.equal(contactGroupedList(""), "");
+  assert.equal(contactGroupedList(null), "");
 });
 
 /* The bill's two renders, the paper's silence, and the served side's silence: a

@@ -4386,11 +4386,12 @@
   }
   /* The live quote being edited; created on demand so old saves upgrade cleanly. */
   /* One seam for the custom print fee: a row without one takes ₱15 and a preset
-     drops it, so every total read from a quote has the fee already in it. The
-     three ways this script reaches a quote go through here: the draft, a stored
-     record, and the rebuild that adopts a whole state (`normalizeState`). The
-     last one stamps a state whose preset library is not the live one yet, so it
-     passes its own list; every other caller lets the live library decide. */
+     drops it, so every total read from a quote has the fee already in it. The two
+     ways this script reaches a quote go through here: the draft, and the rebuild
+     that adopts a whole state (`normalizeState`); a paint or a lookup does not
+     stamp. That rebuild stamps a state whose preset library is not the live one
+     yet, so it passes its own list; every other caller lets the live library
+     decide. */
   function stampPrintFees(q, presets) {
     if (!q || typeof q !== "object") return q;
     normalizeQuotePrintFees(q, presets || textPresetsByName(ensureTexts()));
@@ -7064,10 +7065,9 @@
     paintQuoteEditorFields(ensureCurrentQuote());
   }
   function buildOrdersShopView() {
-    /* The rows read `state.quotes` themselves, so they stamp too: a book that
-       never passed the state rebuild read ₱15 under the paper here. */
-    var listed = state.quotes || [];
-    for (var i = 0; i < listed.length; i++) stampPrintFees(listed[i]);
+    /* A read, and it writes nothing: every book lands through `normalizeState`, so
+       a record stored before the fee existed already carries it by the time a row
+       reads it. Stamping here changed the stored records while they were painted. */
     var snap = ordersView(state, ui, {
       findProduct: findProduct,
       rates: compute(state.inputs),

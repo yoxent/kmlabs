@@ -2,23 +2,13 @@
 
 import * as React from "react";
 
-import { contactGrouped } from "@/lib/contact-digits.mjs";
+import { contactGroupedList } from "@/lib/contact-digits.mjs";
 import { SocialCell, type SocialRow } from "@/components/shop/orders-panel";
 import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
 import { RowActionsMenu, type RowActionItem } from "@/components/shop/row-actions-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "cn";
-
-/* The bill groups a contact number for reading, and the directory row says it the
-   same way. The served view keeps the stored digits because it cannot import the
-   field's rule; a merged customer holds several numbers joined by ", ", so each
-   one is grouped on its own and a row with no number keeps its dash. */
-const contactCell = (label: string) =>
-  String(label || "")
-    .split(", ")
-    .map((part) => (/\d/.test(part) ? contactGrouped(part) : part))
-    .join(", ");
 
 /** A row this customer's directory row absorbed: a filed buyer, or a merge. */
 type Join = {
@@ -607,7 +597,7 @@ export function CustomersPanel() {
                     </td>
                     <td className="hidden py-2 md:table-cell">{row.lastQuoteLabel}</td>
                     <td className="hidden py-2 md:table-cell">{row.activityLabel}</td>
-                    <td className="hidden py-2 lg:table-cell">{contactCell(row.contactLabel)}</td>
+                    <td className="hidden py-2 lg:table-cell">{contactGroupedList(row.contactLabel)}</td>
                     <td className="hidden w-px whitespace-nowrap py-2 text-center lg:table-cell">
                       <SocialCell social={row.social} />
                     </td>

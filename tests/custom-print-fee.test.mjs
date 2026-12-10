@@ -310,23 +310,22 @@ test("the print fee is stamped where a quote enters, not on a lookup", async () 
     "every stored record in the adopted state is stamped",
   );
   assert.match(rebuild, /if \(current\) stampPrintFees\(current, feePresets\);/, "and the draft that came with it");
-  /* The Orders list reads `state.quotes` rows itself, so it stamps them itself
-     before the row totals are built: a book that never passed the rebuild read
-     the pre-fee figure there while the editor showed the stamped one. */
+  /* The Orders list is a read. It paints the quotes adoption left, and it must
+     not stamp them while it renders: a paint that wrote changed the stored
+     records under the reader. */
   const ordersAt = html.indexOf("function buildOrdersShopView()");
   assert.ok(ordersAt > 0, "the Orders snapshot builder is where it was");
-  const orders = html.slice(ordersAt, ordersAt + 1400);
-  assert.match(orders, /stampPrintFees\(listed\[i\]\);/, "the list stamps every row it reads");
-  assert.ok(
-    orders.indexOf("stampPrintFees(listed[i])") < orders.indexOf("ordersView(state, ui"),
-    "and the stamp lands before any row total is read",
-  );
+  const orders = html.slice(ordersAt, html.indexOf("\n  function ", ordersAt + 10));
+  assert.doesNotMatch(orders, /stampPrintFees|normalizeQuotePrintFees/, "the paint stamps nothing");
+  assert.match(orders, /ordersView\(state, ui/, "and it still builds the rows");
 });
 
-/* What the row gate is worth, in money: the list's own row and summary read the
-   fee-less figure until the fee rule runs, and that is the figure the shop
-   compared with the balance beside it. */
-test("an Orders row takes the fee before it reads a total", async () => {
+/* The paint is a read. The rows show what adoption left in `state.quotes`, and a
+   render that stamped would write fee figures onto the stored records it was
+   only asked to draw. The state used here is the one adoption makes impossible:
+   a fee-less record already in the book. The second half shows where that record
+   is caught — when the state is adopted, before any row reads it. */
+test("an Orders row reads the fee adoption left, and the paint writes none", async () => {
   const { ordersView } = await import("../lib/view-orders.mjs");
   const { createUi } = await import("../lib/presentation-state.mjs");
   const { deriveRates } = await import("../lib/shop-model.mjs");
@@ -349,12 +348,22 @@ test("an Orders row takes the fee before it reads a total", async () => {
     lineColorParts: () => [],
   };
   const before = ordersView(state, createUi(), opts);
-  assert.equal(before.rows[0].totalLabel, "₱100.00", "unstamped: the row read its own figure");
-  assert.equal(before.summary.totalLabel, "₱100.00", "and the summary did too");
-  /* The gate the page applies, then the same read: the row agrees with the paper. */
+  assert.equal(before.rows[0].totalLabel, "₱100.00", "the row reads what the book holds");
+  assert.equal(before.summary.totalLabel, "₱100.00");
+  assert.equal(
+    record.lines[0].printTexts[0].customFee,
+    undefined,
+    "the paint wrote a fee onto the stored record",
+  );
+  /* Adoption is where a fee-less record is caught, and the next read carries it. */
   normalizeQuotePrintFees(state.quotes[0], PRESETS);
+  assert.equal(
+    record.lines[0].printTexts[0].customFee,
+    DEFAULT_CUSTOM_PRINT_FEE,
+    "adopting the state stamps the fee",
+  );
   const after = ordersView(state, createUi(), opts);
-  assert.equal(after.rows[0].totalLabel, "₱115.00", "stamped: the row carries the fee");
+  assert.equal(after.rows[0].totalLabel, "₱115.00", "then the row reads the fee");
   assert.equal(after.summary.totalLabel, "₱115.00");
 });
 

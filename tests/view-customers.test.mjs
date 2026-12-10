@@ -312,14 +312,14 @@ test("the Customers section keeps the one grouping rule in shop-model", async ()
 });
 
 /* The directory row reads a contact number the way the bill does. The served view
-   keeps the stored digits (it cannot import the field's rule), so the panel groups
-   each number it paints: a customer with two filed numbers groups both. */
-test("the directory groups a contact number the way the bill does", async () => {
+   keeps the stored digits (it cannot import the field's rule), so the panel paints
+   the cell through the module's list rule; that rule's own behaviour is pinned in
+   `tests/contact-digits.test.mjs`. */
+test("the directory paints its contact cell through the module's list rule", async () => {
   const panel = await readFile(
     new URL("../components/shop/customers-panel.tsx", import.meta.url),
     "utf8",
   );
-  assert.match(panel, /import \{ contactGrouped \} from "@\/lib\/contact-digits\.mjs";/);
-  assert.match(panel, /contactGrouped\(part\)/, "each number is grouped on its own");
-  assert.match(panel, /\{contactCell\(row\.contactLabel\)\}/, "the row paints the grouped cell");
+  assert.match(panel, /import \{ contactGroupedList \} from "@\/lib\/contact-digits\.mjs";/);
+  assert.match(panel, /\{contactGroupedList\(row\.contactLabel\)\}/, "the row paints the grouped cell");
 });
