@@ -25,6 +25,8 @@ type InvoiceRow = {
   specials: { note: string; amountLabel: string }[];
   fees: { label: string; amountLabel: string }[];
   goodsLabel: string;
+  /** The total in cents, so a comparison never depends on the peso wording. */
+  totalCents: number;
   totalLabel: string;
   paidLabel: string;
   /** Chosen by the blob from the cents, so the panel never compares a money label. */
@@ -37,11 +39,16 @@ type InvoiceRow = {
   voidReason: string;
 };
 
+/* The void's offer: the quote the cancelled bill freed, and the bill's number and
+   total, in cents and in words. The cents decide whether to ask; the words are
+   only there to say the figure. */
+type ReplaceOffer = { quoteId: string; number: string; totalCents: number; totalLabel: string };
+
 type InvoicesSnapshot = {
   search: string;
   rows: InvoiceRow[];
   /** Saved quotes that are not billed yet: what Issue invoice can pick. */
-  candidates: { id: string; label: string }[];
+  candidates: { id: string; label: string; totalCents: number }[];
 };
 
 function useInvoicesSnapshot(): InvoicesSnapshot | null {
@@ -321,7 +328,7 @@ export function InvoicesPanel() {
      be tied to a row that exists: a save the server refuses is rolled back, the
      row goes, and a note that said "issued" over nothing would be a lie. */
   const [notice, setNotice] = React.useState<
-    { kind: "ok" | "bad"; text: string; number?: string } | null
+    { kind: "ok" | "bad"; text: string; number?: string; replace?: ReplaceOffer } | null
   >(null);
   const [printNote, setPrintNote] = React.useState("");
 
@@ -344,17 +351,50 @@ export function InvoicesPanel() {
     notice && (notice.kind === "bad" || !notice.number || rows.some((row) => row.number === notice.number))
       ? notice
       : null;
+  /* Bound once: a property read inside a click handler loses the render's check. */
+  const replaceOffer = shownNotice?.replace;
 
-  const issue = () => {
+  /* One place writes and words the note, so the picker and the void's offer
+     cannot say different things about the same write. */
+  const issueQuote = (quoteId: string) => {
     const shop = getKmlabsShop();
-    if (!shop?.invoices || !offeredPick) return;
-    const result = shop.invoices.issue(offeredPick);
+    if (!shop?.invoices) return;
+    const result = shop.invoices.issue(quoteId);
     setNotice(
       result.ok
         ? { kind: "ok", text: `Invoice ${result.number} issued.`, number: result.number }
         : { kind: "bad", text: result.message },
     );
     if (result.ok) setPick("");
+  };
+
+  const issue = () => {
+    if (offeredPick) issueQuote(offeredPick);
+  };
+
+  /* The void's note offers the replacement, so the shop does not pick the quote
+     again. A total that moved is asked about with both figures, in the shared
+     dialog; the same total costs one press. A quote the picker no longer offers
+     goes to the bridge, which says why. */
+  const issueReplacement = (offer: ReplaceOffer, trigger: HTMLElement) => {
+    const issueIt = () => issueQuote(offer.quoteId);
+    const candidate = candidates.find((c) => c.id === offer.quoteId);
+    /* Cents, so a change to the money wording cannot hide the question. */
+    if (!candidate || candidate.totalCents === offer.totalCents) {
+      issueIt();
+      return;
+    }
+    const nowLabel = candidate.label.slice(candidate.label.lastIndexOf(" · ") + 3);
+    getKmlabsShop()?.openConfirm?.({
+      title: "Issue the replacement?",
+      body:
+        `The quote for <strong>${escapeHtml(offer.number)}</strong> now totals `
+        + `<strong>${escapeHtml(nowLabel)}</strong>, not <strong>${escapeHtml(offer.totalLabel)}</strong>. `
+        + "Issue the next bill for the quote as it is now?",
+      confirmLabel: "Issue replacement",
+      trigger,
+      onConfirm: issueIt,
+    });
   };
 
   /* The note belongs to the bill on screen, so opening another one clears it. */
@@ -379,7 +419,16 @@ export function InvoicesPanel() {
         return;
       }
       setPrintNote("");
-      setNotice({ kind: "ok", text: `Invoice ${row.number} voided.`, number: row.number });
+      /* A bill with no quote behind it has nothing to replace, so no offer. */
+      const replace = result.quoteId
+        ? {
+            quoteId: result.quoteId,
+            number: row.number,
+            totalCents: row.totalCents,
+            totalLabel: row.totalLabel,
+          }
+        : undefined;
+      setNotice({ kind: "ok", text: `Invoice ${row.number} voided.`, number: row.number, replace });
     };
     const paid = row.hasPaid ? ` ${row.paidLabel} was paid against it.` : "";
     /* The reason rides in the dialog's own text field: one question, one press.
@@ -454,6 +503,17 @@ export function InvoicesPanel() {
             )}
           >
             {shownNotice.text}
+            {replaceOffer ? (
+              <Button
+                size="sm"
+                variant="outline"
+                className="ml-2 h-7"
+                data-issue-replacement={replaceOffer.quoteId}
+                onClick={(event) => issueReplacement(replaceOffer, event.currentTarget)}
+              >
+                Issue replacement
+              </Button>
+            ) : null}
           </span>
         ) : null}
       </div>

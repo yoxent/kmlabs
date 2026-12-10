@@ -7116,6 +7116,9 @@
         return { label: f.label, amountLabel: money(Number(f.amount) || 0) };
       }),
       goodsLabel: money(Number(inv.goods) || 0),
+      /* Cents beside the wording: a press that has to know whether two totals
+         match compares numbers, never two strings a formatter wrote. */
+      totalCents: totalCents,
       totalLabel: money(totalCents / 100),
       paidLabel: money(paidCents / 100),
       /* A void bill owes nothing: the page and the printout show no balance for
@@ -7153,6 +7156,9 @@
     }).map(function (q) {
       return {
         id: q.id,
+        /* The same cents the bill's row carries, so a moved total is a mismatch
+           of numbers, not of two formatted strings. */
+        totalCents: Math.round((Number(quoteGrandTotal(q)) || 0) * 100),
         label: quoteDisplayNumberFor(q, state.quotes) + " · "
           + (String(q.buyer || "").trim() || "No buyer") + " · "
           + money(quoteGrandTotal(q))
@@ -7606,11 +7612,13 @@
       },
       /* Void one bill. The record is not touched: this list is the only place a
          cancellation is written, and it only grows. The quote becomes billable
-         again, and the replacement takes the next number. */
+         again, and the replacement takes the next number. The bill answers with
+         the quote it freed, so the page can offer the replacement. */
       void: function (invoiceId, reason) {
         var id = String(invoiceId || "");
-        var held = (state.invoices || []).some(function (inv) { return inv.id === id; });
-        if (!held) return { ok: false, message: "That bill is not on record any more." };
+        var bill = null;
+        (state.invoices || []).forEach(function (inv) { if (inv.id === id) bill = inv; });
+        if (!bill) return { ok: false, message: "That bill is not on record any more." };
         /* Already void, on this page or another: the list is the answer, so the
            press reports the same success and writes nothing. */
         if (!voidedInvoiceOf(state.voidedInvoices, id)) {
@@ -7622,7 +7630,7 @@
           commit();
           buildInvoicesShopView();
         }
-        return { ok: true };
+        return { ok: true, quoteId: bill.quoteId || "" };
       }
     },
     getView: function (sectionId) {

@@ -25,8 +25,11 @@ export type CustomerWriteResult =
 export type InventoryWriteResult = { ok: true } | { ok: false; message: string };
 /** Issuing an invoice either lands with its number or says why it did not. */
 export type InvoiceWriteResult = { ok: true; number: string } | { ok: false; message: string };
-/** A void either lands (it was already set, or is now) or says why it did not. */
-export type InvoiceVoidResult = { ok: true } | { ok: false; message: string };
+/** A void either lands (it was already set, or is now) or says why it did not. It
+    names the quote the bill froze, so the page can offer the replacement. */
+export type InvoiceVoidResult =
+  | { ok: true; quoteId?: string }
+  | { ok: false; message: string };
 
 /** Bridge the React shell uses to talk to the vanilla shop blob. */
 export type KmlabsShopBridge = {

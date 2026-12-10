@@ -46,6 +46,14 @@ export async function POST(request: Request) {
       { status: 409, headers: { "cache-control": "no-store" } },
     );
   }
+  /* One quote, one live bill. The same 409 as a stale write on purpose: the page
+     re-fetches and retries without the twin, which is the outcome we want. */
+  if (result.status === "conflict") {
+    return Response.json(
+      { error: "conflict", message: result.message, revision: result.revision, state: result.state },
+      { status: 409, headers: { "cache-control": "no-store" } },
+    );
+  }
 
   return Response.json(
     { state: result.state, revision: result.revision, renumbered: result.renumbered },

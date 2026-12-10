@@ -99,7 +99,12 @@ export default defineConfig({
        thing it is supposed to stand in for. */
     command: `node scripts/pglite-dev.mjs --port ${PORT} --dir ${COPY_DIR}${seedArgs}`,
     url: BASE_URL,
-    reuseExistingServer: !process.env.CI,
+    /* Never. This used to be `!process.env.CI`, which let a bare
+       `npx playwright test` attach to whatever already answered on the port — a
+       hand-started server, or another session's — and a spec then read a shop it
+       never seeded. A busy port is now a clear failure instead of a silent run
+       against the wrong book. */
+    reuseExistingServer: false,
     timeout: 180_000,
     stdout: "pipe",
     stderr: "pipe",

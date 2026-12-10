@@ -10,6 +10,7 @@ import {
   mergeInvoices,
   mergeVoidedInvoices,
   voidedInvoiceOf,
+  duplicateLiveBill,
   invoiceFromQuote,
 } from "../lib/shop-model.mjs";
 import { quotationView } from "../lib/view-quotation.mjs";
@@ -154,6 +155,48 @@ test("the panel says what Issue did, and only over a row that exists", async () 
     "the note is tied to a row, so a rolled-back issue stops claiming it",
   );
   assert.match(panel, /data-issue-note=\{shownNotice\.kind\}/, "the note carries its kind for the spec");
+});
+
+/* Two devices can bill one quote at the same moment. The union would keep both
+   bills, and the buyer would hold two papers for one order, so the write that
+   would do it is refused and the losing page adopts the bill that landed. */
+test("a second live bill for one quote is caught, and a void frees the quote", () => {
+  const stored = [{ id: "i1", number: "INV00001", quoteId: "q-1", issuedAt: "2026-12-10" }];
+  const second = { id: "i2", number: "INV00002", quoteId: "q-1", issuedAt: "2026-12-10" };
+  assert.equal(duplicateLiveBill(stored, [...stored, second], []), "q-1", "a twin was allowed");
+  /* The bill the other page already holds is not a twin of itself. */
+  assert.equal(duplicateLiveBill(stored, stored, []), "");
+  /* A void frees the quote, so the replacement a void invites is not refused. */
+  assert.equal(
+    duplicateLiveBill(stored, [...stored, second], [{ id: "i1", at: "2026-12-10" }]),
+    "",
+  );
+  /* A book that has no quote behind the bill cannot collide with anything. */
+  assert.equal(duplicateLiveBill([], [{ id: "i9", quoteId: "" }], []), "");
+  /* Two different quotes are two bills, not a twin. */
+  assert.equal(
+    duplicateLiveBill(stored, [...stored, { id: "i3", quoteId: "q-2" }], []),
+    "",
+  );
+});
+
+/* A 409 retry re-reads the server and re-adds this page's own records. Bills and
+   voids were not in that list, so a press that lost the race vanished while its
+   note still said it landed. Both are only ever added, so a union is enough. */
+test("the conflict retry carries this page's bills and voids", async () => {
+  const sync = await readFile(new URL("../lib/sync.mjs", import.meta.url), "utf8");
+  assert.match(sync, /var mineInvoices = \(stateHost\.state\.invoices \|\| \[\]\)\.slice\(\);/);
+  assert.match(sync, /var mineVoids = \(stateHost\.state\.voidedInvoices \|\| \[\]\)\.slice\(\);/);
+  assert.match(
+    sync,
+    /stateHost\.state\.invoices = mergeInvoices\(stateHost\.state\.invoices, mineInvoices\);/,
+    "the bill is re-added after the adopt",
+  );
+  assert.match(
+    sync,
+    /stateHost\.state\.voidedInvoices = mergeVoidedInvoices\(stateHost\.state\.voidedInvoices, mineVoids\);/,
+    "the void is re-added after the adopt",
+  );
 });
 
 /* A bill issued on another device takes its quote out of the candidate list. The
@@ -305,4 +348,52 @@ test("the panel puts Void behind the row menu and marks the bill", async () => {
   /* The reason is asked for in the same dialog and shown on the row. */
   assert.match(panel, /inputLabel: "Reason \(optional\)"/);
   assert.match(panel, /data-void-reason=\{row\.voidReason\}/);
+});
+
+/* A void is where the replacement usually comes from, so its note offers one
+   press instead of sending the shop back to the picker. The quote may have moved
+   since the bill was frozen, and a replacement is frozen from the quote as it is
+   now: a different total is asked about, with both figures. */
+test("a void's note offers the replacement, and asks when the quote has moved", async () => {
+  const panel = await readFile(
+    new URL("../components/shop/invoices-panel.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(panel, /data-issue-replacement=\{replaceOffer\.quoteId\}/);
+  assert.match(panel, /const replaceOffer = shownNotice\?\.replace;/, "the offer is bound once, for the press");
+  assert.match(panel, /title: "Issue the replacement\?"/);
+  assert.match(panel, /confirmLabel: "Issue replacement"/);
+  assert.match(
+    panel,
+    /candidate\.totalCents === offer\.totalCents/,
+    "a total that did not move costs one press, not a question",
+  );
+  assert.match(
+    panel,
+    /candidate\.label\.lastIndexOf\(" · "\)/,
+    "the label is read for the wording the question shows",
+  );
+  /* The note replaces itself, so a second press cannot offer a bill it just wrote. */
+  assert.match(panel, /text: `Invoice \$\{result\.number\} issued\.`/);
+});
+
+/* Wording is not a comparison key. A change to `money()` — a different symbol, a
+   different grouping — would make two equal totals differ as strings, and the
+   moved-total question would either vanish or appear on every void. Both sides
+   carry the same number in cents instead. */
+test("the picker and the bill compare totals in cents, not in words", async () => {
+  const blob = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.match(blob, /totalCents: totalCents,/, "the bill's row carries its total in cents");
+  assert.match(
+    blob,
+    /totalCents: Math\.round\(\(Number\(quoteGrandTotal\(q\)\) \|\| 0\) \* 100\)/,
+    "a candidate carries the same total in cents",
+  );
+});
+
+/* The offer needs the quote, and the bill is what knows it; the bridge names it
+   on a successful void, and an empty one for a bill that never had a quote. */
+test("the void bridge answers with the quote the bill froze", async () => {
+  const blob = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.match(blob, /return \{ ok: true, quoteId: bill\.quoteId \|\| "" \};/);
 });

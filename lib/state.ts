@@ -1,5 +1,5 @@
 import { sql, transaction } from "./db";
-import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteCostSnapshots, mergeQuotePayments, mergeQuoteRecords, mergeRateSets, mergeSharedAssembly, mergeShowInOrderForm, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeStatusDates,     mergeCategories, mergeCustomerNames, mergeCustomerAliases, mergeInventory, mergeInvoices, mergeTextPresets, mergeVoidedInvoices,     mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";import { mergeAdWeeks } from "./domain-ads.mjs";
+import { assignQuoteNumbers, isTestQuoteCode, lowestFreeQuoteNumber, mergeProducts, mergeQuoteCostSnapshots, mergeQuotePayments, mergeQuoteRecords, mergeRateSets, mergeSharedAssembly, mergeShowInOrderForm, mergeSharedFilaments, mergeSharedInputs, mergeSharedPrinters, mergeStatusDates,     mergeCategories, mergeCustomerNames, mergeCustomerAliases, mergeInventory,     mergeInvoices, mergeTextPresets, mergeVoidedInvoices, duplicateLiveBill,     mergeTombstones, quoteNumberOf, quotesNeedNumberLock, testQuoteNumberOf } from "./shop-model.mjs";import { mergeAdWeeks } from "./domain-ads.mjs";
 import { isCompleted, type QuoteRecord } from "./record";
 
 export const ROW_ID = "shared";
@@ -75,7 +75,10 @@ export type AppState = {
 
 export type WriteResult =
   | { status: "ok"; state: AppState; revision: number; renumbered: { id: string; number: string }[] }
-  | { status: "stale"; revision: number; state: AppState };
+  | { status: "stale"; revision: number; state: AppState }
+  /* The write would give one quote a second live bill. Refused like a stale one,
+     so the losing page re-reads and adopts the winning bill. */
+  | { status: "conflict"; revision: number; state: AppState; message: string };
 
 export async function readState(): Promise<{ state: AppState; revision: number } | null> {
   const rows = await sql<{ payload: AppState; revision: string | number }>(
@@ -332,6 +335,24 @@ export async function writeState(
       current?.state.voidedInvoices,
       (clean as Record<string, unknown>).voidedInvoices,
     );
+    /* The union above would keep two bills for one quote when two devices press
+       at the same moment, and the buyer would hold two papers for one order. The
+       write that would do it is refused, so the losing page adopts the bill that
+       landed instead of minting a twin. A void frees its quote, so a replacement
+       is never refused. */
+    const twin = duplicateLiveBill(
+      current?.state.invoices,
+      merged.invoices,
+      merged.voidedInvoices,
+    ) as string;
+    if (twin) {
+      return {
+        status: "conflict" as const,
+        revision: currentRev,
+        state: current?.state ?? {},
+        message: "That quote already has a live bill.",
+      };
+    }
     /* `current` is each device's own draft, so it is not part of the shared
        dataset and must never be stored where another device could adopt it. */
     delete (merged as Record<string, unknown>).current;
