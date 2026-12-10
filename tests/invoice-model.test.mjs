@@ -295,7 +295,7 @@ test("the panel puts Void behind the row menu and marks the bill", async () => {
   assert.match(panel, /"data-void-invoice": row\.id/);
   assert.match(panel, /title: "Void this bill\?"/);
   assert.match(panel, /confirmLabel: "Void bill"/);
-  assert.match(panel, /shop\.openConfirm\(\{/);
+  assert.match(panel, /shop\.openConfirm\?\.\(\{/, "the question goes through the shared dialog");
   assert.match(panel, /data-void-badge=\{row\.voided \? row\.number : undefined\}/);
   assert.match(panel, /className=\{row\.voided \? "line-through" : undefined\}/);
   /* The printed page, not just the screen, says VOID and the day it happened. */

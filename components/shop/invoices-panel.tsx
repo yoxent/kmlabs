@@ -382,13 +382,11 @@ export function InvoicesPanel() {
       setNotice({ kind: "ok", text: `Invoice ${row.number} voided.`, number: row.number });
     };
     const paid = row.hasPaid ? ` ${row.paidLabel} was paid against it.` : "";
-    if (!shop.openConfirm) {
-      done();
-      return;
-    }
     /* The reason rides in the dialog's own text field: one question, one press.
-       It is free text, so an empty one is a void with no reason, not a refusal. */
-    shop.openConfirm({
+       It is free text, so an empty one is a void with no reason, not a refusal.
+       Without the dialog there is no question, and a bill is never voided
+       without one. */
+    shop.openConfirm?.({
       title: "Void this bill?",
       body:
         `Void <strong>${escapeHtml(row.number)}</strong> for <strong>${escapeHtml(row.buyer)}</strong>?`
