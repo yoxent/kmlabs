@@ -7065,9 +7065,9 @@
     paintQuoteEditorFields(ensureCurrentQuote());
   }
   function buildOrdersShopView() {
-    /* A read, and it writes nothing: every book lands through `normalizeState`, so
-       a record stored before the fee existed already carries it by the time a row
-       reads it. Stamping here changed the stored records while they were painted. */
+    /* A read that writes nothing: every book lands through `normalizeState`, so a
+       record stored before the fee existed already carries it. Stamping here
+       changed the records while they were painted. */
     var snap = ordersView(state, ui, {
       findProduct: findProduct,
       rates: compute(state.inputs),
@@ -7327,6 +7327,10 @@
         + esc(row.balanceLabel) + "</td>"
         + "<td>" + esc(row.lastQuoteLabel) + "</td>"
         + "<td>" + esc(row.activityLabel) + "</td>"
+        /* The stored digits, not the grouped form: the blob cannot import the
+           grouping rule (the module is not prebuilt) and a copy here would be a
+           second rule for one number. The React panel groups its own cell; this
+           table is what a page with no React shell shows. */
         + "<td>" + esc(row.contactLabel) + "</td>"
         + "<td>" + esc(row.addressLabel) + "</td></tr>";
     }).join("");

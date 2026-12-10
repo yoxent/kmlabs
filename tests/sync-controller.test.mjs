@@ -299,3 +299,66 @@ test("a 409 whose retry fails leaves the editor on this page's newer draft", asy
   assert.equal(inBook.notes, "typed here", "the book still holds the newer record");
   assert.equal(state.current.savedAt, inBook.savedAt, "the draft and its record agree on the save");
 });
+
+/* A save's reply is a whole state, and it can carry a record with no custom print
+   fee (a book written before the fee, or one seeded by an older build). The reply
+   is adopted through the page's `normalizeState`, and that step is where the fee
+   lands: after the adopt, the Orders row reads the stamped total, while the paint
+   itself writes nothing. */
+test("a save reply carrying a fee-less record reaches the Orders row stamped", async () => {
+  const { normalizeQuotePrintFees, deriveRates, DEFAULT_CUSTOM_PRINT_FEE } = await import(
+    "../lib/shop-model.mjs",
+  );
+  const { ordersView } = await import("../lib/view-orders.mjs");
+  const { createUi } = await import("../lib/presentation-state.mjs");
+  const deps = baseDeps({
+    /* The page's rebuild, cut to its fee step. That the rebuild stamps every
+       quote and the draft is pinned in tests/custom-print-fee.test.mjs. */
+    normalizeState(raw) {
+      (raw.quotes || []).forEach((q) => normalizeQuotePrintFees(q, {}));
+      if (raw.current) normalizeQuotePrintFees(raw.current, {});
+      return { state: raw, replaced: false };
+    },
+  });
+  const sync = createSync(deps);
+  const record = {
+    id: "q1",
+    number: "KM00001",
+    buyer: "Ana",
+    date: "2026-12-01",
+    orderStatus: "Quote Sent",
+    payStatus: "Pending",
+    deliveryStatus: "Pending",
+    payments: [],
+    lines: [{ qty: 1, unitPrice: 100, printTexts: [{ part: "Case", text: "For Ana" }] }],
+  };
+  const reply = {
+    state: { quotes: [record], products: [], inputs: {}, current: null, tab: "orders" },
+    revision: 6,
+  };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => ({
+    status: 200,
+    ok: true,
+    json: async () => reply,
+  });
+  try {
+    await sync.sendState(false);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+
+  const adopted = deps.getState().quotes[0];
+  assert.equal(
+    adopted.lines[0].printTexts[0].customFee,
+    DEFAULT_CUSTOM_PRINT_FEE,
+    "the adopt stamped the fee on the record it took from the reply",
+  );
+  const snap = ordersView(deps.getState(), createUi(), {
+    findProduct: () => null,
+    rates: deriveRates({ filaments: [] }),
+    todayYm: "2026-12",
+    lineColorParts: () => [],
+  });
+  assert.equal(snap.rows[0].totalLabel, "\u20b1115.00", "the row reads the stamped total");
+});

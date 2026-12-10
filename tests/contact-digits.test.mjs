@@ -116,6 +116,9 @@ test("the bill groups both of its renders, and no served view imports the rule",
   }
   const blob = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   assert.doesNotMatch(blob, /contactDigits\(/, "the blob cannot call a module it does not import");
+  /* Deliberate: the shell-less directory table reads the stored digits, and the
+     React panel groups its own cell. A blob grouping would be a second rule. */
+  assert.doesNotMatch(blob, /contactGrouped/, "the blob groups no number at all");
   const prebuild = await readFile(new URL("../scripts/prebuild.mjs", import.meta.url), "utf8");
   assert.doesNotMatch(prebuild, /contact-digits/, "and the prebuild ships nothing for it");
 });
