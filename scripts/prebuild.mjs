@@ -139,7 +139,6 @@ export const PREBUILD_MODULES = [
   "lib/view-rate-slots.mjs",
   "lib/view-orders.mjs",
   "lib/customer-search.mjs",
-  "lib/contact-digits.mjs",
   "lib/view-customers.mjs",
   "lib/view-production.mjs",
   "lib/view-materials.mjs",
@@ -226,7 +225,6 @@ const syncSource = await readFile("lib/sync.mjs", "utf8");
 const viewRateSlotsSource = await readFile("lib/view-rate-slots.mjs", "utf8");
 const viewOrdersSource = await readFile("lib/view-orders.mjs", "utf8");
 const customerSearchSource = await readFile("lib/customer-search.mjs", "utf8");
-const contactDigitsSource = await readFile("lib/contact-digits.mjs", "utf8");
 const viewCustomersSource = await readFile("lib/view-customers.mjs", "utf8");
 const viewProductionSource = await readFile("lib/view-production.mjs", "utf8");
 const viewMaterialsSource = await readFile("lib/view-materials.mjs", "utf8");
@@ -294,10 +292,6 @@ const customerSearchHash = createHash("sha256")
   .update(customerSearchSource)
   .digest("hex")
   .slice(0, 12);
-const contactDigitsHash = createHash("sha256")
-  .update(contactDigitsSource)
-  .digest("hex")
-  .slice(0, 12);
 const viewCustomersHash = createHash("sha256").update(viewCustomersSource).digest("hex").slice(0, 12);
 const viewProductionHash = createHash("sha256").update(viewProductionSource).digest("hex").slice(0, 12);
 const viewMaterialsHash = createHash("sha256").update(viewMaterialsSource).digest("hex").slice(0, 12);
@@ -330,11 +324,6 @@ const imports =
     "/customer-search.mjs",
     customerSearchHash,
     exportNames(customerSearchSource),
-  ) +
-  moduleImportBlock(
-    "/contact-digits.mjs",
-    contactDigitsHash,
-    exportNames(contactDigitsSource),
   ) +
   moduleImportBlock("/section-path.mjs", sectionPathHash, exportNames(sectionPathSource)) +
   moduleImportBlock(
@@ -496,10 +485,6 @@ await writeAtomic("public/domain-products.mjs", domainProductsSource);
    because the directory's view imports it — the Buyer card's picker is the other
    reader, and one rule for both screens is the point. */
 await writeAtomic("public/customer-search.mjs", customerSearchSource);
-/* Served because the views that show a number import it: the field, the
-   directory label and the bill read the one rule, and a legacy record written
-   with groups reads as the digits that rule stores. */
-await writeAtomic("public/contact-digits.mjs", contactDigitsSource);
 await writeAtomic(
   "public/domain-status.mjs",
   rewriteShopModelImport(domainStatusSource, "domain-status.mjs"),
@@ -595,19 +580,9 @@ const viewCustomersPublic = rewriteShopModelImport(viewCustomersSource, "view-cu
     `from ${
       JSON.stringify("./customer-search.mjs?v=" + customerSearchHash)
     }`,
-  )
-  .replace(
-    /from\s+["']\.\/contact-digits\.mjs["']/,
-    `from ${
-      JSON.stringify("./contact-digits.mjs?v=" + contactDigitsHash)
-    }`,
   );
 if (!viewCustomersPublic.includes("customer-search.mjs?v=")) {
   console.error("prebuild: view-customers.mjs must import ./customer-search.mjs");
-  process.exit(1);
-}
-if (!viewCustomersPublic.includes("contact-digits.mjs?v=")) {
-  console.error("prebuild: view-customers.mjs must import ./contact-digits.mjs");
   process.exit(1);
 }
 if (!viewCustomersPublic.includes("shop-model.mjs?v=")) {
@@ -785,10 +760,6 @@ const viewQuotationPublic = rewriteShopModelImport(viewQuotationSource, "view-qu
   .replace(
     /from\s+["']\.\/quotation-social\.mjs["']/,
     `from ${JSON.stringify("./quotation-social.mjs?v=" + quotationSocialHash)}`,
-  )
-  .replace(
-    /from\s+["']\.\/contact-digits\.mjs["']/,
-    `from ${JSON.stringify("./contact-digits.mjs?v=" + contactDigitsHash)}`,
   );
 if (!viewQuotationPublic.includes("shop-model.mjs?v=")) {
   console.error("prebuild: view-quotation.mjs must import ./shop-model.mjs");
@@ -800,10 +771,6 @@ if (!viewQuotationPublic.includes("dom.mjs?v=")) {
 }
 if (!viewQuotationPublic.includes("quotation-social.mjs?v=")) {
   console.error("prebuild: view-quotation.mjs must import ./quotation-social.mjs");
-  process.exit(1);
-}
-if (!viewQuotationPublic.includes("contact-digits.mjs?v=")) {
-  console.error("prebuild: view-quotation.mjs must import ./contact-digits.mjs");
   process.exit(1);
 }
 await writeAtomic("public/view-quotation.mjs", viewQuotationPublic);
@@ -868,10 +835,6 @@ const quoteModelPublic = rewriteShopModelImport(quoteModelSource, "quote-model.m
   .replace(
     /from\s+["']\.\/presentation-state\.mjs["']/,
     `from ${JSON.stringify("./presentation-state.mjs?v=" + presentationHash)}`,
-  )
-  .replace(
-    /from\s+["']\.\/contact-digits\.mjs["']/,
-    `from ${JSON.stringify("./contact-digits.mjs?v=" + contactDigitsHash)}`,
   );
 if (!quoteModelPublic.includes("dom.mjs?v=")) {
   console.error("prebuild: quote-model.mjs must import ./dom.mjs");
@@ -891,10 +854,6 @@ if (!quoteModelPublic.includes("quote-print.mjs?v=")) {
 }
 if (!quoteModelPublic.includes("presentation-state.mjs?v=")) {
   console.error("prebuild: quote-model.mjs must import ./presentation-state.mjs");
-  process.exit(1);
-}
-if (!quoteModelPublic.includes("contact-digits.mjs?v=")) {
-  console.error("prebuild: quote-model.mjs must import ./contact-digits.mjs");
   process.exit(1);
 }
 await writeAtomic("public/quote-model.mjs", quoteModelPublic);

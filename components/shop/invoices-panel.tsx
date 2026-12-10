@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
+import { contactGrouped } from "@/lib/contact-digits.mjs";
 import { invoiceIssueNote } from "@/lib/shop-model.mjs";
 import { RowActionsMenu, type RowActionItem } from "@/components/shop/row-actions-menu";
 import { Button } from "@/components/ui/button";
@@ -156,7 +157,7 @@ function invoiceHtml(row: InvoiceRow) {
     <div class="meta">
       <p>Issued ${escapeHtml(row.issuedLabel || "—")}</p>
       <p>${escapeHtml(row.buyer)}</p>
-      ${row.contact ? `<p>${escapeHtml(row.contact)}</p>` : ""}
+      ${row.contact ? `<p>${escapeHtml(contactGrouped(row.contact))}</p>` : ""}
       ${row.address ? `<p>${escapeHtml(row.address)}</p>` : ""}
       ${row.deliveryMode ? `<p>${escapeHtml(row.deliveryMode)}</p>` : ""}
     </div>
@@ -246,7 +247,7 @@ function InvoiceDocument({ row }: { row: InvoiceRow }) {
           <div className="font-medium" data-invoice-buyer>
             {row.buyer}
           </div>
-          {row.contact ? <div className="text-muted-foreground">{row.contact}</div> : null}
+          {row.contact ? <div className="text-muted-foreground">{contactGrouped(row.contact)}</div> : null}
           {row.address ? <div className="text-muted-foreground">{row.address}</div> : null}
           {row.deliveryMode ? <div className="text-muted-foreground">{row.deliveryMode}</div> : null}
         </div>

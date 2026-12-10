@@ -44,7 +44,7 @@ test("the directory lists one row per customer and leaves the test quote out", (
   assert.equal(byId.lastQuoteLabel, "1 Dec 2025");
   const byName = snap.rows.find((r) => r.customerId === "");
   assert.equal(byName.name, "Ada Lovelace");
-  assert.equal(byName.contactLabel, "09171234567");
+  assert.equal(byName.contactLabel, "09171234567", "the number as the record holds it");
   assert.equal(byName.addressLabel, "\u2014");
   assert.ok(snap.rows.every((r) => r.name !== "Xent Testing"));
   /* Read-only at the model too: a directory row carries no quote id, so the
@@ -52,15 +52,14 @@ test("the directory lists one row per customer and leaves the test quote out", (
   assert.ok(snap.rows.every((r) => !("id" in r)));
 });
 
-/* The decision: a contact shows as digits, the same as the public order form.
-   A record written before the rule may hold groups, and the directory reads it
-   as the same eleven digits the field and the bill show. */
-test("a grouped stored contact reads as digits in the directory", () => {
+/* The directory is served, so it prints what the record holds: a record written
+   before the field's rule keeps its spaces here, and the bill groups it. */
+test("the directory prints the stored contact as it was written", () => {
   const snap = customersView(
     state([quote("q-old", "Ada Lovelace", { contact: "0917 555 0123" })]),
     createUi(),
   );
-  assert.equal(snap.rows[0].contactLabel, "09175550123");
+  assert.equal(snap.rows[0].contactLabel, "0917 555 0123");
 });
 
 test("two quotes under one id are one directory row, and their value adds up", () => {

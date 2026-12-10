@@ -1,19 +1,18 @@
-/* A contact number is eleven digits. The shop types it in groups as often as not,
-   and a character cap on the field counted the spaces: "0917 555 0123" arrived as
-   "091755501", with the last two digits gone. `e2e/customer-card.spec.mjs` caught
-   it on the stored record, not on the screen.
+/* A contact number is eleven digits. A character cap on the field counted the
+   spaces, so "0917 555 0123" arrived as "091755501" (`e2e/customer-card.spec.mjs`
+   caught it on the record). The cap is one rule, in `lib/contact-digits.mjs`, and
+   it counts digits; the public form shares the digit rule, not the cap.
 
-   The cap is now one rule, in `lib/contact-digits.mjs`, and it counts digits.
-   These pins hold both halves: a grouped number keeps every digit, and nothing
-   past the eleventh lands. The last test keeps the fields from growing a character
-   cap again. */
+   The rule travels with the two panels (bundled) and the server route. It is not
+   served: the prebuild writes no copy, and a served view or the blob must not
+   import it — a module that can 404 is not worth two old records who read
+   spaced. */
 
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-import { contactDigits } from "../lib/contact-digits.mjs";
-import { normalizeQuote } from "../lib/quote-model.mjs";
+import { contactDigits, contactGrouped } from "../lib/contact-digits.mjs";
 
 test("a contact typed in groups keeps every digit", () => {
   assert.equal(contactDigits("0917 555 0123"), "09175550123");
@@ -51,15 +50,67 @@ test("neither contact field takes a character cap", async () => {
       /import \{ contactDigits \} from "@\/lib\/contact-digits\.mjs";/,
       file + " must read the one contact rule",
     );
+    /* Grouping belongs to screens nobody edits, or the caret would jump on every
+       keystroke. */
+    assert.doesNotMatch(
+      source,
+      /import \{[^}]*contactGrouped/,
+      file + " shows the digits a person types, not the grouped label",
+    );
   }
 });
 
-/* The decision: digits on screen as well as in the record, like the public order
-   form. A record written before the rule is normalized on the way in, so the
-   field and the bill cannot show a form the rule does not store. */
-test("a stored contact written in groups becomes digits on the way in", () => {
-  const uid = (prefix) => prefix + "test";
-  const quote = normalizeQuote({ id: "q1", buyer: "Ada", contact: "0917 555 0123" }, uid);
-  assert.equal(quote.contact, "09175550123");
-  assert.equal(normalizeQuote({ contact: "" }, uid).contact, "");
+/* Grouping is for reading, in the place the shop reads a number at a glance: the
+   bill. The paper carries no number, the field and the record keep the digits as
+   typed, and nothing writes the grouped form back. */
+test("a number is grouped for reading, and a short one is left as it is", () => {
+  assert.equal(contactGrouped("09175550123"), "0917 555 0123");
+  assert.equal(contactGrouped("0917 555 0123"), "0917 555 0123", "grouping twice changes nothing");
+  assert.equal(contactGrouped("091755501"), "091755501", "ten digits get no invented gap");
+  assert.equal(contactGrouped("(0917) 555-0123"), "0917 555 0123", "the brackets are not digits");
+  assert.equal(contactGrouped(""), "");
 });
+
+/* The bill's two renders, the paper's silence, and the served side's silence: a
+   second copy of the grouping would drift, and an import on the served side would
+   ask the browser for a file the prebuild does not write. */
+test("only the bill reads the grouped number, and no served view imports it", async () => {
+  const panel = await readFile(
+    new URL("../components/shop/invoices-panel.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(panel, /import \{ contactGrouped \} from "@\/lib\/contact-digits\.mjs";/);
+  assert.equal(
+    (panel.match(/contactGrouped\(row\.contact\)/g) || []).length,
+    2,
+    "the printed bill and the bill on screen",
+  );
+  const paper = await readFile(new URL("../lib/quote-renderer.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(paper, /\.contact\b/, "the quote paper prints no number");
+  for (const file of [
+    "../lib/view-customers.mjs",
+    "../lib/view-quotation.mjs",
+    "../lib/quote-model.mjs",
+  ]) {
+    const source = await readFile(new URL(file, import.meta.url), "utf8");
+    assert.doesNotMatch(
+      source,
+      /from\s+["']\.\/contact-digits\.mjs["']/,
+      file + " is served: the prebuild ships no such module",
+    );
+  }
+  const blob = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.doesNotMatch(blob, /contactDigits\(/, "the blob cannot call a module it does not import");
+  const prebuild = await readFile(new URL("../scripts/prebuild.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(prebuild, /contact-digits/, "and the prebuild ships nothing for it");
+});
+
+/* The public form is the other submit path. A bracket or a dash is not a digit, so
+   it reads the same rule and then demands eleven of them; a local copy that
+   stripped only spaces and dashes refused the grouped number the shop takes. */
+test("the public form reads the same digit rule", async () => {
+  const source = await readFile(new URL("../lib/public-order.mjs", import.meta.url), "utf8");
+  assert.match(source, /import \{ contactDigitsOnly \} from "\.\/contact-digits\.mjs";/);
+  assert.doesNotMatch(source, /function contactDigits\(/, "no second digit rule in the form");
+});
+

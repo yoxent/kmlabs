@@ -238,15 +238,15 @@ test("contact suggestions narrow to the buyer typed, else list every saved numbe
     inputs: {},
   };
   const scoped = quotationView(state, { saveLabel: "Save quote", folds: {}, lineOpen: {}, completedLocked: false });
-  /* Digits, like the field that takes the pick: the stored number is 0917 111
-     here, and a suggestion the field would strip is a second form of it. */
-  assert.deepEqual(scoped.contactSuggestions, ["0917111"]);
+  /* As stored: this view is served, so it reads no digit rule. The two quotes
+     hold the same value and offer it once. */
+  assert.deepEqual(scoped.contactSuggestions, ["0917 111"]);
 
   const all = quotationView(
     { ...state, current: sampleQuote({ buyer: "" }) },
     { saveLabel: "Save quote", folds: {}, lineOpen: {}, completedLocked: false },
   );
-  assert.deepEqual(all.contactSuggestions, ["0917111", "0999"]);
+  assert.deepEqual(all.contactSuggestions, ["0917 111", "0999"]);
 });
 
 test("the start of a buyer name is enough to offer its numbers, a middle fragment is not", () => {
@@ -264,7 +264,7 @@ test("the start of a buyer name is enough to offer its numbers, a middle fragmen
     { ...state, current: sampleQuote({ buyer: "Kri" }) },
     opts,
   );
-  assert.deepEqual(partial.contactSuggestions, ["0917111"]);
+  assert.deepEqual(partial.contactSuggestions, ["0917 111"]);
 
   // only the start of the name matches; a run from the middle does not
   const middle = quotationView(

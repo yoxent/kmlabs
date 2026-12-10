@@ -135,12 +135,13 @@ test("the Buyer card picks a customer and cannot name a new one", async () => {
   assert.match(body, /q\.buyer = String\(group\.displayName\)/, "and its name is the buyer");
   /* The pick loads the customer's details with the name, and only the ones the
      customer has: a field it never had is left as typed. */
-  /* The pick loads the number as digits, like the field: a stored record written
-     before the rule must not put groups back into the draft. */
+  /* The number is copied as the record holds it: this bridge has no digit rule
+     (the module ships with the app bundle, not the prebuild). Typing in the
+     field still lands digits. */
   assert.match(
     body,
-    /if \(group\.contact\) q\.contact = contactDigits\(String\(group\.contact\)\)/,
-    "the pick loads the number as digits",
+    /if \(group\.contact\) q\.contact = String\(group\.contact\)/,
+    "the pick loads the stored number",
   );
   assert.match(body, /if \(group\.address\) q\.address = String\(group\.address\)/);
   assert.match(body, /if \(Array\.isArray\(group\.socials\) && group\.socials\.length\)/);

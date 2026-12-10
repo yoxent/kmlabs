@@ -8416,7 +8416,7 @@
            number, address and handles are the newest values any of that
            customer's quotes holds. A field it has never had is left as typed,
            so a pick can never blank work by accident. */
-        if (group.contact) q.contact = contactDigits(String(group.contact));
+        if (group.contact) q.contact = String(group.contact);
         if (group.address) q.address = String(group.address);
         if (Array.isArray(group.socials) && group.socials.length) {
           q.socials = group.socials.map(function (row) {

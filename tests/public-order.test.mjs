@@ -109,6 +109,10 @@ test("a contact number is 11 digits", () => {
   const spaced = order({ contact: "0917 000 0000" });
   assert.equal(spaced.ok, true);
   assert.equal(spaced.quote.contact, "09170000000");
+  /* The grouped form the shop field takes: a bracket is not a digit either. */
+  const grouped = order({ contact: "(0917) 000-0000" });
+  assert.equal(grouped.ok, true);
+  assert.equal(grouped.quote.contact, "09170000000");
   assert.match(order({ contact: "0917000000" }).message, /11-digit/);
   assert.match(order({ contact: "091700000000" }).message, /11-digit/);
   assert.match(order({ contact: "0917000000a" }).message, /11-digit/);
