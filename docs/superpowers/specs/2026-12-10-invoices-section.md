@@ -65,8 +65,9 @@ vanilla editor and its Orders table do not paint it: both surfaces are peels.
 
 A void is a list of its own: `state.voidedInvoices = [{ id, at, reason }]`, with the
 bill id, the day, and an optional short reason the shop types in the same dialog
-(80 characters; empty is allowed). The reason separates a cancelled order from a
-pricing mistake without touching the bill. The bill record is never touched. `mergeVoidedInvoices` is a
+(80 characters; empty is allowed). The cap and the trim are written once, in
+`voidEntry`, so the writer and both readers cannot disagree about the length. The
+reason separates a cancelled order from a pricing mistake without touching the bill. The bill record is never touched. `mergeVoidedInvoices` is a
 union by id and the stored entry wins, so a stale page can mark a bill void but
 never un-mark one. There is no delete and no un-void.
 
@@ -84,6 +85,29 @@ What a void changes:
 The press sits behind the row's kebab (`RowActionsMenu`), and it asks first in the
 shop's shared confirm dialog. The question names the bill, the buyer, and any
 money already paid against it. A void moves no cash: payments live on the quote.
+
+### Why there is no un-void
+
+Two reasons, both in the stored shape:
+
+1. **The merge cannot express absence.** `mergeVoidedInvoices(stored, incoming)` is
+   `normalize(stored ++ incoming)` with the first entry winning. A void is the
+   *presence* of an entry; an un-void would be its *absence*, and absence does not
+   travel — a page that still holds the entry puts the void back on the next save.
+   Every removal in this codebase therefore needs a tombstone, and
+   `deletedProductIds` is server-owned for exactly that reason. An un-void would
+   mean a second list, a second merge rule, a second server-owned field and its own
+   tests.
+2. **An un-void can leave two live bills on one quote.** A void frees the quote,
+   so the replacement takes the next number. Un-voiding the old bill after that
+   leaves two live bills for one quote, and the first paper, already in the buyer's
+   hand, says `VOID`. The record would contradict the printout.
+
+The replacement is cheap: two presses and the next number. The reason is what
+turns a hole in the series into an explanation (`INV00003 · Buyer cancelled`),
+which is the audit trail the shop wants. If mis-presses turn out to be common in
+practice, the fix is a follow-up "Issue the replacement?" after a void, not a
+growing undo mechanism.
 
 ## What is not built
 
@@ -103,3 +127,23 @@ badge, the kebab press and the VOID mark. `e2e/invoices.spec.mjs` walks the void
 behind the dialog, the server copy, the re-offered quote, the next number and the
 reload. `tests/section-path.test.mjs`
 pins `invoices` as a flat section. The browser suite is the owner's to run.
+
+### The 21-spec job has not been run since this spec joined it
+
+`e2e/invoices.spec.mjs` is the twenty-first entry in `e2e/quotation-job.mjs`, so
+`npm run e2e:quotation` now runs 21 specs (43 tests) inside
+`globalTimeout` 15 min, under the CI job's `timeout-minutes: 20`. That job has
+**not** been run since the invoices spec joined it, so two facts are unproven:
+
+1. **No test in the invoices spec is flaky against the seeded copy.** The spec
+   seeds its own quote through `buildPublicOrder` and retries on `409`, because
+the committed catalogue seed holds no quotes.
+2. **The whole job still fits 15 min, with one retry allowed in CI.** The cap was
+   reached once before, by an unwarmed route compiling inside the first test that
+   opened it — the reason `SECTIONS` in `e2e/global-setup.mjs` now names every
+   section (pinned in `tests/e2e-isolation.test.mjs`).
+
+What a run must show to close this: a green `npm run e2e:quotation`, and the
+duration in the final line (e.g. `43 passed (9.4m)`) comfortably below 15 min with
+no `⚠ flaky` entry for `invoices.spec.mjs`. A red or flaky invoices spec means the
+seeded quote or the section warm-up is the suspect, not the merge.
