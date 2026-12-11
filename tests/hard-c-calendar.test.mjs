@@ -6,7 +6,6 @@ test("blob bridge exposes calendar view channel", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   assert.match(html, /calendarView\s*\(/);
   assert.match(html, /buildCalendarShopView/);
-  assert.match(html, /calendarReactPeelActive/);
   assert.match(html, /shopViews\s*=\s*\{[^}]*calendar/);
 });
 
@@ -124,27 +123,12 @@ test("calendar bridge injects lineColorPieces for setKey tooltips", async () => 
   assert.match(body, /lineColorPieces:\s*lineColorPieces/);
 });
 
-test("ShopShell mounts CalendarPanel when calendar section", async () => {
+test("ShopShell mounts CalendarPanel and leaves the calendar DOM alone", async () => {
   const src = await readFile(new URL("../components/shop/shop-shell.tsx", import.meta.url), "utf8");
   assert.match(src, /CalendarPanel/);
   assert.match(src, /calendarReact/);
-  assert.match(src, /dataset\.calendarReact/);
-  assert.match(src, /getElementById\("calGrid"\)/);
-  assert.match(src, /grid\.innerHTML = ""/);
-});
-
-test("under the Calendar peel the vanilla grid is cleared so data-cal chips are not twins", async () => {
-  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
-  assert.match(html, /function clearCalendarVanillaGridForPeel\(\)/);
-  const fn = html.indexOf("function renderCalendar");
-  assert.ok(fn >= 0);
-  const end = html.indexOf("function calendarFocusable", fn);
-  const body = html.slice(fn, end > fn ? end : fn + 2500);
-  assert.match(
-    body,
-    /if \(calendarReactPeelActive\(\)\) \{\s*clearCalendarVanillaGridForPeel\(\);/,
-  );
-  assert.match(html, /getElementById\("calGrid"\)/);
+  assert.doesNotMatch(src, /dataset\.calendarReact/);
+  assert.doesNotMatch(src, /calGrid/);
 });
 
 /* The drag note and the refused drop say one sentence per rule. Two endings for
@@ -169,28 +153,41 @@ test("the drag note and the refused drop say the same sentence", async () => {
   }
 });
 
-/* The shell empties `#calGrid` when the peel mounts and cannot reach the blob's
-   key, and the peel's grid was taken even with the flag off, so the vanilla month
-   could not be painted (and so could not be checked) at all. */
-test("the vanilla month paints into `#calGrid`, and an emptied grid is painted again", async () => {
+/* The React grid is the only calendar: the blob paints no month, so nothing can
+   paint a second set of chips beside it. */
+test("the drag reads the React grid, and the blob paints no month", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   const at = html.indexOf("function syncCalendarGridEl");
   assert.ok(at >= 0);
   const body = html.slice(at, html.indexOf("\n  function ", at + 10));
-  assert.match(body, /var peels = calendarReactPeelActive\(\);/);
-  assert.match(body, /peels \? document\.querySelector\("\[data-calendar-panel\] \.cal-grid"\) : null/);
-  assert.match(html, /if \(calGridKey && calEls\.grid && !calEls\.grid\.firstChild\) calGridKey = "";/);
+  assert.match(body, /calEls\.grid = document\.querySelector\("\[data-calendar-panel\] \.cal-grid"\);/);
+  assert.doesNotMatch(body, /getElementById\("calGrid"\)/);
+  assert.doesNotMatch(body, /calEls\.title/);
+  assert.match(html, /var days = calEls\.grid\.querySelectorAll\("\[data-cal-day\]"\);/);
 });
 
-test("calendar vanilla surface wrapper and react peel CSS", async () => {
+/* One calendar in the markup and one grid in it. The vanilla surface, its hide
+   rule and the month painter are gone, so no second calendar can hide chips. */
+test("nothing vanilla is left in the calendar", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
-  assert.match(html, /id="calendarVanillaSurface"/);
-  assert.match(html, /html\[data-calendar-react="1"\]\s*#calendarVanillaSurface/);
+  const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
+  for (const gone of [
+    'id="calGrid"',
+    'id="calendarVanillaSurface"',
+    'id="calTitle"',
+    'id="calPrev"',
+    "calGridKey",
+    "calendarReactPeelActive",
+    "clearCalendarVanillaGridForPeel",
+    'data-calendar-react="1"',
+  ]) {
+    assert.ok(!html.includes(gone), "the blob no longer has " + gone);
+  }
+  assert.ok(!css.includes("calendarVanillaSurface"), "the stylesheet has no hide rule");
+  const panel = html.indexOf('id="panel-calendar"');
   const host = html.indexOf('id="calendarReactHost"');
-  const surface = html.indexOf('id="calendarVanillaSurface"');
-  const grid = html.indexOf('id="calGrid"');
   const overlay = html.indexOf('id="calOverlay"');
-  assert.ok(host >= 0 && surface > host, "react host sits above the vanilla surface");
-  assert.ok(grid > surface, "vanilla grid sits inside the surface");
-  assert.ok(overlay > surface, "peek modal stays outside the calendar surface");
+  assert.ok(panel >= 0 && host > panel, "the React host sits inside the calendar section");
+  assert.ok(overlay > host, "the peek modal has its own place");
 });
+

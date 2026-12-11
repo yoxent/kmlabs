@@ -699,7 +699,6 @@
   html[data-production-react="1"] #productionVanillaSurface{display:none !important}
   html[data-products-react="1"] #productsVanillaSurface{display:none !important}
   html[data-calculator-react="1"] #calculatorVanillaSurface{display:none !important}
-  html[data-calendar-react="1"] #calendarVanillaSurface{display:none !important}
   html[data-quotation-react="1"] #quotationVanillaSurface{display:none !important}
   /* The React panel portals its own .preview-settings into this host, so only the
      vanilla one (no data-quotation-preview-settings) is hidden. */
@@ -3807,32 +3806,6 @@
     <!-- ============ CALENDAR ============ -->
     <section class="tabpanel" id="panel-calendar" role="tabpanel" aria-labelledby="tab-calendar" tabindex="0" hidden>
       <div id="calendarReactHost"></div>
-      <div id="calendarVanillaSurface">
-      <div class="products-head">
-        <div>
-          <h2>Calendar</h2>
-          <p>Each saved quotation appears on its delivery date, and its production on the days booked for it. Use the eye to see a customer's details. Drag a chip to another day to reschedule. Production cannot move before the quote date or past the heads-up window, and a delivery cannot move before its production.</p>
-        </div>
-        <div class="toolbar cal-nav">
-          <button class="btn" id="calPrev" type="button">Previous</button>
-          <h3 class="cal-month" id="calTitle" aria-live="polite"></h3>
-          <button class="btn" id="calNext" type="button">Next</button>
-          <button class="btn" id="calToday" type="button">Today</button>
-        </div>
-      </div>
-      <div class="cal-legend" aria-label="Calendar key">
-        <span><i class="k-del"></i>Delivery</span>
-        <span><i class="k-prod"></i>Production</span>
-        <span class="cal-legend-split" aria-hidden="true"></span>
-        <span><i class="k-due"></i>Pending</span>
-        <span><i class="k-dp"></i>DP paid</span>
-        <span><i class="k-paid"></i>Fully paid</span>
-        <span class="cal-legend-note">Paid orders are listed first.</span>
-      </div>
-      <div class="cal-scroll">
-        <div class="cal-grid" id="calGrid"></div>
-      </div>
-      </div>
     </section>
   </div>
 </main>
@@ -6508,9 +6481,6 @@
   function calculatorReactPeelActive() {
     return document.documentElement.dataset.calculatorReact === "1";
   }
-  function calendarReactPeelActive() {
-    return document.documentElement.dataset.calendarReact === "1";
-  }
   function quotationReactPeelActive() {
     return document.documentElement.dataset.quotationReact === "1";
   }
@@ -7566,15 +7536,10 @@
     shopViews.calendar = snap;
     notifyShopView("calendar");
   }
-  /* The peel's grid is taken only while the peel is on. With the flag off but the
-     panel still mounted, the vanilla paint went into the React grid and `#calGrid`
-     stayed empty, so the vanilla month could not be checked at all. */
+  /* The React grid is the calendar. Its day boxes are the drop targets the drag
+     reads, and the blob paints no month of its own. */
   function syncCalendarGridEl() {
-    var peels = calendarReactPeelActive();
-    var reactGrid = peels ? document.querySelector("[data-calendar-panel] .cal-grid") : null;
-    calEls.grid = reactGrid || document.getElementById("calGrid");
-    var reactTitle = peels ? document.querySelector("[data-calendar-panel] [data-cal-title]") : null;
-    calEls.title = reactTitle || document.getElementById("calTitle");
+    calEls.grid = document.querySelector("[data-calendar-panel] .cal-grid");
   }
   function applyReactCalculatorField(key, raw) {
     var def = null;
@@ -8392,7 +8357,6 @@
         var now = new Date();
         calView.year = now.getFullYear();
         calView.month = now.getMonth();
-        calGridKey = "";
         renderCalendar();
       },
       peek: function (quoteId, kind, trigger) {
@@ -15653,10 +15617,6 @@
   }
 
   var cEls = {};
-  /* The customer book compares one key, its aliases resolved: a quote filed
-     under a name and the customer's own id are the same buyer. `bookCustomerKey`
-     in shop-model owns that key, and the served views read it too, so the blob
-     holds no second copy of the idea. */
   function custInit() {
     ["custBody", "custEmpty", "custCount", "custTotal", "custCost", "custCostNote", "custProfit", "custSearch", "custTable", "custCompleted", "custCompletedNote", "custFoot",
       "custMonthPanel", "custMonthPick", "custMonthCount", "custMonthValue", "custMonthCost", "custMonthProfit"]
@@ -15685,6 +15645,10 @@
      saved customer quote holds is a stale pick (the quote behind it was deleted),
      so it filters nothing: an empty list behind an invisible filter reads as lost
      data. */
+  /* The customer book compares one key, its aliases resolved: a quote filed
+     under a name and the customer's own id are the same buyer. `bookCustomerKey`
+     in shop-model owns that key, and the served views read it too, so the blob
+     holds no second copy of the idea. */
   function customerFilterKey() {
     var key = String(ui.custKey || "");
     if (!key) return "";
@@ -17595,7 +17559,6 @@
   var calNow = new Date();
   var calView = { year: calNow.getFullYear(), month: calNow.getMonth() };
   var calModal = { open: false, quoteId: "", kind: "", trigger: null };
-  var calGridKey = "";
   var calEls = {};
 
   function calendarBuyerLabel(q) {
@@ -17737,7 +17700,6 @@
     while (month > 11) { month -= 12; year += 1; }
     calView.month = month;
     calView.year = year;
-    calGridKey = "";
     renderCalendar();
   }
   function calendarSocialText(q) {
@@ -17920,95 +17882,15 @@
     var panel = document.getElementById("panel-production");
     if (panel) panel.focus();
   }
-  /* Under the Calendar peel the React grid owns `data-cal-*`. A grid painted
-     before the peel flag was set would leave twin chips in the hidden vanilla
-     surface; empty it whenever the peel is on so unscoped locators and
-     querySelectorAll hit one set. calGridKey is cleared so leaving the peel
-     rebuilds a full vanilla month. */
-  function clearCalendarVanillaGridForPeel() {
-    var grid = document.getElementById("calGrid");
-    if (!grid) return;
-    if (!grid.firstChild && !calGridKey) return;
-    grid.innerHTML = "";
-    calGridKey = "";
-  }
-
+  /* The React grid is the calendar, so a redraw here only hands the panel a new
+     snapshot. The blob writes no month of its own. */
   function renderCalendar() {
     syncCalendarGridEl();
-    /* A redraw during a drag would replace the chip under the pointer and the
-       drop would land on a detached element, so the grid waits until the drag
-       ends and rebuilds from the new key then. */
     if (calDrag.active) {
       /* Do not notify React: replacing chips under the pointer detaches the drag. */
-      calGridKey = "";
-      return;
-    }
-    if (calendarReactPeelActive()) {
-      clearCalendarVanillaGridForPeel();
-      buildCalendarShopView();
-      syncCalendarGridEl();
-      if (calModal.open) refreshCalendarModal();
       return;
     }
     buildCalendarShopView();
-    if (!calEls.grid || !calEls.title) return;
-    var label = CAL_MONTHS[calView.month] + " " + calView.year;
-    calEls.title.textContent = label;
-    calEls.grid.setAttribute("aria-label", label + " deliveries");
-    var load = scheduleMinutesByDate(productionOrders());
-    var cap = capacityMinutes();
-    var keyParts = [calView.year, calView.month, String(cap)];
-    state.quotes.forEach(function (q) {
-      keyParts.push(q.id, q.deliveryDate || "", q.buyer || "", migrateQuoteNumber(q.number), q.payStatus || "", q.deliveryStatus || "", q.isTest === true ? "1" : "0", productionStatusOf(q), normalizeCompletedPrints(q.completedPrints).join("\u001e"));
-      (q.production || []).forEach(function (e) { keyParts.push(e.date || "", String(nonNeg(e.minutes))); });
-    });
-    var key = keyParts.join("\u0001");
-    /* The shell empties `#calGrid` when the peel mounts and cannot reach this key,
-       so an empty grid means the key lies: drop it and paint the month again. */
-    if (calGridKey && calEls.grid && !calEls.grid.firstChild) calGridKey = "";
-    if (key !== calGridKey) {
-      calGridKey = key;
-      var firstDow = new Date(calView.year, calView.month, 1).getDay();
-      var days = new Date(calView.year, calView.month + 1, 0).getDate();
-      var today = todayISO();
-      var html = CAL_DOW.map(function (name) {
-        return "<div class=\"cal-dow\">" + name + "</div>";
-      }).join("");
-      var cells = Math.ceil((firstDow + days) / 7) * 7;
-      var gridStart = new Date(calView.year, calView.month, 1 - firstDow);
-      for (var i = 0; i < cells; i++) {
-        var cell = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
-        var inMonth = cell.getMonth() === calView.month;
-        var iso = calendarIso(cell.getFullYear(), cell.getMonth(), cell.getDate());
-        var quotes = calendarDayQuotes(iso);
-        var made = calendarDayProduction(iso);
-        var booked = nonNeg(load[iso]);
-        html += "<div class=\"cal-day" + (inMonth ? "" : " is-out") + (iso === today ? " is-today" : "")
-          + (booked > 0 && iso >= today && booked > cap ? " is-over" : "") + "\""
-          + " data-cal-day=\"" + esc(iso) + "\">";
-        html += "<div class=\"cal-num\">" + cell.getDate() + "</div>";
-        made.forEach(function (q) {
-          var items = calendarProductionItemsOnDate(q, iso);
-          html += calendarEventButton(q, "production", iso, calendarBuyerLabel(q),
-            "Production for " + calendarBuyerLabel(q)
-              + " · " + minutes(calendarProductionMinutes(q, iso))
-              + " · " + calendarPayLabel(q)
-              + (items.length ? "\n" + items.join("\n") : "")
-              + "\nDrag to another day");
-        });
-        quotes.forEach(function (q) {
-          var text = calendarEventLabel(q, quotes);
-          html += calendarEventButton(q, "delivery", iso, text,
-            text + " · " + formatQuoteDate(iso) + " · " + calendarPayLabel(q) + " · drag to another day");
-        });
-        if (booked > 0) {
-          html += "<div class=\"cal-load" + (iso >= today && booked > cap ? " over" : "") + "\">"
-            + minutes(booked) + " / " + minutes(cap) + "</div>";
-        }
-        html += "</div>";
-      }
-      calEls.grid.innerHTML = html;
-    }
     if (calModal.open) refreshCalendarModal();
   }
   function calendarFocusable() {
@@ -18218,7 +18100,6 @@
     var from = calDrag.from;
     var target = cancelled ? "" : (ev ? calendarDayAt(ev.clientX, ev.clientY) : "");
     calDragCleanup();
-    calGridKey = "";
     /* A drop that goes nowhere writes nothing, so the grid is rebuilt as it was.
        A drop that lands lets the move render, so the chip never appears on two
        days at once. */
@@ -18235,20 +18116,8 @@
     calEls.close = document.getElementById("calModalClose");
     calEls.openQuote = document.getElementById("calModalOpen");
     calEls.openProduction = document.getElementById("calModalProduction");
-    var prev = document.getElementById("calPrev");
-    var next = document.getElementById("calNext");
-    var todayBtn = document.getElementById("calToday");
     var panel = document.getElementById("panel-calendar");
     if (!panel || !calEls.overlay) return;
-    if (prev) prev.addEventListener("click", function () { shiftCalendarMonth(-1); });
-    if (next) next.addEventListener("click", function () { shiftCalendarMonth(1); });
-    if (todayBtn) todayBtn.addEventListener("click", function () {
-      var now = new Date();
-      calView.year = now.getFullYear();
-      calView.month = now.getMonth();
-      calGridKey = "";
-      renderCalendar();
-    });
     /* Peek + DnD delegate from the panel so React's .cal-grid (also under
        panel-calendar via soft-C) stays wired after the peel mounts. */
     panel.addEventListener("click", function (ev) {

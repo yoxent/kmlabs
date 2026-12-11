@@ -56,6 +56,13 @@ earlier visit **each chip existed twice** — `#calendarReactHost .cal-grid` and
 `clearCalendarVanillaGridForPeel` from `renderCalendar`), same shape as Products
 `#plist`. DnD still reads the React grid via `syncCalendarGridEl`.
 
+**After (2026-12-10):** the vanilla calendar is deleted — painter, `#calGrid`,
+the hide rule, `calGridKey`, `calendarReactPeelActive`,
+`clearCalendarVanillaGridForPeel` and the shell effect are gone. React's
+`[data-calendar-panel] .cal-grid` is the only grid, and the drag reads its
+`[data-cal-day]` boxes. The clear is no longer needed because there is nothing
+to clear.
+
 `e2e/product-rename.spec.mjs` had counted chips with
 `[data-cal-day=…] [data-cal-quote=…][data-cal-kind="production"]`, saw 2, and
 reported it as *the scheduled set lands on today's chip*. It still scopes to
