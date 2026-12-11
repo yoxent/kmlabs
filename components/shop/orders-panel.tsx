@@ -95,11 +95,8 @@ const SORT_COLUMNS: {
   aria: string;
 }[] = [
   { key: "number", label: "Quote no.", aria: "Sort by quote number" },
-  /* Wide enough for a short name and one tag on one line; a long name then
-     pushes the tag run to the next line instead of squeezing the name. Left,
-     because the name starts at the left edge of the run beneath it: the shared
-     shop sheet right-aligns every `th`, and the header stood over the wrong
-     edge of its own column. */
+  /* Wide enough for a short name and one tag on one line. Left, because the name
+     starts at the left edge of the run beneath it. */
   {
     key: "buyer",
     label: "Buyer",
@@ -501,10 +498,8 @@ export function OrdersPanel() {
               Hide completed
             </Button>
           </div>
-          {/* A hidden header takes its sort button with it, so the select waits
-              until the last hidden column comes back and then goes away. The
-              Delivery date waits for `2xl`, so this does too: at 1280 it is the
-              only way to sort by that date, beside nine sortable headers. */}
+          {/* A hidden header cannot sort its column, so this select must last as
+              long as the last one: the Delivery date, gated at `2xl`. */}
           <div className="flex items-center gap-1 2xl:hidden" data-orders-sort>
             <span className="text-xs text-muted-foreground">Sort</span>
             <select
@@ -583,11 +578,8 @@ export function OrdersPanel() {
 
       {showTable ? (
         <div className="overflow-x-auto rounded-xl ring-1 ring-border">
-          {/* The frame is a ring, not a border: a 1px border on each side takes
-              2px of the width the table itself needs, and at 1280 the columns'
-              minimum left the table 2px wider than its box, so a scrollbar
-              showed for a frame that only looks like it is inside. A ring paints
-              the same frame and costs no width. */}
+          {/* A ring, not a border: the table's minimum fills this box, so 2px of
+              border showed a scrollbar at 1280. */}
           {/* The cells keep 10px, each stating its own padding: a table-wide
               rule outranked the social cells and needed four extra selectors to
               give their wider left edge back. The room for a short name and its

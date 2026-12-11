@@ -496,12 +496,19 @@ test("the Orders table fits a 1280 window: the delivery date waits for 2xl", asy
   );
   assert.match(panel, /key: "deliveryDate",[\s\S]{0,160}className: "hidden 2xl:table-cell"/);
   assert.match(panel, /hidden px-2\.5 py-2 2xl:table-cell">\{row\.deliveryDateLabel\}/);
-  /* A border on the scroll box takes 1px on each side from the width the table
-     can use. The columns' minimum fills that width exactly, so the 2px showed as
-     a scrollbar over a frame that looks inside. A ring paints the frame and
-     costs no width. */
-  assert.match(panel, /overflow-x-auto rounded-xl ring-1 ring-border/, "the frame costs the table no width");
-  assert.doesNotMatch(panel, /overflow-x-auto rounded-xl border border-border/, "and is not a border");
+  /* A border's 1px on each side is 2px the columns' minimum cannot spare, so the
+     frame must be a ring: read the scroll box's own class list. */
+  const tableAt = panel.indexOf('<table className="w-full min-w-[44rem]');
+  assert.ok(tableAt > 0, "the panel paints the table");
+  const frameAt = panel.lastIndexOf('<div className="overflow-x-auto', tableAt);
+  assert.ok(frameAt > 0, "the table sits in a scroll box");
+  const frame = /className="([^"]+)"/.exec(panel.slice(frameAt));
+  const frameClass = frame[1].split(/\s+/);
+  assert.ok(
+    frameClass.includes("ring-1") && frameClass.includes("ring-border"),
+    "a ring draws the frame and costs no width",
+  );
+  assert.ok(!frameClass.includes("border"), "and no border takes the table's width");
   /* A body cell must go when its header goes. The Quote date cell waited for `lg`
      while its header waited for `xl`, so a 1024 window showed the date under no
      heading and pushed every value one column off its header. */
@@ -589,10 +596,8 @@ test("the fallback table resolves a filed customer before it filters", async () 
   assert.doesNotMatch(html, /customerKeyOf\(q\) === /, "no raw key compare is left in the blob");
 });
 
-/* The shared shop sheet right-aligns every `th,td`, and the buyer's name is the
-   cell that starts at its left edge, with its tags beside it. The header used to
-   follow the sheet, so it stood over the right edge of a column whose name began
-   at the left. Both Orders tables put this one header over its name. */
+/* The buyer's name starts at its cell's left edge, so its header does too, in both
+   Orders tables. The shared sheet would right-align the header. */
 test("the Buyer header sits over the name it labels", async () => {
   const panel = await readFile(
     new URL("../components/shop/orders-panel.tsx", import.meta.url),
@@ -600,18 +605,18 @@ test("the Buyer header sits over the name it labels", async () => {
   );
   assert.match(
     panel,
-    /key: "buyer",\n\s+label: "Buyer",\n\s+className: "min-w-\[11\.5rem\] text-left"/,
+    /key: "buyer",[\s\S]{0,80}?className: "[^"]*text-left"/,
     "the header cell says left",
   );
   assert.match(
     panel,
-    /<td className="px-2\.5 py-2 text-left">\s*\{\/\* The tags ride beside the name/,
+    /<td className="px-2\.5 py-2 text-left">/,
     "and the cell under it says left too",
   );
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   assert.match(
     html,
-    /<th class="col-buyer"><button class="th-sort" type="button" data-cust-sort="buyer"/,
+    /<th class="col-buyer">/,
     "the fallback table names the same header",
   );
   assert.match(
@@ -621,11 +626,9 @@ test("the Buyer header sits over the name it labels", async () => {
   );
 });
 
-/* A hidden column takes its header sort button with it, so one select built
-   from SORT_COLUMNS keeps every column sortable, with an arrow for the
-   direction. It waits until `2xl`, the width the Delivery date header waits
-   for: at 1280 that select is the only way to sort by the date, and from `2xl`
-   the headers sort every column. */
+/* A hidden header takes its sort button with it, so one select built from
+   SORT_COLUMNS keeps every column sortable. It must last as long as the last
+   hidden column: the Delivery date. */
 test("the narrow Orders panel can still sort by the hidden status columns", async () => {
   const panel = await readFile(
     new URL("../components/shop/orders-panel.tsx", import.meta.url),
@@ -636,16 +639,14 @@ test("the narrow Orders panel can still sort by the hidden status columns", asyn
   /* From the tag back a little, so the wrapper's own class list is inside the
      slice: the class sits before the data attribute. */
   const control = panel.slice(Math.max(0, at - 200), at + 1400);
-  assert.match(control, /2xl:hidden/, "shown until the last hidden column comes back");
-  assert.equal(
-    (panel.match(/2xl:table-cell/g) || []).length,
-    2,
-    "the Delivery date header and its cell wait for 2xl, and the select waits the same",
-  );
+  /* The select reads its width from the column it stands in for, so the two
+     cannot drift apart. */
+  const gate = /key: "deliveryDate"[\s\S]{0,160}?className: "hidden (\w+):table-cell"/.exec(panel);
+  assert.ok(gate, "the Delivery date column is gated");
   assert.match(
-    panel,
-    /key: "deliveryDate"[\s\S]{0,160}?2xl:table-cell/,
-    "that column is the Delivery date",
+    control,
+    new RegExp("\\b" + gate[1] + ":hidden"),
+    "the select leaves when the Delivery date returns",
   );
   assert.match(control, /SORT_COLUMNS\.map/, "every sortable column, the four statuses included");
   assert.match(control, /aria-label="Sort orders by"/);

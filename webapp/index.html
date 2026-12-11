@@ -1732,9 +1732,8 @@
   table.cust tr:last-child td{border-bottom:0}
   table.cust tbody tr:hover{background:var(--surface-2)}
   table.cust .num{text-align:right;white-space:nowrap}
-  /* The shared `th,td` rule right-aligns every cell, and the buyer's name is
-     the one cell that starts at its left edge: the name and its tags sit in a
-     run from there. The header follows the name, not the sheet. */
+  /* The buyer's name starts at its cell's left edge, so its header does too; the
+     shared `th,td` rule would right-align it. */
   table.cust th.col-buyer,table.cust td.buyer{text-align:left}
   table.cust .qnum{font-weight:var(--weight-bold);color:var(--ink);white-space:nowrap}
   /* The order currently loaded in the Quotation tab is marked by colouring its
