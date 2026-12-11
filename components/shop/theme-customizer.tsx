@@ -30,7 +30,7 @@ import { cn } from "@/lib/utils";
 const MODES = [
   ["light", "Light", RiSunLine],
   ["dark", "Dark", RiMoonLine],
-  ["system", "Auto", RiComputerLine],
+  ["system", "System", RiComputerLine],
 ] as const;
 
 const ACCENTS = ["neutral", "blue", "violet", "green", "teal", "amber", "orange", "rose"] as const;
