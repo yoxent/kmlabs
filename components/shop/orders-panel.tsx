@@ -98,27 +98,32 @@ const SORT_COLUMNS: {
   /* Wide enough for a short name and one tag on one line; a long name then
      pushes the tag run to the next line instead of squeezing the name. */
   { key: "buyer", label: "Buyer", className: "min-w-[11.5rem]", aria: "Sort by buyer" },
-  { key: "date", label: "Quote date", className: "hidden lg:table-cell", aria: "Sort by quote date" },
+  { key: "date", label: "Quote date", className: "hidden xl:table-cell", aria: "Sort by quote date" },
+  /* The first column to go, and the only one gated past `xl`: the Delivery
+     status pill already says where the order stands, and the table fits a 1280
+     window without a sideways scroll only once this date waits for `2xl`. */
   {
     key: "deliveryDate",
     label: "Delivery date",
-    className: "hidden xl:table-cell",
+    className: "hidden 2xl:table-cell",
     aria: "Sort by delivery date",
   },
   { key: "items", label: "Items", className: "text-right", aria: "Sort by items" },
   { key: "total", label: "Grand total", className: "text-right", aria: "Sort by grand total" },
-  { key: "order", label: "Order", className: "hidden md:table-cell", aria: "Sort by order status" },
-  { key: "pay", label: "Payment", className: "hidden md:table-cell", aria: "Sort by payment status" },
+  /* Below `xl` these four columns close; their words stack under the buyer name
+     instead, so a 1024 window still reads where each order stands. */
+  { key: "order", label: "Order", className: "hidden xl:table-cell", aria: "Sort by order status" },
+  { key: "pay", label: "Payment", className: "hidden xl:table-cell", aria: "Sort by payment status" },
   {
     key: "delivery",
     label: "Delivery",
-    className: "hidden lg:table-cell",
+    className: "hidden xl:table-cell",
     aria: "Sort by delivery status",
   },
   {
     key: "production",
     label: "Production",
-    className: "hidden lg:table-cell",
+    className: "hidden xl:table-cell",
     aria: "Sort by production status",
   },
 ];
@@ -127,10 +132,12 @@ function defaultCustSortDir(key: string): "asc" | "desc" {
   return key === "deliveryDate" || key === "items" || key === "total" ? "desc" : "asc";
 }
 
+function otherSortDir(dir: string): "asc" | "desc" {
+  return dir === "asc" ? "desc" : "asc";
+}
+
 function nextCustSort(sortKey: string, sortDir: string, clicked: string): string {
-  if (sortKey === clicked) {
-    return `${clicked}-${sortDir === "asc" ? "desc" : "asc"}`;
-  }
+  if (sortKey === clicked) return `${clicked}-${otherSortDir(sortDir)}`;
   return `${clicked}-${defaultCustSortDir(clicked)}`;
 }
 
@@ -182,17 +189,28 @@ function statToneClass(tone: string): string {
 /* One sentence per line: the badge's title and its tooltip read one string. */
 const ISSUE_SEPARATOR = String.fromCharCode(10);
 
+/* Below `xl` the four status words drop under the buyer name, inside that cell: a
+   1024 window holds 727px for a table that needs 978, and the pills that fell off
+   the end were the ones that say where the order stands. Under the name they wrap
+   in the 184px column, so no word is cut and no column is hidden. */
+const STATUS_UNDER_NAME = "hidden md:flex xl:hidden";
+
 const rowTagClass =
   "inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide";
 
-function StatusPill({ status }: { status: StatusCell }) {
+/* `compact` tightens the padding only, for the stack under the buyer name: the
+   longest four pills need about 265px and the cell gives them about 250, so at the
+   full padding the fourth wrapped alone onto a second line. The word, the size and
+   the tone are the same, so both rows read the same pills. */
+function StatusPill({ status, compact = false }: { status: StatusCell; compact?: boolean }) {
   const title = status.dateLabel
     ? `${status.label} — ${status.dateLabel}`
     : status.label;
   return (
     <span
       className={cn(
-        "inline-block max-w-full truncate rounded-full border px-2 py-0.5 text-xs font-semibold whitespace-nowrap",
+        "inline-block max-w-full truncate rounded-full border py-0.5 text-xs font-semibold whitespace-nowrap",
+        compact ? "px-1" : "px-2",
         statToneClass(status.tone),
         status.dateLabel && "cursor-help",
       )}
@@ -475,6 +493,45 @@ export function OrdersPanel() {
               Hide completed
             </Button>
           </div>
+          {/* Below `xl` the four status columns are hidden, and their sort buttons
+              go with them. One select and one arrow keep every sortable column
+              reachable there; at `xl` the header buttons do the job, so this
+              would be a second control for the same thing. */}
+          <div className="flex items-center gap-1 xl:hidden" data-orders-sort>
+            <span className="text-xs text-muted-foreground">Sort</span>
+            <select
+              className="h-8 max-w-full rounded-lg border border-input bg-input/30 px-2 text-xs"
+              aria-label="Sort orders by"
+              value={snap.toolbar.sortKey}
+              onChange={(e) =>
+                orders?.setSort(
+                  nextCustSort(snap.toolbar.sortKey, snap.toolbar.sortDir, e.target.value),
+                )
+              }
+            >
+              {SORT_COLUMNS.map((col) => (
+                <option key={col.key} value={col.key}>
+                  {col.label}
+                </option>
+              ))}
+            </select>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              aria-label={
+                snap.toolbar.sortDir === "desc" ? "Sort ascending" : "Sort descending"
+              }
+              title={snap.toolbar.sortDir === "desc" ? "Sort ascending" : "Sort descending"}
+              onClick={() =>
+                orders?.setSort(
+                  `${snap.toolbar.sortKey}-${otherSortDir(snap.toolbar.sortDir)}`,
+                )
+              }
+            >
+              {snap.toolbar.sortDir === "desc" ? "▼" : "▲"}
+            </Button>
+          </div>
           <Input
             type="search"
             className="w-full min-w-[12rem] md:w-64"
@@ -518,25 +575,27 @@ export function OrdersPanel() {
 
       {showTable ? (
         <div className="overflow-x-auto rounded-xl border border-border">
-          {/* The cells carry 6px, not 10px: the Buyer column needs the width for
-              a short name and its tag on one line, and with it the table still
-              fits the panel without a horizontal scrollbar. */}
-          <table className="w-full min-w-[44rem] border-collapse text-sm [&_th]:px-1.5 [&_td]:px-1.5 [&_th.col-social]:pl-8 [&_th.col-social]:pr-3 [&_td.col-social]:pl-8 [&_td.col-social]:pr-3">
+          {/* The cells keep 10px, each stating its own padding: a table-wide
+              rule outranked the social cells and needed four extra selectors to
+              give their wider left edge back. The room for a short name and its
+              tag comes from the Buyer column's `min-w` and the panel's gutter,
+              never from packing the columns closer. */}
+          <table className="w-full min-w-[44rem] border-collapse text-sm">
             <thead>
               <tr className="border-b border-border bg-muted/40 text-left text-xs font-semibold text-muted-foreground">
-                <th className="w-10 px-2 py-2" aria-label="Order progress" />
+                <th className="w-10 px-2.5 py-2" aria-label="Order progress" />
                 {SORT_COLUMNS.map((col, i) => (
                   <React.Fragment key={col.key}>
                     {i === 2 ? (
                       <th
-                        className="col-social hidden w-px whitespace-nowrap py-2 text-center lg:table-cell"
+                        className="col-social hidden w-px pl-4 pr-2 whitespace-nowrap py-2 text-center xl:table-cell"
                         aria-label="Social platform"
                       >
                         <RiShareLine className="mx-auto size-3.5" aria-hidden />
                       </th>
                     ) : null}
                     <th
-                      className={cn("px-2 py-2", col.className)}
+                      className={cn("px-2.5 py-2", col.className)}
                       aria-sort={sortAria(col.key)}
                     >
                       <button
@@ -559,7 +618,7 @@ export function OrdersPanel() {
                     </th>
                   </React.Fragment>
                 ))}
-                <th className="w-px px-2 py-2 text-right">
+                <th className="w-px px-2.5 py-2 text-right">
                   <span className="sr-only">Row actions</span>
                 </th>
               </tr>
@@ -575,7 +634,7 @@ export function OrdersPanel() {
                     row.issueCount > 0 && !row.settled && "bg-amber-500/5",
                   )}
                 >
-                  <td className="px-2 py-2 text-center text-xs">
+                  <td className="px-2.5 py-2 text-center text-xs">
                     {row.settled ? (
                       <span
                         className="inline-flex size-6 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600"
@@ -590,7 +649,7 @@ export function OrdersPanel() {
                   </td>
                   <td
                     className={cn(
-                      "px-2 py-2 font-mono text-xs tabular-nums",
+                      "px-2.5 py-2 font-mono text-xs tabular-nums",
                       row.editing && "font-semibold text-primary",
                     )}
                   >
@@ -605,7 +664,7 @@ export function OrdersPanel() {
                       </div>
                     ) : null}
                   </td>
-                  <td className="min-w-[11.5rem] px-2 py-2">
+                  <td className="px-2.5 py-2">
                     {/* The tags ride beside the name when the cell has room and
                         drop to the next line together when it does not: a wrap
                         inside the tag run is what split Test from Delivered, and
@@ -637,14 +696,25 @@ export function OrdersPanel() {
                         </span>
                       ) : null}
                     </div>
+                    <div
+                      className={cn(
+                        "mt-1 flex-wrap items-center gap-0.5",
+                        STATUS_UNDER_NAME,
+                      )}
+                      data-order-status-stack
+                    >
+                      {row.statuses.map((st) => (
+                        <StatusPill key={st.track} status={st} compact />
+                      ))}
+                    </div>
                   </td>
-                  <td className="col-social hidden w-px whitespace-nowrap py-2 text-center lg:table-cell">
+                  <td className="col-social hidden w-px pl-4 pr-2 whitespace-nowrap py-2 text-center xl:table-cell">
                     <SocialCell social={row.social} />
                   </td>
-                  <td className="hidden px-2 py-2 lg:table-cell">{row.quoteDateLabel}</td>
-                  <td className="hidden px-2 py-2 xl:table-cell">{row.deliveryDateLabel}</td>
-                  <td className="px-2 py-2 text-right tabular-nums">{row.itemCount}</td>
-                  <td className="px-2 py-2 text-right font-medium tabular-nums">
+                  <td className="hidden px-2.5 py-2 lg:table-cell">{row.quoteDateLabel}</td>
+                  <td className="hidden px-2.5 py-2 2xl:table-cell">{row.deliveryDateLabel}</td>
+                  <td className="px-2.5 py-2 text-right tabular-nums">{row.itemCount}</td>
+                  <td className="px-2.5 py-2 text-right font-medium tabular-nums">
                     {row.totalLabel}
                   </td>
                   {row.statuses.map((st, idx) => {
@@ -654,13 +724,13 @@ export function OrdersPanel() {
                     return (
                       <td
                         key={st.track}
-                        className={cn("px-2 py-2", statusCol?.className)}
+                        className={cn("px-2.5 py-2", statusCol?.className)}
                       >
                         <StatusPill status={st} />
                       </td>
                     );
                   })}
-                  <td className="w-px px-2 py-2 text-right whitespace-nowrap">
+                  <td className="w-px px-2.5 py-2 text-right whitespace-nowrap">
                     <RowActionsMenu
                       ariaLabel={`More actions for ${row.numberLabel}`}
                       menuAttr={{ name: "data-order-menu", value: row.id }}

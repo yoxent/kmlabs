@@ -1753,7 +1753,25 @@
   .pin-tip .sect-tip-box.is-placed{position:fixed;top:0;left:0}
   .pin-tip:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
   table.cust .qnum-mark.sect-tip:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
-  table.cust .buyer{font-weight:var(--weight-medium);color:var(--ink-2);overflow-wrap:anywhere;min-width:110px}
+  /* The same 184px the panel's Buyer column states, so the fallback table and the
+     panel give a short name and its tag the same room. */
+  table.cust .buyer{font-weight:var(--weight-medium);color:var(--ink-2);overflow-wrap:anywhere;min-width:11.5rem}
+  /* The tags ride beside the name while the cell has room and drop to the next
+     line together when it does not: a wrap inside the run is what split Test from
+     Delivered on the panel, and this table copies that fix. */
+  table.cust .buyer-run{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:6px;row-gap:4px}
+  table.cust .buyer-tags{display:inline-flex;align-items:baseline;gap:6px;white-space:nowrap}
+  table.cust .buyer-tags .test-tag,
+  table.cust .buyer-tags .delivered-tag{margin-left:0}
+  /* Amber, not the Delivery column's green: a second green word reads as a second
+     status. Delivered with a short ledger is an open row, and without this chip it
+     reads as work still to do. */
+  .delivered-tag{
+    display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;
+    font-size:var(--text-xs);font-weight:var(--weight-bold);letter-spacing:var(--tracking-wider);text-transform:uppercase;
+    color:var(--amber);background:var(--amber-soft);
+    border:1px solid color-mix(in oklch, var(--amber) 35%, var(--line));
+  }
   /* Social is icon-only and stays narrow so Buyer and Quote date keep their room. */
   table.cust .col-social{width:1%;padding-left:8px;padding-right:8px;text-align:center;white-space:nowrap}
   table.cust .social-icons{display:inline-flex;align-items:center;justify-content:center;gap:5px}
@@ -18586,6 +18604,17 @@
     }
 
     var editingId = state.current ? state.current.id : null;
+    /* The payment pill reads the word the Orders panel paints, taken from the
+       snapshot this paint just built, so the two surfaces cannot disagree: the
+       snapshot derives a short ledger and reads a closed row's stored word. A
+       row the snapshot does not hold keeps its own stored word rather than
+       losing its pill. */
+    var payWords = {};
+    ((shopViews.orders && shopViews.orders.rows) || []).forEach(function (row) {
+      (row.statuses || []).forEach(function (status) {
+        if (status.track === "payment" && status.label) payWords[row.id] = status.label;
+      });
+    });
     var html = "";
     rows.forEach(function (q) {
       var isEditing = q.id === editingId;
@@ -18609,8 +18638,23 @@
          more button, and there is nothing behind it to press. */
       html += "<td class=\"flag\">" + (settled ? quoteDoneMark(q) : quoteIssueMark(q, issues)) + "</td>";
       html += "<td class=\"qnum" + (isEditing ? " is-editing" : "") + "\">" + quoteNumberMark(q, isEditing) + "</td>";
-      html += "<td class=\"buyer\">" + esc(q.buyer || "—")
-        + (q.isTest === true ? "<span class=\"test-tag\">Test</span>" : "") + "</td>";
+      /* Delivered with a short ledger is not a completed order, so the row is
+         still open work that has left the shop. The panel marks it; without the
+         same chip here the fallback table read finished work as still to do. */
+      var deliveredOpen = q.deliveryStatus === "Delivered" && !custIsCompleted(q);
+      html += "<td class=\"buyer\"><div class=\"buyer-run\">"
+        + "<span class=\"buyer-name\">" + esc(q.buyer || "—") + "</span>"
+        + (q.isTest === true || deliveredOpen
+          ? "<span class=\"buyer-tags\">"
+            + (q.isTest === true ? "<span class=\"test-tag\">Test</span>" : "")
+            + (deliveredOpen
+              ? "<span class=\"delivered-tag\" data-order-delivered=\"1\""
+                + " title=\"Delivered. The payments are short of the total, so the row stays open.\">"
+                + "Delivered</span>"
+              : "")
+            + "</span>"
+          : "")
+        + "</div></td>";
       html += "<td class=\"col-social\">" + customerSocialCell(q) + "</td>";
       html += "<td class=\"col-date\" data-label=\"Quote date\">" + esc(formatQuoteDate(q.date)) + "</td>";
       html += "<td class=\"col-delivery\" data-label=\"Delivery\">" + esc(formatQuoteDate(q.deliveryDate) || "—") + "</td>";
@@ -18622,8 +18666,9 @@
          matter — payment and delivery — further down the card. */
       html += "<td class=\"col-status" + statusIsSet(q.orderStatus, ORDER_STATUSES) + "\" data-label=\"Order\">"
         + customerStatusPill(q, "order", q.orderStatus || ORDER_STATUSES[0], "st-order", "order") + "</td>";
-      html += "<td class=\"col-status" + statusIsSet(q.payStatus, PAY_STATUSES) + "\" data-label=\"Payment\">"
-        + customerStatusPill(q, "payment", q.payStatus || PAY_STATUSES[0], "st-pay", "pay") + "</td>";
+      var payWord = payWords[q.id] || q.payStatus || PAY_STATUSES[0];
+      html += "<td class=\"col-status" + statusIsSet(payWord, PAY_STATUSES) + "\" data-label=\"Payment\">"
+        + customerStatusPill(q, "payment", payWord, "st-pay", "pay") + "</td>";
       html += "<td class=\"col-status" + statusIsSet(q.deliveryStatus, DELIVERY_STATUSES) + "\" data-label=\"Delivery status\">"
         + customerStatusPill(q, "delivery", q.deliveryStatus || DELIVERY_STATUSES[0], "st-del", "delivery") + "</td>";
       html += "<td class=\"col-status" + statusIsSet(productionStatusOf(q), PRODUCTION_STATUSES) + "\" data-label=\"Production\">"

@@ -411,28 +411,91 @@ test("the Orders panel paints the delivered mark", async () => {
      hold it beside the name. */
   assert.match(panel, /flex flex-wrap items-baseline gap-x-1\.5 gap-y-1/);
   assert.match(panel, /inline-flex items-center gap-1 whitespace-nowrap/);
+  /* The column's width is what makes the run work: with every cell free to
+     shrink, a short name's tag dropped to the next line anyway. It is stated
+     once, on the column, not again on each body cell. */
+  assert.match(panel, /className: "min-w-\[11\.5rem\]"/);
+  assert.equal(
+    panel.split("min-w-[11.5rem]").length - 1,
+    1,
+    "the Buyer width is stated once",
+  );
   /* Amber, not the Delivery column's green: a second green word reads as a
      second status. */
   assert.match(panel, /bg-amber-500\/15 text-amber-800 dark:text-amber-400/);
   assert.doesNotMatch(panel, /bg-emerald-500\/15 px-1\.5/, "the tag no longer copies the status green");
 });
 
-test("the payment badge reads the derived word", () => {
-  /* A stored Fully Paid over a short ledger shows DP paid on the row, the same
-     word the editor shows, so the badge cannot claim money the ledger lacks. */
+test("a closed row reads the stored paid word, an open row the ledger's", () => {
+  /* An open row shows the ledger's word, so a stored Fully Paid over a short
+     ledger cannot claim money the ledger lacks. A closed row shows the stored
+     word, the copy its lock and its paper read, so the row cannot say DP paid
+     beside a record that is finished and locked. */
   const ui = createUi();
+  ui.custShowCompleted = true;
+  const state = { current: null, inputs: { filaments: [PLA] } };
+  const pay = (snap) => snap.rows[0].statuses.find((s) => s.track === "payment").label;
+
   const q = openQuote("q1", "Ada");
   q.payStatus = "Fully Paid";
-  q.lines = [{ qty: 1, unitPrice: 100, productId: "", production: "" }];
   q.payments = [{ id: "p1", amount: 60, date: "2025-12-01" }];
-  const short = ordersView({ quotes: [q], current: null, inputs: { filaments: [PLA] } }, ui, baseOpts());
-  const payShort = short.rows[0].statuses.find((s) => s.track === "payment");
-  assert.equal(payShort.label, "DP paid", "a short ledger is not Fully Paid on the row");
+  assert.equal(
+    pay(ordersView({ ...state, quotes: [q] }, ui, baseOpts())),
+    "DP paid",
+    "a short ledger is not Fully Paid on an open row",
+  );
 
   q.payments = q.payments.concat([{ id: "p2", amount: 40, date: "2025-12-02" }]);
-  const whole = ordersView({ quotes: [q], current: null, inputs: { filaments: [PLA] } }, ui, baseOpts());
-  const payWhole = whole.rows[0].statuses.find((s) => s.track === "payment");
-  assert.equal(payWhole.label, "Fully Paid", "a covered paper says Fully Paid");
+  assert.equal(
+    pay(ordersView({ ...state, quotes: [q] }, ui, baseOpts())),
+    "Fully Paid",
+    "a covered paper says Fully Paid",
+  );
+
+  const closed = {
+    ...completedQuote("q-closed", "Ada"),
+    payStatus: "Paid",
+    payments: [{ id: "p3", amount: 60, date: "2025-12-01" }],
+  };
+  const closedSnap = ordersView({ ...state, quotes: [closed] }, ui, baseOpts());
+  assert.equal(closedSnap.rows[0].settled, true, "the stored word closes the row");
+  assert.equal(
+    pay(closedSnap),
+    "Fully Paid",
+    "a closed row keeps its stored word, however short the ledger",
+  );
+});
+
+/* The no-peel table paints the same four pills from its own quote records, so
+   its payment cell is the one that could drift: it used to print the stored word,
+   which reads Fully Paid on an open order whose ledger is short while the panel
+   reads DP paid. It takes the word from the snapshot painted just before it. */
+test("the no-peel Orders table paints its payment pill from the snapshot", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  const start = html.indexOf("function renderOrders()");
+  assert.ok(start > 0, "the blob still paints the Orders table");
+  const end = html.indexOf("\n  function ", start + 20);
+  const body = html.slice(start, end > start ? end : undefined);
+  assert.match(body, /shopViews\.orders/, "the table reads the snapshot it just built");
+  assert.match(body, /payWords\[q\.id\]/, "and takes each row's payment word from it");
+  assert.match(body, /customerStatusPill\(q, "payment", payWord, "st-pay", "pay"\)/);
+  assert.doesNotMatch(
+    body,
+    /customerStatusPill\(q, "payment", q\.payStatus/,
+    "the stored word no longer paints the pill on its own",
+  );
+});
+
+/* A 1280 window holds 985px of panel for a table that needed 1067: the Delivery
+   date is the column that went, and it waits for `2xl`. The cells keep their 10px
+   and the Buyer column its 11.5rem, so the fit is not bought by packing them. */
+test("the Orders table fits a 1280 window: the delivery date waits for 2xl", async () => {
+  const panel = await readFile(
+    new URL("../components/shop/orders-panel.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(panel, /key: "deliveryDate",[\s\S]{0,160}className: "hidden 2xl:table-cell"/);
+  assert.match(panel, /hidden px-2\.5 py-2 2xl:table-cell">\{row\.deliveryDateLabel\}/);
 });
 
 test("the Orders panel paints the billed number under the quote number", async () => {
@@ -442,4 +505,81 @@ test("the Orders panel paints the billed number under the quote number", async (
   );
   assert.match(panel, /data-order-billed=\{row\.invoiceNumber\}/);
   assert.match(panel, /Billed \{row\.invoiceNumber\}/);
+});
+
+/* The fallback table has to mark what the panel marks: the same 184px Buyer
+   column, the tags as one nowrap run, and the Delivered chip on an order that is
+   out but not paid up. Without the chip, finished work read as still to do there. */
+test("the no-peel Orders table marks a delivered order whose ledger is short", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.match(html, /table\.cust \.buyer\{[^}]*min-width:11\.5rem\}/, "the Buyer column is the panel's 184px");
+  assert.match(html, /table\.cust \.buyer-tags\{[^}]*white-space:nowrap/, "the tags never split");
+  assert.match(html, /table\.cust \.buyer-run\{[^}]*flex-wrap:wrap/, "and they drop under a long name together");
+
+  const start = html.indexOf("var deliveredOpen");
+  assert.ok(start > 0, "the buyer cell asks whether the row is delivered but unpaid");
+  const cell = html.slice(start, start + 900);
+  assert.match(cell, /q\.deliveryStatus === "Delivered" && !custIsCompleted\(q\)/, "out, and not closed");
+  assert.match(cell, /data-order-delivered=\\"1\\"/, "the chip carries the panel's attribute");
+  assert.match(cell, /Delivered<\/span>/, "and says the word");
+});
+
+/* The table needs 978px on one line; a 1024 window holds 727 of panel. Below
+   `xl` the four status words drop under the buyer name, inside that cell, so
+   every pill reads there and no column is hidden for it. */
+test("the Orders panel stacks the status words under the buyer name below xl", async () => {
+  const panel = await readFile(
+    new URL("../components/shop/orders-panel.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(panel, /const STATUS_UNDER_NAME = "hidden md:flex xl:hidden"/);
+
+  /* The stack carries its own tag, so the pin reads it by name and not by the
+     shape of the JSX above it. */
+  const at = panel.indexOf("data-order-status-stack");
+  assert.ok(at > 0, "the buyer cell carries the stack");
+  const stack = panel.slice(Math.max(0, at - 300), at + 700);
+  assert.match(stack, /row\.statuses\.map/, "all four words, not a summary");
+  assert.match(stack, /<StatusPill/, "painted by the one pill component");
+  /* Four pills in a 253px cell: 265 at the full padding, so the fourth wrapped
+     alone onto a second line. The compact pill keeps the word and the size. */
+  assert.match(stack, /<StatusPill[^>]*\bcompact\b/, "the stack’s pills take the tighter padding");
+  assert.match(panel, /compact \? "px-1" : "px-2"/, "and the wide table keeps the roomy one");
+
+  for (const key of ["order", "pay", "delivery", "production"]) {
+    assert.match(
+      panel,
+      new RegExp('key: "' + key + '"[\\s\\S]{0,90}hidden xl:table-cell'),
+      key + " owns a column only from xl",
+    );
+  }
+  assert.match(panel, /label: "Quote date", className: "hidden xl:table-cell"/, "the date waits for xl");
+  assert.doesNotMatch(panel, /col-social[^"]*lg:table-cell/, "the social icons wait for xl too");
+});
+
+/* Below `xl` the four status columns are hidden, so their header sort buttons go
+   with them. One select built from SORT_COLUMNS keeps every column sortable
+   there, with an arrow for the direction; at `xl` the headers take over. */
+test("the narrow Orders panel can still sort by the hidden status columns", async () => {
+  const panel = await readFile(
+    new URL("../components/shop/orders-panel.tsx", import.meta.url),
+    "utf8",
+  );
+  const at = panel.indexOf("data-orders-sort");
+  assert.ok(at > 0, "the toolbar carries the control");
+  /* From the tag back a little, so the wrapper's own class list is inside the
+     slice: the class sits before the data attribute. */
+  const control = panel.slice(Math.max(0, at - 200), at + 1400);
+  assert.match(control, /xl:hidden/, "shown only while the columns are hidden");
+  assert.match(control, /SORT_COLUMNS\.map/, "every sortable column, the four statuses included");
+  assert.match(control, /aria-label="Sort orders by"/);
+  assert.match(control, /nextCustSort\(/, "a new column takes its own default direction");
+  assert.match(control, /Sort descending/, "and the arrow flips the direction");
+  for (const key of ["order", "pay", "delivery", "production"]) {
+    assert.match(
+      panel,
+      new RegExp('key: "' + key + '"'),
+      key + " is in the list the select paints",
+    );
+  }
 });
