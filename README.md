@@ -667,6 +667,15 @@ a directory of shell files. The source lives in the repo so it can be reviewed a
 installed on a clone; a hook written straight into `.git/hooks` is tracked by nothing.
 Skip it once with `git commit --no-verify`.
 
+**The hook reads the index, not the working copy.** It passes `--staged`, so `verify`
+holds every path the index differs on at its index content for the run — prebuild,
+typecheck, the suite and reconcile all read the tree the commit makes — and puts the
+working copies back in a `finally`, with backups in `.git/verify-staged/` so a killed
+run can be undone (the next staged run does it first). Three slice commits on
+2026-12-11 were green through this gate and red in CI, because a pin had shipped
+without the code it reads and the gate read the leftovers. A manual `npm run verify`
+still reads the working copy, which is what someone checking their own work wants.
+
 **What `verify` does not do:** run the browser suite (twenty seconds, needs a server)
 and decide whether the docs still match the code. The second is a judgement, and a
 judgement made at session end from a cold start is the one this repo has already got

@@ -33,6 +33,8 @@ Reading implementing code is not watching it run. Load-bearing claims ("cannot o
 
 **Has this check ever been seen to fail?** One that never has has not been shown to work. Break the thing deliberately and watch the test go red before trusting it.
 
+**The commit gate reads the index.** `npm test` is `scripts/verify.mjs`, and the hook (`scripts/pre-commit.sh`) passes `--staged`: it holds every path the index differs on at its index content, runs prebuild, typecheck, the suite and reconcile on that tree, then puts the working copies back. A manual `npm run verify` still reads the working copy. Three slice commits on 2026-12-11 shipped a pin without the code it read, green here and red in CI, because the gate read the leftovers instead of the commit.
+
 ## The browser suite is the owner's to run
 
 An agent does not run `npx playwright test` or `npm run e2e:quotation`. Hand over the command; owner pastes red/green. Write what the test should show, not that a run passed. Unit/typecheck still yours.

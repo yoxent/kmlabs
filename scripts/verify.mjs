@@ -24,8 +24,8 @@
    the tree. */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = process.cwd();
@@ -66,6 +66,76 @@ export function scrubGitEnv(source = process.env) {
 
 const ENV = scrubGitEnv();
 
+/* The hook passes --staged: the tree this commit will make is the index, and a
+   slice commit leaves the rest of the work in the working copy. Three commits on
+   2026-12-11 shipped a pin without the code it reads, each green here and red in
+   CI, because this gate read the working copy. So in that mode the files the
+   index holds differently are held at their index content for the run, and put
+   back afterwards. A manual `npm run verify` still reads the working copy, which
+   is what someone running it by hand wants to check. */
+const stagedRun = process.argv.includes("--staged");
+
+/* git's own environment, not the scrubbed one: the hook's GIT_INDEX_FILE names the
+   index being committed, and that is exactly what this has to read. */
+function git(args, options) {
+  return spawnSync("git", args, { cwd: root, encoding: "utf8", env: process.env, ...options });
+}
+
+export function gitDir(root) {
+  const out = spawnSync("git", ["rev-parse", "--git-dir"], { cwd: root, encoding: "utf8", env: process.env });
+  const dir = String(out.stdout || "").trim();
+  return dir ? resolve(root, dir) : "";
+}
+
+/* Every tracked path the working copy holds differently from the index: the
+   leftovers a slice commit must not show the steps. Untracked files stay as they
+   are — a commit that adds one has it in the index too. */
+export function pathsOffTheIndex(root) {
+  const diff = spawnSync("git", ["diff", "--name-only", "-z"], { cwd: root, env: process.env });
+  if (diff.status !== 0) return [];
+  return diff.stdout.toString("utf8").split("\0").filter(Boolean);
+}
+
+/* Hold each path at its index content. A backup of the working copy goes to
+   `.git/verify-staged/`, and the manifest there lists them, so a run that is
+   killed mid-way can be undone — the next staged run restores it first. */
+export function holdIndexTree(root) {
+  const paths = pathsOffTheIndex(root);
+  if (!paths.length) return null;
+  const dir = join(gitDir(root), "verify-staged");
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const held = paths.map(function (path, index) {
+    const blob = spawnSync("git", ["show", ":" + path], { cwd: root, env: process.env });
+    const file = resolve(root, path);
+    const backup = existsSync(file) ? join(dir, String(index)) : "";
+    if (backup) copyFileSync(file, backup);
+    if (blob.status === 0) writeFileSync(file, blob.stdout);
+    else rmSync(file, { force: true }); /* deleted in the index */
+    return { path: path, file: file, backup: backup };
+  });
+  writeFileSync(join(dir, "manifest.json"), JSON.stringify(held));
+  return { dir: dir, held: held };
+}
+
+export function restoreIndexTree(state) {
+  if (!state) return;
+  state.held.forEach(function (entry) {
+    if (entry.backup) copyFileSync(entry.backup, entry.file);
+    else rmSync(entry.file, { force: true });
+  });
+  rmSync(state.dir, { recursive: true, force: true });
+}
+
+/* A run killed between the hold and the restore leaves the tree at the index. */
+function recoverKilledRun(root) {
+  const dir = join(gitDir(root), "verify-staged");
+  const manifest = join(dir, "manifest.json");
+  if (!existsSync(manifest)) return;
+  restoreIndexTree({ dir: dir, held: JSON.parse(readFileSync(manifest, "utf8")) });
+  console.log("verify: put back the working copies a killed staged run left held");
+}
+
 /* The test runner takes its files from `scripts["test:unit"]` in package.json, so that
    list keeps one source of truth. `npm test` is this gate, which is why the file list
    moved off it: a list on `test` that named a test spawning `test` would re-enter this
@@ -102,7 +172,7 @@ const steps = [
   },
 ];
 
-function main() {
+function runSteps() {
   const failed = [];
   const started = Date.now();
 
@@ -132,6 +202,28 @@ function main() {
   console.log(`\nverify: all checks pass in ${seconds}s`);
   console.log("Not covered: the browser suite (npm run e2e) and whether the docs still match.\n");
   return 0;
+}
+
+function main() {
+  if (!stagedRun) return runSteps();
+  recoverKilledRun(root);
+  const state = holdIndexTree(root);
+  if (!state) {
+    console.log("\n— staged: the working copy already matches the index");
+    return runSteps();
+  }
+  console.log(`\n— staged: ${state.held.length} path(s) held at the index, the tree this commit makes`);
+  let code = 1;
+  try {
+    code = runSteps();
+  } finally {
+    restoreIndexTree(state);
+    /* Prebuild wrote its outputs from the held sources; rebuild them from the
+       working copy, or the next run reads a sheet for the commit that was never
+       made. Silent: its own step already reported. */
+    spawnSync(process.execPath, ["scripts/prebuild.mjs"], { cwd: root, stdio: "ignore", env: ENV });
+  }
+  return code;
 }
 
 /* Importable for its scrub without running the gate: the test imports this file. */

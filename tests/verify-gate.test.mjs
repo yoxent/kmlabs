@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
-import { spawnSync } from "node:child_process";
-import { GIT_ENV, scrubGitEnv } from "../scripts/verify.mjs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { GIT_ENV, scrubGitEnv, pathsOffTheIndex, holdIndexTree, restoreIndexTree } from "../scripts/verify.mjs";
 
 /* `npm run verify` is the gate a commit passes through, so the things worth pinning
    are the properties that make it trustworthy rather than the steps themselves:
@@ -66,8 +68,43 @@ test("the hook source lives in the repo, not only in .git/hooks", () => {
   /* A hook written straight into .git/hooks is tracked by nothing and reviewed by
      nobody, and a fresh clone does not have it. */
   assert.ok(existsSync("scripts/pre-commit.sh"), "scripts/pre-commit.sh must exist");
-  assert.match(hook, /node scripts\/verify\.mjs/, "the hook runs verify");
+  assert.match(hook, /node scripts\/verify\.mjs --staged/, "the hook runs verify on the index");
   assert.match(hook, /--no-verify/, "the escape hatch is documented where it is used");
+});
+
+test("the gate reads the tree the commit makes, not the working copy", () => {
+  /* Three commits on 2026-12-11 shipped a pin without the code it read: each was
+     green through this gate, which read the working copy, and red in CI, which
+     reads the pushed tree. So the hook passes --staged, and a manual run keeps
+     reading the working copy, which is what someone checking their work wants. */
+  assert.match(hook, /verify\.mjs --staged/);
+  assert.doesNotMatch(pkg.scripts.verify || "", /--staged/, "`npm run verify` stays on the working copy");
+  assert.match(verify, /function holdIndexTree/, "verify holds the index content");
+  assert.match(verify, /finally\s*\{[\s\S]*restoreIndexTree/, "and puts the working copies back");
+});
+
+test("holding the index swaps the file, and restoring brings the work back", () => {
+  /* A real scratch repository, because the question is what git says, not what a
+     mock answers. Fixtures live in the system temp folder (see AGENTS). */
+  const repo = mkdtempSync(join(tmpdir(), "kmlabs-staged-"));
+  const git = (args) => execFileSync("git", args, { cwd: repo, env: scrubGitEnv() });
+  try {
+    git(["init", "--quiet"]);
+    writeFileSync(join(repo, "pin.txt"), "index version\n");
+    git(["add", "pin.txt"]);
+    writeFileSync(join(repo, "pin.txt"), "working version\n");
+
+    assert.deepEqual(pathsOffTheIndex(repo), ["pin.txt"], "the staged path is the one that differs");
+    const state = holdIndexTree(repo);
+    assert.equal(readFileSync(join(repo, "pin.txt"), "utf8"), "index version\n", "the file reads the index");
+    assert.ok(existsSync(join(repo, ".git", "verify-staged", "manifest.json")), "a killed run can be undone");
+
+    restoreIndexTree(state);
+    assert.equal(readFileSync(join(repo, "pin.txt"), "utf8"), "working version\n", "the work comes back");
+    assert.equal(existsSync(join(repo, ".git", "verify-staged")), false, "and the backups go with it");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
 });
 
 test("every step runs without this repository's git environment", () => {
@@ -91,8 +128,9 @@ test("every step runs without this repository's git environment", () => {
   assert.deepEqual(JSON.parse(child.stdout), [null, null], "a real child must not see them");
 
   /* Every step hands that environment to its spawn; one left out would inherit the
-     hook's variables again. */
-  assert.equal((verify.match(/env: ENV/g) || []).length, 4, "a step spawns without the scrubbed env");
+     hook's variables again. Five: the four steps, and the prebuild that rebuilds
+     the generated files after a staged run puts the working copies back. */
+  assert.equal((verify.match(/env: ENV/g) || []).length, 5, "a step spawns without the scrubbed env");
 });
 
 test("hooks:install is wired up", () => {
