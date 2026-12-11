@@ -626,6 +626,26 @@ test("the Buyer header sits over the name it labels", async () => {
   );
 });
 
+/* The no-peel Orders table keeps every column, so at 1280 it is wider than the
+   window and scrolls sideways inside its own `.cust-scroll`. The React panel
+   hides a column instead and keeps sorting through its select; this table sorts
+   from its headers alone, so a hidden column would lose its only sort. */
+test("the no-peel Orders table keeps every column and scrolls sideways", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.match(
+    html,
+    /<div class="cust-scroll">\s*<table class="cust" id="custTable">/,
+    "the fallback table sits in its own scroller",
+  );
+  assert.match(html, /\.cust-scroll\{overflow-x:auto/, "and that scroller scrolls sideways");
+  const at = html.indexOf('<table class="cust" id="custTable">');
+  const head = html.slice(at, html.indexOf("</thead>", at));
+  for (const key of ["number", "buyer", "date", "deliveryDate", "items", "total"]) {
+    assert.match(head, new RegExp('data-cust-sort="' + key + '"'), "the " + key + " column stays");
+  }
+  assert.doesNotMatch(head, /class="[^"]*\bhidden\b/, "no header hides at a breakpoint");
+});
+
 /* A hidden header takes its sort button with it, so one select built from
    SORT_COLUMNS keeps every column sortable. It must last as long as the last
    hidden column: the Delivery date. */
