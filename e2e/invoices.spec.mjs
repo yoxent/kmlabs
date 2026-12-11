@@ -520,6 +520,17 @@ test("a send issues the bill, and a re-send voids the old one with Invoice updat
     .not.toBe("");
   expect(firstBill, "the send's bill carries no INV series number").toMatch(INVOICE_NUMBER);
 
+  /* The same press leaves the mark on the open editor, with no reload: the editor
+     reads the bill list at paint time and the bill is written after its first
+     paint, so this is the repaint after the bill rather than a pull. Read here,
+     where the quotation panel is still mounted — Invoices unmounts it. */
+  const editorMark = page.locator("[data-invoice-billed]");
+  await expect(editorMark, "the editor does not say the quote was billed").toHaveCount(1, {
+    timeout: 20_000,
+  });
+  await expect(editorMark).toHaveAttribute("data-invoice-billed", firstBill);
+  await expect(editorMark).toHaveText(`Billed ${firstBill}`);
+
   await goInvoices(page);
   const panel = page.locator("[data-invoices-panel]");
   const firstRow = panel.locator("tbody tr").filter({ hasText: buyer });
@@ -527,15 +538,8 @@ test("a send issues the bill, and a re-send voids the old one with Invoice updat
   await expect(firstRow).toContainText(firstBill);
   await expect(firstRow.locator("[data-void-badge]")).toHaveCount(0);
 
-  /* The same press leaves the mark on the open editor and on the Orders row, with
-     no reload: both read the bill list at paint time, and the bill is written after
-     the first paint, so this is the repaint after the bill rather than a pull. */
-  const editorMark = page.locator("[data-invoice-billed]");
-  await expect(editorMark, "the editor does not say the quote was billed").toHaveCount(1, {
-    timeout: 20_000,
-  });
-  await expect(editorMark).toHaveAttribute("data-invoice-billed", firstBill);
-  await expect(editorMark).toHaveText(`Billed ${firstBill}`);
+  /* The Orders list wears the same mark under its quote number (`ordersView`
+     reads the same helper), so a shop working the order sees it there too. */
   await page
     .locator('[data-sidebar="sidebar"]')
     .getByRole("button", { name: "Orders", exact: true })
