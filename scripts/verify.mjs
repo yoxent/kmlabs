@@ -91,17 +91,20 @@ function gitDir(root) {
 }
 
 /* Every tracked path the working copy holds differently from the index: the
-   leftovers a slice commit must not show the steps. Untracked files stay as they
-   are — a commit that adds one has it in the index too. */
+   leftovers a slice commit must not show the steps. Modified and deleted, never
+   added: an `A` in this diff is a path the index only names (`git add -N`), with no
+   content to hold the file at. Untracked files are not listed at all, because a
+   commit that adds one has it in the index too. */
 export function pathsOffTheIndex(root) {
-  const diff = spawnSync("git", ["diff", "--name-only", "-z"], { cwd: root, env: process.env });
+  const diff = spawnSync("git", ["diff", "--name-only", "--diff-filter=MD", "-z"], { cwd: root, env: process.env });
   if (diff.status !== 0) return [];
   return diff.stdout.toString("utf8").split("\0").filter(Boolean);
 }
 
 /* Where a staged run keeps what it took, under the git directory: the working copy
-   of each held path under `work/`, a marker for a path the working copy had deleted
-   under `gone/`, and `manifest.json`. */
+   of each held path under `work/`, and `manifest.json`. A path with no file under
+   `work/` is one the working copy had deleted, which its manifest entry says with an
+   empty `backup`. */
 function stagedDir(root) {
   return join(gitDir(root), "verify-staged");
 }
@@ -110,37 +113,38 @@ function sha(buf) {
   return createHash("sha256").update(buf).digest("hex");
 }
 
-/* Hold each path at its index content. Backups first, then the manifest, then the
-   substitutions: a kill leaves either the working copy untouched or a manifest that
-   can put it back. */
+/* Hold each path at its index content. The blobs are read first, then the backups,
+   then the manifest, then the substitutions: a kill leaves either the working copy
+   untouched or a manifest that can put it back. */
 export function holdIndexTree(root) {
-  const paths = pathsOffTheIndex(root);
-  if (!paths.length) return null;
+  const pending = pathsOffTheIndex(root).map(function (path) {
+    const blob = spawnSync("git", ["show", ":" + path], { cwd: root, env: process.env });
+    /* Every listed path has content in the index, so a failure here is a broken
+       index, not a path to delete. Stop before anything moves. */
+    if (blob.status !== 0) {
+      throw new Error("git show :" + path + " failed: " + String(blob.stderr || "").trim());
+    }
+    return { path: path, bytes: blob.stdout };
+  });
+  if (!pending.length) return null;
   const dir = stagedDir(root);
   rmSync(dir, { recursive: true, force: true });
-  const pending = paths.map(function (path) {
-    const file = resolve(root, path);
-    const blob = spawnSync("git", ["show", ":" + path], { cwd: root, env: process.env });
-    const entry = {
-      path: path,
-      backup: "",
-      /* What the hold writes, so a restore can tell this from a newer save. An
-         empty hash means the index has no file at that path. */
-      hash: blob.status === 0 ? sha(blob.stdout) : "",
-    };
+  /* Made here, not by the first backup: a run whose every held path was deleted in
+     the working copy takes no backup, and the manifest write then had no folder. */
+  mkdirSync(dir, { recursive: true });
+  const manifest = pending.map(function (item) {
+    /* An empty backup means the working copy had no file: the restore then removes
+       it instead of copying one back. */
+    const entry = { path: item.path, backup: "", hash: sha(item.bytes) };
+    const file = resolve(root, item.path);
     if (existsSync(file)) {
-      entry.backup = "work/" + path;
+      entry.backup = "work/" + item.path;
       const backup = join(dir, entry.backup);
       mkdirSync(dirname(backup), { recursive: true });
       copyFileSync(file, backup);
-    } else {
-      const mark = join(dir, "gone", path);
-      mkdirSync(dirname(mark), { recursive: true });
-      writeFileSync(mark, "");
     }
-    return { entry: entry, bytes: blob.status === 0 ? blob.stdout : null };
+    return entry;
   });
-  const manifest = pending.map(function (item) { return item.entry; });
   /* Written to a temp name, then renamed over the real one. A rename within one
      folder is atomic, so a reader either sees no manifest or a whole one; a kill
      during a direct write would leave half a JSON object, and recovery reads it. */
@@ -148,9 +152,11 @@ export function holdIndexTree(root) {
   writeFileSync(temp, JSON.stringify(manifest));
   renameSync(temp, join(dir, "manifest.json"));
   pending.forEach(function (item) {
-    const file = resolve(root, item.entry.path);
-    if (item.bytes) writeFileSync(file, item.bytes);
-    else rmSync(file, { force: true }); /* deleted in the index */
+    const file = resolve(root, item.path);
+    /* Git tracks no folders, so deleting the last file in one can leave it gone,
+       and the hold then has no parent to write the index content into. */
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, item.bytes);
   });
   return { root: root, dir: dir, manifest: manifest };
 }
@@ -159,19 +165,21 @@ export function holdIndexTree(root) {
    or edited after a kill, is newer than its backup and stays; the paths left are
    returned so the run can say which ones it spared. */
 export function restoreIndexTree(state) {
-  if (!state) return [];
   const left = [];
   state.manifest.forEach(function (entry) {
     const file = resolve(state.root, entry.path);
-    const held = entry.hash
-      ? existsSync(file) && sha(readFileSync(file)) === entry.hash
-      : !existsSync(file);
+    const held = existsSync(file) && sha(readFileSync(file)) === entry.hash;
     if (!held) {
       left.push(entry.path);
       return;
     }
-    if (entry.backup) copyFileSync(join(state.dir, entry.backup), file);
-    else rmSync(file, { force: true });
+    if (entry.backup) {
+      /* A held file means its folder existed when the hold wrote it, so this only
+         answers a folder removed during the run. It costs a call and keeps the copy
+         from failing on a path the run itself disturbed. */
+      mkdirSync(dirname(file), { recursive: true });
+      copyFileSync(join(state.dir, entry.backup), file);
+    } else rmSync(file, { force: true });
   });
   rmSync(state.dir, { recursive: true, force: true });
   return left;
@@ -187,16 +195,26 @@ export function recoverIndexTree(root) {
     rmSync(dir, { recursive: true, force: true });
     return null;
   }
+  /* A manifest no restore can read names no path, so it cannot say where the
+     backups go. Keep them and say where: deleting them would lose the only copy of
+     the work the held tree replaced. */
+  const keep = function (why) { return { restored: 0, left: [], kept: dir, why: why }; };
   let manifest;
   try {
     manifest = JSON.parse(readFileSync(file, "utf8"));
   } catch (error) {
-    /* The manifest names no path, so no restore can know where the backups go.
-       Keep them and say where: deleting them would lose the only copy of the
-       work the held tree replaced. */
-    return { restored: 0, left: [], kept: dir, why: error.message };
+    return keep(error.message);
   }
-  if (!Array.isArray(manifest)) return { restored: 0, left: [], kept: dir, why: "not a list of paths" };
+  if (!Array.isArray(manifest)) return keep("not a list of paths");
+  /* A list of something else is no better: every entry has to say which path it
+     stands for, or the restore has nowhere to put a backup. */
+  const usable = manifest.every(function (entry) {
+    return entry
+      && typeof entry.path === "string" && entry.path !== ""
+      && typeof entry.backup === "string"
+      && typeof entry.hash === "string";
+  });
+  if (!usable) return keep("an entry does not name a path and its backup");
   const left = restoreIndexTree({ root: root, dir: dir, manifest: manifest });
   return { restored: manifest.length - left.length, left: left };
 }
@@ -273,7 +291,15 @@ function main() {
   /* Both modes recover first: a killed run leaves the tree held, and a manual run
      must not test that tree in silence. */
   const recovered = recoverIndexTree(root);
-  if (recovered) {
+  if (recovered && recovered.kept) {
+    console.log(`\n— not recovered: ${recovered.kept} holds a manifest it cannot read (${recovered.why})`);
+    console.log(`— stopped: the tree is still held at the index content. The working copies are`);
+    console.log(`  in ${recovered.kept}; put them back by hand, then run this again.`);
+    /* Both modes stop here. The tree is held, so a manual run would test the index
+       content in silence, and a staged run has nothing to hold and would clear the
+       folder the message just named. Nothing below this line may run. */
+    return 1;
+  } else if (recovered) {
     console.log(`\n— recovered: ${recovered.restored} path(s) put back`
       + (recovered.left.length ? `, ${recovered.left.length} left as edited since: ${recovered.left.join(", ")}` : ""));
   }

@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { execFileSync, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
 import { GIT_ENV, scrubGitEnv, pathsOffTheIndex, holdIndexTree, restoreIndexTree, recoverIndexTree } from "../scripts/verify.mjs";
 
 /* `npm run verify` is the gate a commit passes through, so the things worth pinning
@@ -173,8 +174,9 @@ test("the manifest is renamed into place, so a kill cannot leave half of it", ()
   /* A direct write truncates the manifest first: a kill there left JSON that threw
      on parse, so the run died instead of putting the tree back. The write now goes
      to a temp name and a rename, which is atomic within a folder. */
+  /* Two assertions, not three: that the JSON lands under the temp name is already
+     held by the pin below, which parses the manifest a hold leaves and counts it. */
   assert.match(verify, /const temp = join\(dir, "manifest\.json\.tmp"\);/, "the manifest is written to a temp name");
-  assert.match(verify, /writeFileSync\(temp, JSON\.stringify\(manifest\)\)/, "a kill during that write leaves rubbish at the temp name, not the manifest");
   assert.match(verify, /renameSync\(temp, join\(dir, "manifest\.json"\)\)/, "and it is renamed into place");
 });
 
@@ -206,6 +208,110 @@ test("an unreadable manifest keeps the backups and says where they are", () => {
       "the backup is still there",
     );
     assert.equal(readFileSync(join(repo, "pin.txt"), "utf8"), "index version\n", "and the tree is left as it was");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("a manifest it cannot read stops the run before any hold, in both modes", () => {
+  /* The message said where the backups were and then the gate ran anyway, on the
+     tree the hold still had: a manual run tested the index content in silence, and a
+     staged run whose working copy still differed somewhere cleared the folder first
+     (holdIndexTree opens with rmSync), so the backups the message promised were
+     gone and the corrupt manifest with them. */
+  const repo = mkdtempSync(join(tmpdir(), "kmlabs-stop-"));
+  const git = (args) => execFileSync("git", args, { cwd: repo, env: scrubGitEnv() });
+  const staged = join(repo, ".git", "verify-staged");
+  const gate = fileURLToPath(new URL("../scripts/verify.mjs", import.meta.url));
+  const run = (args) => spawnSync(process.execPath, [gate, ...args], { cwd: repo, env: scrubGitEnv(), encoding: "utf8" });
+  try {
+    git(["init", "--quiet"]);
+    writeFileSync(join(repo, "pin.txt"), "index version\n");
+    writeFileSync(join(repo, "other.txt"), "other index\n");
+    git(["add", "pin.txt", "other.txt"]);
+    writeFileSync(join(repo, "pin.txt"), "working version\n");
+    writeFileSync(join(repo, "other.txt"), "other working\n");
+    holdIndexTree(repo);
+    writeFileSync(join(repo, "third.txt"), "third working\n");
+    git(["add", "third.txt"]);
+    writeFileSync(join(repo, "third.txt"), "third edited\n");
+    const corrupt = '[{"path":"pin';
+    writeFileSync(join(staged, "manifest.json"), corrupt);
+
+    for (const args of [[], ["--staged"]]) {
+      const result = run(args);
+      const out = result.stdout + result.stderr;
+      assert.equal(result.status, 1, `\`verify ${args.join(" ")}\` did not stop`);
+      assert.match(out, /not recovered/, "the run says what it could not read");
+      assert.doesNotMatch(out, /— prebuild:/, "no step ran on the held tree");
+      assert.doesNotMatch(out, /— staged: /, "and nothing held or cleared the folder");
+      assert.equal(readFileSync(join(staged, "manifest.json"), "utf8"), corrupt, "the manifest it could not read is untouched");
+      assert.equal(
+        readFileSync(join(staged, "work", "pin.txt"), "utf8"),
+        "working version\n",
+        "the backup is still the working copy",
+      );
+    }
+
+    /* A manifest that parses but names no usable entry is the same stop, not a
+       throw from inside the restore. */
+    writeFileSync(join(staged, "manifest.json"), "[{}]");
+    const invalid = recoverIndexTree(repo);
+    assert.equal(invalid.restored, 0);
+    assert.equal(invalid.kept, staged, "an entry with no path keeps the folder too");
+    assert.ok(invalid.why);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("a nested file is held even when its folder went with the file", () => {
+  /* Git tracks no folders: deleting the last file in `src/` can leave the folder
+     gone, and the hold then had no parent to write the index content into. Measured
+     on a scratch repo: `hold THREW: ENOENT` and the backups stayed on disk with no
+     restore, so the commit died with a stack instead of a message. */
+  const repo = mkdtempSync(join(tmpdir(), "kmlabs-nofolder-"));
+  const git = (args) => execFileSync("git", args, { cwd: repo, env: scrubGitEnv() });
+  try {
+    git(["init", "--quiet"]);
+    mkdirSync(join(repo, "src"));
+    writeFileSync(join(repo, "src", "deep.txt"), "deep index\n");
+    git(["add", "src/deep.txt"]);
+    rmSync(join(repo, "src"), { recursive: true });
+
+    const state = holdIndexTree(repo);
+    assert.equal(
+      readFileSync(join(repo, "src", "deep.txt"), "utf8"),
+      "deep index\n",
+      "the hold makes the folder and writes the index content",
+    );
+    restoreIndexTree(state);
+    assert.equal(existsSync(join(repo, "src", "deep.txt")), false, "and the restore takes the path out again");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("a path the index only names is not held, so new work keeps its content", () => {
+  /* `git add -N` puts a path in the index with no content, and `git diff` reports it
+     as added. Treated as a held path, it was written over with an empty file for the
+     length of the run, so prebuild and the suite read a tree no commit would make. */
+  const repo = mkdtempSync(join(tmpdir(), "kmlabs-intent-"));
+  const git = (args) => execFileSync("git", args, { cwd: repo, env: scrubGitEnv() });
+  try {
+    git(["init", "--quiet"]);
+    writeFileSync(join(repo, "pin.txt"), "index version\n");
+    git(["add", "pin.txt"]);
+    writeFileSync(join(repo, "pin.txt"), "working version\n");
+    writeFileSync(join(repo, "draft.txt"), "new work\n");
+    git(["add", "-N", "draft.txt"]);
+
+    assert.deepEqual(pathsOffTheIndex(repo), ["pin.txt"], "only the path with index content is listed");
+    const state = holdIndexTree(repo);
+    assert.equal(readFileSync(join(repo, "draft.txt"), "utf8"), "new work\n", "the new work is not emptied for the run");
+    assert.deepEqual(state.manifest.map((entry) => entry.path), ["pin.txt"], "and it is not in the manifest");
+    restoreIndexTree(state);
+    assert.equal(readFileSync(join(repo, "pin.txt"), "utf8"), "working version\n", "the held path still comes back");
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
