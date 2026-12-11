@@ -28,6 +28,7 @@ import { QuotationPanel } from "@/components/shop/quotation-panel";
 import { bindAppearance } from "@/lib/appearance.mjs";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { cn } from "cn";
 
 /* The order form and access gate are public screens. Shop chrome (sidebar +
    header) only belongs once the gate has opened #appRoot. */
@@ -231,22 +232,6 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
   }, [calculatorReactLayer]);
 
   React.useEffect(() => {
-    if (calendarReact) {
-      document.documentElement.dataset.calendarReact = "1";
-      /* Drop pre-peel `#calGrid` chips so React alone owns `data-cal-*` (see
-         docs/bugs/2026-12-08-products-peel-duplicate-ids.md). Blob
-         renderCalendar clears again on every paint while the peel is on. */
-      const grid = document.getElementById("calGrid");
-      if (grid) grid.innerHTML = "";
-    } else {
-      delete document.documentElement.dataset.calendarReact;
-    }
-    return () => {
-      delete document.documentElement.dataset.calendarReact;
-    };
-  }, [calendarReact]);
-
-  React.useEffect(() => {
     if (invoicesReact) {
       document.documentElement.dataset.invoicesReact = "1";
     } else {
@@ -274,7 +259,11 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
         {unlocked ? <AppSidebar /> : null}
         <SidebarInset className="min-w-0">
           {unlocked ? <AppHeader /> : null}
-          <div className="app-main min-w-0 flex-1 p-3 md:p-4">
+          {/* Orders carries the widest table: eleven columns, most of them a
+              status pill. Its panel takes a tighter gutter at md so the cells
+              keep their 10px and the row still fits without a sideways scroll,
+              while every other section keeps the roomier edge. */}
+          <div className={cn("app-main min-w-0 flex-1 p-3 md:p-4", ordersReact && "md:p-3")}>
             {ordersReact ? <OrdersPanel /> : null}
             {customersReact && customerView === "all" ? <CustomersPanel /> : null}
             {customersReact && customerView === "new" ? <AddCustomerPanel /> : null}

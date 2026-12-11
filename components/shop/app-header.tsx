@@ -7,6 +7,7 @@ import { ThemeCustomizer } from "@/components/shop/theme-customizer";
 import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
 import { Button } from "@/components/ui/button";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+import { cn } from "cn";
 
 export function AppHeader() {
   const [section, setSection] = React.useState("products");
@@ -36,8 +37,14 @@ export function AppHeader() {
   return (
     <header className="sticky top-0 z-30 shrink-0 border-b bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       {/* Same width + horizontal pad as `.app-main`, so Customize lines up with
-          the panel edge in Full width and Centered content modes. */}
-      <div className="app-header-bar mx-auto flex h-16 w-full min-w-0 items-center gap-2 px-3 md:px-4">
+          the panel edge in Full width and Centered content modes. Orders narrows
+          its gutter on both, or the bar would sit 4px inside the table's edge. */}
+      <div
+        className={cn(
+          "app-header-bar mx-auto flex h-16 w-full min-w-0 items-center gap-2 px-3 md:px-4",
+          section === "orders" && "md:px-3",
+        )}
+      >
         <SidebarTrigger className="-ml-1" />
         <div className="mr-1 h-5 w-px shrink-0 self-center bg-border" />
         <h1 className="truncate text-sm font-semibold tracking-tight md:text-base">
