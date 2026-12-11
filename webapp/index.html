@@ -13844,6 +13844,10 @@
     state.quotes.forEach(function (s) { if (s.id === id) found = s; });
     if (!found) return false;
     state.current = normalizeQuote(JSON.parse(JSON.stringify(found)), uid);
+    /* A record adopted before the fee existed is stamped at adoption, but the
+       picker makes its own draft of it, and the paint below reads that draft.
+       Stamp it where it enters the editor, before the first read. */
+    stampPrintFees(state.current);
     commit();
     renderQuote();
     toast("Opened " + migrateQuoteNumber(found.number));
@@ -15507,6 +15511,10 @@
     var found = findRecord(id);
     if (!found) return null;
     state.current = normalizeQuote(JSON.parse(JSON.stringify(found)), uid);
+    /* The stored record is stamped at adoption, but the editor reads its own
+       draft: stamp the copy where it enters, before the paint below reads a
+       total. This is the Orders row's Load. */
+    stampPrintFees(state.current);
     commit();
     renderQuote();
     setTab("quotation", { persist: true, focus: false });
@@ -20288,6 +20296,8 @@
         state.quotes.forEach(function (s) { if (s.id === id) found = s; });
         if (!found) return null;
         state.current = normalizeQuote(JSON.parse(JSON.stringify(found)), uid);
+        /* Same copy as the Orders Load: the specs read a total from this draft. */
+        stampPrintFees(state.current);
         commit(); renderQuote();
         return JSON.parse(JSON.stringify(state.current));
       },

@@ -279,7 +279,7 @@ test("Fully Paid reaches the total only when the fee rule runs first", () => {
 
 /* The fee is stamped where a quote enters the page: the adopted state, the loaded
    draft, and each Orders row. A lookup reads only, so it writes nothing. */
-test("the print fee is stamped where a quote enters, not on a lookup", async () => {
+test("the print fee is stamped on load, on a pick and on adoption, never on a lookup", async () => {
   const { readFile } = await import("node:fs/promises");
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   assert.equal((html.match(/normalizeQuotePrintFees\(/g) || []).length, 1, "one call in the page");
@@ -287,14 +287,49 @@ test("the print fee is stamped where a quote enters, not on a lookup", async () 
   assert.ok(seamAt > -1, "the seam exists, and takes the preset list it must judge by");
   const seam = html.slice(seamAt, html.indexOf("\n  function ", seamAt + 10));
   assert.match(seam, /normalizeQuotePrintFees\(q, presets \|\|/, "and the one call sits inside it");
-  const ensure = html.slice(html.indexOf("function ensureCurrentQuote()"), html.indexOf("function ensureCurrentQuote()") + 400);
-  const find = html.slice(html.indexOf("function findRecord(id)"), html.indexOf("function findRecord(id)") + 400);
+  /* A function's body runs to the next top-level `function`, never for a fixed
+     number of characters: a fixed window cut the body short once it grew, and a
+     longer one would spill into the next function and pass on its words. */
+  const fnBody = (name) => {
+    const at = html.indexOf("function " + name);
+    if (at < 0) return "";
+    const next = html.indexOf("\n  function ", at + 10);
+    return html.slice(at, next > at ? next : undefined);
+  };
+  const ensure = fnBody("ensureCurrentQuote()");
+  const find = fnBody("findRecord(id)");
   assert.match(ensure, /stampPrintFees\(state\.current\)/, "the open draft is stamped when it is loaded");
   assert.doesNotMatch(
     find,
     /stampPrintFees/,
     "a lookup reads: a record reached by id is never written by the read",
   );
+  /* The saved-quote picker opens a stored record as its own draft, so that draft
+     is stamped where it enters the editor, before the paint below reads it. */
+  const pickerOpen = fnBody("openSavedQuoteById(id)");
+  assert.match(
+    pickerOpen,
+    /stampPrintFees\(state\.current\)/,
+    "the saved-quote picker stamps the draft it opens",
+  );
+  assert.ok(
+    pickerOpen.indexOf("stampPrintFees(state.current)") < pickerOpen.indexOf("renderQuote()"),
+    "and the stamp runs before the paint reads it",
+  );
+
+  /* The Orders row's Load is another way a stored record reaches the editor: it
+     copies the record into the draft itself, so it stamps that copy before the
+     paint below reads a total. The bridge's `open` is the same copy, kept for the
+     specs. */
+  const load = fnBody("loadRecord(id)");
+  assert.match(load, /stampPrintFees\(state\.current\)/, "the Orders Load stamps the draft it opens");
+  assert.ok(
+    load.indexOf("stampPrintFees(state.current)") < load.indexOf("renderQuote()"),
+    "and the stamp runs before the paint reads it",
+  );
+  const bridgeAt = html.indexOf("open: function (id)");
+  const bridgeOpen = html.slice(bridgeAt, bridgeAt + 600);
+  assert.match(bridgeOpen, /stampPrintFees\(state\.current\)/, "the bridge's open stamps the copy it hands back");
   /* The third way a quote enters the page: a whole state adopted at boot, on a
      pull or on a save's reply. Every direct reader of `state.quotes` — the
      Orders total, the Customers value, the calendar, the invoices picker label
@@ -302,14 +337,47 @@ test("the print fee is stamped where a quote enters, not on a lookup", async () 
      fee-less record from before the fee existed read ₱15 under the paper there. */
   const rebuildAt = html.indexOf("var texts = normalizeTextPresets(raw.texts);");
   assert.ok(rebuildAt > 0, "the state rebuild is where it was");
-  const rebuild = html.slice(rebuildAt, rebuildAt + 900);
-  assert.match(rebuild, /var feePresets = textPresetsByName\(texts\);/, "this state's own library decides");
-  assert.match(
-    rebuild,
-    /quotes\.forEach\(function \(q\) \{ stampPrintFees\(q, feePresets\); \}\);/,
-    "every stored record in the adopted state is stamped",
+  const rebuildEnd = html.indexOf("\n  function ", rebuildAt);
+  const rebuild = html.slice(rebuildAt, rebuildEnd > rebuildAt ? rebuildEnd : undefined);
+  /* The rebuild names its own library before either stamp reads it: `state`
+     is not assigned yet, so the preset list must come from this state's
+     `texts`, and a stamp above the declaration would pass the wrong one. */
+  const presetsAt = rebuild.indexOf("var feePresets = textPresetsByName(texts);");
+  const firstStamp = Math.min(
+    rebuild.search(/stampPrintFees\(\w+, feePresets\)/),
+    rebuild.indexOf("stampPrintFees(current, feePresets)"),
   );
-  assert.match(rebuild, /if \(current\) stampPrintFees\(current, feePresets\);/, "and the draft that came with it");
+  assert.ok(presetsAt > -1, "this state's own library decides");
+  assert.ok(
+    firstStamp > presetsAt,
+    "and both stamps read it: the library is named before either runs",
+  );
+  /* Two facts, not one formatted line: the adopted records are walked, and each
+     is stamped with this state's library. A loop written another way still holds
+     those two facts, so the check must still hold with it. */
+  assert.match(rebuild, /quotes\.forEach\(/, "the adopted records are walked");
+  assert.match(rebuild, /stampPrintFees\(\w+, feePresets\)/, "and each one is stamped by this state's library");
+  assert.match(rebuild, /if \(current\) stampPrintFees\(current, feePresets\)/, "the draft that came with it too");
+  /* Order: no read of the adopted book may run above the stamps. The page reads
+     `state.quotes` all over — the Orders total, the Customers value, the
+     calendar, the invoices picker — and one of those reads above the stamps
+     would hand out a fee-less record. Both stamps therefore sit above the
+     rebuilt state's return, and no `state.quotes` read sits above them. */
+  const lastStamp = Math.max(
+    rebuild.search(/stampPrintFees\(\w+, feePresets\)/),
+    rebuild.indexOf("stampPrintFees(current, feePresets)"),
+  );
+  const retAt = rebuild.indexOf("return {");
+  assert.ok(lastStamp > 0, "both stamps are in the rebuild");
+  assert.ok(retAt > lastStamp, "both stamps run before the rebuilt state is handed out");
+  /* Comments are not reads: the note above the stamps names `state.quotes` to
+     say why they are there, and the check is about code. */
+  const stripComments = (text) =>
+    text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+  assert.ok(
+    stripComments(rebuild.slice(0, lastStamp)).indexOf("state.quotes") < 0,
+    "and no read of the adopted book sits above them",
+  );
   /* The Orders list is a read. It paints the quotes adoption left, and it must
      not stamp them while it renders: a paint that wrote changed the stored
      records under the reader. */
