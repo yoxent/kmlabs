@@ -25,7 +25,7 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -139,7 +139,12 @@ export function holdIndexTree(root) {
     return { entry: entry, bytes: blob.status === 0 ? blob.stdout : null };
   });
   const manifest = pending.map(function (item) { return item.entry; });
-  writeFileSync(join(dir, "manifest.json"), JSON.stringify(manifest));
+  /* Written to a temp name, then renamed over the real one. A rename within one
+     folder is atomic, so a reader either sees no manifest or a whole one; a kill
+     during a direct write would leave half a JSON object, and recovery reads it. */
+  const temp = join(dir, "manifest.json.tmp");
+  writeFileSync(temp, JSON.stringify(manifest));
+  renameSync(temp, join(dir, "manifest.json"));
   pending.forEach(function (item) {
     const file = resolve(root, item.entry.path);
     if (item.bytes) writeFileSync(file, item.bytes);
@@ -180,7 +185,16 @@ export function recoverIndexTree(root) {
     rmSync(dir, { recursive: true, force: true });
     return null;
   }
-  const manifest = JSON.parse(readFileSync(file, "utf8"));
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(file, "utf8"));
+  } catch (error) {
+    /* The manifest names no path, so no restore can know where the backups go.
+       Keep them and say where: deleting them would lose the only copy of the
+       work the held tree replaced. */
+    return { restored: 0, left: [], kept: dir, why: error.message };
+  }
+  if (!Array.isArray(manifest)) return { restored: 0, left: [], kept: dir, why: "not a list of paths" };
   const left = restoreIndexTree({ root: root, dir: dir, manifest: manifest });
   return { restored: manifest.length - left.length, left: left };
 }

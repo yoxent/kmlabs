@@ -169,6 +169,48 @@ test("holding the index swaps the file, and restoring brings the work back", () 
   }
 });
 
+test("the manifest is renamed into place, so a kill cannot leave half of it", () => {
+  /* A direct write truncates the manifest first: a kill there left JSON that threw
+     on parse, so the run died instead of putting the tree back. The write now goes
+     to a temp name and a rename, which is atomic within a folder. */
+  assert.match(verify, /const temp = join\(dir, "manifest\.json\.tmp"\);/, "the manifest is written to a temp name");
+  assert.match(verify, /writeFileSync\(temp, JSON\.stringify\(manifest\)\)/, "a kill during that write leaves rubbish at the temp name, not the manifest");
+  assert.match(verify, /renameSync\(temp, join\(dir, "manifest\.json"\)\)/, "and it is renamed into place");
+});
+
+test("an unreadable manifest keeps the backups and says where they are", () => {
+  const repo = mkdtempSync(join(tmpdir(), "kmlabs-manifest-"));
+  const git = (args) => execFileSync("git", args, { cwd: repo, env: scrubGitEnv() });
+  try {
+    git(["init", "--quiet"]);
+    writeFileSync(join(repo, "pin.txt"), "index version\n");
+    git(["add", "pin.txt"]);
+    writeFileSync(join(repo, "pin.txt"), "working version\n");
+
+    const state = holdIndexTree(repo);
+    assert.equal(existsSync(join(repo, ".git", "verify-staged", "manifest.json.tmp")), false, "the temp name does not stay");
+    assert.equal(JSON.parse(readFileSync(join(repo, ".git", "verify-staged", "manifest.json"), "utf8")).length, 1);
+    restoreIndexTree(state);
+
+    /* The kill case: the hold finished, then the manifest was cut short. Recovery has
+       to keep the backups and report, not throw and not delete the only copy. */
+    holdIndexTree(repo);
+    writeFileSync(join(repo, ".git", "verify-staged", "manifest.json"), '[{"path":"pin.txt","back');
+    const result = recoverIndexTree(repo);
+    assert.equal(result.restored, 0, "nothing is put back from a manifest it cannot read");
+    assert.equal(result.kept, join(repo, ".git", "verify-staged"), "the folder is named");
+    assert.ok(result.why, "and the parse error is reported");
+    assert.equal(
+      readFileSync(join(repo, ".git", "verify-staged", "work", "pin.txt"), "utf8"),
+      "working version\n",
+      "the backup is still there",
+    );
+    assert.equal(readFileSync(join(repo, "pin.txt"), "utf8"), "index version\n", "and the tree is left as it was");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
 test("every step runs without this repository's git environment", () => {
   /* git exports GIT_INDEX_FILE to a pre-commit hook, and GIT_DIR when the commit runs
      in a linked worktree. Inherited by the suite, a fixture's `git add -A` wrote into
