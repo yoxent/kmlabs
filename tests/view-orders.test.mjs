@@ -502,6 +502,10 @@ test("the Orders table fits a 1280 window: the delivery date waits for 2xl", asy
      costs no width. */
   assert.match(panel, /overflow-x-auto rounded-xl ring-1 ring-border/, "the frame costs the table no width");
   assert.doesNotMatch(panel, /overflow-x-auto rounded-xl border border-border/, "and is not a border");
+  /* A body cell must go when its header goes. The Quote date cell waited for `lg`
+     while its header waited for `xl`, so a 1024 window showed the date under no
+     heading and pushed every value one column off its header. */
+  assert.match(panel, /hidden px-2\.5 py-2 xl:table-cell">\{row\.quoteDateLabel\}/);
 });
 
 test("the Orders panel paints the billed number under the quote number", async () => {
