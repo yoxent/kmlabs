@@ -557,10 +557,6 @@ test("the Orders panel stacks the status words under the buyer name below xl", a
   assert.doesNotMatch(panel, /col-social[^"]*lg:table-cell/, "the social icons wait for xl too");
 });
 
-/* Below `xl` the four status columns are hidden, so their header sort buttons go
-   with them. One select built from SORT_COLUMNS keeps every column sortable
-   there, with an arrow for the direction; at `xl` the headers take over. */
-test("the narrow Orders panel can still sort by the hidden status columns", async () => {
 /* The directory row hands the Orders list one key. A quote the shop filed by name
    keeps its own key and reaches the customer through `state.customerAliases`,
    which the panel resolves. The blob compared the raw key, so a filed customer's
@@ -588,6 +584,12 @@ test("the fallback table resolves a filed customer before it filters", async () 
   assert.doesNotMatch(html, /customerKeyOf\(q\) === /, "no raw key compare is left in the blob");
 });
 
+/* A hidden column takes its header sort button with it, so one select built
+   from SORT_COLUMNS keeps every column sortable, with an arrow for the
+   direction. It waits until `2xl`, the width the Delivery date header waits
+   for: at 1280 that select is the only way to sort by the date, and from `2xl`
+   the headers sort every column. */
+test("the narrow Orders panel can still sort by the hidden status columns", async () => {
   const panel = await readFile(
     new URL("../components/shop/orders-panel.tsx", import.meta.url),
     "utf8",
@@ -597,7 +599,17 @@ test("the fallback table resolves a filed customer before it filters", async () 
   /* From the tag back a little, so the wrapper's own class list is inside the
      slice: the class sits before the data attribute. */
   const control = panel.slice(Math.max(0, at - 200), at + 1400);
-  assert.match(control, /xl:hidden/, "shown only while the columns are hidden");
+  assert.match(control, /2xl:hidden/, "shown until the last hidden column comes back");
+  assert.equal(
+    (panel.match(/2xl:table-cell/g) || []).length,
+    2,
+    "the Delivery date header and its cell wait for 2xl, and the select waits the same",
+  );
+  assert.match(
+    panel,
+    /key: "deliveryDate"[\s\S]{0,160}?2xl:table-cell/,
+    "that column is the Delivery date",
+  );
   assert.match(control, /SORT_COLUMNS\.map/, "every sortable column, the four statuses included");
   assert.match(control, /aria-label="Sort orders by"/);
   assert.match(control, /nextCustSort\(/, "a new column takes its own default direction");

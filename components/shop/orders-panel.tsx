@@ -493,11 +493,11 @@ export function OrdersPanel() {
               Hide completed
             </Button>
           </div>
-          {/* Below `xl` the four status columns are hidden, and their sort buttons
-              go with them. One select and one arrow keep every sortable column
-              reachable there; at `xl` the header buttons do the job, so this
-              would be a second control for the same thing. */}
-          <div className="flex items-center gap-1 xl:hidden" data-orders-sort>
+          {/* A hidden header takes its sort button with it, so the select waits
+              until the last hidden column comes back and then goes away. The
+              Delivery date waits for `2xl`, so this does too: at 1280 it is the
+              only way to sort by that date, beside nine sortable headers. */}
+          <div className="flex items-center gap-1 2xl:hidden" data-orders-sort>
             <span className="text-xs text-muted-foreground">Sort</span>
             <select
               className="h-8 max-w-full rounded-lg border border-input bg-input/30 px-2 text-xs"
