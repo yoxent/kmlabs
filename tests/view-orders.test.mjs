@@ -561,6 +561,33 @@ test("the Orders panel stacks the status words under the buyer name below xl", a
    with them. One select built from SORT_COLUMNS keeps every column sortable
    there, with an arrow for the direction; at `xl` the headers take over. */
 test("the narrow Orders panel can still sort by the hidden status columns", async () => {
+/* The directory row hands the Orders list one key. A quote the shop filed by name
+   keeps its own key and reaches the customer through `state.customerAliases`,
+   which the panel resolves. The blob compared the raw key, so a filed customer's
+   row matched no quote, `customerFilterKey` read the pick as stale and the
+   fallback table painted the whole book. The blob now builds that key in one
+   helper, and every comparison reads it. */
+test("the fallback table resolves a filed customer before it filters", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.match(html, /function resolvedCustomerKey\(q\) \{/, "the helper exists");
+  assert.match(
+    html,
+    /return aliasCustomerKey\(customerKeyOf\(q\), state\.customerAliases\);/,
+    "the book key resolves the aliases in one helper",
+  );
+  assert.equal(
+    (html.match(/resolvedCustomerKey\(q\)/g) || []).length,
+    5,
+    "the helper, then the pick's check, the row test, the hidden count and the empty-state count",
+  );
+  assert.equal(
+    (html.match(/aliasCustomerKey\(customerKeyOf/g) || []).length,
+    1,
+    "no site builds the key by hand",
+  );
+  assert.doesNotMatch(html, /customerKeyOf\(q\) === /, "no raw key compare is left in the blob");
+});
+
   const panel = await readFile(
     new URL("../components/shop/orders-panel.tsx", import.meta.url),
     "utf8",

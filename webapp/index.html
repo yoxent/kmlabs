@@ -15641,6 +15641,13 @@
   }
 
   var cEls = {};
+  /* The customer book compares one key, aliases resolved: a quote filed under a
+     name and the customer's own id are the same buyer. Every comparison in this
+     file reads it, so no site can compare the raw key and paint the whole book. */
+  function resolvedCustomerKey(q) {
+    return aliasCustomerKey(customerKeyOf(q), state.customerAliases);
+  }
+
   function custInit() {
     ["custBody", "custEmpty", "custCount", "custTotal", "custCost", "custCostNote", "custProfit", "custSearch", "custTable", "custCompleted", "custCompletedNote", "custFoot",
       "custMonthPanel", "custMonthPick", "custMonthCount", "custMonthValue", "custMonthCost", "custMonthProfit"]
@@ -15672,7 +15679,7 @@
   function customerFilterKey() {
     var key = String(ui.custKey || "");
     if (!key) return "";
-    if (!quotesForCustomerBook(state.quotes).some(function (q) { return customerKeyOf(q) === key; })) return "";
+    if (!quotesForCustomerBook(state.quotes).some(function (q) { return resolvedCustomerKey(q) === key; })) return "";
     return key;
   }
 
@@ -15683,7 +15690,7 @@
       if (ui.custShowCompleted !== true && custIsCompleted(q)) return false;
       /* A test quote sits outside the customer book, so the directory row never
          counted it and the list it opens does not show it. */
-      if (key && (q.isTest === true || customerKeyOf(q) !== key)) return false;
+      if (key && (q.isTest === true || resolvedCustomerKey(q) !== key)) return false;
       return customerMatchesSearch(q, term);
     });
     list.sort(function (a, b) { return compareCustomers(a, b, ui.custSort || "date-asc"); });
@@ -18538,7 +18545,7 @@
        shows none of them, so a hidden one is not a row to reveal. */
     var bookKey = customerFilterKey();
     var listedQuotes = bookKey
-      ? state.quotes.filter(function (q) { return q.isTest !== true && customerKeyOf(q) === bookKey; })
+      ? state.quotes.filter(function (q) { return q.isTest !== true && resolvedCustomerKey(q) === bookKey; })
       : state.quotes;
     var finishedCount = listedQuotes.filter(custIsCompleted).length;
     var hiddenCount = ui.custShowCompleted === true ? 0 : finishedCount;
@@ -18568,7 +18575,7 @@
          search only found history", and the message says which. */
       var hiddenMatch = !term ? 0 : state.quotes.filter(function (q) {
         return custIsCompleted(q)
-          && (!bookKey || (q.isTest !== true && customerKeyOf(q) === bookKey))
+          && (!bookKey || (q.isTest !== true && resolvedCustomerKey(q) === bookKey))
           && customerMatchesSearch(q, termLower);
       }).length;
       if (!hasAny) {
