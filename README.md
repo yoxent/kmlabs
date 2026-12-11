@@ -118,6 +118,12 @@ in either direction. Rewriting the copy's `.env.local` is the one way this
 directory could stop pointing at PGlite, so it is refused regardless of what a
 caller passes in.
 
+`close()` returns a promise and waits for a copy that is already running. That
+matters when the caller removes the source directories next: without the wait the
+copy fails on a path that is gone, and the failure surfaces in whatever ran next.
+`pg:dev` awaits it on Ctrl+C. Pin: `tests/source-watch.test.mjs` ("close waits
+for a copy that is already running").
+
 **`npm run pg:sync` is still there** for the cases the watcher does not cover:
 
 - no server is running (a one-off refresh)

@@ -271,12 +271,16 @@ export function createSourceWatcher(options) {
   }
 
   return {
-    close() {
+    /* Awaitable: a copy already running finishes first. The spec closes and then
+       deletes its temporary directories, and deleting the source of a copy still
+       in flight fails an unrelated test with ENOENT when the machine is busy. */
+    async close() {
       closed = true;
       if (timer) clearTimeout(timer);
       for (const w of watchers) {
         try { w.close(); } catch { /* already gone */ }
       }
+      if (running) { try { await running; } catch { /* the caller sees it in onChange */ } }
     },
     flush,
   };

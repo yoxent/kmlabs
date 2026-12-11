@@ -229,7 +229,7 @@ const child = spawn(
 );
 
 const stop = async () => {
-  watcher.close();
+  await watcher.close();
   child.kill();
   await new Promise((r) => setTimeout(r, 300));
   process.exit(0);
