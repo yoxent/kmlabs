@@ -645,14 +645,14 @@ not a required check yet: it reports its own status, so a red run is visible on 
 pull request without blocking a merge until it has been green on a few pushes. Add
 `e2e-quotation` to the ruleset to promote it.
 
-`verify` runs the four things that can be checked mechanically, cheapest first, and
+`verify` runs the four things that can be checked mechanically, cheapest first — 10s to 50s in all, most of it the suite: the same tree ran both on 2026-12-11, so the figure follows process start cost, not the checks — and
 stops at the first failure so the output stays short:
 
 | step | what it proves | time |
 |---|---|---|
 | prebuild | the generated files match `webapp/index.html`, styles and the model | 0.1s |
-| typecheck | the TypeScript routes and libs, which no unit test covers | 1.1s |
-| tests | the costing, session, and merge rules | 1.3s |
+| typecheck | the TypeScript routes and libs, which no unit test covers | 1.0s |
+| tests | the costing, session, and merge rules | 9–41s |
 | reconcile | the Customers cards still add up on real data | 0.1s |
 
 `reconcile` is skipped with a note when `test-data/shop-copy.json` is absent, because

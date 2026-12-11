@@ -2,8 +2,10 @@
 
    Why it exists: the session-end ritual was "sync docs then commit", and the
    expensive part was reading a large diff to work out whether anything was broken.
-   All four things that can actually be checked mechanically take about 2.6 seconds
-   together, so the reading was buying almost nothing.
+   All four things that can actually be checked mechanically take between ten and
+   fifty seconds together, and most of it is the suite: the same tree ran in 10s and
+   in 50s on 2026-12-11, so the figure follows how fast this machine starts a process
+   rather than what the gate covers. Either way the reading was buying almost nothing.
 
    What it does NOT do: run the browser suite. `npm run e2e` needs a server and a
    browser and takes twenty seconds; a commit is not the moment for that. It also

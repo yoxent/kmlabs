@@ -7,7 +7,7 @@
 # .git/hooks is invisible to review and to every other clone.
 #
 # The whole check is `npm run verify`: prebuild, typecheck, tests, reconcile, about
-# 2.5 seconds. That is cheap enough to run on every commit and it removes the one
+# 10 to 50 seconds, mostly the suite (one tree, two runs, 2026-12-11). Cheap enough to run on every commit, and it removes the one
 # moment where a tree that nothing had checked could become history.
 #
 # `--staged` is what makes it check the right tree. A slice commit stages some of
