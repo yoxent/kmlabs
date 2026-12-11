@@ -85,3 +85,38 @@ test("both sortable tables are painted by one helper, not a copy each", async ()
   assert.doesNotMatch(html, /function syncCustSortHeaders/, "no second copy of the painter is left behind");
   assert.doesNotMatch(html, /function syncCustDirSortHeaders/, "nor the directory's");
 });
+/* The four no-peel surfaces share one scroller class and one table sheet. Each
+   sits inside `.cust-scroll`, and `table.cust` is `width:100%`, so at 1280 the
+   directory, materials and production tables fill their 950px scroller instead of
+   overflowing it. At 1024 the directory (833px) and materials (753px) are wider
+   than the 694px scroller and scroll in it; at 520px and narrower a row is a
+   card, so a phone drops the columns rather than scroll. */
+test("every no-peel surface sits in its own scroller and shrinks to it", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.match(
+    html,
+    /<div class="cust-scroll">\s*<table class="cust" id="custTable">/,
+    "the Orders table sits in its scroller",
+  );
+  assert.match(
+    html,
+    /<div class="cust-scroll">\s*<table id="custDirTable" class="cust">/,
+    "so does the customer directory",
+  );
+  assert.match(
+    html,
+    /<div class="cust-scroll" id="materialScroll">\s*<table class="cust mats" id="matTable">/,
+    "and the materials table",
+  );
+  assert.match(
+    html,
+    /<div class="cust-scroll">\s*<div class="prod-board" id="prodBoard"><\/div>/,
+    "and the production board",
+  );
+  assert.match(html, /table\.cust\{width:100%/, "the sheet shrinks to its scroller");
+  assert.match(
+    html,
+    /@media \(max-width:520px\)\{[\s\S]{0,3000}?table\.cust td\.qnum\{grid-column:2/,
+    "a phone drops the columns for a card",
+  );
+});
