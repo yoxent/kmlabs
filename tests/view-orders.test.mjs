@@ -610,3 +610,34 @@ test("the fallback table resolves a filed customer before it filters", async () 
     );
   }
 });
+
+/* The select sets one direction; the arrow must reverse the direction that is
+   now in force. These two pins fail if the arrow sends a fixed key, drops its
+   press, or flips nothing: a dead arrow leaves the narrow row with one order. */
+test("the narrow Sort arrow reverses the direction the select set", async () => {
+  const panel = await readFile(
+    new URL("../components/shop/orders-panel.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    panel,
+    /function otherSortDir\(dir: string\): "asc" \| "desc" \{\n  return dir === "asc" \? "desc" : "asc";/,
+    "the flip is a real inversion",
+  );
+  assert.match(
+    panel,
+    /nextCustSort\(snap\.toolbar\.sortKey, snap\.toolbar\.sortDir, e\.target\.value\)/,
+    "the select starts from the direction in force",
+  );
+  const arrow = panel.slice(panel.indexOf("aria-label={\n                snap.toolbar.sortDir"));
+  assert.match(
+    arrow,
+    /onClick=\{\(\) =>\s*orders\?\.setSort\(\s*`\$\{snap\.toolbar\.sortKey\}-\$\{otherSortDir\(snap\.toolbar\.sortDir\)\}`/,
+    "the arrow keeps the current column and inverts its current direction",
+  );
+  assert.match(
+    arrow,
+    /sortDir === "desc" \? "Sort ascending" : "Sort descending"/,
+    "and says the direction the next press gives",
+  );
+});

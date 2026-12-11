@@ -711,7 +711,7 @@ export function OrdersPanel() {
                   <td className="col-social hidden w-px pl-4 pr-2 whitespace-nowrap py-2 text-center xl:table-cell">
                     <SocialCell social={row.social} />
                   </td>
-                  <td className="hidden px-2.5 py-2 lg:table-cell">{row.quoteDateLabel}</td>
+                  <td className="hidden px-2.5 py-2 xl:table-cell">{row.quoteDateLabel}</td>
                   <td className="hidden px-2.5 py-2 2xl:table-cell">{row.deliveryDateLabel}</td>
                   <td className="px-2.5 py-2 text-right tabular-nums">{row.itemCount}</td>
                   <td className="px-2.5 py-2 text-right font-medium tabular-nums">
