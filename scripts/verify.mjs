@@ -24,8 +24,9 @@
    the tree. */
 
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = process.cwd();
@@ -81,7 +82,7 @@ function git(args, options) {
   return spawnSync("git", args, { cwd: root, encoding: "utf8", env: process.env, ...options });
 }
 
-export function gitDir(root) {
+function gitDir(root) {
   const out = spawnSync("git", ["rev-parse", "--git-dir"], { cwd: root, encoding: "utf8", env: process.env });
   const dir = String(out.stdout || "").trim();
   return dir ? resolve(root, dir) : "";
@@ -96,44 +97,92 @@ export function pathsOffTheIndex(root) {
   return diff.stdout.toString("utf8").split("\0").filter(Boolean);
 }
 
-/* Hold each path at its index content. A backup of the working copy goes to
-   `.git/verify-staged/`, and the manifest there lists them, so a run that is
-   killed mid-way can be undone — the next staged run restores it first. */
+/* Where a staged run keeps what it took, under the git directory: the working copy
+   of each held path under `work/`, a marker for a path the working copy had deleted
+   under `gone/`, and `manifest.json`. */
+function stagedDir(root) {
+  return join(gitDir(root), "verify-staged");
+}
+
+function sha(buf) {
+  return createHash("sha256").update(buf).digest("hex");
+}
+
+/* Hold each path at its index content. Backups first, then the manifest, then the
+   substitutions: a kill leaves either the working copy untouched or a manifest that
+   can put it back. */
 export function holdIndexTree(root) {
   const paths = pathsOffTheIndex(root);
   if (!paths.length) return null;
-  const dir = join(gitDir(root), "verify-staged");
+  const dir = stagedDir(root);
   rmSync(dir, { recursive: true, force: true });
-  mkdirSync(dir, { recursive: true });
-  const held = paths.map(function (path, index) {
-    const blob = spawnSync("git", ["show", ":" + path], { cwd: root, env: process.env });
+  const pending = paths.map(function (path) {
     const file = resolve(root, path);
-    const backup = existsSync(file) ? join(dir, String(index)) : "";
-    if (backup) copyFileSync(file, backup);
-    if (blob.status === 0) writeFileSync(file, blob.stdout);
-    else rmSync(file, { force: true }); /* deleted in the index */
-    return { path: path, file: file, backup: backup };
+    const blob = spawnSync("git", ["show", ":" + path], { cwd: root, env: process.env });
+    const entry = {
+      path: path,
+      backup: "",
+      /* What the hold writes, so a restore can tell this from a newer save. An
+         empty hash means the index has no file at that path. */
+      hash: blob.status === 0 ? sha(blob.stdout) : "",
+    };
+    if (existsSync(file)) {
+      entry.backup = "work/" + path;
+      const backup = join(dir, entry.backup);
+      mkdirSync(dirname(backup), { recursive: true });
+      copyFileSync(file, backup);
+    } else {
+      const mark = join(dir, "gone", path);
+      mkdirSync(dirname(mark), { recursive: true });
+      writeFileSync(mark, "");
+    }
+    return { entry: entry, bytes: blob.status === 0 ? blob.stdout : null };
   });
-  writeFileSync(join(dir, "manifest.json"), JSON.stringify(held));
-  return { dir: dir, held: held };
+  const manifest = pending.map(function (item) { return item.entry; });
+  writeFileSync(join(dir, "manifest.json"), JSON.stringify(manifest));
+  pending.forEach(function (item) {
+    const file = resolve(root, item.entry.path);
+    if (item.bytes) writeFileSync(file, item.bytes);
+    else rmSync(file, { force: true }); /* deleted in the index */
+  });
+  return { root: root, dir: dir, manifest: manifest };
 }
 
+/* Put back only what still holds what the hold wrote. A file saved during the run,
+   or edited after a kill, is newer than its backup and stays; the paths left are
+   returned so the run can say which ones it spared. */
 export function restoreIndexTree(state) {
-  if (!state) return;
-  state.held.forEach(function (entry) {
-    if (entry.backup) copyFileSync(entry.backup, entry.file);
-    else rmSync(entry.file, { force: true });
+  if (!state) return [];
+  const left = [];
+  state.manifest.forEach(function (entry) {
+    const file = resolve(state.root, entry.path);
+    const held = entry.hash
+      ? existsSync(file) && sha(readFileSync(file)) === entry.hash
+      : !existsSync(file);
+    if (!held) {
+      left.push(entry.path);
+      return;
+    }
+    if (entry.backup) copyFileSync(join(state.dir, entry.backup), file);
+    else rmSync(file, { force: true });
   });
   rmSync(state.dir, { recursive: true, force: true });
+  return left;
 }
 
-/* A run killed between the hold and the restore leaves the tree at the index. */
-function recoverKilledRun(root) {
-  const dir = join(gitDir(root), "verify-staged");
-  const manifest = join(dir, "manifest.json");
-  if (!existsSync(manifest)) return;
-  restoreIndexTree({ dir: dir, held: JSON.parse(readFileSync(manifest, "utf8")) });
-  console.log("verify: put back the working copies a killed staged run left held");
+/* Undo a run killed between the hold and the restore. Both modes call it, so a
+   manual `npm run verify` after a kill does not test a held tree in silence. */
+export function recoverIndexTree(root) {
+  const dir = stagedDir(root);
+  const file = join(dir, "manifest.json");
+  /* A kill before the manifest was written moved nothing; the folder is rubbish. */
+  if (!existsSync(file)) {
+    rmSync(dir, { recursive: true, force: true });
+    return null;
+  }
+  const manifest = JSON.parse(readFileSync(file, "utf8"));
+  const left = restoreIndexTree({ root: root, dir: dir, manifest: manifest });
+  return { restored: manifest.length - left.length, left: left };
 }
 
 /* The test runner takes its files from `scripts["test:unit"]` in package.json, so that
@@ -205,19 +254,33 @@ function runSteps() {
 }
 
 function main() {
+  /* Both modes recover first: a killed run leaves the tree held, and a manual run
+     must not test that tree in silence. */
+  const recovered = recoverIndexTree(root);
+  if (recovered) {
+    console.log(`\n— recovered: ${recovered.restored} path(s) put back`
+      + (recovered.left.length ? `, ${recovered.left.length} left as edited since: ${recovered.left.join(", ")}` : ""));
+  }
   if (!stagedRun) return runSteps();
-  recoverKilledRun(root);
   const state = holdIndexTree(root);
   if (!state) {
     console.log("\n— staged: the working copy already matches the index");
     return runSteps();
   }
-  console.log(`\n— staged: ${state.held.length} path(s) held at the index, the tree this commit makes`);
+  console.log(`\n— staged: ${state.manifest.length} path(s) held at the index, the tree this commit makes`);
   let code = 1;
   try {
     code = runSteps();
   } finally {
-    restoreIndexTree(state);
+    /* A restore that throws leaves the tree at the index, so say so instead of
+       letting the run end quietly: the backups are still under the folder named. */
+    try {
+      const left = restoreIndexTree(state);
+      if (left.length) console.log(`\nverify: left ${left.length} path(s) as edited during the run: ${left.join(", ")}`);
+    } catch (error) {
+      console.error(`\nverify: could not put the working copies back: ${error.message}`);
+      console.error(`verify: they are still held; backups are in ${state.dir}\n`);
+    }
     /* Prebuild wrote its outputs from the held sources; rebuild them from the
        working copy, or the next run reads a sheet for the commit that was never
        made. Silent: its own step already reported. */

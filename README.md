@@ -670,8 +670,10 @@ Skip it once with `git commit --no-verify`.
 **The hook reads the index, not the working copy.** It passes `--staged`, so `verify`
 holds every path the index differs on at its index content for the run — prebuild,
 typecheck, the suite and reconcile all read the tree the commit makes — and puts the
-working copies back in a `finally`, with backups in `.git/verify-staged/` so a killed
-run can be undone (the next staged run does it first). Three slice commits on
+working copies back in a `finally`. A file is put back only while it still holds the
+index content the run wrote, so a save made during the run stays and is named. The
+backups and a manifest are in `.git/verify-staged/`, written before the first file
+moves; both modes recover a killed run before anything else. Three slice commits on
 2026-12-11 were green through this gate and red in CI, because a pin had shipped
 without the code it reads and the gate read the leftovers. A manual `npm run verify`
 still reads the working copy, which is what someone checking their own work wants.

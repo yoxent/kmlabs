@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { GIT_ENV, scrubGitEnv, pathsOffTheIndex, holdIndexTree, restoreIndexTree } from "../scripts/verify.mjs";
+import { GIT_ENV, scrubGitEnv, pathsOffTheIndex, holdIndexTree, restoreIndexTree, recoverIndexTree } from "../scripts/verify.mjs";
 
 /* `npm run verify` is the gate a commit passes through, so the things worth pinning
    are the properties that make it trustworthy rather than the steps themselves:
@@ -79,6 +79,14 @@ test("the gate reads the tree the commit makes, not the working copy", () => {
      reading the working copy, which is what someone checking their work wants. */
   assert.match(hook, /verify\.mjs --staged/);
   assert.doesNotMatch(pkg.scripts.verify || "", /--staged/, "`npm run verify` stays on the working copy");
+  assert.doesNotMatch(verify, /export function gitDir/, "gitDir is this module's own business");
+  /* Unguarded on purpose: a condition here would skip the recovery in one mode,
+     which is exactly the hole this closes. */
+  assert.match(verify, /\n  const recovered = recoverIndexTree\(root\);\n/, "recovery is not behind the mode branch");
+  assert.ok(
+    verify.indexOf("const recovered = recoverIndexTree(root);") < verify.indexOf("if (!stagedRun)"),
+    "and it runs before the branch, so a manual run clears a kill too",
+  );
   assert.match(verify, /function holdIndexTree/, "verify holds the index content");
   assert.match(verify, /finally\s*\{[\s\S]*restoreIndexTree/, "and puts the working copies back");
 });
@@ -97,11 +105,65 @@ test("holding the index swaps the file, and restoring brings the work back", () 
     assert.deepEqual(pathsOffTheIndex(repo), ["pin.txt"], "the staged path is the one that differs");
     const state = holdIndexTree(repo);
     assert.equal(readFileSync(join(repo, "pin.txt"), "utf8"), "index version\n", "the file reads the index");
-    assert.ok(existsSync(join(repo, ".git", "verify-staged", "manifest.json")), "a killed run can be undone");
+    assert.equal(
+      readFileSync(join(repo, ".git", "verify-staged", "work", "pin.txt"), "utf8"),
+      "working version\n",
+      "the backup is named by the path it stands for, so the folder is the record",
+    );
+    const manifest = JSON.parse(readFileSync(join(repo, ".git", "verify-staged", "manifest.json"), "utf8"));
+    assert.deepEqual(
+      manifest.map((entry) => [entry.path, entry.backup]),
+      [["pin.txt", "work/pin.txt"]],
+      "the manifest names the path and its backup",
+    );
 
     restoreIndexTree(state);
     assert.equal(readFileSync(join(repo, "pin.txt"), "utf8"), "working version\n", "the work comes back");
     assert.equal(existsSync(join(repo, ".git", "verify-staged")), false, "and the backups go with it");
+
+    /* A save during the run is newer than the backup: the restore leaves it and
+       says so, instead of putting the older work back over it. */
+    const during = holdIndexTree(repo);
+    writeFileSync(join(repo, "pin.txt"), "saved during the run\n");
+    assert.deepEqual(restoreIndexTree(during), ["pin.txt"], "the changed path is named, not overwritten");
+    assert.equal(readFileSync(join(repo, "pin.txt"), "utf8"), "saved during the run\n", "the newer save stands");
+
+    /* A kill: the manifest is on disk and the tree is held. A path edited after the
+       kill stays; an untouched path comes back. Both modes recover, so this is the
+       same call a manual `npm run verify` makes. */
+    writeFileSync(join(repo, "keep.txt"), "keep index\n");
+    git(["add", "keep.txt"]);
+    writeFileSync(join(repo, "keep.txt"), "keep working\n");
+    holdIndexTree(repo);
+    writeFileSync(join(repo, "pin.txt"), "edited after the kill\n");
+    const late = recoverIndexTree(repo);
+    assert.deepEqual(late, { restored: 1, left: ["pin.txt"] }, "one path back, the edited one spared");
+    assert.equal(readFileSync(join(repo, "pin.txt"), "utf8"), "edited after the kill\n", "the newer edit stands");
+    assert.equal(readFileSync(join(repo, "keep.txt"), "utf8"), "keep working\n", "the untouched path is back");
+    assert.equal(existsSync(join(repo, ".git", "verify-staged")), false, "and the folder is gone");
+
+    /* A file in a folder: the first version copied back every entry a recursive
+       listing named, folders included, which threw and left the whole tree held. */
+    mkdirSync(join(repo, "src"), { recursive: true });
+    writeFileSync(join(repo, "src", "deep.txt"), "deep index\n");
+    git(["add", "pin.txt", "src/deep.txt"]);
+    writeFileSync(join(repo, "pin.txt"), "working version\n");
+    writeFileSync(join(repo, "src", "deep.txt"), "deep working\n");
+    const nested = holdIndexTree(repo);
+    assert.equal(readFileSync(join(repo, "src", "deep.txt"), "utf8"), "deep index\n", "a nested file is held too");
+    restoreIndexTree(nested);
+    assert.equal(readFileSync(join(repo, "src", "deep.txt"), "utf8"), "deep working\n", "and it comes back");
+    assert.equal(existsSync(join(repo, ".git", "verify-staged")), false, "the folder goes with it");
+
+    /* The other direction: a path the index holds and the working copy does not.
+       The hold writes it in, so the restore has to take it out again. */
+    writeFileSync(join(repo, "extra.txt"), "in the index only\n");
+    git(["add", "extra.txt"]);
+    rmSync(join(repo, "extra.txt"));
+    const held = holdIndexTree(repo);
+    assert.equal(readFileSync(join(repo, "extra.txt"), "utf8"), "in the index only\n", "the hold writes it in");
+    restoreIndexTree(held);
+    assert.equal(existsSync(join(repo, "extra.txt")), false, "the restore takes it out again");
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
