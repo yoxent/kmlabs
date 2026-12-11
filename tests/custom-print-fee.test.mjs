@@ -274,7 +274,8 @@ test("Fully Paid reaches the total only when the fee rule runs first", () => {
   normalizeQuotePrintFees(flown, PRESETS);
   assert.equal(quotePaymentsTotal(flown), 3780, "the added row was the pre-fee remainder");
   assert.equal(quoteGrandTotal(flown), 3795);
-  assert.equal(derivePayStatusFromPayments(flown), "DP paid", "the record comes back DP paid");
+  assert.equal(derivePayStatusFromPayments(flown), "DP paid", "the badge reads DP paid");
+  assert.equal(flown.payStatus, "Fully Paid", "the word the shop picked stands, so the order stays closed");
 });
 
 /* The fee is stamped where a quote enters the page: the adopted state, the loaded
@@ -467,7 +468,8 @@ const { PGlite } = await import("@electric-sql/pglite");
 const MIGRATION_SQL = await readMigration(new URL("../migrations/010_custom_print_fee.sql", import.meta.url), "utf8");
 
 /* A small shop: a custom row with no fee, one with its own figure, a zero, a
-   blank row, a quote with no lines and one with no lines key at all. */
+   blank row, figures stored as digits in text (one real, one that is no figure,
+   one a zero), a quote with no lines and one with no lines key at all. */
 function feeFixture() {
   return {
     texts: [{ id: "t1", text: "Happy birthday" }],
@@ -484,6 +486,9 @@ function feeFixture() {
               { part: "Lid", text: "For Mia", customFee: 22.5 },
               { part: "Base", text: "   " },
               { part: "Sleeve", text: "Happy birthday" },
+              { part: "Cuff", text: "For Nio", customFee: "18.75" },
+              { part: "Band", text: "For Gio", customFee: "lots" },
+              { part: "Stud", text: "For Bea", customFee: "0" },
             ],
           },
           { qty: 2, unitPrice: 50, printTexts: [{ part: "Case", text: "For Lea", customFee: 0 }] },
@@ -525,6 +530,9 @@ function withoutFees(value) {
 
 test("the migration parses and stamps what ensureCustomPrintFee would", async () => {
   const { once } = await runMigration(feeFixture());
+  /* The fixture as written, kept so the row-by-row check can ask which fee was
+     text before `ensureCustomPrintFee` read it: only those rows compare by value. */
+  const typed = feeFixture();
   const expected = feeFixture();
   expected.quotes.forEach((q) => {
     (q.lines || []).forEach((l) => (l.printTexts || []).forEach((row) => ensureCustomPrintFee(row, PRESETS)));
@@ -537,11 +545,26 @@ test("the migration parses and stamps what ensureCustomPrintFee would", async ()
       (l.printTexts || []).forEach((row, ri) => {
         const got = after[qi].lines[li].printTexts[ri];
         assert.equal(got.text, row.text, "the words are unchanged");
-        assert.deepEqual(
-          got.customFee,
-          row.customFee,
-          `${q.number} "${row.text}": the migration agrees with ensureCustomPrintFee`,
-        );
+        /* The figure, not its type, only where a fee is text: "18.75" is a figure
+           the page keeps, `ensureCustomPrintFee` reads it as a number and the
+           migration keeps it as written, so that one row compares by value.
+           Every other row compares exactly, so a fee stored as the wrong type
+           still fails here. */
+        const written = typed.quotes[qi].lines[li].printTexts[ri].customFee;
+        const textFee = typeof written === "string";
+        if (textFee) {
+          assert.equal(
+            Number(got.customFee),
+            Number(row.customFee),
+            `${q.number} "${row.text}": the migration agrees with ensureCustomPrintFee`,
+          );
+        } else {
+          assert.deepEqual(
+            got.customFee,
+            row.customFee,
+            `${q.number} "${row.text}": the migration agrees with ensureCustomPrintFee`,
+          );
+        }
       });
     });
   });
@@ -550,6 +573,10 @@ test("the migration parses and stamps what ensureCustomPrintFee would", async ()
   assert.equal(rows[1].customFee, 22.5, "a typed figure is kept");
   assert.equal(rows[2].customFee, undefined, "a blank row takes no fee");
   assert.equal(rows[3].customFee, undefined, "a preset phrase takes no fee");
+  assert.equal(Number(rows[4].customFee), 18.75, "digits in text are a figure, not a missing one");
+  assert.equal(rows[4].customFee, "18.75", "and the row is not restyled by the read");
+  assert.equal(rows[5].customFee, DEFAULT_CUSTOM_PRINT_FEE, "a word in that field is no figure");
+  assert.equal(rows[6].customFee, DEFAULT_CUSTOM_PRINT_FEE, "and a zero in text takes the default");
   assert.equal(after[0].lines[1].printTexts[0].customFee, DEFAULT_CUSTOM_PRINT_FEE, "a zero takes the default");
   assert.deepEqual(after[1].lines, [], "a quote with no lines keeps its empty array");
   assert.equal(after[2].lines, undefined, "a quote with no lines key gets none");
@@ -563,16 +590,20 @@ test("the migration moves nothing but the fee, and a second run is a no-op", asy
   assert.deepEqual(twice.payload, once.payload, "and writes the same payload");
 });
 
-/* The one place the two rules differ: the page drops a leftover fee from a preset
-   phrase, and the migration only ever adds. Pinned so a change on either side
-   shows up here, and so the difference is named rather than assumed away. */
-test("a preset row's leftover fee stays: the migration never removes one", async () => {
+/* Both sides agree now: a preset phrase carries no fee, so a leftover figure on one
+   is cleared by the page's rule and by this file. Pinned so a change on either side
+   shows up here. The file had not run on the live database, so clearing it here
+   costs nothing and keeps the stamping write honest about the paper it leaves. */
+test("a preset row's leftover fee is cleared, as the page's rule clears it", async () => {
   const fixture = feeFixture();
-  fixture.quotes[0].lines[0].printTexts.push({ part: "Tag", text: "Happy birthday", customFee: 40 });
+  const tag = { part: "Tag", text: "Happy birthday", customFee: 40 };
+  fixture.quotes[0].lines[0].printTexts.push(tag);
   const { once } = await runMigration(fixture);
-  const got = once.payload.quotes[0].lines[0].printTexts[4];
-  assert.equal(got.customFee, 40, "the stored figure stays on the paper");
+  const rows = once.payload.quotes[0].lines[0].printTexts;
+  const got = rows[rows.length - 1];
+  assert.equal(got.customFee, undefined, "the leftover figure is gone");
+  assert.equal(got.text, "Happy birthday", "and the words stand");
   const page = { part: "Tag", text: "Happy birthday", customFee: 40 };
   ensureCustomPrintFee(page, PRESETS);
-  assert.equal(page.customFee, undefined, "while the page's rule drops it");
+  assert.deepEqual(got.customFee, page.customFee, "the page's rule agrees");
 });

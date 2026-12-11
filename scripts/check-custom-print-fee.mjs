@@ -10,7 +10,7 @@
    PGlite, runs `migrations/010_custom_print_fee.sql`, and checks:
      1. every custom row now carries a fee at least 15 (a row with its own higher
         figure keeps it)
-     2. a preset row still carries none
+     2. a preset row carries no fee after the run (a leftover figure is cleared)
      3. a second run changes no revision
      4. nothing outside `customFee` moves
 
@@ -80,10 +80,10 @@ function withoutFees(value) {
   return out;
 }
 
-/* The question the migration asks, not the page's: words that are not a preset are
-   custom, and a custom row with no positive fee takes the default. The page also
-   drops a fee from a preset row; the migration only adds, so the count must follow
-   the SQL or it would promise a change the run does not make. */
+/* The questions the migration asks, not the page's: words that are not a preset are
+   custom, and a custom row with no positive fee takes the default; a preset phrase
+   with a fee key loses it. The count must follow the SQL or it would promise a
+   change the run does not make. */
 function sqlNeedsFee(row) {
   const text = String((row && row.text) || "").replace(/\r\n/g, "\n").trim();
   if (!text || presets.has(text)) return false;
@@ -91,29 +91,44 @@ function sqlNeedsFee(row) {
   return !(Number.isFinite(fee) && fee > 0);
 }
 
+/* A preset phrase that still carries a fee key: the one removal the file makes. */
+function sqlClearsFee(row) {
+  const text = String((row && row.text) || "").replace(/\r\n/g, "\n").trim();
+  if (!text || !presets.has(text)) return false;
+  return !!row && Object.prototype.hasOwnProperty.call(row, "customFee");
+}
+
 const changed = [];
 let missingKey = 0;
 let zeroFee = 0;
 let presetRows = 0;
+let clearRows = 0;
 
 for (const q of quotes) {
   if (!q || typeof q !== "object") continue;
   let rows = 0;
+  let clears = 0;
   for (const l of Array.isArray(q.lines) ? q.lines : []) {
     for (const row of Array.isArray(l && l.printTexts) ? l.printTexts : []) {
       const text = String((row && row.text) || "").trim();
       if (text && presets.has(text)) presetRows += 1;
+      if (sqlClearsFee(row)) {
+        clears += 1;
+        continue;
+      }
       if (!sqlNeedsFee(row)) continue;
       if (row && row.customFee == null) missingKey += 1;
       else zeroFee += 1;
       rows += 1;
     }
   }
-  if (!rows) continue;
+  clearRows += clears;
+  if (!rows && !clears) continue;
   const live = liveInvoiceForQuote(state.invoices, q.id, state.voidedInvoices);
   changed.push({
     label: String(q.number || q.id || "?"),
     rows,
+    clears,
     order: String(q.orderStatus || ""),
     deliver: String(q.deliveryStatus || ""),
     liveBill: live ? live.number : "",
@@ -127,7 +142,7 @@ const billed = changed.filter((c) => c.liveBill);
 
 console.log(`source            : ${source}`);
 console.log(`quotes on file    : ${quotes.length}`);
-console.log(`preset rows       : ${presetRows} (no fee, correct)`);
+console.log(`preset rows       : ${presetRows} (${clearRows} with a leftover fee, cleared)`);
 console.log(`quotes to change  : ${changed.length}`);
 console.log(`rows to stamp     : ${rowCount} (${missingKey} with no fee key, ${zeroFee} at zero)`);
 console.log(`money added       : ₱${(rowCount * DEFAULT_CUSTOM_PRINT_FEE).toFixed(2)} over the papers`);
@@ -137,6 +152,7 @@ for (const c of changed.sort((a, b) => a.label.localeCompare(b.label))) {
   console.log(
     `  ${c.label.padEnd(10)} ${String(c.rows).padStart(2)} row(s)  ${c.order || "-"} / ${c.deliver || "-"}`
     + `  paper ₱${c.paper.toFixed(2)} (+₱${(c.rows * DEFAULT_CUSTOM_PRINT_FEE).toFixed(2)} after)`
+    + `${c.clears ? `  clears ${c.clears} preset fee(s)` : ""}`
     + `${c.liveBill ? `  bill ${c.liveBill}` : ""}`,
   );
 }
@@ -208,5 +224,5 @@ if (process.argv.includes("--apply")) {
   console.log(`idempotent        : ${changedAgain ? "NO — second run advanced revision" : "yes"}`);
   console.log(`mismatches        : ${bad}`);
   if (bad || changedAgain) process.exit(1);
-  console.log("ok: every custom row carries a fee, presets carry none, a second run is a no-op");
+  console.log("ok: every custom row carries a fee, no preset row carries one, a second run is a no-op");
 }

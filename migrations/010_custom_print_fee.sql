@@ -6,11 +6,16 @@
 -- can stamp those records.
 --
 -- What it does: for every print-texts row whose words are non-blank and are not a
--- phrase in `payload.texts`, and whose `customFee` is absent, not a number, or not
--- positive, it writes `customFee = 15` — the same question `ensureCustomPrintFee`
--- asks. A row with its own higher figure keeps it; a preset phrase takes no fee.
--- Nothing else moves, and a payload that needs no fee is not written at all, so a
--- second run leaves the revision alone. Run `scripts/check-custom-print-fee.mjs`
+-- phrase in `payload.texts`, and whose `customFee` is absent, not a figure, or not
+-- positive, it writes `customFee = 15`. A custom row with its own higher figure
+-- keeps it, and a figure stored as digits in text counts: `Number()` on the page
+-- keeps `"18.75"`, so this keeps it too. The digits are tested before the cast, or
+-- a word in that field would stop the whole update. A preset phrase loses any fee it still carries: the page's rule drops
+-- one (`ensureCustomPrintFee`), and this file had not run on the live database, so
+-- a figure written onto a preset before that rule is cleared here rather than
+-- carried by the one write that can reach a closed order. Nothing else moves, and a
+-- payload that needs no change is not written at all, so a second run leaves the
+-- revision alone. Run `scripts/check-custom-print-fee.mjs`
 -- first: it reports the count, then proves this file on a throwaway PGlite.
 --
 -- The arrays are rebuilt from `jsonb_agg`, never patched by index: PGlite reads an
@@ -39,13 +44,26 @@ built as (
               when jsonb_typeof(l.value->'printTexts') = 'array' then l.value || jsonb_build_object('printTexts', coalesce((
                 select jsonb_agg(
                   case
-                    /* Blank words, a preset phrase and a figure above zero all
-                       stand as stored; only custom words with no figure take one. */
+                    /* Blank words stand as stored. A preset phrase loses any fee,
+                       the way the page's rule drops one. A custom row with a
+                       figure above zero keeps it; only custom words with no
+                       figure take one. */
                     when w.words = '' then r.value
-                    when preset.list ? w.words then r.value
+                    when preset.list ? w.words then r.value - 'customFee'
                     when case
                       when jsonb_typeof(r.value->'customFee') = 'number'
                         then (r.value->>'customFee')::numeric > 0
+                      /* A figure can also arrive as digits in text, from a hand-edited
+                         record or a copy that kept it as a string. The page's Number()
+                         keeps it, so this does too. The cast runs only after the digits
+                         are proven: a word in that field would stop the whole update. */
+                      when jsonb_typeof(r.value->'customFee') = 'string'
+                        then case
+                          when btrim(r.value->>'customFee')
+                            ~ '^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?$'
+                            then btrim(r.value->>'customFee')::numeric > 0
+                          else false
+                        end
                       else false
                     end then r.value
                     else r.value || jsonb_build_object('customFee', 15)
