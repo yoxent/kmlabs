@@ -414,7 +414,7 @@ test("the Orders panel paints the delivered mark", async () => {
   /* The column's width is what makes the run work: with every cell free to
      shrink, a short name's tag dropped to the next line anyway. It is stated
      once, on the column, not again on each body cell. */
-  assert.match(panel, /className: "min-w-\[11\.5rem\]"/);
+  assert.match(panel, /className: "min-w-\[11\.5rem\] text-left"/);
   assert.equal(
     panel.split("min-w-[11.5rem]").length - 1,
     1,
@@ -582,6 +582,38 @@ test("the fallback table resolves a filed customer before it filters", async () 
     "no site builds the key by hand",
   );
   assert.doesNotMatch(html, /customerKeyOf\(q\) === /, "no raw key compare is left in the blob");
+});
+
+/* The shared shop sheet right-aligns every `th,td`, and the buyer's name is the
+   cell that starts at its left edge, with its tags beside it. The header used to
+   follow the sheet, so it stood over the right edge of a column whose name began
+   at the left. Both Orders tables put this one header over its name. */
+test("the Buyer header sits over the name it labels", async () => {
+  const panel = await readFile(
+    new URL("../components/shop/orders-panel.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    panel,
+    /key: "buyer",\n\s+label: "Buyer",\n\s+className: "min-w-\[11\.5rem\] text-left"/,
+    "the header cell says left",
+  );
+  assert.match(
+    panel,
+    /<td className="px-2\.5 py-2 text-left">\s*\{\/\* The tags ride beside the name/,
+    "and the cell under it says left too",
+  );
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.match(
+    html,
+    /<th class="col-buyer"><button class="th-sort" type="button" data-cust-sort="buyer"/,
+    "the fallback table names the same header",
+  );
+  assert.match(
+    html,
+    /table\.cust th\.col-buyer,table\.cust td\.buyer\{text-align:left\}/,
+    "and one rule holds both of its cells to the name's edge",
+  );
 });
 
 /* A hidden column takes its header sort button with it, so one select built

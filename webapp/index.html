@@ -1733,6 +1733,10 @@
   table.cust tr:last-child td{border-bottom:0}
   table.cust tbody tr:hover{background:var(--surface-2)}
   table.cust .num{text-align:right;white-space:nowrap}
+  /* The shared `th,td` rule right-aligns every cell, and the buyer's name is
+     the one cell that starts at its left edge: the name and its tags sit in a
+     run from there. The header follows the name, not the sheet. */
+  table.cust th.col-buyer,table.cust td.buyer{text-align:left}
   table.cust .qnum{font-weight:var(--weight-bold);color:var(--ink);white-space:nowrap}
   /* The order currently loaded in the Quotation tab is marked by colouring its
      number, not by a pill beside it. The tint is the shop accent at low
@@ -3664,7 +3668,7 @@
               <tr>
                 <th class="flag" aria-label="Order progress"></th>
                 <th><button class="th-sort" type="button" data-cust-sort="number" aria-label="Sort by quote number"><span>Quote no.</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
-                <th><button class="th-sort" type="button" data-cust-sort="buyer" aria-label="Sort by buyer"><span>Buyer</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
+                <th class="col-buyer"><button class="th-sort" type="button" data-cust-sort="buyer" aria-label="Sort by buyer"><span>Buyer</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
                 <th class="col-social" aria-label="Social platform"></th>
                 <th class="col-date"><button class="th-sort" type="button" data-cust-sort="date" aria-label="Sort by quote date"><span>Quote date</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>
                 <th class="col-delivery"><button class="th-sort" type="button" data-cust-sort="deliveryDate" aria-label="Sort by delivery date"><span>Delivery date</span><span class="th-arrow" data-dir="both" aria-hidden="true"></span></button></th>

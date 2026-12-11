@@ -96,8 +96,16 @@ const SORT_COLUMNS: {
 }[] = [
   { key: "number", label: "Quote no.", aria: "Sort by quote number" },
   /* Wide enough for a short name and one tag on one line; a long name then
-     pushes the tag run to the next line instead of squeezing the name. */
-  { key: "buyer", label: "Buyer", className: "min-w-[11.5rem]", aria: "Sort by buyer" },
+     pushes the tag run to the next line instead of squeezing the name. Left,
+     because the name starts at the left edge of the run beneath it: the shared
+     shop sheet right-aligns every `th`, and the header stood over the wrong
+     edge of its own column. */
+  {
+    key: "buyer",
+    label: "Buyer",
+    className: "min-w-[11.5rem] text-left",
+    aria: "Sort by buyer",
+  },
   { key: "date", label: "Quote date", className: "hidden xl:table-cell", aria: "Sort by quote date" },
   /* The first column to go, and the only one gated past `xl`: the Delivery
      status pill already says where the order stands, and the table fits a 1280
@@ -664,7 +672,7 @@ export function OrdersPanel() {
                       </div>
                     ) : null}
                   </td>
-                  <td className="px-2.5 py-2">
+                  <td className="px-2.5 py-2 text-left">
                     {/* The tags ride beside the name when the cell has room and
                         drop to the next line together when it does not: a wrap
                         inside the tag run is what split Test from Delivered, and
