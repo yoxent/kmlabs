@@ -1443,9 +1443,35 @@ test("closed work reads the stored paid word, so a short ledger keeps it closed"
     lines: [{ id: "l1", qty: 2, unitPrice: 500 }],
     payments: [{ id: "p1", amount: 500, date: "2026-12-01" }],
   };
-  assert.equal(derivePayStatusFromPayments(delivered), "DP paid", "the editor reads DP paid");
+  assert.equal(derivePayStatusFromPayments(delivered), "DP paid", "the ledger is short, so an open row would read DP paid");
   assert.equal(quoteIsCompleted(delivered), true, "stock and an import still read closed");
   assert.equal(quoteIsCompleted({ ...delivered, payStatus: "Paid" }), true, "the old word still closes it");
+});
+
+/* The word the shop picked is the record's, not the ledger's. A load used to
+   derive it, so a chosen Fully Paid over a short ledger came back DP paid, the
+   order reopened, and the money box on it could not be reached. The badge is the
+   one reader that shows the ledger's word, and only while the row is open. */
+test("a chosen Fully Paid survives the load, and only the badge reads the ledger", async () => {
+  const { normalizeQuote } = await import("../lib/quote-model.mjs");
+  const loaded = normalizeQuote(
+    {
+      id: "c1",
+      number: "KM00012",
+      date: "2026-12-01",
+      orderStatus: "Quote Sent",
+      payStatus: "Fully Paid",
+      deliveryStatus: "Delivered",
+      lines: [{ id: "l1", qty: 2, unitPrice: 500 }],
+      payments: [{ id: "p1", amount: 500, date: "2026-12-02" }],
+    },
+    () => "u1",
+    "2026-12-10",
+  );
+  assert.equal(loaded.payStatus, "Fully Paid", "the stored word stands");
+  assert.equal(quoteIsCompleted(loaded), true, "so the order stays closed");
+  assert.equal(derivePayStatusFromPayments(loaded), "DP paid", "an open row would read the ledger");
+  assert.equal(loaded.payments.length, 1, "and the ledger itself is untouched");
 });
 
 test("the money on a completed order can still be settled, its paper cannot", () => {
@@ -1477,16 +1503,43 @@ test("the money on a completed order can still be settled, its paper cannot", ()
   };
   assert.equal(
     mergeQuoteRecords([prior], [partial], [])[0].payStatus,
-    "DP paid",
-    "a part payment leaves the record open, and the word says so",
+    "Fully Paid",
+    "a part payment on a closed order cannot lower its word",
+  );
+  assert.equal(
+    mergeQuoteRecords([prior], [partial], [])[0].payments.length,
+    2,
+    "the row still lands in the money box",
   );
 
-  /* A plain Update quote on a stuck record repairs its word: same rows, and the
-     status becomes the one the ledger supports, which opens the record. */
+  /* A plain Update quote does not reopen a closed record either: the ledger is
+     unchanged, and the stored word is the one the lock and the paper read. */
   const same = { ...prior, savedAt: "2026-12-05T00:00:00.000Z" };
   const plain = mergeQuoteRecords([prior], [same], [])[0];
   assert.equal(plain.payments.length, 1, "the ledger stands");
-  assert.equal(plain.payStatus, "DP paid", "and the word says what it is");
+  assert.equal(plain.payStatus, "Fully Paid", "and so does the word");
+  /* The editor that saves a ledger may hold older statuses than the record: a page
+     opened before the order closed still says Quote Sent + Pending, so its own
+     `syncPayStatusFromPayments` derives DP paid and its payload carries that word.
+     The stored record decides: the money exception takes the row and never lowers
+     the word, so the delivered order stays closed. */
+  const stale = {
+    ...prior,
+    orderStatus: "Quote Sent",
+    deliveryStatus: "Pending",
+    payStatus: "DP paid",
+    statusDates: {},
+    payments: [...prior.payments, { id: "p6", amount: 250, date: "2026-12-05" }],
+  };
+  const staleOut = mergeQuoteRecords([prior], [stale], [])[0];
+  assert.equal(staleOut.payments.length, 2, "the stale save still settles its row");
+  assert.equal(
+    staleOut.payStatus,
+    "Fully Paid",
+    "but the stored word stands, so the order stays closed",
+  );
+  assert.equal(staleOut.deliveryStatus, "Delivered", "and the statuses stay the stored ones");
+  assert.deepEqual(staleOut.statusDates, prior.statusDates, "nor does it restamp a milestone");
 
   const dropping = { ...prior, payments: [] };
   const kept = mergeQuoteRecords([prior], [dropping], [])[0];

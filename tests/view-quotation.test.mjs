@@ -168,7 +168,9 @@ test("a folded Fulfillment card summarises the milestones that left Pending", ()
       sampleQuote({
         deliveryStatus: "Booking",
         productionStatus: "Done",
-        /* Paid at the down payment, so the ledger derives DP paid. */
+        /* Paid at the down payment. The word is the record's, because the mirror
+           that takes the money writes it; the fold reads that word. */
+        payStatus: "DP paid",
         payments: [{ id: "pay1", amount: 200, date: "2026-12-01" }],
       }),
     ),

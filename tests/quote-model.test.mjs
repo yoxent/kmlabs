@@ -79,7 +79,9 @@ test("normalizeQuote keeps customerId, payments ledger, and printsAt", () => {
   assert.equal(q.id, "q-keep");
   assert.equal(q.customerId, "cust-1");
   assert.equal(q.orderStatus, "Quote Sent");
-  assert.equal(q.payStatus, "DP paid");
+  /* The load keeps the stored word: ₱25 of a ₱50 paper reads DP paid to the
+     badge, but the record says what the shop said. */
+  assert.equal(q.payStatus, "Fully Paid", "the stored word stands");
   assert.ok(Array.isArray(q.payments));
   assert.equal(q.payments.length, 1);
   assert.deepEqual(q.completedPrints, ["part|Red||"]);

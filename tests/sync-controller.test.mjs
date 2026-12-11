@@ -311,10 +311,16 @@ test("a save reply carrying a fee-less record reaches the Orders row stamped", a
   );
   const { ordersView } = await import("../lib/view-orders.mjs");
   const { createUi } = await import("../lib/presentation-state.mjs");
+  /* The page's rebuild is not importable — it lives inside `webapp/index.html`
+     and is handed to `createSync` as a dependency — so the seam is given one
+     that is cut to its fee step, and every call to it is recorded. The fee that
+     lands is the shipped rule's, not a figure this test wrote: that the rebuild
+     stamps every quote and the draft is pinned by text in
+     tests/custom-print-fee.test.mjs. */
+  const rebuilt = [];
   const deps = baseDeps({
-    /* The page's rebuild, cut to its fee step. That the rebuild stamps every
-       quote and the draft is pinned in tests/custom-print-fee.test.mjs. */
     normalizeState(raw) {
+      rebuilt.push(raw);
       (raw.quotes || []).forEach((q) => normalizeQuotePrintFees(q, {}));
       if (raw.current) normalizeQuotePrintFees(raw.current, {});
       return { state: raw, replaced: false };
@@ -348,7 +354,13 @@ test("a save reply carrying a fee-less record reaches the Orders row stamped", a
     globalThis.fetch = realFetch;
   }
 
+  /* The reply went through that rebuild, and the rows read the objects it
+     handed back: an adopt that skipped the seam, or copied the state after it,
+     would show here before any fee figure is read. */
+  assert.equal(rebuilt.length, 1, "the reply passed through the page's rebuild once");
+  assert.equal(rebuilt[0], reply.state, "and what it rebuilt is the reply's own state");
   const adopted = deps.getState().quotes[0];
+  assert.equal(adopted, rebuilt[0].quotes[0], "the book holds the object the seam returned");
   assert.equal(
     adopted.lines[0].printTexts[0].customFee,
     DEFAULT_CUSTOM_PRINT_FEE,
@@ -361,4 +373,64 @@ test("a save reply carrying a fee-less record reaches the Orders row stamped", a
     lineColorParts: () => [],
   });
   assert.equal(snap.rows[0].totalLabel, "\u20b1115.00", "the row reads the stamped total");
+});
+/* A closed order's ledger is the stored one: a save that cannot settle it is
+   replaced by the stored rows, and the page repaints as if nothing had been
+   typed. The reply here is built by the same merge the server runs, so a change
+   to that rule shows up as a missing toast, not as a fixture arguing with itself. */
+test("a save that cannot settle a closed order names the quote and the paper", async () => {
+  const { mergeQuoteRecords } = await import("../lib/shop-model.mjs");
+  const toasts = [];
+  const deps = baseDeps({
+    quoteDisplayNumber(q) {
+      return q && q.number ? q.number : "";
+    },
+    toast(msg) {
+      toasts.push(msg);
+    },
+  });
+  const sync = createSync(deps);
+  const stored = {
+    id: "q1",
+    number: "KM00012",
+    buyer: "Lance",
+    date: "2026-12-01",
+    orderStatus: "Quote Sent",
+    payStatus: "Fully Paid",
+    deliveryStatus: "Delivered",
+    payments: [{ id: "p1", amount: 4000, date: "2026-12-02" }],
+    lines: [{ id: "l1", qty: 1, unitPrice: 8300 }],
+  };
+  /* The page adds P5,000 to a P8,300 paper: every stored row stays and the money
+     rises, so only the paper's ceiling refuses it. */
+  const sent = JSON.parse(JSON.stringify(stored));
+  sent.payments.push({ id: "p2", amount: 5000, date: "2026-12-03" });
+  const replyOf = (quotes) => ({
+    state: { quotes, products: [], inputs: {}, current: null, tab: "orders" },
+    revision: 7,
+  });
+  let reply = replyOf(mergeQuoteRecords([stored], [sent]));
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ status: 200, ok: true, json: async () => reply });
+  try {
+    deps.getState().quotes = [JSON.parse(JSON.stringify(sent))];
+    await sync.sendState(false);
+
+    assert.equal(deps.getState().quotes[0].payments.length, 1, "the reply kept the stored row alone");
+    assert.equal(toasts.length, 1, "one save, one sentence");
+    assert.match(toasts[0], /^KM00012: /, "the toast names the quote");
+    assert.match(
+      toasts[0],
+      /cannot pass the paper total of \u20b18,300\.00/,
+      "and why the ledger was refused",
+    );
+
+    /* The same money, sent again: nothing to say. */
+    deps.getState().quotes = [JSON.parse(JSON.stringify(stored))];
+    reply = replyOf(mergeQuoteRecords([stored], [stored]));
+    await sync.sendState(false);
+    assert.equal(toasts.length, 1, "a ledger the store keeps is quiet");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });

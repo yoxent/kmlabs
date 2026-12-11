@@ -90,6 +90,35 @@ test("payment shortcut: DP paid then Fully Paid append shortfalls; Pending does 
   assert.equal(q.payStatus, "Fully Paid");
 });
 
+/* A closed order is closed by its stored word. Its ledger may be short — the
+   shop took a balance after delivery, or chose Fully Paid over a short ledger —
+   so a payment edit must grow the rows and leave the word alone. Deriving there
+   lowered a delivered order to DP paid and reopened it. */
+test("a payment edit cannot lower a completed order's paid word", () => {
+  const q = {
+    id: "q1",
+    buyer: "Ada",
+    orderStatus: "Quote Sent",
+    payStatus: "Fully Paid",
+    deliveryStatus: "Delivered",
+    lines: [{ qty: 1, unitPrice: 100 }],
+    payments: [{ id: "p1", amount: 50, date: "2026-12-01" }],
+    statusDates: {},
+  };
+  appendQuotePayment(q, 25, "2026-12-05");
+  const res = syncPayStatusFromPayments(q, "2026-12-05");
+  assert.equal(res.ok, true);
+  assert.equal(res.payStatus, "Fully Paid");
+  assert.equal(q.payStatus, "Fully Paid", "the closed word stands over a short ledger");
+  assert.equal(q.payments.length, 2, "and the row still went in");
+  assert.ok(!statusDateFor(q, "payment", "DP paid"), "no lower milestone was stamped");
+
+  /* The same ledger on an open order still drives the word. */
+  const open = { ...q, orderStatus: "Pending", deliveryStatus: "Pending", statusDates: {} };
+  syncPayStatusFromPayments(open, "2026-12-05");
+  assert.equal(open.payStatus, "DP paid", "an open order follows its ledger");
+});
+
 test("payment shortcut Fully Paid with no prior DP is one full payment", () => {
   const q = {
     id: "q1",
@@ -137,4 +166,40 @@ test("overrideQuoteStatusDate refuses bad day or missing quote", () => {
   );
   assert.equal(overrideQuoteStatusDate(q, "payment", "DP paid", "not-a-day").ok, false);
   assert.equal(overrideQuoteStatusDate(q, "payment", "DP paid", "not-a-day").reason, "invalid");
+});
+
+/* The dropdown and the track wrapper are the other two ways the shop moves the
+   word, and both end in `syncPayStatusFromPayments`: a closed record keeps its
+   word through them. A wrapper that grew its own write would be caught here. */
+test("the payment shortcut cannot lower a closed record's word", () => {
+  const closed = () => ({
+    id: "q1",
+    buyer: "Ada",
+    orderStatus: "Quote Sent",
+    payStatus: "Fully Paid",
+    deliveryStatus: "Delivered",
+    lines: [{ qty: 1, unitPrice: 100 }],
+    payments: [{ id: "p1", amount: 50, date: "2026-12-01" }],
+    statusDates: {},
+  });
+  for (const want of ["DP paid", "Fully Paid", "Pending"]) {
+    const q = closed();
+    const res = applyPayStatusShortcut(q, want, "2026-12-05");
+    assert.equal(res.ok, true, "the press is answered for " + want);
+    assert.equal(q.payStatus, "Fully Paid", "the shortcut kept the closed word for " + want);
+  }
+  const viaTrack = closed();
+  setQuoteTrackStatus(viaTrack, "payment", "DP paid", "2026-12-05");
+  assert.equal(viaTrack.payStatus, "Fully Paid", "setQuoteTrackStatus keeps it too");
+
+  /* The same press still moves an open record, so the pin is the closed word and
+     not a shortcut that never writes. */
+  const open = {
+    ...closed(),
+    orderStatus: "Pending",
+    deliveryStatus: "Pending",
+    payStatus: "Pending",
+  };
+  applyPayStatusShortcut(open, "DP paid", "2026-12-05");
+  assert.equal(open.payStatus, "DP paid", "an open record follows the press");
 });

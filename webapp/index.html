@@ -6424,7 +6424,7 @@
     if (!q) return false;
     if (findRecord(q.id)) return true;
     if (String(q.orderStatus || "") !== "Pending") return true;
-    if (effectivePayStatus(q) !== "Pending") return true;
+    if (storedPayStatus(q) !== "Pending") return true;
     if (String(q.deliveryStatus || "") !== "Pending") return true;
     if (productionStatusOf(q) !== "Pending") return true;
     if (Array.isArray(q.payments) && q.payments.length) return true;
@@ -11891,7 +11891,7 @@
       qEls.qIsTest.checked = q.isTest === true;
     }
     setIfIdle(qEls.qOrderStatus, q.orderStatus || ORDER_STATUSES[0]);
-    setIfIdle(qEls.qPayStatus, effectivePayStatus(q));
+    setIfIdle(qEls.qPayStatus, storedPayStatus(q));
     setIfIdle(qEls.qDeliveryStatus, q.deliveryStatus || DELIVERY_STATUSES[0]);
     setIfIdle(qEls.qProductionStatus, productionStatusOf(q));
     syncStatusDateFields(q);
@@ -12305,7 +12305,7 @@
 
   function refreshPayStatusFromLedger(q) {
     syncPayStatusFromPayments(q, todayISO());
-    setIfIdle(qEls.qPayStatus, effectivePayStatus(q));
+    setIfIdle(qEls.qPayStatus, storedPayStatus(q));
     syncStatusDateFields(q);
   }
 
@@ -14655,7 +14655,7 @@
            disagree about what is finished. */
         if (pair[1] === "productionStatus" && q.productionStatus === "Done") completeAllPrints(q, quotePrintKeys(q));
         if (pair[2] === "payment") {
-          setIfIdle(qEls.qPayStatus, effectivePayStatus(q));
+          setIfIdle(qEls.qPayStatus, storedPayStatus(q));
           syncPaymentLedger(q);
         }
         syncStatusDateFields(q);
@@ -15340,7 +15340,7 @@
       q.payments = compactQuotePayments(q.payments);
       syncPayStatusFromPayments(q, todayISO());
     }
-    q.payStatus = effectivePayStatus(q);
+    q.payStatus = storedPayStatus(q);
     /* Calendar overrides only. Auto-stamps happen on dropdown/board changes so
        Update Quote does not invent today's date for older settled orders. */
     readStatusDateFieldsInto(q);
@@ -15644,10 +15644,8 @@
      saved customer quote holds is a stale pick (the quote behind it was deleted),
      so it filters nothing: an empty list behind an invisible filter reads as lost
      data. */
-  /* The customer book compares one key, its aliases resolved: a quote filed
-     under a name and the customer's own id are the same buyer. `bookCustomerKey`
-     in shop-model owns that key, and the served views read it too, so the blob
-     holds no second copy of the idea. */
+  /* One key for the customer book, its aliases resolved: `bookCustomerKey` in
+     shop-model owns it, so the blob holds no second copy. */
   function customerFilterKey() {
     var key = String(ui.custKey || "");
     if (!key) return "";

@@ -255,3 +255,23 @@ test("a completed order settles money in its payments box and cannot remove a ro
     "the vanilla list disables its Remove button on a locked record",
   );
 });
+
+/* The four status dropdowns are the other way a record's word moves. A completed
+   order is refused before the draft is touched, in the one function both the
+   vanilla selects and the React bridge call. */
+test("a completed order's status dropdowns are refused, payment included", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  const start = html.indexOf("function quotationSetStatus(kind, value) {");
+  assert.ok(start > 0, "quotationSetStatus is in the blob");
+  const writeAt = html.indexOf("setQuoteTrackStatus(q,", start);
+  assert.ok(writeAt > start, "it writes through the track wrapper");
+  const head = html.slice(start, writeAt);
+  assert.match(head, /if \(completedOrderBlocksEdit\(q\)\) \{/, "a closed order is refused first");
+  assert.match(head, /return;/, "and the refusal returns before any write");
+
+  /* The vanilla selects refuse in their own handler too, before the draft moves. */
+  const loopAt = html.indexOf('qEls[pair[0]].addEventListener("change"');
+  assert.ok(loopAt > 0, "the vanilla select handler is in the blob");
+  const loop = html.slice(loopAt, html.indexOf("setQuoteTrackStatus(q, pair[2]", loopAt));
+  assert.match(loop, /completedOrderBlocksEdit\(q\)/, "the vanilla dropdown refuses a closed order");
+});
