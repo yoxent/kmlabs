@@ -564,28 +564,23 @@ test("the Orders panel stacks the status words under the buyer name below xl", a
 });
 
 /* The directory row hands the Orders list one key. A quote the shop filed by name
-   keeps its own key and reaches the customer through `state.customerAliases`,
-   which the panel resolves. The blob compared the raw key, so a filed customer's
-   row matched no quote, `customerFilterKey` read the pick as stale and the
-   fallback table painted the whole book. The blob now builds that key in one
-   helper, and every comparison reads it. */
+   keeps its own key and reaches the customer through `state.customerAliases`.
+   The blob compared the raw key, so a filed customer's row matched no quote,
+   `customerFilterKey` read the pick as stale and the fallback table painted the
+   whole book. `bookCustomerKey` in shop-model owns that key, and the served views
+   read the same export, so the blob holds no second copy that can drift. */
 test("the fallback table resolves a filed customer before it filters", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
-  assert.match(html, /function resolvedCustomerKey\(q\) \{/, "the helper exists");
-  assert.match(
+  assert.doesNotMatch(html, /resolvedCustomerKey/, "the blob keeps no helper of its own");
+  assert.doesNotMatch(
     html,
-    /return aliasCustomerKey\(customerKeyOf\(q\), state\.customerAliases\);/,
-    "the book key resolves the aliases in one helper",
+    /aliasCustomerKey\(customerKeyOf/,
+    "and no site builds the key by hand",
   );
   assert.equal(
-    (html.match(/resolvedCustomerKey\(q\)/g) || []).length,
-    5,
-    "the helper, then the pick's check, the row test, the hidden count and the empty-state count",
-  );
-  assert.equal(
-    (html.match(/aliasCustomerKey\(customerKeyOf/g) || []).length,
-    1,
-    "no site builds the key by hand",
+    (html.match(/bookCustomerKey\(q, state\.customerAliases\)/g) || []).length,
+    4,
+    "the pick's check, the row test, the hidden count and the empty-state count",
   );
   assert.doesNotMatch(html, /customerKeyOf\(q\) === /, "no raw key compare is left in the blob");
 });
