@@ -582,7 +582,12 @@ export function OrdersPanel() {
       ) : null}
 
       {showTable ? (
-        <div className="overflow-x-auto rounded-xl border border-border">
+        <div className="overflow-x-auto rounded-xl ring-1 ring-border">
+          {/* The frame is a ring, not a border: a 1px border on each side takes
+              2px of the width the table itself needs, and at 1280 the columns'
+              minimum left the table 2px wider than its box, so a scrollbar
+              showed for a frame that only looks like it is inside. A ring paints
+              the same frame and costs no width. */}
           {/* The cells keep 10px, each stating its own padding: a table-wide
               rule outranked the social cells and needed four extra selectors to
               give their wider left edge back. The room for a short name and its

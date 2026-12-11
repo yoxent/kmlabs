@@ -496,6 +496,12 @@ test("the Orders table fits a 1280 window: the delivery date waits for 2xl", asy
   );
   assert.match(panel, /key: "deliveryDate",[\s\S]{0,160}className: "hidden 2xl:table-cell"/);
   assert.match(panel, /hidden px-2\.5 py-2 2xl:table-cell">\{row\.deliveryDateLabel\}/);
+  /* A border on the scroll box takes 1px on each side from the width the table
+     can use. The columns' minimum fills that width exactly, so the 2px showed as
+     a scrollbar over a frame that looks inside. A ring paints the frame and
+     costs no width. */
+  assert.match(panel, /overflow-x-auto rounded-xl ring-1 ring-border/, "the frame costs the table no width");
+  assert.doesNotMatch(panel, /overflow-x-auto rounded-xl border border-border/, "and is not a border");
 });
 
 test("the Orders panel paints the billed number under the quote number", async () => {
