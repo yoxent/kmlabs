@@ -25,12 +25,15 @@
 
    The copy's seed file is written from the chosen seed before the server starts,
    so a file left there by another run cannot be the book the app reads. It is
-   left as that seed after the run; nothing switches it back. `test-results/` and
+   left as that seed after the run; nothing switches it back. When no seed
+   resolves, the file is removed instead: `lib/db.ts` seeds from it whenever it
+   exists, so a stale one would be the book this run never asked for.    `test-results/` and
    `playwright-report/` are removed only when the run passed: a failure's
    screenshot, error context and trace are the only record of what the page
    actually showed, and deleting them left nothing to look at. The next green run
    clears them, so they cannot pile up across runs, and a failure says where they
-   are. The dev server is
+   are. Clearing is best effort: Windows can still hold a trace open for a moment
+   after the runner exits, and that must not turn a passing run into a red one. The dev server is
    killed by Playwright itself only on some hosts, so a leftover one still has to
    be picked up by the next run's port check; that is what it is for.
 
@@ -43,9 +46,12 @@ import { createServer } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { QUOTATION_SPECS } from "../e2e/quotation-job.mjs";
+import { seedCopyAction } from "../e2e/seed.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const COPY_DIR = ".pglite-e2e";
+/* The same directory `playwright.config.mjs` starts the server on: a run with its
+   own copy (`KMLABS_E2E_DIR`) must seed that copy, not the shared one. */
+const COPY_DIR = process.env.KMLABS_E2E_DIR || ".pglite-e2e";
 const SEED = "e2e/fixtures/catalogue.json";
 const PORT_START = 4010;
 
@@ -170,14 +176,20 @@ if (dry) {
 /* The copy's `test-data/shop-copy.json` is the one file `lib/db.ts` seeds from, and
    the app reads it on its first request, after Next boots. Writing the chosen seed
    here, before the server starts, closes the window in which a file left by an
-   earlier run (the restore this script used to do) could be the book that loads. */
+   earlier run (the restore this script used to do) could be the book that loads.
+   With no seed to copy, the file is removed: leaving it would seed the very book
+   the guard then compares against a seed that never landed. */
 function writeSeed() {
   const named = env.KMLABS_E2E_SEED;
-  const from = path.isAbsolute(named) ? named : path.join(ROOT, named);
+  const from = named ? (path.isAbsolute(named) ? named : path.join(ROOT, named)) : "";
   const dir = path.join(ROOT, COPY_DIR, "test-data");
-  if (!existsSync(from)) return;
+  const target = path.join(dir, "shop-copy.json");
+  if (seedCopyAction(from, existsSync) === "remove") {
+    rmSync(target, { force: true });
+    return;
+  }
   mkdirSync(dir, { recursive: true });
-  copyFileSync(from, path.join(dir, "shop-copy.json"));
+  copyFileSync(from, target);
 }
 
 /* Only a passing run clears them. On a failure they are the evidence — the
@@ -192,7 +204,18 @@ function keptArtifacts() {
 
 function clearArtifacts() {
   for (const dir of ARTIFACTS) {
-    rmSync(path.join(ROOT, dir), { recursive: true, force: true });
+    const target = path.join(ROOT, dir);
+    if (!existsSync(target)) continue;
+    /* Windows can hold a trace or a video open for a moment after the runner
+       exits. Deleting is housekeeping, so a file still in use must not turn a
+       passing run into a red one; the next passing run tries again. */
+    try {
+      rmSync(target, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    } catch {
+      /* Said, not swallowed: a run that passed still exits 0, but the owner knows
+         the old failure's evidence is still on disk. */
+      console.error(`e2e: could not clear ${dir}/ — left for the next passing run`);
+    }
   }
 }
 

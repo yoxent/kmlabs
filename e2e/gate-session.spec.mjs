@@ -30,7 +30,17 @@ async function unlock(page, baseURL) {
 }
 
 test("a signed-out visit shows the public order form and its Log in opens the gate", async ({ page }) => {
+  /* The public form is static markup, so a page whose shop script never booted
+     looks exactly like this one — until the button does nothing. Collect the
+     reason and wait for the script before pressing anything. */
+  const bootErrors = [];
+  page.on("pageerror", (error) => bootErrors.push(String(error)));
   await page.goto("/");
+  const booted = await page
+    .waitForFunction(() => typeof window.KM === "object" && window.KM !== null, null, { timeout: 20_000 })
+    .then(() => true)
+    .catch(() => false);
+  expect(booted, "the shop script booted on a signed-out visit: " + bootErrors.join(" | ")).toBe(true);
   await expect(page.locator("#store")).toBeVisible();
   await expect(page.locator("#appRoot")).toBeHidden();
   await expect(page.locator("#gate")).toBeHidden();

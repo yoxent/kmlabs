@@ -213,6 +213,158 @@ test("the snapshot writes nothing and pre-formats only for display", async () =>
   assert.doesNotMatch(src, /\bfetch\s*\(|requestSection|localStorage|\/api\//);
 });
 
+/* The chart is a panel component: the module stays numbers and words, and the
+   chart draws the very rows the table prints. Two bars in one stack is what makes
+   a column's height the month's money in. */
+test("the six-month chart stacks cost under profit, and prints the table's money", async () => {
+  const chart = await readFile(
+    new URL("../components/shop/overview-months-chart.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.equal((chart.match(/stackId="money"/g) || []).length, 2, "cost and profit share one column");
+  assert.match(chart, /dataKey="cost"/);
+  assert.match(chart, /dataKey="profit"/);
+  assert.match(chart, /fill="var\(--color-cost\)"/);
+  assert.match(chart, /fill="var\(--color-profit\)"/);
+  /* The tooltip says what the table says. A second money format here would let the
+     two disagree after a rounding change. */
+  assert.match(chart, /row\?\.costLabel/);
+  assert.match(chart, /row\?\.profitLabel/);
+  assert.doesNotMatch(chart, /\bmoney\s*\(|\bnf\s*\(/);
+});
+
+/* ---- the filament the book uses most ---- */
+
+/* One spool with two colours and one product of two parts: Case 30 g + Lid 10 g.
+   Two orders in black (qty 2) and one in white (qty 1) give 80 g and 40 g. */
+const SPOOL = {
+  id: "f-pla",
+  name: "PLA+",
+  pricePerKg: 1000,
+  density: 1.24,
+  netGrams: 1000,
+  colors: [
+    { id: "c-black", name: "Black", hex: "#111111" },
+    { id: "c-white", name: "White", hex: "#FFFFFF" },
+  ],
+};
+const FILAMENT_BOX = {
+  id: "p-box",
+  name: "Box",
+  batchQuantity: 1,
+  parts: [
+    { id: "pt1", name: "Case", minutes: 10, materialId: "f-pla" },
+    { id: "pt2", name: "Lid", minutes: 5, materialId: "f-pla" },
+  ],
+  materialRequirements: [
+    { id: "r1", label: "Case", grams: 30, materialId: "f-pla", measurementBasis: "per_unit" },
+    { id: "r2", label: "Lid", grams: 10, materialId: "f-pla", measurementBasis: "per_unit" },
+  ],
+};
+const filamentProduct = (id) => (id === FILAMENT_BOX.id ? FILAMENT_BOX : null);
+const filamentParts = () =>
+  FILAMENT_BOX.materialRequirements.map((req, i) => ({
+    key: req.id,
+    label: req.label,
+    materialId: req.materialId,
+    printPart: FILAMENT_BOX.parts[i] || null,
+  }));
+
+function filamentLine(qty, colorId, name, hex) {
+  return {
+    id: "l1",
+    qty,
+    productId: FILAMENT_BOX.id,
+    colors: [
+      { part: "r1", colorId, name, hex },
+      { part: "r2", colorId, name, hex },
+    ],
+  };
+}
+
+function filamentQuote(id, line) {
+  return {
+    id,
+    buyer: "Ada",
+    number: id === "q-1" ? "KM00001" : "KM00002",
+    lines: [line],
+    orderStatus: "Pending",
+    payStatus: "Pending",
+    deliveryStatus: "Pending",
+    statusDates: {},
+    savedAt: "2026-12-05T10:00:00.000Z",
+  };
+}
+
+function filamentState() {
+  return {
+    quotes: [
+      filamentQuote("q-1", filamentLine(2, "c-black", "Black", "#111111")),
+      filamentQuote("q-2", filamentLine(1, "c-white", "White", "#FFFFFF")),
+    ],
+    products: [FILAMENT_BOX],
+    inputs: { filaments: [SPOOL], capacityHoursPerDay: 8 },
+    inventory: { warnGrams: 250, movements: [], skipped: [] },
+  };
+}
+
+test("the snapshot formats the filament's three heaviest colours", () => {
+  const snap = overviewView(filamentState(), {
+    findProduct: filamentProduct,
+    rates: deriveRates({ filaments: [SPOOL] }),
+    lineColorParts: filamentParts,
+    todayISO: "2026-12-15",
+  });
+
+  const card = snap.filamentColors;
+  assert.ok(card, "the card has a filament to name");
+  assert.equal(card.name, "PLA+");
+  assert.equal(card.grams, 120);
+  assert.equal(card.gramsLabel, "120 g");
+  assert.equal(card.colorLabel, "2 colours");
+  assert.deepEqual(card.colors.map((row) => row.name), ["Black", "White"]);
+  assert.equal(card.colors[0].hex, "#111111", "the swatch keeps the library's hex");
+  assert.equal(card.colors[0].gramsLabel, "80 g");
+  assert.equal(card.colors[0].shareLabel, "66.7%", "the share is of this filament's grams");
+
+  /* Nothing weighable reads as nothing, not as zero grams. */
+  const empty = overviewView(state(), {
+    findProduct: () => null,
+    rates,
+    lineColorParts: () => [],
+    todayISO: "2026-12-15",
+  });
+  assert.equal(empty.filamentColors, null);
+});
+
+test("the panel paints the filament colours it is handed", async () => {
+  const src = await readFile(
+    new URL("../components/shop/overview-panel.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(src, /data-overview-filament-colors/, "the card has its own hook");
+  assert.match(src, /data-overview-filament-color=\{row\.colorId\}/, "a colour is named by its id");
+  assert.match(src, /snap\.filamentColors\.colors\.map/, "one row per colour the snapshot ranks");
+  assert.match(src, /backgroundColor: row\.hex/, "the swatch paints the library's hex");
+  assert.match(src, /No order carries grams yet/, "an empty book says so instead of ranking nothing");
+});
+
+test("the panel draws the chart and one share bar per ranking", async () => {
+  const src = await readFile(
+    new URL("../components/shop/overview-panel.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(src, /<OverviewMonthsChart rows=\{snap\.months\} \/>/, "the chart reads the snapshot's rows");
+  /* Both rankings draw their bar with the same component and hand it the figure
+     the row prints, so a fixed width cannot creep back into one of them. */
+  assert.equal((src.match(/<ShareBar /g) || []).length, 2, "a bar for a top product and a bar for a filament colour");
+  assert.equal(
+    (src.match(/<ShareBar pct=\{row\.sharePct\}/g) || []).length,
+    2,
+    "each bar is given the row's own percentage",
+  );
+});
+
 test("view-overview exports only overviewView and touches no DOM", async () => {
   const src = await readFile(new URL("../lib/view-overview.mjs", import.meta.url), "utf8");
   const exports = [...src.matchAll(/^export (?:async )?(?:function|const|let|var|class) ([A-Za-z0-9_$]+)/gm)].map(

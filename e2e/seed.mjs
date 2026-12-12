@@ -17,9 +17,10 @@
    products with test numbers. A run that wants it names it with
    `KMLABS_E2E_SEED`, which is also what the guard then compares against.
 
-   With no fixture either, nothing resolves (`""`): the copy starts with no
-   stored record, so the browser builds the client's own starter catalogue
-   (`seedState` in `webapp/index.html`) and the specs quote that. */
+   With no fixture either, nothing resolves (`""`): the copy's seed file is
+   removed (`seedCopyAction`), so it starts with no stored record, the browser
+   builds the client's own starter catalogue (`seedState` in `webapp/index.html`)
+   and the specs quote that. */
 
 import { existsSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
@@ -34,6 +35,19 @@ export function resolveSeed(env = process.env, exists = existsSync) {
   if (named) return named;
   if (exists(SEED_FIXTURE)) return SEED_FIXTURE;
   return "";
+}
+
+/* What the runner does with the copy's seed file, `test-data/shop-copy.json`:
+   copy the resolved seed over it, or remove it. `lib/db.ts` seeds from that file
+   whenever it exists, so a file left by an earlier run is the book the app reads
+   even when nothing resolved this time — including a named seed that is not on
+   disk (the server then reports "seed file not found" instead of quietly seeding
+   someone else's shop). `"remove"` therefore covers both an empty name and a
+   missing file. */
+export function seedCopyAction(from, exists = existsSync) {
+  const named = String(from || "").trim();
+  if (!named) return "remove";
+  return exists(named) ? "copy" : "remove";
 }
 
 /* Where two values first differ, or `null` when they are the same.

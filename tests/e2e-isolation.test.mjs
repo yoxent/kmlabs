@@ -1,7 +1,7 @@
 ﻿import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { bookMismatch, resolveSeed, SEED_ENV, SEED_FIXTURE } from "../e2e/seed.mjs";
+import { bookMismatch, resolveSeed, seedCopyAction, SEED_ENV, SEED_FIXTURE } from "../e2e/seed.mjs";
 
 /* The e2e suite drives a real browser against a real server, so the one thing
    that must never be wrong is *which* server. `AGENTS.md` is explicit: never test
@@ -74,6 +74,36 @@ test("the e2e seed order is env, then the committed fixture, never the shipped c
   assert.equal(resolveSeed({}, at(COPY)), "", "the shipped copy is never chosen on its own");
   assert.equal(resolveSeed({}, at(COPY, SEED_FIXTURE)), SEED_FIXTURE);
   assert.equal(resolveSeed({}, at()), "", "nothing to seed from is an empty shop, not an error here");
+});
+
+/* The copy seeds from `test-data/shop-copy.json` whenever that file exists, so a
+   run that resolves no seed must not leave an earlier run's book behind: it would
+   be the shop the app reads while the guard compares against a seed that never
+   landed. This drives the decision the wrapper applies, then checks the wrapper
+   removes the file before it starts the server. */
+test("no resolved seed removes the copy's old seed file", async () => {
+  const at = (...present) => (file) => present.includes(file);
+
+  assert.equal(seedCopyAction("", at()), "remove", "nothing resolved removes the file");
+  assert.equal(seedCopyAction("   ", at("x.json")), "remove", "a blank name is no seed");
+  assert.equal(
+    seedCopyAction("typo.json", at("other.json")),
+    "remove",
+    "a named file that is not there still removes the stale copy",
+  );
+  assert.equal(seedCopyAction(SEED_FIXTURE, at(SEED_FIXTURE)), "copy");
+
+  const wrapper = await readFile("scripts/e2e.mjs", "utf8");
+  const removal = wrapper.indexOf('seedCopyAction(from, existsSync) === "remove"');
+  assert.ok(removal > -1, "the wrapper asks the resolver's action");
+  assert.ok(wrapper.indexOf("rmSync(target") > removal, "and removes the copy's file for it");
+  assert.ok(wrapper.indexOf("spawn(command[0]") > removal, "before the server starts");
+  assert.match(wrapper, /const from = named \?/, "an absent name resolves to no path, not a relative one");
+  assert.match(
+    wrapper,
+    /const COPY_DIR = process\.env\.KMLABS_E2E_DIR \|\| "\.pglite-e2e"/,
+    "the seed file is written into (or removed from) the copy this run starts",
+  );
 });
 
 /* The guard must compare the book, not just its product names: a copy with the

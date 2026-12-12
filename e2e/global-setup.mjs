@@ -63,7 +63,10 @@ export default async function globalSetup(config) {
      as "skipped" and left for the specs to fail on figures. */
   try {
     const context = await browser.newContext();
+    /* 60 s: the copy is rebuilt from the working tree at start, and the first
+       `/api/session` compiles behind it. The request default (30 s) expired there. */
     await context.request.post(`${baseURL}/api/session`, {
+      timeout: 60_000,
       headers: { "x-kmlabs-code": process.env.KMLABS_TEST_CODE || "test", "content-type": "application/json" },
       data: { trust: false },
     });

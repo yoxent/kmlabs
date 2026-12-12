@@ -45,7 +45,9 @@ async function openAdmin(browser, baseURL) {
   const context = await browser.newContext({ baseURL });
   const page = await context.newPage();
   await page.goto("/");
+  /* Same 60 s budget as the page fixture's unlock: a rebuild can hold the route. */
   const unlock = await page.request.post("/api/session", {
+    timeout: 60_000,
     headers: { "x-kmlabs-code": EDDYB_CODE, "content-type": "application/json" },
     data: { trust: false },
   });

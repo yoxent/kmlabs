@@ -77,7 +77,9 @@ test("a status date cannot be changed on a completed order", async ({ page }) =>
     const box = page.locator("#quotationReactHost").getByLabel(label);
     await expect(box, label).toBeVisible();
     await expect(box, label).toBeDisabled();
-    await expect(box, label).toHaveValue(stored.statusDates[track][stored.statuses[track]]);
+    /* A status with no stamp of its own paints an empty day (`statusDate` in
+       `lib/view-quotation.mjs`), so the stored day is read the same way. */
+    await expect(box, label).toHaveValue(stored.statusDates?.[track]?.[stored.statuses[track]] ?? "");
   }
   /* That a forced change never reaches the record or the server is the reload
      test's job; here the claim is the lock on screen. */

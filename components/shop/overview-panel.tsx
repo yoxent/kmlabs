@@ -3,6 +3,8 @@
 import * as React from "react";
 
 import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
+import { OverviewMonthsChart } from "@/components/shop/overview-months-chart";
+import { ShareBar } from "@/components/shop/share-bar";
 import { cn } from "cn";
 
 /* The Overview paints one snapshot built by `overviewView`. Every figure on it
@@ -25,6 +27,11 @@ type Card = {
 type MonthRow = {
   key: string;
   label: string;
+  /* The raw figures ride beside the printed ones, so the chart draws numbers and
+     the table prints words; one month, one set of figures. */
+  value: number;
+  cost: number;
+  profit: number;
   valueLabel: string;
   costLabel: string;
   profitLabel: string;
@@ -35,12 +42,37 @@ type MonthRow = {
   current: boolean;
 };
 
+type FilamentColor = {
+  colorId: string;
+  name: string;
+  hex: string;
+  gramsLabel: string;
+  sharePct: number;
+  shareLabel: string;
+};
+
+type FilamentColors = {
+  name: string;
+  gramsLabel: string;
+  colorLabel: string;
+  colors: FilamentColor[];
+};
+
 type OverviewSnapshot = {
   monthName: string;
   headline: Card[];
   pulse: Card[];
   months: MonthRow[];
-  topProducts: { name: string; piecesLabel: string; revenueLabel: string; shareLabel: string }[];
+  /* Null until a line can be weighed: the card then says so instead of ranking
+     an empty book. */
+  filamentColors: FilamentColors | null;
+  topProducts: {
+    name: string;
+    piecesLabel: string;
+    revenueLabel: string;
+    sharePct: number;
+    shareLabel: string;
+  }[];
   activity: {
     kind: string;
     dayLabel: string;
@@ -182,8 +214,63 @@ export function OverviewPanel() {
         ))}
       </div>
 
+      {/* The spool the book leans on, with its three heaviest colours. The grams
+          come from the pieces Inventory deducts with, so this card and the Stock
+          card read the same figure. */}
+      <section className="min-w-0 rounded-lg border border-border bg-card p-3">
+        <PanelHead
+          title={
+            snap.filamentColors
+              ? `Most used colours \u00b7 ${snap.filamentColors.name}`
+              : "Most used colours"
+          }
+          action={<SectionLink section="inventory" label="Stock" />}
+        />
+        {snap.filamentColors ? (
+          <div className="mt-2 flex flex-col gap-2" data-overview-filament-colors>
+            <p className="text-sm text-muted-foreground">
+              {snap.filamentColors.gramsLabel} over {snap.filamentColors.colorLabel} on record.
+            </p>
+            <ul className="flex flex-wrap gap-2">
+              {snap.filamentColors.colors.map((row) => (
+                <li
+                  key={row.colorId}
+                  data-overview-filament-color={row.colorId}
+                  className="flex min-w-0 flex-col gap-1 rounded-md border border-border/60 px-2 py-1.5"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    {/* The swatch carries the colour's own hex, the same one the
+                        library holds, so a colour is recognised before it is read. */}
+                    <span
+                      aria-hidden="true"
+                      className="h-4 w-4 shrink-0 rounded-sm border border-border/70"
+                      style={{ backgroundColor: row.hex || "transparent" }}
+                    />
+                    <span className="min-w-0 truncate text-sm">{row.name}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                      {row.gramsLabel}
+                    </span>
+                    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                      {row.shareLabel}
+                    </span>
+                  </span>
+                  {/* A share bar reads the split at a glance; the length comes
+                      from the same share the words print. */}
+                  <ShareBar pct={row.sharePct} color={row.hex || "var(--chart-1)"} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <div className="mt-2 text-sm text-muted-foreground">
+            No order carries grams yet, so there is nothing to rank.
+          </div>
+        )}
+      </section>
+
       <section className="min-w-0 rounded-lg border border-border bg-card p-3">
         <PanelHead title="Last 6 months" action={<SectionLink section="orders" label="Open Orders" />} />
+        {(snap.months || []).length ? <OverviewMonthsChart rows={snap.months} /> : null}
         <div className="mt-2 overflow-x-auto">
           <table className="w-full text-sm" data-overview-months>
             <thead className="text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
@@ -216,8 +303,9 @@ export function OverviewPanel() {
                       >
                         {row.label}
                       </span>
-                      {/* A plain bar: the shop has no chart library, and six rows do
-                          not need one. */}
+                      {/* The table keeps its own bar: the chart above it shows the
+                          shape of six months, the bar keeps each month's share
+                          readable beside its numbers. */}
                       <span
                         aria-hidden="true"
                         className="hidden h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-muted sm:block"
@@ -267,7 +355,12 @@ export function OverviewPanel() {
                   key={row.name}
                   className="flex items-baseline justify-between gap-3 border-t border-border/60 py-1.5 first:border-t-0"
                 >
-                  <span className="min-w-0 truncate">{row.name}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{row.name}</span>
+                    {/* The row's share of the month's line revenue, drawn under
+                        the name at the same width its percentage prints. */}
+                    <ShareBar pct={row.sharePct} />
+                  </span>
                   <span className="shrink-0 text-xs text-muted-foreground">{row.piecesLabel}</span>
                   <span className="shrink-0 text-right">
                     <span className="font-medium tabular-nums" data-overview-revenue>

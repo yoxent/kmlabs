@@ -41,7 +41,12 @@ export const test = base.extend({
        accepts, so no form has to be typed into and the cookie lands on this
        browser's context. */
     await page.goto("/");
+    /* 60 s, not the 10 s action default: the copy rebuilds from the working tree
+       while the suite runs, and the first request behind a rebuild waits for the
+       compile. A 10 s budget failed a working server and painted the public form
+       in tests that had nothing to do with login. */
     const unlock = await page.request.post(`${baseURL}/api/session`, {
+      timeout: 60_000,
       headers: { "x-kmlabs-code": CODE, "content-type": "application/json" },
       data: { trust: false },
     });
@@ -501,6 +506,7 @@ export async function openSecondDevice(browser, baseURL) {
   const context = await browser.newContext({ baseURL });
   const page = await context.newPage();
   const unlock = await page.request.post("/api/session", {
+    timeout: 60_000,
     headers: { "x-kmlabs-code": CODE, "content-type": "application/json" },
     data: { trust: false },
   });

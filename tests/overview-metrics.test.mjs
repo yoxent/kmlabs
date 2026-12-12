@@ -13,6 +13,7 @@ import { ordersView } from "../lib/view-orders.mjs";
 import { stockTally, warnGramsOf } from "../lib/domain-inventory.mjs";
 import {
   attentionCount,
+  filamentColors,
   monthSeries,
   openOrderTally,
   overviewMetrics,
@@ -254,6 +255,7 @@ test("the plan's getters are exported here, the rest come from their one owner",
   );
   assert.deepEqual(exports.sort(), [
     "attentionCount",
+    "filamentColors",
     "monthSeries",
     "openOrderTally",
     "overviewMetrics",
@@ -311,4 +313,146 @@ test("overviewMetrics composes the cards from the same getters", () => {
   assert.equal(metrics.ads.sharePct, 12.5);
   assert.deepEqual(metrics.stock, { tracked: 0, in: 0, low: 0, out: 0 });
   assert.ok(metrics.production.waiting >= 0);
+});
+
+/* ---------- the filament the book uses most ---------- */
+
+/* Two spools, four PLA+ colours and one PETG colour, so the ranking can be told
+   apart from the list order and from a tie. */
+const SPOOLS = [
+  {
+    id: "f-pla",
+    name: "PLA+",
+    netGrams: 1000,
+    colors: [
+      { id: "c-black", name: "Black", hex: "#111111" },
+      { id: "c-white", name: "White", hex: "#FFFFFF" },
+      { id: "c-red", name: "Red", hex: "#CC2222" },
+      { id: "c-blue", name: "Blue", hex: "#2244CC" },
+    ],
+  },
+  {
+    id: "f-petg",
+    name: "PETG",
+    netGrams: 1000,
+    colors: [{ id: "p-clear", name: "Clear", hex: "#EEEEEE" }],
+  },
+];
+
+/* Case 30 g + Lid 10 g in PLA+, Tray 50 g in PETG: one requirement per part, so a
+   piece's grams come from the product the line names. */
+const BOX = {
+  id: "p-box",
+  name: "Box",
+  batchQuantity: 1,
+  parts: [
+    { id: "pt1", name: "Case", minutes: 10, materialId: "f-pla" },
+    { id: "pt2", name: "Lid", minutes: 5, materialId: "f-pla" },
+  ],
+  materialRequirements: [
+    { id: "r1", label: "Case", grams: 30, materialId: "f-pla", measurementBasis: "per_unit" },
+    { id: "r2", label: "Lid", grams: 10, materialId: "f-pla", measurementBasis: "per_unit" },
+  ],
+};
+const TRAY = {
+  id: "p-tray",
+  name: "Tray",
+  batchQuantity: 1,
+  parts: [{ id: "pt3", name: "Tray", minutes: 8, materialId: "f-petg" }],
+  materialRequirements: [
+    { id: "x1", label: "Tray", grams: 50, materialId: "f-petg", measurementBasis: "per_unit" },
+  ],
+};
+const WEIGHED = [BOX, TRAY];
+const weighedProduct = (id) => WEIGHED.find((p) => p.id === id) || null;
+
+function weighedParts(line) {
+  const product = weighedProduct(line && line.productId);
+  if (!product) return [];
+  return product.materialRequirements.map((req, i) => ({
+    key: req.id,
+    label: req.label,
+    materialId: req.materialId,
+    printPart: product.parts[i] || null,
+  }));
+}
+
+function weighedLine(over) {
+  return {
+    id: "l1",
+    qty: 1,
+    productId: "p-box",
+    colors: [
+      { part: "r1", colorId: "c-black", name: "Black", hex: "#111111" },
+      { part: "r2", colorId: "c-black", name: "Black", hex: "#111111" },
+    ],
+    ...over,
+  };
+}
+
+function black(qty) {
+  return weighedLine({ qty });
+}
+function oneColour(qty, colorId, name, hex) {
+  return weighedLine({
+    qty,
+    colors: [
+      { part: "r1", colorId, name, hex },
+      { part: "r2", colorId, name, hex },
+    ],
+  });
+}
+
+function weighedBook() {
+  return {
+    inputs: { filaments: SPOOLS },
+    quotes: [
+      { id: "q-a", lines: [black(3)] },
+      { id: "q-b", lines: [oneColour(1, "c-white", "White", "#FFFFFF")] },
+      { id: "q-c", lines: [oneColour(1, "c-red", "Red", "#CC2222")] },
+      { id: "q-d", lines: [oneColour(1, "c-blue", "Blue", "#2244CC")] },
+      { id: "q-tray", lines: [{ id: "l2", qty: 2, productId: "p-tray", colors: [{ part: "x1", colorId: "p-clear", name: "Clear", hex: "#EEEEEE" }] }] },
+    ],
+  };
+}
+
+const weighedOptions = { findProduct: weighedProduct, lineColorParts: weighedParts };
+
+test("the most used filament is the one with the most grams, not the most lines", () => {
+  const use = filamentColors(weighedBook(), weighedOptions);
+  /* PLA+ carries 240 g (120 + 40 + 40 + 40); PETG carries 100 g. */
+  assert.equal(use.name, "PLA+");
+  assert.equal(use.grams, 240);
+  assert.equal(use.colorCount, 4);
+  assert.deepEqual(
+    use.colors.map((c) => c.name),
+    ["Black", "Blue", "Red"],
+    "three colours, heaviest first, a tie broken by name",
+  );
+  assert.equal(use.colors[0].grams, 120);
+  assert.equal(Math.round(use.colors[0].sharePct), 50, "the share is of the filament's own grams");
+  assert.equal(use.colors[0].hex, "#111111");
+});
+
+test("a practice quote is not used work, and an empty book ranks nothing", () => {
+  const book = weighedBook();
+  book.quotes.push({ id: "q-test", isTest: true, lines: [black(10)] });
+  const use = filamentColors(book, weighedOptions);
+  assert.equal(use.grams, 240, "400 g of practice work is left out");
+  assert.equal(use.colors[0].grams, 120);
+
+  const empty = filamentColors({ quotes: [], inputs: { filaments: SPOOLS } }, weighedOptions);
+  assert.equal(empty, null, "nothing to rank reads as nothing, not as zero grams");
+});
+
+test("the metrics carry the filament colours, so the panel has one source", () => {
+  const book = weighedBook();
+  book.products = WEIGHED;
+  book.quotes.forEach((q) => {
+    q.statusDates = {};
+    q.savedAt = "2026-12-05T10:00:00.000Z";
+  });
+  const metrics = overviewMetrics(book, { ...weighedOptions, todayISO: "2026-12-15" });
+  assert.equal(metrics.filamentColors.name, "PLA+");
+  assert.equal(metrics.filamentColors.colors.length, 3);
 });

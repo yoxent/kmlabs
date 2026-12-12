@@ -16,14 +16,15 @@
      npm run e2e -- 4010 overview
    Red looks like: `/` still opening Products, an empty `[data-overview-panel]`, a
    card with no figure, a raw number where a peso belongs, a month strip without
-   six named rows, the seeded order missing from the activity, or a press that
-   leaves `data-tab` where it was (the bridge or the shell wiring).
+   six named rows, the seeded order missing from the activity, a chart box with no
+   columns in it, a filament card with no spool or colour, or a press that leaves
+   `data-tab` where it was (the bridge or the shell wiring).
 */
 
 import { test, expect, reloadShop } from "./fixtures.mjs";
 import { manilaToday } from "../lib/public-order.mjs";
-import { attentionCount } from "../lib/overview-metrics.mjs";
-import { monthMoneyByKey } from "../lib/shop-model.mjs";
+import { attentionCount, topProductsByMonth } from "../lib/overview-metrics.mjs";
+import { materialRequirementsFor, monthMoneyByKey } from "../lib/shop-model.mjs";
 import { adsByMonth, adWeeksNewestFirst } from "../lib/domain-ads.mjs";
 
 const MONEY = /^₱\d{1,3}(,\d{3})*\.\d{2}$/;
@@ -182,6 +183,88 @@ async function seedBook(page) {
   const today = manilaToday(new Date());
   const monthKey = today.slice(0, 7);
   const stamp = Math.random().toString(16).slice(2, 10) + Date.now().toString(16);
+  /* The filament card needs a line the shop can weigh, so the book gains one on
+     the copy's own product: its material requirement and a colour from its spool.
+     Read from the served book rather than named here, so a changed catalogue is
+     followed instead of fought. */
+  const { state: catalogue } = await readServer(page);
+  const spools = catalogue.inputs?.filaments || [];
+  /* A product part that takes grams, and a spool of its material with a colour
+     still to pick. The first pair that has both, so an extra product from another
+     spec cannot make the seed impossible. */
+  let product = null;
+  let requirement = null;
+  let spool = null;
+  let colour = null;
+  for (const candidate of catalogue.products || []) {
+    /* The app's own reader, not the raw key: a product saved with its grams on
+       `parts` weighs the same, and the card weighs through this function. */
+    for (const req of materialRequirementsFor(candidate)) {
+      if (!(Number(req.grams) > 0)) continue;
+      /* Any colour counts, in or out of stock: the card weighs what an order
+         asked for, and an earlier spec may have bought the spool out. */
+      const filament = spools.find(
+        (item) => item.id === req.materialId && (item.colors || []).length,
+      );
+      if (!filament) continue;
+      product = candidate;
+      requirement = req;
+      spool = filament;
+      colour = filament.colors[0];
+      break;
+    }
+    if (product) break;
+  }
+  /* A copy whose book has no coloured spool (one seeded before this fixture, or
+     a real default book) gets one of its own: a spool with one colour and a
+     product that takes 20 g of it. Written in the same save as the quotes, so the
+     card has something to weigh whatever the copy was seeded with. */
+  let extraSpool = null;
+  let extraProduct = null;
+  if (!product) {
+    const template = (catalogue.products || [])[0];
+    expect(template, "the copy has a product whose shape the weighed product can copy").toBeTruthy();
+    spool = {
+      id: "fil" + stamp,
+      name: "Weighed spool " + stamp,
+      netGrams: 1000,
+      spoolPrice: 500,
+      colors: [{ id: "col" + stamp, name: "Grey", hex: "#808080", inStock: true }],
+    };
+    colour = spool.colors[0];
+    requirement = {
+      id: "m" + stamp,
+      grams: 20,
+      label: "Body",
+      materialId: spool.id,
+      measurementBasis: "per_unit",
+    };
+    product = {
+      ...template,
+      id: "p" + stamp,
+      name: "Weighed part " + stamp,
+      parts: [],
+      materialRequirements: [requirement],
+    };
+    extraSpool = spool;
+    extraProduct = product;
+  }
+  const weighedBase = seededQuote("qw" + stamp, uniqueName("Weighed"), today);
+  const weighed = {
+    ...weighedBase,
+    /* 5 x 20 g of the one spool: a figure the card can print and the chart can
+       count, whatever else the book holds. */
+    lines: [
+      {
+        ...weighedBase.lines[0],
+        productId: product.id,
+        name: product.name,
+        qty: 5,
+        colors: [{ part: requirement.id, colorId: colour.id, name: colour.name, hex: colour.hex }],
+        printTexts: [],
+      },
+    ],
+  };
   const paid = seededQuote("qp" + stamp, buyer, today);
   const flagged = {
     ...seededQuote("qf" + stamp, uniqueName("Flagged"), today),
@@ -230,15 +313,18 @@ async function seedBook(page) {
       headers: { "content-type": "application/json" },
       data: {
         ...state,
-        quotes: [...(state.quotes || []), paid, flagged, shortLedger, ...quiet],
-        products: [...(state.products || []), labourless],
+        quotes: [...(state.quotes || []), paid, flagged, shortLedger, weighed, ...quiet],
+        products: [...(state.products || []), labourless, ...(extraProduct ? [extraProduct] : [])],
+        inputs: extraSpool
+          ? { ...(state.inputs || {}), filaments: [...(state.inputs?.filaments || []), extraSpool] }
+          : state.inputs,
         adWeeks: [...(state.adWeeks || []), week],
         baseRevision: revision,
       },
     });
     if (reply.status() === 409) continue;
     expect(reply.ok(), "writing the seeded book failed: " + reply.status()).toBe(true);
-    return { monthKey };
+    return { monthKey, filament: spool.name, colour: colour.name, hex: colour.hex };
   }
   throw new Error("could not seed the overview book: the revision kept moving");
 }
@@ -248,9 +334,9 @@ const text = async (locator) => (await locator.innerText()).trim();
 /* "₱2,007.00" as 2007, so a rendered figure can be compared with a getter's. */
 const pesos = (label) => Number(String(label).replace(/[^\d.]/g, ""));
 
-/* The point of the section: eleven regions, every one painted from the one
+/* The point of the section: twelve regions, every one painted from the one
    snapshot, and the shared figures equal to the screens that own them. */
-test("eleven regions render, and the shared figures match Orders and the Ads card", async ({ page }) => {
+test("twelve regions render, and the shared figures match Orders and the Ads card", async ({ page }) => {
   const errors = [];
   page.on("console", (msg) => {
     if (msg.type() !== "error") return;
@@ -301,7 +387,10 @@ test("eleven regions render, and the shared figures match Orders and the Ads car
   expect(cardValue.open).toMatch(/^\d+$/);
   const attention = Number(cardValue.attention);
   expect(Number.isInteger(attention), "attention is a count").toBe(true);
-  expect(attention, "the headline is the flagged-order getter").toBe(getterAttention.orders);
+  expect(
+    attention,
+    `the headline is the flagged-order getter (card ${attention}, getter ${getterAttention.orders})`,
+  ).toBe(getterAttention.orders);
   /* The seed put work in the other two pools, so the card carries each of them on
      its own line, and neither may be added to the headline. */
   expect(getterAttention.deliveredShort).toBeGreaterThan(0);
@@ -337,12 +426,57 @@ test("eleven regions render, and the shared figures match Orders and the Ads car
     expect(await text(row.locator("td").first())).toMatch(/^[A-Z][a-z]+ \d{4}$/);
   }
 
+  /* --- the six-month chart draws columns, in the box it is given --- */
+  const chart = page.locator("[data-overview-chart]");
+  await expect(chart).toBeVisible();
+  const chartBox = await chart.boundingBox();
+  expect(chartBox.width, "the chart has a width to draw in").toBeGreaterThan(200);
+  expect(chartBox.height, "the chart has a height of its own").toBeGreaterThan(120);
+  const bars = chart.locator("path.recharts-rectangle");
+  await expect
+    .poll(() => bars.count(), { timeout: 15_000, message: "the chart drew its columns" })
+    .toBeGreaterThan(0);
+  const barHeights = await bars.evaluateAll((els) =>
+    els.map((el) => Number(el.getAttribute("height") || 0)),
+  );
+  const columns = await bars.count();
+  const tallest = Math.max(...barHeights);
+  expect(tallest, "a column stands above the axis").toBeGreaterThan(20);
+  /* The axis reads month names, the words the table under it prints. */
+  await expect(chart.locator(".recharts-cartesian-axis-tick-value").first()).toBeVisible();
+
+  /* --- the filament card names the spool the book leans on, and its colour --- */
+  const filament = page.locator("[data-overview-filament-colors]");
+  await expect(filament).toBeVisible();
+  await expect(page.locator("[data-overview-panel]")).toContainText(
+    `Most used colours \u00b7 ${seeded.filament}`,
+  );
+  const colourRows = filament.locator("[data-overview-filament-color]");
+  await expect(colourRows.first()).toContainText(seeded.colour);
+  await expect(colourRows.first()).toContainText(/\d[\d,]* g/);
+  await expect(colourRows.first()).toContainText(/%/);
+  /* The swatch carries the library's own hex, and the share bar has a length. */
+  const swatch = colourRows.first().locator("span[aria-hidden='true']").first();
+  const swatchRgb = await swatch.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const rgb = [1, 3, 5].map((at) => parseInt(seeded.hex.slice(at, at + 2), 16)).join(", ");
+  expect(swatchRgb, "the swatch paints the colour's hex").toBe(`rgb(${rgb})`);
+  const shareBar = colourRows.first().locator("[data-share-bar]");
+  await expect(shareBar).toHaveAttribute("data-share-bar", /^[1-9]/);
+  const filamentRow = await text(colourRows.first());
+  const shareWidth = Math.round((await shareBar.boundingBox()).width);
+
+  /* The ranking is the getter's, in its order: this spec runs after others in the
+     full suite, so which product leads depends on the book rather than the seed. */
   const top = page.locator("[data-overview-top-products] li");
+  const ranked = topProductsByMonth(book, seeded.monthKey);
   const topCount = await top.count();
-  expect(topCount, "eight product names, five ranked").toBe(5);
-  await expect(top.first()).toContainText("Overview Case");
-  expect(await text(top.first().locator("[data-overview-revenue]"))).toMatch(MONEY);
-  expect(await text(top.first())).toMatch(/\d+ pcs/);
+  expect(topCount, "the ranking is capped at five").toBe(ranked.length);
+  for (let i = 0; i < ranked.length; i++) {
+    const row = top.nth(i);
+    await expect(row).toContainText(ranked[i].name);
+    expect(await text(row.locator("[data-overview-revenue]"))).toMatch(MONEY);
+    expect(await text(row)).toMatch(/\d+ pcs?/);
+  }
 
   const activity = page.locator("[data-overview-activity] li");
   const activityCount = await activity.count();
@@ -359,7 +493,10 @@ test("eleven regions render, and the shared figures match Orders and the Ads car
   const flaggedRows = await page
     .locator("[data-orders-panel] [data-order-issues]")
     .evaluateAll((els) => els.filter((el) => String(el.getAttribute("data-order-issues") || "").trim()).length);
-  expect(flaggedRows, "the seeded open order is the one flagged row").toBe(1);
+  expect(
+    flaggedRows,
+    "Orders marks every order the attention card counts",
+  ).toBe(getterAttention.orders);
   const chip = await text(page.locator("#tab-orders .tab-notice"));
   expect(chip, "the Orders tab chip shows the count").toBe(String(flaggedRows));
   expect(attention, "the Overview card shows the Orders chip's own count").toBe(flaggedRows);
@@ -391,6 +528,13 @@ test("eleven regions render, and the shared figures match Orders and the Ads car
         adsTotal,
         adsSales: sales,
         monthKey: seeded.monthKey,
+        chart: { columns, tallest, box: { w: Math.round(chartBox.width), h: Math.round(chartBox.height) } },
+        filament: {
+          heading: `Most used colours · ${seeded.filament}`,
+          row: filamentRow,
+          swatch: swatchRgb,
+          shareBarWidth: shareWidth,
+        },
       }),
   );
 });
