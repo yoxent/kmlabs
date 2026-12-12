@@ -2376,7 +2376,6 @@
   .prod-meter{font-size:var(--text-xs);color:var(--km-muted);font-variant-numeric:tabular-nums}
   .prod-meter.over{color:var(--amber)}
   .prod-date-row input.is-stale{border-color:var(--amber);background:var(--amber-soft)}
-  .prod-add{padding:3px 9px;font-size:var(--text-xs)}
   .prod-late{color:var(--danger);font-weight:var(--weight-bold)}
   .prod-soon{color:var(--amber);font-weight:var(--weight-bold)}
   /* The tip wraps the coloured words so the dotted underline sits under them.
@@ -15950,6 +15949,16 @@
     return Object.keys(byId).map(function (key) { return byId[key]; });
   }
 
+  /* Two sentences for a shut control: a press a closed order refuses, and the
+     schedule it keeps as issued. One copy each, and one builder, so five controls
+     cannot drift. The writers refuse as well (`refuseClosedOrderWrite`); a
+     disabled control is not the rule. */
+  var CLOSED_PRESS_WORDS = "Completed orders cannot be changed";
+  var CLOSED_DAY_WORDS = "Completed order \u2014 the schedule stays as issued";
+  function shutControl(shut, why) {
+    return shut ? " disabled title=\"" + esc(why) + "\"" : "";
+  }
+
   /* The production status control. `scope` names the view it is drawn in and,
      in the material view, the product group it sits under: one quote can appear
      under several products, so the order id alone is not unique within a render.
@@ -15959,9 +15968,7 @@
     var id = "ps-" + (scope ? scope + "-" : "") + String(q && q.id ? q.id : "");
     /* A completed order is closed for every role, so its status is drawn shut
        rather than taking a pick the writer would refuse. */
-    var shut = quoteIsCompleted(q)
-      ? " disabled title=\"Completed orders cannot be changed\""
-      : "";
+    var shut = shutControl(quoteIsCompleted(q), CLOSED_PRESS_WORDS);
     return "<div class=\"prod-status\"><label class=\"prod-status-lab\" for=\"" + esc(id) + "\">Production</label>"
       + "<select class=\"prod-status-sel\" id=\"" + esc(id) + "\" data-prod-status=\"" + esc(q.id) + "\" aria-label=\"Production status for " + esc(q.buyer || "this order") + "\"" + shut + ">"
       + PRODUCTION_STATUSES.map(function (st) {
@@ -16385,7 +16392,7 @@
             + " data-prod-print-owners=\"" + esc(ownerIds) + "\""
             + (finished ? " checked" : "")
             + (partial ? " data-prod-print-partial=\"1\"" : "")
-            + (productionRunShut(owners) ? " disabled title=\"Completed orders cannot be changed\"" : "")
+            + shutControl(productionRunShut(owners), CLOSED_PRESS_WORDS)
             + " aria-label=\"Mark " + esc(label) + " print complete\">"
             + "</label>"
             + "<div class=\"prod-color-run-main\">"
@@ -16658,9 +16665,8 @@
       + " data-prod-set-keys=\"" + esc(printKeys.join("\u001e")) + "\""
       + " aria-label=\"Production date for this colour set\""
       + (stale && !closed ? " title=\"" + esc(productionDateHint(day, q)) + "\"" : "")
-      + (closed
-        ? " disabled title=\"Completed order \u2014 the schedule stays as issued\""
-        : (!q.deliveryDate ? " disabled title=\"Set a delivery date first\"" : ""))
+      + shutControl(closed, CLOSED_DAY_WORDS)
+      + shutControl(!closed && !q.deliveryDate, "Set a delivery date first")
       + " />";
   }
 
@@ -16691,7 +16697,7 @@
           + "<input type=\"checkbox\" data-prod-prints=\"" + esc(entry.printKeys.join("\u001e")) + "\""
           + " data-prod-print-owners=\"" + esc(q.id) + "\""
           + (entry.done ? " checked" : "")
-          + (quoteIsCompleted(q) ? " disabled title=\"Completed orders cannot be changed\"" : "")
+          + shutControl(quoteIsCompleted(q), CLOSED_PRESS_WORDS)
           + " aria-label=\"Mark color set complete\">"
           + "</label>";
         date = productionSetDateInput(q, entry.printKeys);
@@ -16778,9 +16784,7 @@
        The writers refuse as well (`refuseClosedOrderWrite`), because a disabled
        control is not the rule. */
     var closed = quoteIsCompleted(q);
-    var shutAttr = closed
-      ? " disabled title=\"Completed order \u2014 the schedule stays as issued\""
-      : "";
+    var shutAttr = shutControl(closed, CLOSED_DAY_WORDS);
     var html = "<div class=\"prod-dates\">";
     if (!q.deliveryDate) {
       html += "<span class=\"prod-hint\">Set a delivery date first.</span>";
@@ -17578,8 +17582,6 @@
         renderProduction();
         return;
       }
-      var add = t.closest("[data-prod-add]");
-      if (add) { addProductionDate(add.getAttribute("data-prod-add")); return; }
       var del = t.closest("[data-prod-del]");
       if (del) {
         var d = del.getAttribute("data-prod-del").split(":");

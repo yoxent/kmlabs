@@ -302,7 +302,7 @@ test("the blob's production table paints its dates shut on a completed order", (
   assert.match(dates, /var closed = quoteIsCompleted\(q\)/, "the old row asks the record");
   assert.match(
     dates,
-    /var shutAttr = closed\s*\? " disabled title=\\"Completed order/,
+    /var shutAttr = shutControl\(closed, CLOSED_DAY_WORDS\)/,
     "the reason is the closed order's, not a missing delivery date",
   );
   /* The attribute sits in each control's own markup, so it cannot land on a
@@ -327,7 +327,7 @@ test("the blob's production table paints its dates shut on a completed order", (
   );
   assert.match(
     setDate,
-    /\+ \(closed\s*\? " disabled title=\\"Completed order/,
+    /\+ shutControl\(closed, CLOSED_DAY_WORDS\)/,
     "and is shut for the same reason",
   );
   /* One reason at a time: a stale closed box must not carry the stale hint as
@@ -338,6 +338,17 @@ test("the blob's production table paints its dates shut on a completed order", (
     false,
     "no role reopens the colour-set day",
   );
+
+  /* One sentence, one builder: the shut controls cannot drift apart, and the helper
+     is what turns a reason into the attribute. */
+  assert.equal(
+    (html.match(/the schedule stays as issued/g) || []).length,
+    1,
+    "the schedule's reason is written once",
+  );
+  const shut = fnBody(html, "shutControl(shut, why)");
+  assert.match(shut, /return shut \? " disabled title=/, "the helper builds the attribute");
+  assert.match(shut, /esc\(why\)/, "and takes the reason it is given");
 });
 
 /* The last two controls the blob's table left live on a closed order: the status
@@ -349,7 +360,7 @@ test("the blob's production table shuts its status and print boxes on a complete
   assert.match(status, /quoteIsCompleted\(q\)/, "the status select asks the record");
   assert.match(
     status,
-    /disabled title=\\"Completed orders cannot be changed\\"/,
+    /shutControl\(quoteIsCompleted\(q\), CLOSED_PRESS_WORDS\)/,
     "and is drawn shut with the reason",
   );
   assert.match(status, /\+ shut \+ ">"/, "the attribute reaches the select's own tag");
@@ -359,7 +370,7 @@ test("the blob's production table shuts its status and print boxes on a complete
   assert.match(color, /quoteIsCompleted\(q\)/, "the colour set's box asks the record");
   assert.match(
     color,
-    /disabled title=\\"Completed orders cannot be changed\\"/,
+    /shutControl\(quoteIsCompleted\(q\), CLOSED_PRESS_WORDS\)/,
     "and is drawn shut with the same words",
   );
   assert.equal(color.includes("closedOrderEditable"), false, "no role reopens the box");
@@ -370,8 +381,13 @@ test("the blob's production table shuts its status and print boxes on a complete
   assert.match(run, /owners\.every\(/, "and shuts only when every owner is closed");
   assert.equal(run.includes("closedOrderEditable"), false, "no role reopens the run box");
   assert.ok(
-    html.includes('+ (productionRunShut(owners) ? " disabled title=\\"Completed orders cannot be changed\\"" : "")'),
+    html.includes("+ shutControl(productionRunShut(owners), CLOSED_PRESS_WORDS)"),
     "and the run box's markup carries that answer",
+  );
+  assert.equal(
+    (html.match(/Completed orders cannot be changed/g) || []).length,
+    1,
+    "the press words are written once",
   );
 });
 
