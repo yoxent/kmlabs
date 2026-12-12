@@ -4,6 +4,7 @@ import {
   RiBox3Line,
   RiCalculatorLine,
   RiCalendarLine,
+  RiDashboard3Line,
   RiDropLine,
   RiFileList3Line,
   RiGroupLine,
@@ -44,6 +45,7 @@ export const CUSTOMER_NAV_CHILDREN: ShopNavChild[] = [
 
 /** Labels match `TABS` in webapp/index.html; ids match Stage A section-path. */
 export const SHOP_NAV: ShopNavItem[] = [
+  { id: "overview", title: "Overview", icon: RiDashboard3Line },
   { id: "products", title: "Products", icon: RiBox3Line },
   { id: "materials", title: "Materials", icon: RiDropLine },
   { id: "inventory", title: "Inventory", icon: RiStackLine },

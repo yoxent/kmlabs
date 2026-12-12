@@ -454,7 +454,7 @@ export function OrdersPanel() {
             </div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <MetricMini label="Orders" value={String(snap.month.count)} />
-              <MetricMini label="Value" value={snap.month.valueLabel} />
+              <MetricMini label="Value" value={snap.month.valueLabel} testId="orders-month-value" />
               <MetricMini label="Mfg cost" value={snap.month.costLabel} />
               <MetricMini
                 label="Profit"
@@ -841,15 +841,20 @@ function MetricMini({
   label,
   value,
   valueClassName,
+  testId,
 }: {
   label: string;
   value: string;
   valueClassName?: string;
+  /** A stable hook for the Overview's cross-check, which reads this figure. */
+  testId?: string;
 }) {
   return (
     <div>
       <div className="text-[10px] font-medium text-muted-foreground uppercase">{label}</div>
-      <div className={cn("text-sm font-semibold tabular-nums", valueClassName)}>{value}</div>
+      <div className={cn("text-sm font-semibold tabular-nums", valueClassName)} data-metric={testId}>
+        {value}
+      </div>
     </div>
   );
 }

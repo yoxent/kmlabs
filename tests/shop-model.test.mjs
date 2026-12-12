@@ -1387,6 +1387,38 @@ test("a save cannot move a completed order to another customer", () => {
   assert.equal(out.customerId, "c-00000001");
 });
 
+test("an admin write may correct a closed order, and an omitted one still stays", () => {
+  /* eddyb is the admin. A record that a new rule broke sometimes has to be put
+     right in the record itself, and the lock has no other way in. The server takes
+     the role from the session row, so no page can claim it by itself. The exception
+     is not a licence to erase: a closed order the payload leaves out still stays,
+     because a stale page is not a correction. */
+  const prior = {
+    id: "c1", buyer: "Ada", savedAt: "2026-12-01T00:00:00.000Z",
+    orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered",
+    lines: [{ id: "l1", qty: 2, unitPrice: 500 }],
+  };
+  const corrected = {
+    ...prior, savedAt: "2026-12-05T00:00:00.000Z", buyer: "Ada Lovelace",
+    lines: [{ id: "l1", qty: 3, unitPrice: 480 }],
+  };
+
+  const locked = mergeQuoteRecords([prior], [corrected], []).find((q) => q.id === "c1");
+  assert.equal(locked.buyer, "Ada", "without the exception the stored record stands");
+  assert.equal(locked.lines[0].qty, 2, "its lines too");
+
+  const admin = mergeQuoteRecords([prior], [corrected], [], { allowClosed: true }).find((q) => q.id === "c1");
+  assert.equal(admin.buyer, "Ada Lovelace", "the admin write lands");
+  assert.equal(admin.lines[0].qty, 3, "and its lines");
+  assert.equal(admin.savedAt, "2026-12-05T00:00:00.000Z", "and its save stamp");
+
+  assert.deepEqual(
+    mergeQuoteRecords([prior], [], [], { allowClosed: true }).map((q) => q.id),
+    ["c1"],
+    "a closed order the admin payload leaves out still stays",
+  );
+});
+
 test("a completed order is locked server-side, even against a newer write", () => {
   /* Completed is sent, paid, and delivered. The server re-imposes the stored
      record whatever the payload says, so a modified client cannot unlock a

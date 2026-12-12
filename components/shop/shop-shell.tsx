@@ -7,6 +7,7 @@ import { AppSidebar } from "@/components/shop/app-sidebar";
 import { AddCustomerPanel } from "@/components/shop/add-customer-panel";
 import { CustomersPanel } from "@/components/shop/customers-panel";
 import { OrdersPanel } from "@/components/shop/orders-panel";
+import { OverviewPanel } from "@/components/shop/overview-panel";
 import { MaterialsPanel } from "@/components/shop/materials-panel";
 import { InventoryPanel } from "@/components/shop/inventory-panel";
 import { InventoryHistoryPanel } from "@/components/shop/inventory-history-panel";
@@ -124,6 +125,7 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
   const customerView = useCustomerView();
 
   React.useEffect(() => bindAppearance(), []);
+  const overviewReact = unlocked && section === "overview";
   const ordersReact = unlocked && section === "orders";
   const customersReact = unlocked && section === "customers";
   const materialsReact = unlocked && section === "materials";
@@ -143,6 +145,17 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
   const invoicesReact = unlocked && section === "invoices";
   const calendarReact = unlocked && section === "calendar";
   const quotationReact = unlocked && section === "quotation";
+
+  React.useEffect(() => {
+    if (overviewReact) {
+      document.documentElement.dataset.overviewReact = "1";
+    } else {
+      delete document.documentElement.dataset.overviewReact;
+    }
+    return () => {
+      delete document.documentElement.dataset.overviewReact;
+    };
+  }, [overviewReact]);
 
   React.useEffect(() => {
     if (ordersReact) {
@@ -264,6 +277,7 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
               keep their 10px and the row still fits without a sideways scroll,
               while every other section keeps the roomier edge. */}
           <div className={cn("app-main min-w-0 flex-1 p-3 md:p-4", ordersReact && "md:p-3")}>
+            {overviewReact ? <OverviewPanel /> : null}
             {ordersReact ? <OrdersPanel /> : null}
             {customersReact && customerView === "all" ? <CustomersPanel /> : null}
             {customersReact && customerView === "new" ? <AddCustomerPanel /> : null}

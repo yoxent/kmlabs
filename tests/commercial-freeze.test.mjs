@@ -256,9 +256,144 @@ test("a completed order settles money in its payments box and cannot remove a ro
   );
 });
 
+/* eddyb is the admin, so a closed order opens for it: the guard returns false for
+   that role, Save updates the record instead
+   of offering the copy. The server makes the same decision from the session role,
+   so the page and the store cannot drift, and a page that claims the role without
+   that session is refused by the merge. */
+test("the admin role may open a closed order, and Save updates it", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.match(
+    html,
+    /function closedOrderEditable\(\) \{\r?\n\s+return shopAccessRole === "eddyb";/,
+    "one helper names the exception",
+  );
+  assert.match(
+    html,
+    /function completedOrderLocked\(q\) \{[\s\S]{0,160}?return !closedOrderEditable\(\);/,
+    "the edit guard answers it",
+  );
+  assert.match(
+    html,
+    /function quoteIsLocked\(q\) \{\r?\n\s+return isCompleted\(q\);/,
+    "the agreed price stays locked for every role",
+  );
+  /* Save must write, not duplicate: the button used to turn into Duplicate quote. */
+  assert.match(html, /if \(editorClosedLocked\(\)\) return "Duplicate quote";/);
+  assert.match(html, /if \(editorClosedLocked\(\)\) \{ void duplicateCompletedQuote\(\); return; \}/);
+  assert.match(html, /completedLocked: editorClosedLocked\(\),/);
+  assert.match(html, /closedOrderAdmin: loadedRecordIsCompleted\(\) && closedOrderEditable\(\),/);
+  /* Save must reach the write: `saveQuoteFromButton` allows the admin, so the
+     deeper guard in `saveQuote` answers the same lock. Judged by the record alone
+     it refused that save and snapped the draft back to the stored one. */
+  const saveAt = html.indexOf("async function saveQuote(opts)");
+  assert.ok(saveAt > 0, "the save is still there");
+  const save = html.slice(saveAt, saveAt + 1200);
+  assert.match(save, /if \(editorClosedLocked\(\)\) \{/, "the save answers the editor's lock");
+  assert.equal(save.includes("isCompleted(existing)"), false, "and holds no closed-order guard of its own");
+
+  const panel = await readFile(new URL("../components/shop/quotation-panel.tsx", import.meta.url), "utf8");
+  assert.match(panel, /data-quote-admin-closed/, "the panel says the order is closed");
+
+  /* The server half: the role comes from the session row, and the merge is the one
+     place that acts on it. A payload field would be a claim any client can send. */
+  const route = await readFile(new URL("../app/api/state/write/route.ts", import.meta.url), "utf8");
+  assert.match(route, /const role = await readSessionRole\(request\);/);
+  assert.match(route, /writeState\(checked\.state, expected, role \?\? ""\)/);
+  const state = await readFile(new URL("../lib/state.ts", import.meta.url), "utf8");
+  assert.match(state, /allowClosed: role === "eddyb"/);
+  const model = await readFile(new URL("../lib/shop-model.mjs", import.meta.url), "utf8");
+  assert.match(model, /var allowClosed = !!\(opts && opts\.allowClosed\);/, "the merge owns the exception");
+  assert.match(
+    model,
+    /if \(allowClosed\) \{\r?\n\s+if \(!incomingById\.has\(prior\.id\)\) incomingById\.set\(prior\.id, prior\);\r?\n\s+return;/,
+    "and a closed record left out still stays",
+  );
+});
+
 /* The four status dropdowns are the other way a record's word moves. A completed
    order is refused before the draft is touched, in the one function both the
    vanilla selects and the React bridge call. */
+/* The agreed price is the one thing the exception must not open. `quoteIsLocked`
+   feeds `syncDerivedLinePrices`, so a role inside it would derive every unit
+   price from the slot on the next paint, and Update quote would write them down
+   as if the buyer had agreed. The admin types a price instead: the box opens, the
+   promise is not rewritten. */
+test("the admin types a closed order's price, and the page never derives one", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+
+  /* One price rule, and it asks the record only. */
+  const price = html.slice(
+    html.indexOf("function quoteIsLocked(q)"),
+    html.indexOf("function productForQuoteLine("),
+  );
+  assert.match(price, /return isCompleted\(q\);/, "the price lock is the record");
+  assert.equal(price.includes("closedOrderEditable"), false, "the role stays out of it");
+
+  /* The paint that follows a load derives prices only for an open order. */
+  const sync = html.slice(
+    html.indexOf("function syncDerivedLinePrices(quote)"),
+    html.indexOf("function quotePriceSlotLabel("),
+  );
+  assert.match(
+    sync,
+    /applyDerivedUnitPrices\(quote, quoteIsLocked\(quote\),/,
+    "the lock is passed, not the role",
+  );
+  assert.equal(sync.includes("closedOrderEditable"), false, "opening a closed order moves no price");
+
+  /* The box: open for the admin, shut by the lock for everyone else, and the
+     derived-price branch below cannot shut the admin's box again. */
+  const box = html.slice(
+    html.indexOf("function lineUnitPriceReadOnly(line, quote)"),
+    html.indexOf("function rateIsDirty()"),
+  );
+  const open = box.indexOf("if (quoteIsLocked(quote) && closedOrderEditable()) return false;");
+  const shut = box.indexOf("if (quoteIsLocked(quote)) return true;");
+  assert.ok(open > 0, "the admin's box opens on a closed order");
+  assert.ok(shut > open, "and the lock still shuts it for the other role");
+
+  /* The hint follows the same lock, so the figure still reads as the agreed one. */
+  const hint = html.slice(
+    html.indexOf("function unitPriceHint(line, quote)"),
+    html.indexOf("function syncShownUnitPrice("),
+  );
+  assert.match(hint, /var locked = quoteIsLocked\(quote\);/, "the hint asks the price lock");
+  assert.match(hint, /Agreed price/, "so a closed order still reads Agreed price");
+
+  /* A typed price is the only one that moves: the guard answers the admin's box
+     with false, so the input writes the line and Update quote records it. */
+  const writerAt = html.indexOf('else if (f === "unitPrice")');
+  assert.ok(writerAt > 0, "the unit price writer is still there");
+  const writer = html.slice(writerAt, writerAt + 500);
+  assert.match(writer, /line\.unitPrice = Math\.max\(0, num\(el\.value, 0\)\);/, "the typed price lands on the line");
+});
+
+/* The buyer-swap question was the other guard that read the record alone. It
+   skipped a closed order, which was harmless while Save refused one; the admin's
+   Save now writes that record, so a new name on screen would go in with no
+   question. A closed order asks it for the admin and stays skipped for kmlabs. */
+test("the admin's buyer change on a closed order still asks the Overwrite question", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  const swap = html.slice(
+    html.indexOf("function buyerSwapOnSavedQuote()"),
+    html.indexOf("function loadedRecordIsCompleted()"),
+  );
+  assert.ok(swap.length > 0, "the buyer-swap guard is still there");
+  assert.match(
+    swap,
+    /if \(!existing \|\| \(isCompleted\(existing\) && !closedOrderEditable\(\)\)\) return null;/,
+    "a closed order asks the Overwrite question for the admin, and stays skipped for the other role",
+  );
+  /* The question stands between the button and the write. */
+  const button = html.slice(
+    html.indexOf("function saveQuoteFromButton("),
+    html.indexOf("function loadRecord("),
+  );
+  assert.match(button, /var swap = buyerSwapOnSavedQuote\(\);/, "Update quote asks it first");
+  assert.match(button, /void saveQuote\(\{ markSent: mark \}\)/, "and Overwrite writes the record");
+});
+
 test("a completed order's status dropdowns are refused, payment included", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   const start = html.indexOf("function quotationSetStatus(kind, value) {");

@@ -26,9 +26,9 @@ import {
 test("SHOP_SECTIONS lists every shop tab id", () => {
   assert.deepEqual(
     [...SHOP_SECTIONS].sort(),
-    ["calculator", "calendar", "customers", "inventory", "invoices", "materials", "orders", "production", "products", "quotation"].sort(),
+    ["calculator", "calendar", "customers", "inventory", "invoices", "materials", "orders", "overview", "production", "products", "quotation"].sort(),
   );
-  assert.equal(DEFAULT_SECTION, "products");
+  assert.equal(DEFAULT_SECTION, "overview");
 });
 
 test("isShopSection and pathForSection", () => {

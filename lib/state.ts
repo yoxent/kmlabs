@@ -94,6 +94,9 @@ type Run = <R = Record<string, unknown>>(text: string, params?: unknown[]) => Pr
 export async function writeState(
   incoming: AppState,
   expectedRevision: number,
+  /* The session role. It decides one thing, the admin exception below; every other
+     rule keeps running whatever it says. */
+  role: string = "kmlabs",
 ): Promise<WriteResult> {
   /* `baseRevision`, `deletedQuoteIds`, and `deletedProductIds` are transport
      metadata, not part of the dataset. An id in deletedQuoteIds is an explicit
@@ -141,8 +144,12 @@ export async function writeState(
       if (q && typeof q.id === "string") existingById.set(q.id, q);
     }
 
-    /* Completed orders are re-imposed unless this write explicitly deletes them. */
-    const listed = mergeQuoteRecords(existingQuotes, clean.quotes ?? [], deletedQuoteIds) as QuoteRecord[];
+    /* Completed orders are re-imposed unless this write explicitly deletes them, or
+       an admin wrote it: eddyb may correct a closed order, and the route takes that
+       role from the session row. */
+    const listed = mergeQuoteRecords(existingQuotes, clean.quotes ?? [], deletedQuoteIds, {
+      allowClosed: role === "eddyb",
+    }) as QuoteRecord[];
     /* A recorded cost is history: a page that never saw a snapshot must not
        erase it on its next save. Kept after the record merge so it applies to
        the records actually being written. */

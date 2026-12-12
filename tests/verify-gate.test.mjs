@@ -292,6 +292,41 @@ test("a nested file is held even when its folder went with the file", () => {
   }
 });
 
+test("a held file whose folder went during the run is reported, not rebuilt", () => {
+  /* The restore makes no folder of its own, because a path is held only while its
+     file still holds the index bytes and a file always has its folder. So a working
+     copy that deletes the file and its folder during the run gets the path named as
+     left, not a file written back from the index under a folder nobody asked for. */
+  const repo = mkdtempSync(join(tmpdir(), "kmlabs-gonefolder-"));
+  const git = (args) => execFileSync("git", args, { cwd: repo, env: scrubGitEnv() });
+  try {
+    git(["init", "--quiet"]);
+    mkdirSync(join(repo, "src"));
+    writeFileSync(join(repo, "src", "deep.txt"), "deep index\n");
+    git(["add", "src/deep.txt"]);
+    writeFileSync(join(repo, "src", "deep.txt"), "deep working\n");
+
+    const state = holdIndexTree(repo);
+    assert.equal(readFileSync(join(repo, "src", "deep.txt"), "utf8"), "deep index\n", "the nested file is held");
+    assert.equal(
+      readFileSync(join(repo, ".git", "verify-staged", "work", "src", "deep.txt"), "utf8"),
+      "deep working\n",
+      "and its work is on disk as a backup",
+    );
+
+    /* During the run: the file goes, and the folder with it, as deleting the last
+       file in one can leave it. */
+    rmSync(join(repo, "src"), { recursive: true });
+
+    assert.deepEqual(restoreIndexTree(state), ["src/deep.txt"], "the path is reported, not restored");
+    assert.equal(existsSync(join(repo, "src", "deep.txt")), false, "no file is written back from the index");
+    assert.equal(existsSync(join(repo, "src")), false, "and no folder is made for it");
+    assert.equal(existsSync(join(repo, ".git", "verify-staged")), false, "the backups go with the run");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
 test("a path the index only names is not held, so new work keeps its content", () => {
   /* `git add -N` puts a path in the index with no content, and `git diff` reports it
      as added. Treated as a held path, it was written over with an empty file for the

@@ -205,7 +205,7 @@ test("a completed order's status controls refuse to write, and open orders still
   const saveAt = html.indexOf("async function saveQuote(opts)");
   assert.ok(saveAt > 0, "saveQuote exists");
   const save = html.slice(saveAt, saveAt + 1500);
-  assert.match(save, /isUpdate && isCompleted\(existing\)/, "the save reads the stored record too");
+  assert.match(save, /if \(editorClosedLocked\(\)\) \{/, "the save takes the editor's lock, record and role");
   assert.match(body, /cannot be changed/, "and it says so");
   for (const removed of ["statusDates =", "orderStatus =", "unitPrice", "savedAt ="]) {
     assert.equal(body.includes(removed), false, "the block must not write " + removed);
@@ -222,6 +222,157 @@ test("a completed order's status controls refuse to write, and open orders still
     "and both restore what is stored");
   assert.equal(handlers.includes("saveStatusesToDeliveredRecord"), false,
     "the write-through is gone");
+});
+
+test("a completed order's colour-set date refuses to move, for both roles", () => {
+  /* The date box on a colour set is a schedule write, and a completed order's
+     schedule is left as it was painted there. The refusal is role-blind on
+     purpose: the admin may correct the paper, not move production. */
+  const body = fnBody(html, "setProductionSetDate(quoteId, printKeys, value)");
+  const guard = body.indexOf("refuseClosedOrderWrite(q)");
+  assert.ok(guard > 0, "the completed record is refused");
+  assert.ok(
+    guard < body.indexOf("clearProductionSetSchedule"),
+    "the refusal comes before an empty day clears a colour set",
+  );
+  assert.ok(
+    guard < body.indexOf("upsertProductionSetSchedule"),
+    "and before a date is written",
+  );
+  assert.ok(guard < body.indexOf("commit()"), "nothing is committed on a closed order");
+  assert.equal(body.includes("closedOrderEditable"), false, "no role reopens the schedule");
+  assert.equal(body.includes("cannot be changed"), false, "and keeps no copy of the words");
+});
+
+/* Four older schedule writers sat behind the board with no completion guard: a
+   closed order's booked day could still move (`setProductionDate`), its minutes
+   could be rewritten (`setProductionMinutes`), and a row could be added
+   (`addProductionDate`) or dropped (`removeProductionDate`). All four call one
+   refusal now, before they read a value or write one, for every role. */
+test("the four board schedule writers refuse a completed order, for both roles", () => {
+  /* Each row: the writer, the line that would write, and the first read it must
+     come before. */
+  const writers = [
+    ["setProductionDate(quoteId, entryId, value)", "entry.date =", "productionDateRefusal("],
+    ["setProductionMinutes(quoteId, entryId, value)", "q.production[i].minutes =", "Array.isArray(q.production)"],
+    ["removeProductionDate(quoteId, entryId)", "q.production = q.production.filter", "Array.isArray(q.production)"],
+    ["addProductionDate(quoteId)", "q.production.push", "q.deliveryDate"],
+  ];
+  for (const [signature, write, read] of writers) {
+    const body = fnBody(html, signature);
+    const guard = body.indexOf("refuseClosedOrderWrite(q)");
+    assert.ok(guard > 0, signature + " refuses the completed record");
+    assert.ok(guard < body.indexOf(read), signature + " refuses before it reads " + read);
+    assert.ok(guard < body.indexOf(write), signature + " refuses before " + write);
+    assert.ok(
+      guard < body.indexOf("commit()"),
+      signature + " commits nothing on a closed order",
+    );
+    assert.equal(body.includes("closedOrderEditable"), false,
+      signature + " has no role that reopens the record");
+    assert.equal(body.includes("cannot be changed"), false,
+      signature + " keeps no copy of the words");
+  }
+
+  /* The refusal is one helper, so the words and the test cannot drift between
+     five writers. The editor's own guard keeps its copy, because it answers to
+     the role and this one does not. */
+  const helper = fnBody(html, "refuseClosedOrderWrite(q)");
+  assert.match(helper, /quoteIsCompleted\(q\)/, "the helper asks the closed rule");
+  assert.match(helper, /cannot be changed/, "and says why");
+  assert.equal(helper.includes("closedOrderEditable"), false, "no role reopens it");
+  assert.equal(helper.includes("commit()"), false, "the helper writes nothing");
+
+  /* The minutes box keeps whatever was typed unless the board repaints, so the
+     refusal paints the stored figure back before it returns. */
+  const minutes = fnBody(html, "setProductionMinutes(quoteId, entryId, value)");
+  assert.match(
+    minutes,
+    /if \(refuseClosedOrderWrite\(q\)\) \{ renderProduction\(\); return; \}/,
+    "the minutes refusal puts the stored figure back",
+  );
+});
+
+/* The blob's own production table is the no-peel surface. It painted the old day
+   row, its remove button and each colour set's day enabled on a closed order, so
+   a press went to a writer that refused and the row still looked alive. They are
+   painted shut now, with the reason the React view carries, for every role. */
+test("the blob's production table paints its dates shut on a completed order", () => {
+  const dates = fnBody(html, "productionDatesHtml(q)");
+  assert.match(dates, /var closed = quoteIsCompleted\(q\)/, "the old row asks the record");
+  assert.match(
+    dates,
+    /var shutAttr = closed\s*\? " disabled title=\\"Completed order/,
+    "the reason is the closed order's, not a missing delivery date",
+  );
+  /* The attribute sits in each control's own markup, so it cannot land on a
+     different element. */
+  assert.match(
+    dates,
+    /aria-label=\\"Legacy production date\\"" \+ shutAttr/,
+    "the old day is shut",
+  );
+  assert.match(
+    dates,
+    /aria-label=\\"Remove legacy production date\\"" \+ shutAttr/,
+    "and its remove button is shut",
+  );
+  assert.equal(dates.includes("closedOrderEditable"), false, "no role reopens the row");
+
+  const setDate = fnBody(html, "productionSetDateInput(q, printKeys)");
+  assert.match(
+    setDate,
+    /var closed = quoteIsCompleted\(q\)/,
+    "the colour-set day asks the record too",
+  );
+  assert.match(
+    setDate,
+    /\+ \(closed\s*\? " disabled title=\\"Completed order/,
+    "and is shut for the same reason",
+  );
+  /* One reason at a time: a stale closed box must not carry the stale hint as
+     well, or the first title wins and a closed order reads as a warning. */
+  assert.match(setDate, /\(stale && !closed \?/, "the stale hint gives way to the closed reason");
+  assert.equal(
+    setDate.includes("closedOrderEditable"),
+    false,
+    "no role reopens the colour-set day",
+  );
+});
+
+/* The last two controls the blob's table left live on a closed order: the status
+   select, and both print boxes (the per-colour-set box and the By Color run box,
+   which is one tick over many owners). The writers refuse already; the paint now
+   says so, for every role, as the React board does. */
+test("the blob's production table shuts its status and print boxes on a completed order", () => {
+  const status = fnBody(html, "productionStatusSelect(q, scope)");
+  assert.match(status, /quoteIsCompleted\(q\)/, "the status select asks the record");
+  assert.match(
+    status,
+    /disabled title=\\"Completed orders cannot be changed\\"/,
+    "and is drawn shut with the reason",
+  );
+  assert.match(status, /\+ shut \+ ">"/, "the attribute reaches the select's own tag");
+  assert.equal(status.includes("closedOrderEditable"), false, "no role reopens the select");
+
+  const color = fnBody(html, "productionColorHtml(q, line)");
+  assert.match(color, /quoteIsCompleted\(q\)/, "the colour set's box asks the record");
+  assert.match(
+    color,
+    /disabled title=\\"Completed orders cannot be changed\\"/,
+    "and is drawn shut with the same words",
+  );
+  assert.equal(color.includes("closedOrderEditable"), false, "no role reopens the box");
+
+  /* One box over many owners: it stays live while one owner is still open. */
+  const run = fnBody(html, "productionRunShut(owners)");
+  assert.match(run, /quoteIsCompleted\(owner\.quote\)/, "the run box asks each owner");
+  assert.match(run, /owners\.every\(/, "and shuts only when every owner is closed");
+  assert.equal(run.includes("closedOrderEditable"), false, "no role reopens the run box");
+  assert.ok(
+    html.includes('+ (productionRunShut(owners) ? " disabled title=\\"Completed orders cannot be changed\\"" : "")'),
+    "and the run box's markup carries that answer",
+  );
 });
 
 test("the client prices a line from its slot after the slot is applied", () => {

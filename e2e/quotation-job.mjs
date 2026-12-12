@@ -17,6 +17,7 @@ export const QUOTATION_SPECS = [
   "e2e/customer-pick.spec.mjs",
   "e2e/saved-picker.spec.mjs",
   "e2e/delivered-status-correction.spec.mjs",
+  "e2e/closed-order-production.spec.mjs",
   "e2e/category-chips.spec.mjs",
   "e2e/calculator-input-conflict.spec.mjs",
   "e2e/stale-page-conflict.spec.mjs",

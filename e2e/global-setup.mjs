@@ -14,7 +14,34 @@
    A warm-up must never fail the run: a section that does not load is logged, and
    the tests report it themselves. */
 
+import { readFileSync } from "node:fs";
+import { bookMismatch, resolveSeed } from "./seed.mjs";
+
+/* The app seeds PGlite from the copy's `test-data/shop-copy.json` on its first
+   request. If that file was not the chosen seed, every number a spec reads is
+   from a different book, and the failures look like product bugs. Check the
+   served payload against the seed once, before any test: a mismatch stops the
+   run and names the first field that differs. */
+async function assertSeed(context, baseURL) {
+  const seed = resolveSeed();
+  if (!seed) return;
+  const payload = JSON.parse(readFileSync(seed, "utf8")).payload || {};
+  const reply = await context.request.get(`${baseURL}/api/state`);
+  if (!reply.ok()) return;
+  const served = (await reply.json()).state || {};
+  /* The whole record, not only its product names: two shops can list the same
+     parts and hold different orders, and the orders are what the specs read. */
+  const mismatch = bookMismatch(payload, served);
+  if (mismatch) {
+    throw new Error(
+      `e2e: the copy seeded a different book than ${seed} (${mismatch}). ` +
+        "Delete the copy's test-data/shop-copy.json or restart the run.",
+    );
+  }
+}
+
 const SECTIONS = [
+  "overview",
   "products",
   "materials",
   "inventory",
@@ -30,16 +57,19 @@ const SECTIONS = [
 export default async function globalSetup(config) {
   const baseURL = config.projects[0]?.use?.baseURL || "http://localhost:3998";
   const startedAt = Date.now();
-  let browser;
+  const { chromium } = await import("@playwright/test");
+  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  /* Outside the warm-up's catch: a wrong book must stop the run, not be logged
+     as "skipped" and left for the specs to fail on figures. */
   try {
-    const { chromium } = await import("@playwright/test");
-    browser = await chromium.launch({ channel: "chrome", headless: true });
     const context = await browser.newContext();
     await context.request.post(`${baseURL}/api/session`, {
       headers: { "x-kmlabs-code": process.env.KMLABS_TEST_CODE || "test", "content-type": "application/json" },
       data: { trust: false },
     });
+    await assertSeed(context, baseURL);
     const page = await context.newPage();
+    /* Only a section that does not load is tolerated; the tests report it. */
     for (const section of SECTIONS) {
       try {
         await page.goto(`${baseURL}/${section}`, { timeout: 60_000 });
@@ -52,10 +82,8 @@ export default async function globalSetup(config) {
         console.log(`warm-up: /${section} did not finish loading: ${error.message}`);
       }
     }
-  } catch (error) {
-    console.log(`warm-up: skipped: ${error.message}`);
   } finally {
-    if (browser) await browser.close();
+    await browser.close();
   }
   /* One line, so a run says whether the warm-up happened and what it cost. */
   console.log(`warm-up: ${SECTIONS.length} sections in ${Math.round((Date.now() - startedAt) / 1000)}s`);

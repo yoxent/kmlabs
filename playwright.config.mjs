@@ -31,9 +31,11 @@ const BASE_URL = `http://localhost:${PORT}`;
 const COPY_DIR = process.env.KMLABS_E2E_DIR || ".pglite-e2e";
 
 /* Which record the copy is seeded from: a file named by KMLABS_E2E_SEED, else
-   the copy of the real book, else the committed synthetic catalogue, else
-   nothing. The order and its reasons live in `e2e/seed.mjs`, so this file and
-   the guard test read one rule rather than keeping a second opinion. */
+   the committed synthetic catalogue, else nothing. Never the copy of the real
+   book: a bare `npx playwright test` used to seed that file and render real
+   products with test numbers. The order and its reasons live in
+   `e2e/seed.mjs`, so this file and the guard test read one rule rather than
+   keeping a second opinion. */
 const SEED = resolveSeed();
 /* Quoted: KMLABS_E2E_SEED may name a path with a space (a Windows user
    folder, a checkout under My Projects), which the shell would otherwise split

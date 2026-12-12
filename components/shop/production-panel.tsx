@@ -53,6 +53,8 @@ type SetDateNode = {
   max: string;
   stale: boolean;
   disabled: boolean;
+  /** Why the box is shut, or "" while it is open. Older snapshots omit it. */
+  title?: string;
 };
 
 type LegacyDateNode = {
@@ -62,6 +64,11 @@ type LegacyDateNode = {
   value: string;
   minutes: number;
   minutesLabel: string;
+  /* A completed order is closed, so the old row is shut; absent on a snapshot
+     from an older blob. */
+  disabled?: boolean;
+  /** Why the row is shut, or "" while it is open. */
+  title?: string;
 };
 
 type ColorBit = {
@@ -394,6 +401,8 @@ function DatesAside({
             type="date"
             className="h-8 rounded-lg border border-input bg-input/30 px-2 text-sm"
             value={entry.value || ""}
+            disabled={!!entry.disabled}
+            title={entry.title || undefined}
             aria-label="Legacy production date"
             onChange={(e) =>
               production?.setEntryDate(entry.quoteId, entry.entryId, e.target.value)
@@ -405,6 +414,8 @@ function DatesAside({
             min={0}
             step={1}
             value={entry.minutes}
+            disabled={!!entry.disabled}
+            title={entry.title || undefined}
             aria-label="Legacy production minutes"
             onChange={(e) =>
               production?.setMinutes(entry.quoteId, entry.entryId, e.target.value)
@@ -415,6 +426,8 @@ function DatesAside({
             type="button"
             size="icon-xs"
             variant="destructive"
+            disabled={!!entry.disabled}
+            title={entry.title || undefined}
             aria-label="Remove legacy production date"
             onClick={() =>
               production?.removeLegacyDate(entry.quoteId, entry.entryId)
@@ -549,7 +562,7 @@ function ProdNodeView({ node }: { node: ProdNode }) {
         max={sd.max || undefined}
         disabled={!!sd.disabled}
         aria-label="Production date for this colour set"
-        title={sd.disabled ? "Set a delivery date first" : undefined}
+        title={sd.title || undefined}
         onChange={(e) =>
           production?.setSetDate(sd.quoteId, sd.printKeys || [], e.target.value)
         }

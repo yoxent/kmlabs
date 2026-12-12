@@ -124,12 +124,14 @@ function scheduledQuote(id, date, minutes) {
    possible collision. `lineColorPieces` / `piecePrintKey` stay private (the blob
    has its own); `stockPiecesForLine` is the one deliberate extra, the builder
    Inventory deducts from (tests/inventory-builder-parity.test.mjs). */
-test("view-production exports only productionView and stockPiecesForLine", async () => {
+test("view-production exports productionView, productionMetrics and stockPiecesForLine", async () => {
   const src = await readFile(new URL("../lib/view-production.mjs", import.meta.url), "utf8");
   const exports = [...src.matchAll(/^export (?:async )?(?:function|const|let|var|class) ([A-Za-z0-9_$]+)/gm)].map(
     (m) => m[1],
   );
-  assert.deepEqual(exports.slice().sort(), ["productionView", "stockPiecesForLine"]);
+  /* `productionMetrics` is the Overview's getter: the board and the card read one
+     figure. `stockPiecesForLine` is the builder Inventory deducts from. */
+  assert.deepEqual(exports.slice().sort(), ["productionMetrics", "productionView", "stockPiecesForLine"]);
 });
 
 test("module source has no DOM APIs", async () => {
@@ -705,6 +707,73 @@ test("a completed order's status and print boxes are disabled; an open one's are
   assert.ok(openChecks.every((c) => c.disabled === false));
 });
 
+/* The colour-set date box is the third control on a card. It used to stay live on
+   a closed order, so only the handler stopped a change and the box still looked
+   usable. It is shut now, like the status control, and its words name the reason:
+   a closed order, or no delivery date to plan against. */
+test("a completed order's colour-set date box is disabled, and says why", () => {
+  const product = colorProduct("p-color");
+  const closed = openQuote("q-closed-set", {
+    ...COMPLETED,
+    deliveryDate: "2025-12-10",
+    lines: [colorLine("l1", "p-color")],
+  });
+  const open = openQuote("q-open-set", {
+    deliveryDate: "2025-12-10",
+    lines: [colorLine("l2", "p-color")],
+  });
+  const bare = openQuote("q-bare-set", { deliveryDate: "", lines: [colorLine("l3", "p-color")] });
+  const findProduct = (id) => (id === "p-color" ? product : null);
+  const snap = productionView(
+    filamentsState([closed, open, bare]),
+    Object.assign(createUi(), { prodView: "all", prodGroup: "owner" }),
+    baseOpts({ findProduct }),
+  );
+  const card = (id) => [...snap.board.open, ...snap.board.done].find((n) => n.quoteId === id);
+  const boxes = (id) => findNodes([card(id)], "set-date");
+
+  assert.ok(boxes("q-closed-set").length >= 1, "the closed order still paints its dates");
+  assert.ok(boxes("q-closed-set").every((b) => b.disabled === true), "a closed order's box is shut");
+  assert.match(boxes("q-closed-set")[0].title, /Completed order/, "and says the order is closed");
+
+  assert.ok(boxes("q-open-set").every((b) => b.disabled === false), "an open order's box stays live");
+  assert.equal(boxes("q-open-set")[0].title, "", "and has nothing to explain");
+
+  assert.ok(boxes("q-bare-set").every((b) => b.disabled === true), "no delivery date is its own reason");
+  assert.match(boxes("q-bare-set")[0].title, /delivery date/, "and names that one");
+});
+
+/* The old order-level row is the fourth live control on a card, and it stayed live
+   on a closed order like the colour-set box did: only the writer refused, so the
+   row still looked usable. It is shut now, with the same words, for every role. */
+test("a completed order's legacy production date row is disabled, and says why", () => {
+  const closed = openQuote("q-closed-legacy", {
+    ...COMPLETED,
+    production: [{ id: "e-closed", date: "2025-12-02", minutes: 60 }],
+  });
+  const open = openQuote("q-open-legacy", {
+    production: [{ id: "e-open", date: "2025-12-02", minutes: 60 }],
+  });
+  const snap = productionView(
+    filamentsState([closed, open]),
+    Object.assign(createUi(), { prodView: "all", prodGroup: "owner" }),
+    baseOpts(),
+  );
+  const card = (id) => [...snap.board.open, ...snap.board.done].find((n) => n.quoteId === id);
+  const rows = (id) => findNodes([card(id)], "legacy-date");
+
+  assert.equal(rows("q-closed-legacy").length, 1, "the closed order still paints its old row");
+  assert.equal(rows("q-closed-legacy")[0].disabled, true, "the row is shut");
+  assert.equal(
+    rows("q-closed-legacy")[0].title,
+    "Completed order — the schedule stays as issued",
+    "and names the closed order, not a missing delivery date",
+  );
+
+  assert.equal(rows("q-open-legacy")[0].disabled, false, "an open order's row stays live");
+  assert.equal(rows("q-open-legacy")[0].title, "", "and has nothing to explain");
+});
+
 test("by color: finished orders are partitioned away, so a run's box is disabled exactly when its owners are completed", () => {
   const product = colorProduct("p-color");
   const findProduct = (id) => (id === "p-color" ? product : null);
@@ -728,6 +797,14 @@ test("the production peel defaults a missing disabled flag (an older blob's snap
   assert.match(src, /disabled\?: boolean;[\s\S]{0,200}kind: "check"|kind: "check";[\s\S]{0,200}disabled\?: boolean;/);
   assert.match(src, /disabled=\{!!check\.disabled\}/);
   assert.match(src, /disabled=\{!!node\.disabled\}/);
+  /* The old order-level row is shut too: its day, its minutes and its remove button
+     all read the view's flag, and carry its reason. */
+  assert.equal(
+    (src.match(/disabled=\{!!entry\.disabled\}/g) || []).length,
+    3,
+    "the day, the minutes and the remove button are shut",
+  );
+  assert.match(src, /title=\{entry\.title \|\| undefined\}/);
 });
 
 /* The view hands the panel a figure, a label and a nullable pill; nothing in the type

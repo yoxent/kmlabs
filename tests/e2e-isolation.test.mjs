@@ -1,7 +1,7 @@
 ﻿import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { resolveSeed, SEED_COPY, SEED_ENV, SEED_FIXTURE } from "../e2e/seed.mjs";
+import { bookMismatch, resolveSeed, SEED_ENV, SEED_FIXTURE } from "../e2e/seed.mjs";
 
 /* The e2e suite drives a real browser against a real server, so the one thing
    that must never be wrong is *which* server. `AGENTS.md` is explicit: never test
@@ -60,16 +60,43 @@ test("the renderer is the shop's own Chrome, not a downloaded one", async () => 
    against the copy someone happened to have". Pinned by calling the resolver with a stubbed disk
    rather than by grepping the config, so a reorder fails here instead of in a
    green run that tested nothing. */
-test("the e2e seed order is env, then the copy, then the committed fixture", async () => {
+test("the e2e seed order is env, then the committed fixture, never the shipped copy", async () => {
   const at = (...present) => (file) => present.includes(file);
+  const COPY = "test-data/shop-copy.json";
 
   assert.equal(resolveSeed({ [SEED_ENV]: "elsewhere.json" }, at()), "elsewhere.json");
   /* A named file wins even when it is absent: the server then says "seed file
      not found" instead of quietly seeding a different shop. */
-  assert.equal(resolveSeed({ [SEED_ENV]: "typo.json" }, at(SEED_COPY, SEED_FIXTURE)), "typo.json");
-  assert.equal(resolveSeed({}, at(SEED_COPY, SEED_FIXTURE)), SEED_COPY);
+  assert.equal(resolveSeed({ [SEED_ENV]: "typo.json" }, at(COPY, SEED_FIXTURE)), "typo.json");
   assert.equal(resolveSeed({}, at(SEED_FIXTURE)), SEED_FIXTURE);
+  /* A bare run must not read the real book's copy: that is how a run rendered
+     real products with test numbers. */
+  assert.equal(resolveSeed({}, at(COPY)), "", "the shipped copy is never chosen on its own");
+  assert.equal(resolveSeed({}, at(COPY, SEED_FIXTURE)), SEED_FIXTURE);
   assert.equal(resolveSeed({}, at()), "", "nothing to seed from is an empty shop, not an error here");
+});
+
+/* The guard must compare the book, not just its product names: a copy with the
+   same parts and different orders renders every figure from the wrong shop, and
+   the old name-only check passed it. These call the guard's own comparison. */
+test("the seed guard compares the whole book, not only its product names", async () => {
+  const seed = JSON.parse(await readFile(SEED_FIXTURE, "utf8")).payload;
+  assert.equal(bookMismatch(seed, structuredClone(seed)), "", "a served copy of the fixture matches");
+
+  const sameProducts = structuredClone(seed);
+  sameProducts.quotes[0].buyer = "Someone Else";
+  assert.equal(
+    bookMismatch(seed, sameProducts),
+    'quotes[0].buyer: served "Someone Else", expected "E2E Delivered Buyer"',
+    "same products, one different quote is still a different book, and the line names the field",
+  );
+
+  const missingOrder = structuredClone(seed);
+  missingOrder.quotes.pop();
+  assert.match(bookMismatch(seed, missingOrder), /^quotes\.length: served \d+, expected \d+$/);
+
+  const noBook = bookMismatch(seed, {});
+  assert.match(noBook, /^version: served nothing/, "an unseeded server is a mismatch, not a pass");
 });
 
 test("the config takes its seed from that one resolver", async () => {

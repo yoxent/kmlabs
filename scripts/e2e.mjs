@@ -23,7 +23,9 @@
    somebody else left behind tests the code that server compiled, not this tree.
    With no port given, the first free one from 4010 is used.
 
-   After the run the copy's seed is put back either way. `test-results/` and
+   The copy's seed file is written from the chosen seed before the server starts,
+   so a file left there by another run cannot be the book the app reads. It is
+   left as that seed after the run; nothing switches it back. `test-results/` and
    `playwright-report/` are removed only when the run passed: a failure's
    screenshot, error context and trace are the only record of what the page
    actually showed, and deleting them left nothing to look at. The next green run
@@ -36,7 +38,7 @@
    Next dev lock whatever port it takes: give the second one its own worktree. */
 
 import { spawn } from "node:child_process";
-import { copyFileSync, existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -165,16 +167,17 @@ if (dry) {
   process.exit(0);
 }
 
-function restoreCopy() {
-  const from = path.join(ROOT, "test-data", "shop-copy.json");
-  const to = path.join(ROOT, COPY_DIR, "test-data", "shop-copy.json");
-  if (existsSync(from) && existsSync(path.join(ROOT, COPY_DIR))) {
-    try {
-      copyFileSync(from, to);
-    } catch {
-      /* A copy that never got that far has nothing to restore. */
-    }
-  }
+/* The copy's `test-data/shop-copy.json` is the one file `lib/db.ts` seeds from, and
+   the app reads it on its first request, after Next boots. Writing the chosen seed
+   here, before the server starts, closes the window in which a file left by an
+   earlier run (the restore this script used to do) could be the book that loads. */
+function writeSeed() {
+  const named = env.KMLABS_E2E_SEED;
+  const from = path.isAbsolute(named) ? named : path.join(ROOT, named);
+  const dir = path.join(ROOT, COPY_DIR, "test-data");
+  if (!existsSync(from)) return;
+  mkdirSync(dir, { recursive: true });
+  copyFileSync(from, path.join(dir, "shop-copy.json"));
 }
 
 /* Only a passing run clears them. On a failure they are the evidence — the
@@ -193,6 +196,8 @@ function clearArtifacts() {
   }
 }
 
+writeSeed();
+
 const child = spawn(command[0], command.slice(1), {
   cwd: ROOT,
   env,
@@ -200,7 +205,6 @@ const child = spawn(command[0], command.slice(1), {
 });
 
 child.on("exit", (code, signal) => {
-  restoreCopy();
   const passed = !signal && code === 0;
   if (passed) clearArtifacts();
   else {

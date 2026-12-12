@@ -176,6 +176,8 @@ export type QuotationSnapshot = {
   deliveryDate: string;
   isTest: boolean;
   completedLocked: boolean;
+  /* A closed order open for an eddyb edit: the lock is off, so the panel says so. */
+  closedOrderAdmin?: boolean;
   /** §6: the paper is out and its buyer-facing content cannot move. */
   frozen: boolean;
   buyer: string;
@@ -1391,6 +1393,14 @@ export function QuotationPanel() {
               <button type="button" className="underline" data-quote-reopen onClick={() => q?.offerReopen()}>
                 Reopen and edit
               </button>
+            </p>
+          ) : null}
+          {/* The lock is off for this role, so the screen has to say the order is closed
+              itself: a change here is a correction, and the issued bill keeps what the
+              buyer was handed. */}
+          {snap.closedOrderAdmin ? (
+            <p className="mb-2 text-xs text-muted-foreground" data-quote-admin-closed>
+              Closed order — admin edit. Update quote writes the change, and its bill stays as issued.
             </p>
           ) : null}
           <div className="lineitems flex flex-col gap-2">

@@ -3160,6 +3160,11 @@
       <div id="inventoryReactHost"></div>
     </section>
 
+    <!-- ============ OVERVIEW ============ -->
+    <!-- An empty panel: the React peel is the only surface, like Invoices. The
+         section has no pre-peel table, and `applyTab` still needs the element. -->
+    <section class="tabpanel" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0" hidden></section>
+
     <!-- ============ PRODUCTS ============ -->
     <section class="tabpanel" id="panel-products" role="tabpanel" aria-labelledby="tab-products" tabindex="0">
       <div id="productsReactHost"></div>
@@ -4038,6 +4043,7 @@
   /* One registry drives the bar and the panels: adding a section means adding an
      entry here plus its <section class="tabpanel" id="panel-<id>"> markup. */
   var TABS = [
+    { id: "overview",   label: "Overview",   panel: "panel-overview" },
     { id: "products",   label: "Products",   panel: "panel-products" },
     { id: "materials",  label: "Materials",  panel: "panel-materials" },
     { id: "inventory",  label: "Inventory",  panel: "panel-inventory" },
@@ -4049,7 +4055,8 @@
     { id: "production", label: "Production", panel: "panel-production" },
     { id: "calendar",   label: "Calendar",   panel: "panel-calendar" }
   ];
-  var DEFAULT_TAB = "products";
+  /* The shop opens on the day's picture, the same section the sidebar leads with. */
+  var DEFAULT_TAB = "overview";
   /* The tabs that edit rates, and so the only ones the rate header belongs to.
      Named once: `applyTab` hides the header everywhere else, and the tab-change
      guard only asks when leaving one of these with edits pending. */
@@ -4467,6 +4474,13 @@
       && (q.payStatus === "Fully Paid" || q.payStatus === "Paid")
       && q.deliveryStatus === "Delivered";
   }
+  /* The admin exception: eddyb may edit a closed order, because an old record that a
+     new rule broke sometimes has to be put right in the record itself. It is the
+     admin's own choice; the lock stays for kmlabs. The server decides the same thing
+     from the session role, so this page and the store agree. */
+  function closedOrderEditable() {
+    return shopAccessRole === "eddyb";
+  }
   /* Quote sent, paid, delivered, and production done. The order has been through
      the whole process, so unfinished-work warnings no longer belong on it. */
   function isSettled(q) {
@@ -4519,7 +4533,8 @@
      toast on its own — at page load, before the shop touched anything. */
   function completedOrderLocked(q) {
     var existing = findRecord(q && q.id);
-    return !!(existing && isCompleted(existing));
+    if (!existing || !isCompleted(existing)) return false;
+    return !closedOrderEditable();
   }
   function completedOrderBlocksEdit(q) {
     if (!completedOrderLocked(q)) return false;
@@ -5055,7 +5070,9 @@
 
   /* The same rule as isCompleted, for the agreed-price hint. An open order,
      including one that is only partly paid, still follows its slot. Production
-     being done is not part of it. */
+     being done is not part of it. An agreed price stays for every role, the
+     admin's included: the exception opens the line fields, and it must not open
+     this one, or the next paint would derive the price from the slot again. */
   function quoteIsLocked(q) {
     return isCompleted(q);
   }
@@ -5166,6 +5183,10 @@
   }
 
   function lineUnitPriceReadOnly(line, quote) {
+    /* The agreed price stays locked and derives nothing. The one way a figure moves
+       on a closed order is the admin typing it, so that box opens here, before the
+       lock and before the suggestion below can shut it again. */
+    if (quoteIsLocked(quote) && closedOrderEditable()) return false;
     if (quoteIsLocked(quote)) return true;
     if (derivedUnitPrice(line, quote) !== null) return true;
     /* No slot yet: the stored price stays on screen and is still not something
@@ -5980,25 +6001,16 @@
      hide rows, but a flag that is only filtered out of view is still a flag, so
      this counts the whole book. A finished order is not unfinished work. */
   function flaggedCustomerCount() {
-    var n = 0;
-    var quotes = (state && state.quotes) || [];
-    for (var i = 0; i < quotes.length; i++) {
-      if (isSettled(quotes[i])) continue;
-      if (quoteIssues(quotes[i], function (line) { return lineColorParts(line); }).length) n++;
-    }
-    return n;
+    /* One rule with the Overview card: `attentionCount` owns the count. */
+    return attentionCount(state, { lineColorParts: lineColorParts }).orders;
   }
 
   /* Products priced as if labor were free. A zero is a real choice for a product
      that genuinely takes no hands-on time, but it is far more often a field that
      was never filled, so the count is a prompt rather than a claim of error. */
   function zeroLaborProductCount() {
-    var n = 0;
-    var products = (state && state.products) || [];
-    for (var i = 0; i < products.length; i++) {
-      if (products[i] && !(Number(products[i].laborCost) > 0)) n++;
-    }
-    return n;
+    /* One rule with the Overview card: `productLaborWarnings` owns the count. */
+    return productLaborWarnings(state);
   }
 
   /* The Orders tab carries the same signal as the row marks. Rebuilding the bar
@@ -6124,6 +6136,9 @@
     if (active === "customers") { wireCustomers(); renderCustomers(); }
     /* Bills are written from another section, so the list is rebuilt on entry. */
     if (active === "invoices") buildInvoicesShopView();
+    /* The day's picture reads every other section, so it is rebuilt whenever it
+       is opened, never trusted from the last visit. */
+    if (active === "overview") buildOverviewShopView();
     notifyShopSection();
   }
 
@@ -6401,8 +6416,8 @@
     else adopt();
   }
 
-  var shopViews = { orders: null, customers: null, invoices: null, materials: null, inventory: null, production: null, products: null, calculator: null, calendar: null, quotation: null };
-  var shopViewListeners = { orders: [], customers: [], invoices: [], materials: [], inventory: [], production: [], products: [], calculator: [], calendar: [], quotation: [] };
+  var shopViews = { overview: null, orders: null, customers: null, invoices: null, materials: null, inventory: null, production: null, products: null, calculator: null, calendar: null, quotation: null };
+  var shopViewListeners = { overview: [], orders: [], customers: [], invoices: [], materials: [], inventory: [], production: [], products: [], calculator: [], calendar: [], quotation: [] };
   /* Quotation folds are device-local (React peel). Vanilla keeps its own on the
      card elements. Client / special / fee auto-open once per loaded quote, the
      way syncClientPanel / syncSpecialPanel / syncFeePanel do. */
@@ -6485,7 +6500,7 @@
   }
   function quotationSaveLabel() {
     var q = ensureCurrentQuote();
-    if (loadedRecordIsCompleted()) return "Duplicate quote";
+    if (editorClosedLocked()) return "Duplicate quote";
     if (findRecord(q.id)) return "Update quote";
     return "Save quote";
   }
@@ -6530,14 +6545,15 @@
       findProduct: findProduct,
       folds: quotationFolds,
       lineOpen: LINE_ITEM_OPEN,
-      completedLocked: loadedRecordIsCompleted(),
+      completedLocked: editorClosedLocked(),
+      closedOrderAdmin: loadedRecordIsCompleted() && closedOrderEditable(),
       deleteSavedVisible: !!saved,
       savedLabel: saved ? savedQuoteLabel(saved) : "",
       lineUnitPriceReadOnly: lineUnitPriceReadOnly,
       /* The strip on this screen and the Orders badge read `quoteIssues` once,
          through the same colour parts the Orders row uses. */
       lineColorParts: function (line) { return lineColorParts(line); },
-      draftDirty: !loadedRecordIsCompleted() && quoteDraftIsDirty(q, saved),
+      draftDirty: !editorClosedLocked() && quoteDraftIsDirty(q, saved),
     });
     /* Mid-type text survives the round trip so "0." and a cleared box are not
        snapped back under the caret. */
@@ -7057,6 +7073,18 @@
   function quotationMirrorToVanilla() {
     if (!quotationReactPeelActive()) return;
     paintQuoteEditorFields(ensureCurrentQuote());
+  }
+  /* The shop's day, built from the same getters every other section reads. It is
+     rebuilt on entry and from render() while it is on screen, because a save or a
+     stock write on another tab changes what it says. */
+  function buildOverviewShopView() {
+    shopViews.overview = overviewView(state, {
+      findProduct: findProduct,
+      rates: compute(state.inputs),
+      lineColorParts: lineColorParts,
+      todayISO: todayISO(),
+    });
+    notifyShopView("overview");
   }
   function buildOrdersShopView() {
     /* A read that writes nothing: every book lands through `normalizeState`, so a
@@ -9896,6 +9924,7 @@
     var c = tabRates();
     syncFilamentLibrary();
     if (state.tab === "inventory") buildInventoryShopView();
+    if (state.tab === "overview") buildOverviewShopView();
     syncPrinterLibrary();
     renderTexts();
     var materials = c.filaments || [];
@@ -15138,7 +15167,11 @@
   function buyerSwapOnSavedQuote() {
     var q = ensureCurrentQuote();
     var existing = findRecord(q.id);
-    if (!existing || isCompleted(existing)) return null;
+    /* A closed order reaches this question only for the admin: every other role's
+       Save is refused earlier. The question is about a different name on screen,
+       and that Save now writes the record, so the question stands for the admin
+       too. */
+    if (!existing || (isCompleted(existing) && !closedOrderEditable())) return null;
     /* The hidden vanilla box is stale under the React peel; the draft is current. */
     var nextBuyer = titleCaseName(quotationReactPeelActive() ? q.buyer : qEls.qBuyer.value);
     var prevBuyer = titleCaseName(existing.buyer);
@@ -15151,11 +15184,17 @@
     var existing = findRecord(ensureCurrentQuote().id);
     return !!(existing && isCompleted(existing));
   }
+  /* The lock the editor answers to. An admin may open a closed order, because a
+     repair after a new rule needs the record itself; Save then updates it instead of
+     offering the copy. */
+  function editorClosedLocked() {
+    return loadedRecordIsCompleted() && !closedOrderEditable();
+  }
 
   function syncSaveQuoteButton() {
     var btn = document.getElementById("btnSaveQuote");
     if (!btn) return;
-    if (loadedRecordIsCompleted()) btn.textContent = "Duplicate quote";
+    if (editorClosedLocked()) btn.textContent = "Duplicate quote";
     else if (findRecord(ensureCurrentQuote().id)) btn.textContent = "Update quote";
     else btn.textContent = "Save quote";
   }
@@ -15289,7 +15328,9 @@
        on-screen quote exactly as the record already is. */
     var existing = findRecord(q.id);
     var isUpdate = !!existing;
-    if (isUpdate && isCompleted(existing)) {
+    /* The editor's lock, not the record alone: eddyb may correct a closed order,
+       and this guard must not revoke the Save that `saveQuoteFromButton` allowed. */
+    if (editorClosedLocked()) {
       var blockedMsg = "Completed order " + migrateQuoteNumber(existing.number) + " cannot be changed";
       state.current = normalizeQuote(JSON.parse(JSON.stringify(existing)), uid);
       renderQuote();
@@ -15446,7 +15487,7 @@
     /* A finished order is only copied, and the copy checks its own colors in
        duplicateCompletedQuote. Its lines are locked, so asking here would leave a
        reorder with nothing the person could fix. */
-    if (loadedRecordIsCompleted()) { void duplicateCompletedQuote(); return; }
+    if (editorClosedLocked()) { void duplicateCompletedQuote(); return; }
     if (!requireColors()) return;
     if (!requirePrintTexts()) return;
     var mark = !!markSent;
@@ -15916,8 +15957,13 @@
      care how many copies of the control exist. */
   function productionStatusSelect(q, scope) {
     var id = "ps-" + (scope ? scope + "-" : "") + String(q && q.id ? q.id : "");
+    /* A completed order is closed for every role, so its status is drawn shut
+       rather than taking a pick the writer would refuse. */
+    var shut = quoteIsCompleted(q)
+      ? " disabled title=\"Completed orders cannot be changed\""
+      : "";
     return "<div class=\"prod-status\"><label class=\"prod-status-lab\" for=\"" + esc(id) + "\">Production</label>"
-      + "<select class=\"prod-status-sel\" id=\"" + esc(id) + "\" data-prod-status=\"" + esc(q.id) + "\" aria-label=\"Production status for " + esc(q.buyer || "this order") + "\">"
+      + "<select class=\"prod-status-sel\" id=\"" + esc(id) + "\" data-prod-status=\"" + esc(q.id) + "\" aria-label=\"Production status for " + esc(q.buyer || "this order") + "\"" + shut + ">"
       + PRODUCTION_STATUSES.map(function (st) {
         return "<option value=\"" + esc(st) + "\"" + (productionStatusOf(q) === st ? " selected" : "") + ">" + esc(st) + "</option>";
       }).join("")
@@ -16339,6 +16385,7 @@
             + " data-prod-print-owners=\"" + esc(ownerIds) + "\""
             + (finished ? " checked" : "")
             + (partial ? " data-prod-print-partial=\"1\"" : "")
+            + (productionRunShut(owners) ? " disabled title=\"Completed orders cannot be changed\"" : "")
             + " aria-label=\"Mark " + esc(label) + " print complete\">"
             + "</label>"
             + "<div class=\"prod-color-run-main\">"
@@ -16600,6 +16647,9 @@
     var day = entry && isIsoDate(entry.date) ? entry.date : "";
     var latest = q.deliveryDate ? lastProductionDate(q.deliveryDate, state.inputs.productionSoonDays) : "";
     var stale = day && q.deliveryDate && !productionDateAllowed(day, q.deliveryDate, state.inputs.productionSoonDays, q.date);
+    /* A completed order's colour-set day is shut for every role too, the box the
+       React board paints, so the paint and the writer agree. */
+    var closed = quoteIsCompleted(q);
     return "<input type=\"date\" class=\"prod-set-date" + (stale ? " is-stale" : "") + "\""
       + " value=\"" + esc(day) + "\""
       + (q.date ? " min=\"" + esc(q.date) + "\"" : "")
@@ -16607,9 +16657,19 @@
       + " data-prod-set-date=\"" + esc(q.id) + "\""
       + " data-prod-set-keys=\"" + esc(printKeys.join("\u001e")) + "\""
       + " aria-label=\"Production date for this colour set\""
-      + (stale ? " title=\"" + esc(productionDateHint(day, q)) + "\"" : "")
-      + (!q.deliveryDate ? " disabled title=\"Set a delivery date first\"" : "")
+      + (stale && !closed ? " title=\"" + esc(productionDateHint(day, q)) + "\"" : "")
+      + (closed
+        ? " disabled title=\"Completed order \u2014 the schedule stays as issued\""
+        : (!q.deliveryDate ? " disabled title=\"Set a delivery date first\"" : ""))
       + " />";
+  }
+
+  /* A By Color run box is one tick over every owner's set, so it is shut only when
+     every owner is a closed order: one open owner still has work to tick. */
+  function productionRunShut(owners) {
+    return owners.length > 0 && owners.every(function (owner) {
+      return quoteIsCompleted(owner.quote);
+    });
   }
 
   function productionColorHtml(q, line) {
@@ -16631,6 +16691,7 @@
           + "<input type=\"checkbox\" data-prod-prints=\"" + esc(entry.printKeys.join("\u001e")) + "\""
           + " data-prod-print-owners=\"" + esc(q.id) + "\""
           + (entry.done ? " checked" : "")
+          + (quoteIsCompleted(q) ? " disabled title=\"Completed orders cannot be changed\"" : "")
           + " aria-label=\"Mark color set complete\">"
           + "</label>";
         date = productionSetDateInput(q, entry.printKeys);
@@ -16712,6 +16773,14 @@
     var allocated = quoteScheduledMinutes(q);
     var need = productionNeed(q).minutes;
     var legacy = entries.filter(function (e) { return e && !e.setKey && isIsoDate(e.date); });
+    /* A completed order's schedule is shut for every role, the same rule the React
+       board paints: the old day cannot move and its remove button cannot be pressed.
+       The writers refuse as well (`refuseClosedOrderWrite`), because a disabled
+       control is not the rule. */
+    var closed = quoteIsCompleted(q);
+    var shutAttr = closed
+      ? " disabled title=\"Completed order \u2014 the schedule stays as issued\""
+      : "";
     var html = "<div class=\"prod-dates\">";
     if (!q.deliveryDate) {
       html += "<span class=\"prod-hint\">Set a delivery date first.</span>";
@@ -16722,9 +16791,9 @@
     legacy.forEach(function (e) {
       html += "<div class=\"prod-date-row\">"
         + "<input type=\"date\" value=\"" + esc(e.date) + "\""
-        + " data-prod-date=\"" + esc(q.id) + ":" + esc(e.id) + "\" aria-label=\"Legacy production date\" />"
+        + " data-prod-date=\"" + esc(q.id) + ":" + esc(e.id) + "\" aria-label=\"Legacy production date\"" + shutAttr + " />"
         + "<span class=\"punit\">" + esc(minutes(nonNeg(e.minutes))) + "</span>"
-        + "<button class=\"btn icon btn-x danger\" type=\"button\" data-prod-del=\"" + esc(q.id) + ":" + esc(e.id) + "\" aria-label=\"Remove legacy production date\">×</button>"
+        + "<button class=\"btn icon btn-x danger\" type=\"button\" data-prod-del=\"" + esc(q.id) + ":" + esc(e.id) + "\" aria-label=\"Remove legacy production date\"" + shutAttr + ">×</button>"
         + "</div>";
     });
     if (legacy.length) {
@@ -16874,9 +16943,20 @@
     return soon === 1 ? "1 day" : soon + " days";
   }
 
+  /* One refusal for the board's schedule writes: a closed order keeps the
+     schedule it was painted with, for every role (the admin's exception is the
+     paper, not production). The view paints those boxes disabled; this stops a
+     write that gets past the paint. Answers true when it refused. */
+  function refuseClosedOrderWrite(q) {
+    if (!quoteIsCompleted(q)) return false;
+    toast("Completed order " + migrateQuoteNumber(q.number) + " cannot be changed");
+    return true;
+  }
+
   function setProductionDate(quoteId, entryId, value) {
     var q = findRecord(quoteId);
     if (!q) return false;
+    if (refuseClosedOrderWrite(q)) return false;
     if (value && !isIsoDate(value)) return false;
     var refusal = productionDateRefusal(value, q.deliveryDate, state.inputs.productionSoonDays, q.date);
     if (refusal) {
@@ -16911,10 +16991,7 @@
       toast("Delivered order " + migrateQuoteNumber(q.number) + " cannot be moved");
       return false;
     }
-    if (isCompleted(q)) {
-      toast("Completed order " + migrateQuoteNumber(q.number) + " cannot be changed");
-      return false;
-    }
+    if (refuseClosedOrderWrite(q)) return false;
     var refusal = productionDateRefusal(toIso, q.deliveryDate, state.inputs.productionSoonDays, q.date);
     if (refusal) {
       toast(productionDateHint(toIso, q));
@@ -17005,6 +17082,7 @@
   function addProductionDate(quoteId) {
     var q = findRecord(quoteId);
     if (!q) return;
+    if (refuseClosedOrderWrite(q)) return;
     if (!q.deliveryDate) {
       toast("Set a delivery date on this order first");
       return;
@@ -17264,6 +17342,9 @@
   function setProductionSetDate(quoteId, printKeys, value) {
     var q = findRecord(quoteId);
     if (!q) return false;
+    /* Before the keys are read, so the empty day that clears a colour set is
+       refused too, and the board puts the stored date back. */
+    if (refuseClosedOrderWrite(q)) return false;
     var keys = (printKeys || []).filter(Boolean);
     var setKey = productionSetKey(keys);
     if (!setKey) return false;
@@ -17318,7 +17399,11 @@
 
   function setProductionMinutes(quoteId, entryId, value) {
     var q = findRecord(quoteId);
-    if (!q || !Array.isArray(q.production)) return;
+    if (!q) return;
+    /* The repaint puts the stored figure back: a disabled box still shows what
+       was typed into it until the board paints again. */
+    if (refuseClosedOrderWrite(q)) { renderProduction(); return; }
+    if (!Array.isArray(q.production)) return;
     for (var i = 0; i < q.production.length; i++) {
       if (q.production[i].id === entryId) {
         q.production[i].minutes = nonNeg(value);
@@ -17332,7 +17417,9 @@
 
   function removeProductionDate(quoteId, entryId) {
     var q = findRecord(quoteId);
-    if (!q || !Array.isArray(q.production)) return;
+    if (!q) return;
+    if (refuseClosedOrderWrite(q)) return;
+    if (!Array.isArray(q.production)) return;
     q.production = q.production.filter(function (e) { return e.id !== entryId; });
     commit();
     renderProduction();
@@ -19231,15 +19318,31 @@
   }
 
   /* Whether this device already holds a working session. The cookie is HttpOnly,
-     so the only way to ask is to make a request: a stamp read is the cheapest. */
+     so the only way to ask is to make a request: a stamp read is the cheapest.
+
+     One answer is not enough. A dev server can drop a single request while it
+     recompiles, and the boot used to read that as "no session" and show the
+     public order form to a signed-in device. Only a 401 or 403 is the server's
+     answer that the session is gone; anything else is asked again. */
+  async function sessionProbe() {
+    for (var attempt = 0; attempt < 3; attempt++) {
+      if (attempt) {
+        await new Promise(function (resolve) { setTimeout(resolve, attempt === 1 ? 250 : 750); });
+      }
+      try {
+        var res = await fetch("/api/state/stamp", {
+          credentials: "same-origin",
+          cache: "no-store"
+        });
+        if (res.ok) return "yes";
+        if (res.status === 401 || res.status === 403) return "no";
+      } catch (e) { /* offline or mid-recompile: ask again */ }
+    }
+    return "unknown";
+  }
+
   async function sessionAlive() {
-    try {
-      var res = await fetch("/api/state/stamp", {
-        credentials: "same-origin",
-        cache: "no-store"
-      });
-      return res.ok;
-    } catch (e) { return false; }
+    return (await sessionProbe()) === "yes";
   }
 
   function orderError(msg) {
@@ -19963,18 +20066,33 @@
     try { localStorage.removeItem(SYNC.codeKey); } catch (e) { /* ignore */ }
 
     gateBusy(true);
-    var alive = await sessionAlive();
-    if (alive) await refreshSessionRole();
+    var alive = await sessionProbe();
+    if (alive === "yes") await refreshSessionRole();
     gateBusy(false);
-    if (alive) {
+    if (alive === "yes") {
       SYNC.code = SESSION_MARK;
       gateOpen();
       return;
     }
 
     /* No session. Whether that is a first visit or an expired one, the front
-       door is the order form; the gate is one click away. */
-    storeShow();
+       door is the order form; the gate is one click away.
+
+       A visitor may press Log in while this check is still in flight, so their
+       choice wins: the boot must not send them back to the order form after they
+       asked for the gate. */
+    if (alive === "no") {
+      var gateEl = document.getElementById("gate");
+      if (gateEl && !gateEl.hidden) return;
+      storeShow();
+      return;
+    }
+
+    /* The server never answered, so this device may still hold a session. The
+       public order form would look like a sign-out; the gate is the honest
+       surface, and it offers the order form with one click. */
+    gateShow();
+    gateError("Couldn't reach the shop. Check the connection, then try again.");
   }
 
   var appBooted = false;
