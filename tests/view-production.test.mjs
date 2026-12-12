@@ -805,6 +805,15 @@ test("the production peel defaults a missing disabled flag (an older blob's snap
     "the day, the minutes and the remove button are shut",
   );
   assert.match(src, /title=\{entry\.title \|\| undefined\}/);
+  /* One copy of the sentence a shut control carries, as the blob keeps one: a
+     wording change is one edit, and the two controls cannot drift apart. */
+  assert.equal(
+    (src.match(/Completed orders cannot be changed/g) || []).length,
+    1,
+    "the press sentence is written once",
+  );
+  assert.match(src, /title=\{disabled \? CLOSED_PRESS_TITLE : undefined\}/);
+  assert.match(src, /title=\{node\.disabled \? CLOSED_PRESS_TITLE : undefined\}/);
 });
 
 /* The view hands the panel a figure, a label and a nullable pill; nothing in the type

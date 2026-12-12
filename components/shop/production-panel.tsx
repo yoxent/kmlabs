@@ -169,6 +169,10 @@ export type ProductionSnapshot = {
   };
 };
 
+/* The sentence a shut control carries, in one copy: the blob keeps the same words
+   in `CLOSED_PRESS_WORDS`, so a wording change is one edit in each place. */
+const CLOSED_PRESS_TITLE = "Completed orders cannot be changed";
+
 function useProductionSnapshot(): ProductionSnapshot | null {
   const [snap, setSnap] = React.useState<ProductionSnapshot | null>(null);
 
@@ -269,7 +273,7 @@ function PartialCheck({
         className="size-4 accent-primary"
         checked={checked}
         disabled={!!disabled}
-        title={disabled ? "Completed orders cannot be changed" : undefined}
+        title={disabled ? CLOSED_PRESS_TITLE : undefined}
         aria-label={label || "Mark print complete"}
         onChange={(e) => onChange(e.target.checked)}
       />
@@ -325,7 +329,7 @@ function StatusSelect({ node }: { node: StatusNode }) {
         aria-label="Production status"
         value={node.value}
         disabled={!!node.disabled}
-        title={node.disabled ? "Completed orders cannot be changed" : undefined}
+        title={node.disabled ? CLOSED_PRESS_TITLE : undefined}
         onChange={(e) => production?.setProdStatus(node.quoteId, e.target.value)}
       >
         {(node.options || []).map((opt) => (
