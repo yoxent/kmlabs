@@ -42,8 +42,8 @@
 
 import { spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
-import { createServer } from "node:net";
 import path from "node:path";
+import { busySentence, portIsFree } from "../e2e/port.mjs";
 import { fileURLToPath } from "node:url";
 import { QUOTATION_SPECS } from "../e2e/quotation-job.mjs";
 import { seedCopyAction } from "../e2e/seed.mjs";
@@ -60,16 +60,12 @@ function fail(message) {
   process.exit(2);
 }
 
-/* Probed on the loopback address the preview uses, not on every interface: a
-   bind on `0.0.0.0` is what makes Windows raise its firewall prompt. */
-function freePort(port) {
-  return new Promise((resolve) => {
-    const probe = createServer();
-    probe.once("error", () => resolve(false));
-    probe.once("listening", () => probe.close(() => resolve(true)));
-    probe.listen(port, "127.0.0.1");
-  });
-}
+/* Both families, because `localhost` resolves to `::1` first here and the
+   browser, Playwright's readiness check and this probe must agree. A probe of
+   `127.0.0.1` alone once called a port free while `[::1]:PORT` answered, and the
+   run then talked to a server it never started. `e2e/port.mjs` holds the rule
+   and why it is that shape. */
+const freePort = (port) => portIsFree(port);
 
 async function pickPort() {
   for (let port = PORT_START; port < PORT_START + 40; port++) {
@@ -139,8 +135,10 @@ if (!port) {
   if (!port) fail(`no free port in ${PORT_START}-${PORT_START + 39}`);
 } else if (!(await freePort(port))) {
   fail(
-    `port ${port} is in use — something is already listening there, and Playwright would reuse it. ` +
-      `Pick another port (npm run e2e -- 4011) or stop that server first (netstat -ano | grep ":"${port})`,
+    `port ${port} is not free — ${await busySentence(port)}. Playwright's readiness check and the ` +
+      `browser both use localhost, which reaches either family, so a server there would be the one ` +
+      "a test talked to. " +
+      `Pick another port (npm run e2e -- ${port + 1}) or stop that server first (netstat -ano | grep ":"${port})`,
   );
 }
 

@@ -22,6 +22,7 @@ import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { buildApp, PREBUILD_INPUTS } from "./prebuild.mjs";
 import { createSourceWatcher, pruneCopy } from "./source-watch.mjs";
+import { busySentence, portIsFree } from "../e2e/port.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes("--" + name);
@@ -164,6 +165,22 @@ if (syncOnly) {
   console.log("only needed when no server is watching. A start or --sync also prunes");
   console.log("files the tree has deleted, which copying alone would leave behind.");
   process.exit(0);
+}
+
+/* Refuse a port that something already answers, on either family.
+
+   Playwright's webServer declares the run ready when `http://localhost:PORT`
+   answers, and it has no way to know who answered: a leftover server on the
+   other family satisfied readiness once, and the run then sent the browser to a
+   port whose owner had gone (`net::ERR_CONNECTION_REFUSED` at the first
+   navigation). This server therefore never starts beside one that answers — the
+   run fails here, with the reason, before Playwright can call anything ready. */
+if (!(await portIsFree(Number(port)))) {
+  console.error(
+    "pglite-dev: " + (await busySentence(Number(port))) + " — that server would answer the " +
+      "readiness check, not this one. Stop it first (netstat -ano | grep \":" + port + "\").",
+  );
+  process.exit(1);
 }
 
 console.log("\nstarting the shop on http://localhost:" + port);
