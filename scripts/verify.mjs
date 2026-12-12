@@ -173,13 +173,10 @@ export function restoreIndexTree(state) {
       left.push(entry.path);
       return;
     }
-    if (entry.backup) {
-      /* A held file means its folder existed when the hold wrote it, so this only
-         answers a folder removed during the run. It costs a call and keeps the copy
-         from failing on a path the run itself disturbed. */
-      mkdirSync(dirname(file), { recursive: true });
-      copyFileSync(join(state.dir, entry.backup), file);
-    } else rmSync(file, { force: true });
+    /* No folder is made here: a path is held only while its file still holds the
+       index bytes, and a file always has its folder. */
+    if (entry.backup) copyFileSync(join(state.dir, entry.backup), file);
+    else rmSync(file, { force: true });
   });
   rmSync(state.dir, { recursive: true, force: true });
   return left;
