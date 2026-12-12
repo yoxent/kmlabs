@@ -17115,9 +17115,10 @@
   function setProductionStatus(quoteId, value) {
     var q = findRecord(quoteId);
     if (!q) return;
-    /* A completed order is closed. Refused before anything moves, and the board
-       repaints so the select snaps back to the stored status. */
-    if (quoteIsCompleted(q)) { renderProduction(); return; }
+    /* A completed order is closed. Refused before anything moves, through the
+       board's one refusal so the words match the other four writers, and the
+       board repaints so the select snaps back to the stored status. */
+    if (refuseClosedOrderWrite(q)) { renderProduction(); return; }
     var next = normalizeProductionStatus(value);
     setQuoteTrackStatus(q, "production", next, todayISO());
     /* Choosing Done is a statement that the work is finished, so every print

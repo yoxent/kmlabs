@@ -41,9 +41,11 @@ test("a Production tick hands the stock context to the domain, then commits once
 
 test("the Production status select refuses a completed order, and Done deducts through the stock path", () => {
   const src = body("setProductionStatus");
-  assert.match(src, /quoteIsCompleted\(q\)/, "completed orders are refused");
+  /* Through the board's one refusal, so a closed order gets the same words as
+     the other four writers instead of a silent snap-back. */
+  assert.match(src, /refuseClosedOrderWrite\(q\)/, "completed orders are refused");
   assert.ok(
-    src.indexOf("quoteIsCompleted(q)") < src.indexOf("setQuoteTrackStatus("),
+    src.indexOf("refuseClosedOrderWrite(q)") < src.indexOf("setQuoteTrackStatus("),
     "the refusal comes before anything is changed",
   );
   assert.match(src, /completeAllPrintsWithStock\(state,\s*q,\s*quotePrintKeys\(q\),\s*stockContext\(\)\)/);

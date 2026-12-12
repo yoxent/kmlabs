@@ -714,10 +714,14 @@ const viewOverviewPublic = rewriteShopModelImport(viewOverviewSource, "view-over
     `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
   )
   .replace(
+    /from\s+["']\.\/display-format\.mjs["']/,
+    `from ${JSON.stringify("./display-format.mjs?v=" + displayFormatHash)}`,
+  )
+  .replace(
     /from\s+["']\.\/overview-metrics\.mjs["']/,
     `from ${JSON.stringify("./overview-metrics.mjs?v=" + overviewMetricsHash)}`,
   );
-for (const marker of ["shop-model.mjs?v=", "dom.mjs?v=", "overview-metrics.mjs?v="]) {
+for (const marker of ["shop-model.mjs?v=", "dom.mjs?v=", "display-format.mjs?v=", "overview-metrics.mjs?v="]) {
   if (!viewOverviewPublic.includes(marker)) {
     console.error("prebuild: view-overview.mjs must import ./" + marker.slice(0, -3));
     process.exit(1);
