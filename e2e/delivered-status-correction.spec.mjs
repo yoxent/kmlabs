@@ -1,19 +1,36 @@
-/* A completed order is locked against edits.
+/* A completed order stays a record you can correct.
 
-   Sent, paid, and delivered together close a sale, so the record is read-only:
-   the four status dropdowns and their date boxes refuse to write, the calendar
-   refuses to drag it, and Save quote offers Duplicate quote rather than Update.
+   Sent, paid and delivered together close a sale. Until 2026-12-13 that closed
+   the editor as well: the four status dropdowns refused to write, the date boxes
+   were painted shut, and Save quote offered Duplicate quote instead of Update.
+   The shop's owner asked for the other rule — every quote is editable whatever
+   its status, and its totals move with it — so this file pins the open door: the
+   record opens on Update quote, its status controls take a change, and the change
+   reaches the server.
 
-   The reload test is the one that matters: it proves the refusal reached the
-   server and not merely the screen. */
+   Two tests read the record the server already serves and write nothing, so the
+   copy the other specs read is left alone. The other two build their own order,
+   close it, correct it, and read it back from the server: a write in this file can
+   only reach a record this file made. */
 
-import { test, expect, openOrders, expectOrdersSection } from "./fixtures.mjs";
+import {
+  test,
+  expect,
+  addCustomerQuote,
+  addLineAndColor,
+  openOrders,
+  openQuotation,
+  expectOrdersSection,
+  reloadShop,
+} from "./fixtures.mjs";
+
+const saveButton = (page) => page.locator("#quotationToolbarHost [data-quotation-save]");
 
 /* A delivered order from the record the server is serving, so the test starts
    from a real record: the copy of the live book on a working machine, the
    committed catalogue in CI. Reading `test-data/shop-copy.json` instead named
    an order the table never painted, and threw on a checkout with no copy. A
-   record with none of them skips — there is nothing to lock. */
+   record with none of them skips — there is nothing to open. */
 async function pickDeliveredId(page) {
   await openOrders(page);
   return page.evaluate(() => {
@@ -39,23 +56,67 @@ async function loadDeliveredOrder(page, id) {
   await expect(page.locator("#panel-quotation")).toBeVisible({ timeout: 10_000 });
 }
 
-test("a completed order offers Duplicate quote, not Update", async ({ page }) => {
+async function storedQuotes(page) {
+  const reply = await page.request.get("/api/state");
+  const { state } = await reply.json();
+  return state?.quotes || [];
+}
+
+async function storedQuote(page, id) {
+  return (await storedQuotes(page)).find((q) => q.id === id) || null;
+}
+
+/* An order this file made and closed, built the way a person closes one: Add
+   Customer, a coloured line, a save, then Quote Sent, Fully Paid and Delivered.
+   Nothing here reads the served book, so the correction below can only land on
+   this record. */
+async function closedOrder(page) {
+  await addCustomerQuote(page, { buyer: `E2e Corrected ${Date.now()}` });
+  test.skip(!(await addLineAndColor(page)), "this copy has no products to quote");
+  await page.evaluate(async () => {
+    await window.KM.quotation.save();
+  });
+  const id = await page.evaluate(() => window.KM.quotation.current().id || "");
+  expect(id, "the quote was saved").toBeTruthy();
+
+  /* A new draft keeps Fulfillment folded, so its status boxes are not painted
+     until the fold opens. */
+  await page.evaluate(() => window.__kmlabsShop.quotation.setFold("fulfillment", true));
+  await expect(page.locator("#qOrderStatusReact")).toBeVisible();
+  await page.locator("#qOrderStatusReact").selectOption("Quote Sent");
+  await page.locator("#qPayStatusReact").selectOption("Fully Paid");
+  /* Delivered asks when production is still open; Cancel would leave Pending. */
+  await page.locator("#qDeliveryStatusReact").selectOption("Delivered");
+  await expect(page.locator("#confirmOverlay")).toBeVisible();
+  await page.locator("#confirmOk").click();
+  await expect(page.locator("#confirmOverlay")).toBeHidden();
+  await page.evaluate(async () => {
+    await window.KM.quotation.save();
+  });
+  await expect
+    .poll(async () => (await storedQuote(page, id))?.deliveryStatus, { timeout: 15_000 })
+    .toBe("Delivered");
+  await expect(saveButton(page)).toHaveText("Update quote");
+  return id;
+}
+
+test("a completed order opens on Update quote, not a copy", async ({ page }) => {
   const id = await pickDeliveredId(page);
-  test.skip(!id, "this record has no delivered order to lock");
+  test.skip(!id, "this record has no delivered order to open");
   await loadDeliveredOrder(page, id);
   /* The React toolbar's button; the vanilla `#btnSaveQuote` is hidden and would
      answer the same words from a surface nobody can press. */
-  await expect(page.locator("#quotationToolbarHost [data-quotation-save]")).toHaveText("Duplicate quote");
+  await expect(saveButton(page)).toHaveText("Update quote");
 });
 
-test("a status date cannot be changed on a completed order", async ({ page }) => {
+test("a completed order's status controls are open, not locked", async ({ page }) => {
   const id = await pickDeliveredId(page);
-  test.skip(!id, "this record has no delivered order to lock");
+  test.skip(!id, "this record has no delivered order to open");
   await loadDeliveredOrder(page, id);
 
-  /* The Quotation editor is React now, so the refusal is on screen as four locked
-     tracks: each status date box paints disabled and shows the stored day for the
-     status the order is on, rather than accepting a keystroke and snapping back. */
+  /* The Quotation editor is React now, so the open door is on screen as four
+     date boxes and four dropdowns that take a change. Each box shows the stored
+     day for the status the order is on. */
   const stored = await page.evaluate((rid) => {
     const q = window.KM.orders.records().find((r) => r.id === rid);
     return {
@@ -76,76 +137,52 @@ test("a status date cannot be changed on a completed order", async ({ page }) =>
     /* Scoped to the React editor: the peeled vanilla form keeps the same label. */
     const box = page.locator("#quotationReactHost").getByLabel(label);
     await expect(box, label).toBeVisible();
-    await expect(box, label).toBeDisabled();
+    await expect(box, label).toBeEnabled();
     /* A status with no stamp of its own paints an empty day (`statusDate` in
        `lib/view-quotation.mjs`), so the stored day is read the same way. */
     await expect(box, label).toHaveValue(stored.statusDates?.[track]?.[stored.statuses[track]] ?? "");
   }
-  /* That a forced change never reaches the record or the server is the reload
-     test's job; here the claim is the lock on screen. */
+  await expect(page.locator("#qDeliveryStatusReact")).toBeEnabled();
 });
 
-test("a status dropdown cannot be changed on a completed order", async ({ page }) => {
-  const id = await pickDeliveredId(page);
-  test.skip(!id, "this record has no delivered order to lock");
-  await loadDeliveredOrder(page, id);
+test("a correction to a completed order reaches the record", async ({ page }) => {
+  await openQuotation(page);
+  const id = await closedOrder(page);
 
-  const before = await page.evaluate(
-    (rid) => window.KM.orders.records().find((q) => q.id === rid).deliveryStatus,
-    id,
-  );
   const select = page.locator("#qDeliveryStatusReact");
-  await expect(select).toBeVisible();
-  await expect(select).toHaveValue(before);
-  await expect(select).toBeDisabled();
+  await expect(select).toHaveValue("Delivered");
+  await select.selectOption("Booking");
+  await expect
+    .poll(() => page.evaluate(() => window.KM.quotation.current().deliveryStatus))
+    .toBe("Booking");
 
-  /* Forcing the value in the DOM is refused too: the controlled select repaints
-     the stored status instead of taking the change. */
-  await page.evaluate(() => {
-    const el = document.getElementById("qDeliveryStatusReact");
-    el.value = el.value === "Booking" ? "In transit" : "Booking";
-    el.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-  await expect(select).toHaveValue(before);
-  const after = await page.evaluate(
-    (rid) => window.KM.orders.records().find((q) => q.id === rid).deliveryStatus,
-    id,
-  );
-  expect(after).toBe(before);
+  await saveButton(page).click();
+  await expect(page.locator("#toast")).toContainText(/^Updated /);
+  await expect
+    .poll(async () => (await storedQuote(page, id))?.deliveryStatus, { timeout: 20_000 })
+    .toBe("Booking");
 });
 
-test("the refusal survives a reload, so nothing reached the server", async ({ page }) => {
-  const id = await pickDeliveredId(page);
-  test.skip(!id, "this record has no delivered order to lock");
-  await loadDeliveredOrder(page, id);
+test("the correction survives a reload, and the order is still one record", async ({ page }) => {
+  await openQuotation(page);
+  const id = await closedOrder(page);
+  const before = (await storedQuotes(page)).length;
 
-  const before = await page.evaluate((rid) => {
-    const q = window.KM.orders.records().find((r) => r.id === rid);
-    return { deliveryStatus: q.deliveryStatus, statusDates: q.statusDates, savedAt: q.savedAt };
-  }, id);
+  await page.locator("#qDeliveryStatusReact").selectOption("Booking");
+  await saveButton(page).click();
+  await expect
+    .poll(async () => (await storedQuote(page, id))?.deliveryStatus, { timeout: 20_000 })
+    .toBe("Booking");
 
-  /* Try both controls, then force the sync and reload. */
-  await page.evaluate(() => {
-    const sel = document.getElementById("qDeliveryStatusReact");
-    sel.value = "Booking";
-    sel.dispatchEvent(new Event("change", { bubbles: true }));
-    const date = document.querySelector('#quotationReactHost input[aria-label="Order status date"]');
-    if (date) {
-      date.value = "2026-10-02";
-      date.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-  });
-  await page.waitForTimeout(1500);
-  await page.reload();
-  await page.waitForFunction(() => typeof window.KM === "object" && window.KM !== null, null, { timeout: 30_000 });
-  await ready(page);
+  await reloadShop(page);
+  await openQuotation(page);
+  await page.evaluate((quoteId) => window.KM.quotation.open(quoteId), id);
+  await page.evaluate(() => window.__kmlabsShop.quotation.setFold("fulfillment", true));
+  await expect(page.locator("#qDeliveryStatusReact")).toHaveValue("Booking", { timeout: 20_000 });
 
-  const after = await page.evaluate((rid) => {
-    const q = window.KM.orders.records().find((r) => r.id === rid);
-    return { deliveryStatus: q.deliveryStatus, statusDates: q.statusDates, savedAt: q.savedAt };
-  }, id);
-
-  expect(after.deliveryStatus).toBe(before.deliveryStatus);
-  expect(after.savedAt).toBe(before.savedAt);
-  expect(JSON.stringify(after.statusDates)).toBe(JSON.stringify(before.statusDates));
+  const after = await storedQuotes(page);
+  expect(after.length, "the correction made a second record").toBe(before);
+  expect(after.find((q) => q.id === id)?.payStatus, "the correction dropped the paid word").toBe(
+    "Fully Paid",
+  );
 });

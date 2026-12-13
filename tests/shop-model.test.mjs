@@ -1360,7 +1360,33 @@ test("the next quote number fills the lowest gap", () => {
   assert.equal(lowestFreeQuoteNumber([0, 2]), 1);
 });
 
-test("a completed order stays unless the write names it and leaves it out", () => {
+test("a write's quote lands whatever its status", () => {
+  /* Every status is editable: the write's record wins by id, closed ones included. */
+  const prior = {
+    id: "c1", buyer: "Ada", customerId: "c-00000001", rateSetId: "rs1",
+    savedAt: "2026-12-01T00:00:00.000Z",
+    orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered",
+    lines: [{ id: "l1", qty: 2, unitPrice: 500 }],
+    statusDates: { delivery: { Delivered: "2026-12-01" } },
+  };
+  const edited = {
+    ...prior, savedAt: "2026-12-05T00:00:00.000Z", buyer: "Ada Lovelace",
+    customerId: "c-00000002", rateSetId: "rs2", deliveryStatus: "In transit",
+    lines: [{ id: "l1", qty: 3, unitPrice: 480 }],
+    statusDates: { delivery: { "In transit": "2026-11-30" } },
+  };
+  const out = mergeQuoteRecords([prior], [edited], []).find((q) => q.id === "c1");
+  assert.equal(out.buyer, "Ada Lovelace");
+  assert.equal(out.customerId, "c-00000002");
+  assert.equal(out.rateSetId, "rs2");
+  assert.equal(out.deliveryStatus, "In transit");
+  assert.equal(out.savedAt, "2026-12-05T00:00:00.000Z");
+  assert.equal(out.lines[0].qty, 3);
+  assert.equal(out.lines[0].unitPrice, 480);
+  assert.equal(out.statusDates.delivery["In transit"], "2026-11-30", "a milestone date moves too");
+});
+
+test("a closed record the payload leaves out still stays", () => {
   const done = { id: "c1", buyer: "Ada", orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered" };
   const open = { id: "o1", buyer: "Bea", orderStatus: "Pending", payStatus: "Pending", deliveryStatus: "Pending" };
   const ids = (rows) => rows.map((q) => q.id).sort();
@@ -1368,101 +1394,33 @@ test("a completed order stays unless the write names it and leaves it out", () =
   assert.deepEqual(ids(mergeQuoteRecords([done, open], [open], [])), ["c1", "o1"]);
   assert.deepEqual(ids(mergeQuoteRecords([done, open], [open], ["c1"])), ["o1"]);
   assert.deepEqual(ids(mergeQuoteRecords([open], [], [])), []);
+});
 
-  const unlocked = { ...done, payStatus: "Pending" };
-  assert.equal(mergeQuoteRecords([done], [unlocked], []).find((q) => q.id === "c1").payStatus, "Fully Paid");
-  assert.equal(mergeQuoteRecords([done], [unlocked], ["c1"]).find((q) => q.id === "c1").payStatus, "Fully Paid");
+test("an explicit delete removes a closed record", () => {
+  const done = { id: "c1", buyer: "Ada", orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered" };
   assert.equal(mergeQuoteRecords([done], [], ["c1"]).length, 0);
 });
 
-test("a save cannot move a completed order to another customer", () => {
-  /* The merge rule is unchanged by `customerId`: a closed order keeps the id it
-     was filed under, even when the payload names a different customer. */
-  const done = {
-    id: "c1", buyer: "Ada", customerId: "c-00000001",
-    orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered",
-  };
-  const incoming = { ...done, customerId: "c-00000002" };
-  const out = mergeQuoteRecords([done], [incoming], []).find((q) => q.id === "c1");
-  assert.equal(out.customerId, "c-00000001");
-});
-
-test("an admin write may correct a closed order, and an omitted one still stays", () => {
-  /* eddyb is the admin. A record that a new rule broke sometimes has to be put
-     right in the record itself, and the lock has no other way in. The server takes
-     the role from the session row, so no page can claim it by itself. The exception
-     is not a licence to erase: a closed order the payload leaves out still stays,
-     because a stale page is not a correction. */
+test("a settled record keeps every row it is sent", () => {
+  /* The ledger is the write's too: an edit may add, change or drop a row, and the
+     pay word follows its own editor. */
   const prior = {
     id: "c1", buyer: "Ada", savedAt: "2026-12-01T00:00:00.000Z",
     orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered",
     lines: [{ id: "l1", qty: 2, unitPrice: 500 }],
+    payments: [{ id: "p1", amount: 500, date: "2026-12-01" }],
   };
-  const corrected = {
-    ...prior, savedAt: "2026-12-05T00:00:00.000Z", buyer: "Ada Lovelace",
-    lines: [{ id: "l1", qty: 3, unitPrice: 480 }],
+  const edited = {
+    ...prior, savedAt: "2026-12-05T00:00:00.000Z", payStatus: "DP paid",
+    payments: [...prior.payments, { id: "p2", amount: 800, date: "2026-12-05" }],
   };
+  const out = mergeQuoteRecords([prior], [edited], [])[0];
+  assert.equal(out.payments.length, 2);
+  assert.equal(out.payments[1].amount, 800, "a row past the paper lands too");
+  assert.equal(out.payStatus, "DP paid", "the word is the write's");
 
-  const locked = mergeQuoteRecords([prior], [corrected], []).find((q) => q.id === "c1");
-  assert.equal(locked.buyer, "Ada", "without the exception the stored record stands");
-  assert.equal(locked.lines[0].qty, 2, "its lines too");
-
-  const admin = mergeQuoteRecords([prior], [corrected], [], { allowClosed: true }).find((q) => q.id === "c1");
-  assert.equal(admin.buyer, "Ada Lovelace", "the admin write lands");
-  assert.equal(admin.lines[0].qty, 3, "and its lines");
-  assert.equal(admin.savedAt, "2026-12-05T00:00:00.000Z", "and its save stamp");
-
-  assert.deepEqual(
-    mergeQuoteRecords([prior], [], [], { allowClosed: true }).map((q) => q.id),
-    ["c1"],
-    "a closed order the admin payload leaves out still stays",
-  );
-});
-
-test("a completed order is locked server-side, even against a newer write", () => {
-  /* Completed is sent, paid, and delivered. The server re-imposes the stored
-     record whatever the payload says, so a modified client cannot unlock a
-     finished order — and cannot restamp its milestone dates either. A later
-     `savedAt` is not authority: the whole record is refused, not merged. */
-  const prior = {
-    id: "c1", buyer: "Ada", rateSetId: "rs1", savedAt: "2026-12-01T00:00:00.000Z",
-    orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered",
-    lines: [{ id: "l1", qty: 2, unitPrice: 500 }],
-    statusDates: { delivery: { Delivered: "2026-12-01" } },
-  };
-  const later = "2026-12-05T00:00:00.000Z";
-  const tampered = {
-    ...prior, savedAt: later, deliveryStatus: "In transit", buyer: "Mallory",
-    rateSetId: "rs2", lines: [{ id: "l1", qty: 99, unitPrice: 1 }],
-    statusDates: { delivery: { "In transit": "2026-11-30", Delivered: "2026-11-15" } },
-  };
-  const out = mergeQuoteRecords([prior], [tampered], []).find((q) => q.id === "c1");
-
-  assert.equal(out.deliveryStatus, "Delivered", "the status is locked");
-  assert.equal(out.savedAt, prior.savedAt, "and so is the save stamp");
-  assert.equal(out.statusDates.delivery.Delivered, "2026-12-01", "the milestone date is locked");
-  assert.equal(out.buyer, "Ada", "the buyer is locked");
-  assert.equal(out.rateSetId, "rs1", "the rate slot is locked");
-  assert.equal(out.lines[0].qty, 2, "the lines are locked");
-  assert.equal(out.lines[0].unitPrice, 500, "and so is the agreed price");
-});
-
-test("a restamped milestone date on a delivered order is refused", () => {
-  /* The narrow case the unlock existed for: keep the statuses but change a
-     milestone day. Refused like any other edit to a completed order. */
-  const prior = {
-    id: "c1", savedAt: "2026-12-01T00:00:00.000Z",
-    orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered",
-    statusDates: { delivery: { Delivered: "2026-12-01" } },
-  };
-  const backfill = {
-    ...prior, savedAt: "2026-12-05T00:00:00.000Z",
-    statusDates: { delivery: { Delivered: "2026-11-15" } },
-  };
-  assert.equal(
-    mergeQuoteRecords([prior], [backfill], [])[0].statusDates.delivery.Delivered,
-    "2026-12-01",
-  );
+  const empty = { ...prior, payments: [] };
+  assert.equal(mergeQuoteRecords([prior], [empty], [])[0].payments.length, 0, "a dropped row goes");
 });
 
 /* Two readers, on purpose: the editor and the save ask whether the money is
@@ -1506,101 +1464,6 @@ test("a chosen Fully Paid survives the load, and only the badge reads the ledger
   assert.equal(loaded.payments.length, 1, "and the ledger itself is untouched");
 });
 
-test("the money on a completed order can still be settled, its paper cannot", () => {
-  /* A balance can be taken after the delivery, and a Fully Paid pick once left its
-     row out of the record. That write may grow the ledger — never drop a row — and
-     the pay word follows the ledger. Lines, buyer and dates stay as delivered. */
-  /* The live state: the word says Fully Paid, the ledger is half of a 1000 paper. */
-  const prior = {
-    id: "c1", buyer: "Ada", savedAt: "2026-12-01T00:00:00.000Z",
-    orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered",
-    lines: [{ id: "l1", qty: 2, unitPrice: 500 }],
-    payments: [{ id: "p1", amount: 500, date: "2026-12-01" }],
-  };
-  const settling = {
-    ...prior, savedAt: "2026-12-05T00:00:00.000Z",
-    payments: [...prior.payments, { id: "p2", amount: 500, date: "2026-12-05" }],
-    lines: [{ id: "l1", qty: 99, unitPrice: 1 }],
-    buyer: "Mallory",
-  };
-  const out = mergeQuoteRecords([prior], [settling], [])[0];
-  assert.equal(out.payments.length, 2, "the picked payment lands");
-  assert.equal(out.payStatus, "Fully Paid", "and the word follows the ledger");
-  assert.equal(out.lines[0].qty, 2, "the paper stays as delivered");
-  assert.equal(out.lines[0].unitPrice, 500);
-  assert.equal(out.buyer, "Ada", "the buyer stays");
-
-  const partial = {
-    ...prior, payments: [...prior.payments, { id: "p3", amount: 250, date: "2026-12-05" }],
-  };
-  assert.equal(
-    mergeQuoteRecords([prior], [partial], [])[0].payStatus,
-    "Fully Paid",
-    "a part payment on a closed order cannot lower its word",
-  );
-  assert.equal(
-    mergeQuoteRecords([prior], [partial], [])[0].payments.length,
-    2,
-    "the row still lands in the money box",
-  );
-
-  /* A plain Update quote does not reopen a closed record either: the ledger is
-     unchanged, and the stored word is the one the lock and the paper read. */
-  const same = { ...prior, savedAt: "2026-12-05T00:00:00.000Z" };
-  const plain = mergeQuoteRecords([prior], [same], [])[0];
-  assert.equal(plain.payments.length, 1, "the ledger stands");
-  assert.equal(plain.payStatus, "Fully Paid", "and so does the word");
-  /* The editor that saves a ledger may hold older statuses than the record: a page
-     opened before the order closed still says Quote Sent + Pending, so its own
-     `syncPayStatusFromPayments` derives DP paid and its payload carries that word.
-     The stored record decides: the money exception takes the row and never lowers
-     the word, so the delivered order stays closed. */
-  const stale = {
-    ...prior,
-    orderStatus: "Quote Sent",
-    deliveryStatus: "Pending",
-    payStatus: "DP paid",
-    statusDates: {},
-    payments: [...prior.payments, { id: "p6", amount: 250, date: "2026-12-05" }],
-  };
-  const staleOut = mergeQuoteRecords([prior], [stale], [])[0];
-  assert.equal(staleOut.payments.length, 2, "the stale save still settles its row");
-  assert.equal(
-    staleOut.payStatus,
-    "Fully Paid",
-    "but the stored word stands, so the order stays closed",
-  );
-  assert.equal(staleOut.deliveryStatus, "Delivered", "and the statuses stay the stored ones");
-  assert.deepEqual(staleOut.statusDates, prior.statusDates, "nor does it restamp a milestone");
-
-  const dropping = { ...prior, payments: [] };
-  const kept = mergeQuoteRecords([prior], [dropping], [])[0];
-  assert.equal(kept.payments.length, 1, "a stale page cannot drop a payment row");
-  assert.equal(kept.payStatus, "Fully Paid", "nor move the word");
-
-  const shrink = { ...prior, payments: [{ id: "p1", amount: 100, date: "2026-12-01" }] };
-  assert.equal(mergeQuoteRecords([prior], [shrink], [])[0].payments[0].amount, 500, "nor lower an amount");
-
-  /* Keeping every row and not lowering the total is not enough. A wrong extra
-     row passes both and still overpays a closed order, and a completed order has
-     no reopen path, so it would be permanent. The money may not pass the paper. */
-  const overpaid = {
-    ...prior, payments: [...prior.payments, { id: "p4", amount: 800, date: "2026-12-05" }],
-  };
-  const held = mergeQuoteRecords([prior], [overpaid], [])[0];
-  assert.equal(held.payments.length, 1, "a row that overshoots the paper is refused");
-  assert.equal(held.payStatus, "Fully Paid", "the stored record stands");
-
-  /* The cap is the paper itself, to the cent: half a peso over is already more
-     than the paper says, and a closed order cannot correct it. */
-  const over = {
-    ...prior, payments: [...prior.payments, { id: "p5", amount: 500.5, date: "2026-12-05" }],
-  };
-  const capped = mergeQuoteRecords([prior], [over], [])[0];
-  assert.equal(capped.payments.length, 1, "half a peso over the paper is refused");
-  assert.equal(capped.payStatus, "Fully Paid", "and the stored record stands");
-});
-
 test("a paper that totals nothing cannot judge, so its money still settles", () => {
   /* The cap is skipped when the stored paper totals zero. A completed order whose
      lines are gone still holds a ledger, and the shop has no figure to compare a
@@ -1625,8 +1488,9 @@ test("a paper that totals nothing cannot judge, so its money still settles", () 
 });
 
 test("an open order is still editable", () => {
-  /* The lock is only for completed orders. Anything short of all three statuses
-     saves normally, or the shop could not work on live orders at all. */
+  /* Sent and paid but not delivered: a status one step on, with the day it was
+     reached. The status gates nothing — the closed-order test above shows the same
+     write landing on a delivered record. */
   const prior = {
     id: "o1", savedAt: "2026-12-01T00:00:00.000Z",
     orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Booking",
@@ -4070,11 +3934,39 @@ test("applying a slot leaves a spool it does not name at its current price", () 
   assert.equal(out.filaments.find((f) => f.id === "petg").spoolPrice, 500);
 });
 
-test("applying a slot adds a spool the library does not have", () => {
+/* A rate row the library does not have is a rate, not a spool: adding it made a
+   spool with an empty palette, and the next save wrote that over the shop's
+   colours. A book with no library at all still takes the rows, so a fresh shop
+   starts from its slot. */
+test("applying a slot does not add a spool the library does not have", () => {
   const live = { filaments: [SPOOL(800)] };
   const slot = rateSetInputs({ filaments: [SPOOL(900), SPOOL(700, "tpu", "TPU")] });
   const out = inputsWithRateSet(live, slot);
-  assert.ok(out.filaments.some((f) => f.id === "tpu"));
+  assert.ok(!out.filaments.some((f) => f.id === "tpu"), "a rate row is not a spool");
+  assert.equal(out.filaments.length, 1, "the library keeps the spools it has");
+});
+
+/* The data-loss the rule prevents: a slot that names a spool the library lacks
+   must not leave a colourless spool behind, and must not touch the palette of the
+   spools it does have. */
+test("applying a slot never empties a spool's palette", () => {
+  const live = {
+    filaments: [
+      { id: "pla", name: "PLA", spoolPrice: 500, netGrams: 1000, colors: [{ name: "Black", hex: "#000000" }] },
+    ],
+  };
+  const slot = rateSetInputs({ filaments: [SPOOL(900, "pla", "PLA"), SPOOL(700, "tpu", "TPU")] });
+  const out = inputsWithRateSet(live, slot);
+  assert.equal(out.filaments[0].colors.length, 1, "the palette stays the library's");
+  assert.equal(out.filaments[0].spoolPrice, 900, "the slot's price still applies");
+  assert.ok(!out.filaments.some((f) => f.id === "tpu"), "and no colourless spool is left behind");
+});
+
+test("applying a slot to a book with no library adds its rows", () => {
+  const live = { filaments: [] };
+  const slot = rateSetInputs({ filaments: [SPOOL(700, "tpu", "TPU")] });
+  const out = inputsWithRateSet(live, slot);
+  assert.ok(out.filaments.some((f) => f.id === "tpu"), "a fresh shop starts from its slot");
 });
 
 test("applying a slot derives pricePerKg from the spool, not from a stale alias", () => {
@@ -4924,8 +4816,10 @@ test("a rename leaves a completed order as it was closed, and the map still read
   };
   const open = { id: "q2", customerId: "c-00000001", buyer: "Lance", savedAt: "2026-12-02" };
   const rename = renameCustomer([closed, open], {}, "c-00000001", "Lance Cruz");
-  /* The server re-imposes a closed order's stored record, so rewriting it here
-     would only look like a rename until the next read. */
+  /* A closed order keeps the buyer it was closed with. The server would take a
+     rewrite since 2026-12-13 (the merge keeps the write's record), so this is the
+     model's own choice: a delivered order is a record of what happened, and the
+     map is what carries a corrected spelling forward. */
   assert.equal(rename.quotes[0], closed);
   assert.equal(rename.quotes[1].buyer, "Lance Cruz");
   assert.equal(customerGroups(rename.quotes, rename.names)[0].displayName, "Lance Cruz");

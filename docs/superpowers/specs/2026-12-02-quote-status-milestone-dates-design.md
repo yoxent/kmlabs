@@ -76,20 +76,19 @@ dates were entered, the record had to close again.
 **Decision.** Quote Sent + Fully Paid + Delivered lock the record against edits,
 statuses and milestone dates included.
 
-- The four status dropdowns and their date boxes refuse on a completed order
-  (`completedOrderBlocksEdit`), and the field is put back to the stored value so
-  nothing unsaved sits on screen.
-- `mergeQuoteRecords` re-imposes the stored record for any completed order. It
-  does **not** accept a payload because that payload still reads as completed —
-  that was the hole a restamped milestone day slipped through.
+- `mergeStatusDates` keeps a milestone stamp the write leaves out, and the first
+  day a non-Pending status was reached is the one the calendar can override.
 - `applyDeliveryDate` refuses a completed order, so calendar chips only move open
   work.
-- Save quote is Duplicate quote: the copy starts a new order with every status
-  Pending, and the completed record stays as it was.
 
-Verified by `e2e/delivered-status-correction.spec.mjs`, which attempts both
-controls and a reload, so the refusal has to hold at the server and not only on
-screen.
+> **Superseded 2026-12-13:** every quote is editable whatever its status (owner
+> request). `completedOrderBlocksEdit` and `editorClosedLocked` answer false, Save
+> reads Update quote for every stored record and never Duplicate quote, and the
+> server applies no closed-record rule: `mergeQuoteRecords` takes a payload
+> whatever its status. The stamps above are still kept.
+
+Verified by `e2e/delivered-status-correction.spec.mjs`, which opens a completed
+order, changes a status and reads the change back from the server.
 
 ## Out of scope
 

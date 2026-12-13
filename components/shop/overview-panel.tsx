@@ -38,6 +38,9 @@ type MonthRow = {
   profitIsLoss: boolean;
   adsLabel: string;
   shareLabel: string;
+  /* The column's bands, each a share of that month's money. */
+  costSharePct: number;
+  profitSharePct: number;
   barPct: number;
   current: boolean;
 };
@@ -72,6 +75,17 @@ type OverviewSnapshot = {
     revenueLabel: string;
     sharePct: number;
     shareLabel: string;
+  }[];
+  /* The newest saved orders: the record's own number, buyer, total and stored
+     status word. A press opens Orders; this list writes nothing. */
+  recentOrders: {
+    id: string;
+    numberLabel: string;
+    buyer: string;
+    statusLabel: string;
+    totalLabel: string;
+    dayLabel: string;
+    section: string;
   }[];
   activity: {
     kind: string;
@@ -181,9 +195,9 @@ const KIND_LABELS: Record<string, string> = {
   receive: "Stock received",
 };
 
-export function OverviewPanel() {
-  const snap = useOverviewSnapshot();
-
+/* The panel's markup, given the snapshot. No hook and no effect, so a headless
+   render can paint it from a plain fixture and prove every panel is present. */
+export function OverviewContent({ snap }: { snap: OverviewSnapshot | null }) {
   if (!snap) {
     return (
       <div className="flex min-w-0 flex-col gap-4" data-overview-panel>
@@ -203,13 +217,13 @@ export function OverviewPanel() {
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {(snap.headline || []).map((card) => (
+        {snap.headline.map((card) => (
           <StatCard key={card.key} card={card} />
         ))}
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {(snap.pulse || []).map((card) => (
+        {snap.pulse.map((card) => (
           <StatCard key={card.key} card={card} />
         ))}
       </div>
@@ -270,7 +284,9 @@ export function OverviewPanel() {
 
       <section className="min-w-0 rounded-lg border border-border bg-card p-3">
         <PanelHead title="Last 6 months" action={<SectionLink section="orders" label="Open Orders" />} />
-        {(snap.months || []).length ? <OverviewMonthsChart rows={snap.months} /> : null}
+        {snap.months.some((row) => row.value > 0) ? (
+          <OverviewMonthsChart rows={snap.months} />
+        ) : null}
         <div className="mt-2 overflow-x-auto">
           <table className="w-full text-sm" data-overview-months>
             <thead className="text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
@@ -284,7 +300,7 @@ export function OverviewPanel() {
               </tr>
             </thead>
             <tbody>
-              {(snap.months || []).map((row) => (
+              {snap.months.map((row) => (
                 <tr
                   key={row.key}
                   data-overview-month={row.key}
@@ -303,17 +319,11 @@ export function OverviewPanel() {
                       >
                         {row.label}
                       </span>
-                      {/* The table keeps its own bar: the chart above it shows the
-                          shape of six months, the bar keeps each month's share
-                          readable beside its numbers. */}
-                      <span
-                        aria-hidden="true"
-                        className="hidden h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-muted sm:block"
-                      >
-                        <span
-                          className="block h-full rounded-full bg-foreground/40"
-                          style={{ width: `${row.barPct}%` }}
-                        />
+                      {/* The chart above shows the shape of six months; this bar keeps
+                          each month's share readable beside its numbers, and it is
+                          the same bar the two lists below draw. */}
+                      <span className="hidden sm:block">
+                        <ShareBar pct={row.barPct} size="inline" />
                       </span>
                     </div>
                   </td>
@@ -342,13 +352,51 @@ export function OverviewPanel() {
         </div>
       </section>
 
+      {/* The six newest saves. Every row is a button: the shops reads it like a
+          row of Orders, and a press opens the table it came from. */}
+      <section className="min-w-0 rounded-lg border border-border bg-card p-3">
+        <PanelHead
+          title="Recent orders"
+          action={<SectionLink section="orders" label="Open Orders" />}
+        />
+        {snap.recentOrders.length ? (
+          <ul className="mt-2 flex flex-col" data-overview-recent-orders>
+            {snap.recentOrders.map((row) => (
+              <li key={row.id} className="min-w-0 border-t border-border/60 first:border-t-0">
+                <button
+                  type="button"
+                  data-overview-recent-order={row.numberLabel}
+                  onClick={() => getKmlabsShop()?.requestSection(row.section)}
+                  title={`Open ${row.numberLabel} in Orders`}
+                  className="flex w-full items-baseline justify-between gap-3 py-1.5 text-left hover:bg-muted/40"
+                >
+                  <span className="w-20 shrink-0 font-medium tabular-nums">{row.numberLabel}</span>
+                  <span className="min-w-0 flex-1 truncate">{row.buyer}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{row.statusLabel}</span>
+                  <span className="shrink-0 font-medium tabular-nums" data-overview-recent-total>
+                    {row.totalLabel}
+                  </span>
+                  <span className="w-24 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
+                    {row.dayLabel}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="mt-2 text-sm text-muted-foreground">
+            No saved orders yet.
+          </div>
+        )}
+      </section>
+
       <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-2">
         <section className="min-w-0 rounded-lg border border-border bg-card p-3">
           <PanelHead
             title={`Top products \u00b7 ${snap.monthName}`}
             action={<SectionLink section="products" label="Products" />}
           />
-          {(snap.topProducts || []).length ? (
+          {snap.topProducts.length ? (
             <ul className="mt-2 flex flex-col" data-overview-top-products>
               {snap.topProducts.map((row) => (
                 <li
@@ -382,7 +430,7 @@ export function OverviewPanel() {
 
         <section className="min-w-0 rounded-lg border border-border bg-card p-3">
           <PanelHead title="Recent activity" />
-          {(snap.activity || []).length ? (
+          {snap.activity.length ? (
             <ol className="mt-2 flex flex-col" data-overview-activity>
               {snap.activity.map((row, index) => (
                 <li
@@ -417,4 +465,9 @@ export function OverviewPanel() {
       </div>
     </div>
   );
+}
+
+export function OverviewPanel() {
+  const snap = useOverviewSnapshot();
+  return <OverviewContent snap={snap} />;
 }

@@ -5,11 +5,11 @@
    blob's snapshot, that the figures it paints come from a record the server holds,
    and that a card press really moves the shop to the section that owns the figure.
 
-   The committed catalogue is left alone. The spec seeds one saved quote, paid
-   today, so the current month has money and one product at the top of the
-   ranking. Assertions compare the panel with itself
-   where the book might hold more (the card and the current month row must agree);
-   nothing here re-implements the shop's arithmetic, which
+   The committed catalogue is left alone. The spec seeds one book: a weighed
+   order in five months, a flagged order, a delivered-short order, a labourless
+   product and an ad week. Assertions compare the panel with itself where the
+   book might hold more (the card and the current month row must agree); nothing
+   here re-implements the shop's arithmetic, which
    `tests/overview-metrics.test.mjs` owns.
 
    Run it on a throwaway copy, never on :3999 or the live shop:
@@ -17,15 +17,24 @@
    Red looks like: `/` still opening Products, an empty `[data-overview-panel]`, a
    card with no figure, a raw number where a peso belongs, a month strip without
    six named rows, the seeded order missing from the activity, a chart box with no
-   columns in it, a filament card with no spool or colour, or a press that leaves
-   `data-tab` where it was (the bridge or the shell wiring).
+   columns in it or a column for a month that holds no money, a cost and a profit
+   whose bands do not fill the column, a filament card with no spool or colour, or
+   a press that leaves `data-tab` where it was (the bridge or the shell wiring).
 */
 
 import { test, expect, reloadShop } from "./fixtures.mjs";
 import { manilaToday } from "../lib/public-order.mjs";
-import { attentionCount, topProductsByMonth } from "../lib/overview-metrics.mjs";
+import {
+  attentionCount,
+  filamentColors,
+  recentActivity,
+  recentOrders,
+  shiftMonthKey,
+  topProductsByMonth,
+} from "../lib/overview-metrics.mjs";
 import { materialRequirementsFor, monthMoneyByKey } from "../lib/shop-model.mjs";
 import { adsByMonth, adWeeksNewestFirst } from "../lib/domain-ads.mjs";
+import { money } from "../lib/dom.mjs";
 
 const MONEY = /^₱\d{1,3}(,\d{3})*\.\d{2}$/;
 
@@ -38,8 +47,11 @@ const uniqueName = (word) =>
   `E${word} ` + Array.from({ length: 8 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join("");
 
 /* One saved quote, paid today, so it lands in the current month's bucket. No
-   product and no colour: the card only needs the line's own title and amount. */
-function seededQuote(id, buyer, today) {
+   product and no colour: the card only needs the line's own title and amount. The
+   save stamp is passed in: a book written in one tick would give every quote the
+   same millisecond, and the recent list's order would then rest on the id
+   tie-break instead of on "newest save first". */
+function seededQuote(id, buyer, today, savedAt) {
   return {
     id,
     number: "",
@@ -55,7 +67,7 @@ function seededQuote(id, buyer, today) {
     deliveryStatus: "Pending",
     statusDates: { payment: { "DP paid": today } },
     isDraft: false,
-    savedAt: new Date().toISOString(),
+    savedAt,
     packing: 0,
     rushFee: 0,
     shipping: 0,
@@ -82,90 +94,6 @@ function seededQuote(id, buyer, today) {
   };
 }
 
-async function seedQuote(page) {
-  const buyer = uniqueName("Overview");
-  const id = "q" + Math.random().toString(16).slice(2, 10) + Date.now().toString(16);
-  for (let attempt = 0; attempt < 6; attempt++) {
-    const { state, revision } = await readServer(page);
-    const reply = await page.request.post("/api/state/write", {
-      headers: { "content-type": "application/json" },
-      data: {
-        ...state,
-        quotes: [...(state.quotes || []), seededQuote(id, buyer, manilaToday(new Date()))],
-        baseRevision: revision,
-      },
-    });
-    if (reply.status() === 409) continue;
-    expect(reply.ok(), "writing the seeded quote failed: " + reply.status()).toBe(true);
-    return { id, buyer };
-  }
-  throw new Error("could not seed the overview quote: the revision kept moving");
-}
-
-test("Overview is the landing section and paints figures from the book", async ({ page }) => {
-  const { buyer } = await seedQuote(page);
-  /* The write went behind the page's back, so the reload is the pull that shows it. */
-  await reloadShop(page);
-
-  await expect(page.locator("[data-overview-panel]")).toBeVisible();
-  await expect(page.locator("body")).toHaveAttribute("data-tab", "overview");
-
-  const cards = page.locator("[data-overview-card]");
-  await expect(cards).toHaveCount(7);
-
-  /* Every card carries a figure; the money cards carry peso wording, not a bare
-     number. The open-orders card is a count. */
-  const labels = {
-    money: "Money in",
-    profit: "Profit",
-    open: "Open orders",
-    attention: "Needs attention",
-    production: "Production",
-    stock: "Stock",
-    ads: "Ads",
-  };
-  for (const [key, label] of Object.entries(labels)) {
-    const card = page.locator(`[data-overview-card="${key}"]`);
-    await expect(card).toContainText(label);
-    const value = (await card.locator("span").nth(1).innerText()).trim();
-    expect(value.length, `${key} must show a figure`).toBeGreaterThan(0);
-    if (key === "money" || key === "profit" || key === "ads") {
-      expect(value, `${key} must be a peso figure`).toMatch(MONEY);
-    }
-    if (key === "open") expect(value).toMatch(/^\d+$/);
-  }
-
-  /* The seeded quote gave the current month money, so the card is not a zero. */
-  const moneyValue = (await page.locator('[data-overview-card="money"] span').nth(1).innerText()).trim();
-  expect(moneyValue).not.toBe("₱0.00");
-
-  /* Six named months, exactly one current. The current row's money is the same
-     figure the card shows: one bucket, painted twice. */
-  const months = page.locator("[data-overview-months] tbody tr");
-  await expect(months).toHaveCount(6);
-  for (const row of await months.all()) {
-    const label = (await row.locator("td").first().innerText()).trim();
-    expect(label).toMatch(/^[A-Z][a-z]+ \d{4}/);
-  }
-  const current = page.locator('[data-overview-months] [data-current="1"]');
-  await expect(current).toHaveCount(1);
-  const currentMoney = (await current.locator("td").nth(1).innerText()).trim();
-  expect(currentMoney).toBe(moneyValue);
-
-  /* The month has money on the seeded line, so the ranking has the product row. */
-  const top = page.locator("[data-overview-top-products] li");
-  expect(await top.count()).toBeGreaterThan(0);
-  await expect(top.first()).toContainText("Overview Case");
-  await expect(top.first()).toContainText("2 pcs");
-  await expect(top.first().locator("[data-overview-revenue]")).toHaveText(MONEY);
-
-  /* Activity is the dated record behind that order, in the shop's own words. */
-  const activity = page.locator("[data-overview-activity] li");
-  expect(await activity.count()).toBeGreaterThan(0);
-  await expect(activity.first()).toContainText("Order saved");
-  await expect(activity.first()).toContainText(buyer);
-});
-
 function addDays(iso, days) {
   const d = new Date(iso + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() + days);
@@ -183,91 +111,91 @@ async function seedBook(page) {
   const today = manilaToday(new Date());
   const monthKey = today.slice(0, 7);
   const stamp = Math.random().toString(16).slice(2, 10) + Date.now().toString(16);
-  /* The filament card needs a line the shop can weigh, so the book gains one on
-     the copy's own product: its material requirement and a colour from its spool.
-     Read from the served book rather than named here, so a changed catalogue is
-     followed instead of fought. */
+  /* One distinct stamp per save. Today's quotes step up one minute, so the paid
+     order is the newest save and leads the recent list; the earlier months keep a
+     stamp inside their own month, so they cannot crowd today's six. */
+  const saveAt = (minutesAgo) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
+  /* The filament card names the spool the book leans on and its three heaviest
+     colours, so the book gains a spool of three colours and one part that takes
+     20 g of it. Made here rather than read from the copy: the card ranks three
+     colours only when three exist, and a catalogue spool may hold one. The
+     product copies the first one's shape, because a product record has many
+     fields the card never reads. */
   const { state: catalogue } = await readServer(page);
-  const spools = catalogue.inputs?.filaments || [];
-  /* A product part that takes grams, and a spool of its material with a colour
-     still to pick. The first pair that has both, so an extra product from another
-     spec cannot make the seed impossible. */
-  let product = null;
-  let requirement = null;
-  let spool = null;
-  let colour = null;
-  for (const candidate of catalogue.products || []) {
-    /* The app's own reader, not the raw key: a product saved with its grams on
-       `parts` weighs the same, and the card weighs through this function. */
-    for (const req of materialRequirementsFor(candidate)) {
-      if (!(Number(req.grams) > 0)) continue;
-      /* Any colour counts, in or out of stock: the card weighs what an order
-         asked for, and an earlier spec may have bought the spool out. */
-      const filament = spools.find(
-        (item) => item.id === req.materialId && (item.colors || []).length,
-      );
-      if (!filament) continue;
-      product = candidate;
-      requirement = req;
-      spool = filament;
-      colour = filament.colors[0];
-      break;
-    }
-    if (product) break;
-  }
-  /* A copy whose book has no coloured spool (one seeded before this fixture, or
-     a real default book) gets one of its own: a spool with one colour and a
-     product that takes 20 g of it. Written in the same save as the quotes, so the
-     card has something to weigh whatever the copy was seeded with. */
-  let extraSpool = null;
-  let extraProduct = null;
-  if (!product) {
-    const template = (catalogue.products || [])[0];
-    expect(template, "the copy has a product whose shape the weighed product can copy").toBeTruthy();
-    spool = {
-      id: "fil" + stamp,
-      name: "Weighed spool " + stamp,
-      netGrams: 1000,
-      spoolPrice: 500,
-      colors: [{ id: "col" + stamp, name: "Grey", hex: "#808080", inStock: true }],
-    };
-    colour = spool.colors[0];
-    requirement = {
-      id: "m" + stamp,
-      grams: 20,
-      label: "Body",
-      materialId: spool.id,
-      measurementBasis: "per_unit",
-    };
-    product = {
-      ...template,
-      id: "p" + stamp,
-      name: "Weighed part " + stamp,
-      parts: [],
-      materialRequirements: [requirement],
-    };
-    extraSpool = spool;
-    extraProduct = product;
-  }
-  const weighedBase = seededQuote("qw" + stamp, uniqueName("Weighed"), today);
-  const weighed = {
-    ...weighedBase,
-    /* 5 x 20 g of the one spool: a figure the card can print and the chart can
-       count, whatever else the book holds. */
-    lines: [
-      {
-        ...weighedBase.lines[0],
-        productId: product.id,
-        name: product.name,
-        qty: 5,
-        colors: [{ part: requirement.id, colorId: colour.id, name: colour.name, hex: colour.hex }],
-        printTexts: [],
-      },
+  const template = (catalogue.products || [])[0];
+  expect(template, "the copy has a product whose shape the weighed product can copy").toBeTruthy();
+  const spool = {
+    id: "fil" + stamp,
+    name: "Weighed spool " + stamp,
+    netGrams: 1000,
+    spoolPrice: 500,
+    colors: [
+      { id: "col" + stamp + "a", name: "Grey", hex: "#808080", inStock: true },
+      { id: "col" + stamp + "b", name: "Ink", hex: "#101010", inStock: true },
+      { id: "col" + stamp + "c", name: "Chalk", hex: "#f5f5f5", inStock: true },
     ],
   };
-  const paid = seededQuote("qp" + stamp, buyer, today);
+  const requirement = {
+    id: "m" + stamp,
+    grams: 20,
+    label: "Body",
+    materialId: spool.id,
+    measurementBasis: "per_unit",
+  };
+  const product = {
+    ...template,
+    id: "p" + stamp,
+    name: "Weighed part " + stamp,
+    parts: [],
+    materialRequirements: [requirement],
+  };
+  /* Ten, six and two pieces of 20 g: 200 g, 120 g and 40 g, so the card has three
+     ranked colours whose grams differ and no thousands separator gets involved. */
+  const weighedBase = seededQuote("qw" + stamp, uniqueName("Weighed"), today, saveAt(5));
+  const weighed = {
+    ...weighedBase,
+    lines: spool.colors.map((color, index) => ({
+      ...weighedBase.lines[0],
+      id: weighedBase.id + "-l" + index,
+      productId: product.id,
+      name: product.name,
+      qty: [10, 6, 2][index],
+      colors: [{ part: requirement.id, colorId: color.id, name: color.name, hex: color.hex }],
+      printTexts: [],
+    })),
+  };
+  /* Money in four of the other five months, so the chart has a column per month
+     and a stack with a cost and a profit in it. Each earlier month repeats the
+     weighed order at half the pieces and its own price: the three colours keep
+     their proportions, so the filament ranking does not move, and the money
+     differs per month, so the columns differ in height. The 15th is a day every
+     month has. */
+  const earlierMonths = [-5, -4, -2, -1].map((back, index) => {
+    const day = shiftMonthKey(monthKey, back) + "-15";
+    const base = seededQuote("qm" + stamp + index, uniqueName("Earlier"), day, day + "T09:00:00.000Z");
+    /* One month is priced near its cost, so its column is mostly the cost band.
+       At the other prices the cost is about 4% of the money, and a stack drawn
+       the wrong way round would still sit inside the tolerance. */
+    const price = [1000, 60, 1600, 400][index];
+    return {
+      ...weighed,
+      id: "qm" + stamp + index,
+      buyer: base.buyer,
+      date: day,
+      deliveryDate: day,
+      statusDates: { payment: { "DP paid": day } },
+      savedAt: base.savedAt,
+      lines: weighed.lines.map((line, at) => ({
+        ...line,
+        id: "qm" + stamp + index + "-l" + at,
+        qty: [5, 3, 1][at],
+        unitPrice: price,
+      })),
+    };
+  });
+  const paid = seededQuote("qp" + stamp, buyer, today, saveAt(2));
   const flagged = {
-    ...seededQuote("qf" + stamp, uniqueName("Flagged"), today),
+    ...seededQuote("qf" + stamp, uniqueName("Flagged"), today, saveAt(3)),
     payStatus: "Pending",
     statusDates: {},
     lines: [],
@@ -275,7 +203,7 @@ async function seedBook(page) {
   /* Delivered while the ledger is short: open work the chip does not count, and
      the pool the card must name beside its headline. */
   const shortLedger = {
-    ...seededQuote("qs" + stamp, uniqueName("Delivered"), today),
+    ...seededQuote("qs" + stamp, uniqueName("Delivered"), today, saveAt(4)),
     deliveryStatus: "Delivered",
     payStatus: "Pending",
     statusDates: {},
@@ -285,7 +213,7 @@ async function seedBook(page) {
      from its saved rate set when the page normalizes the book. */
   const labourless = { id: "p-free" + stamp, name: "No labour " + stamp, laborCost: 0 };
   const quiet = Array.from({ length: 7 }, (_, index) => {
-    const base = seededQuote("qx" + stamp + index, uniqueName("Filler"), today);
+    const base = seededQuote("qx" + stamp + index, uniqueName("Filler"), today, saveAt(20 + index));
     /* Paid today, so it lands in this month's buckets and the ranking: a quiet
        line of ₱1 with no issue, no product and its own name. */
     return {
@@ -313,18 +241,34 @@ async function seedBook(page) {
       headers: { "content-type": "application/json" },
       data: {
         ...state,
-        quotes: [...(state.quotes || []), paid, flagged, shortLedger, weighed, ...quiet],
-        products: [...(state.products || []), labourless, ...(extraProduct ? [extraProduct] : [])],
-        inputs: extraSpool
-          ? { ...(state.inputs || {}), filaments: [...(state.inputs?.filaments || []), extraSpool] }
-          : state.inputs,
+        quotes: [
+          ...(state.quotes || []),
+          paid,
+          flagged,
+          shortLedger,
+          weighed,
+          ...earlierMonths,
+          ...quiet,
+        ],
+        products: [...(state.products || []), labourless, product],
+        inputs: { ...(state.inputs || {}), filaments: [...(state.inputs?.filaments || []), spool] },
         adWeeks: [...(state.adWeeks || []), week],
         baseRevision: revision,
       },
     });
     if (reply.status() === 409) continue;
     expect(reply.ok(), "writing the seeded book failed: " + reply.status()).toBe(true);
-    return { monthKey, filament: spool.name, colour: colour.name, hex: colour.hex };
+    return {
+      monthKey,
+      filament: spool.name,
+      /* The weighed order's grams, plus half as many again for each earlier
+         month that repeats it. */
+      colours: spool.colors.map((color, index) => ({
+        name: color.name,
+        hex: color.hex,
+        grams: [200, 120, 40][index] + ([200, 120, 40][index] / 2) * earlierMonths.length,
+      })),
+    };
   }
   throw new Error("could not seed the overview book: the revision kept moving");
 }
@@ -333,6 +277,24 @@ const text = async (locator) => (await locator.innerText()).trim();
 
 /* "₱2,007.00" as 2007, so a rendered figure can be compared with a getter's. */
 const pesos = (label) => Number(String(label).replace(/[^\d.]/g, ""));
+
+/* The shop's records, as one string, for "the press changed no business data".
+
+   `tab` is left out on purpose. The shell stores the open section in the same
+   row (`setTab` → `commit`), so a press really does write — what it must never
+   write is a quote, product, bill, ad week or stock movement. Sorted by id so
+   the comparison is about content, not the order the merge happened to leave. */
+async function recordFingerprint(page) {
+  const { state } = await readServer(page);
+  const byId = (list) =>
+    [...(list || [])].sort((a, b) => String(a?.id || "").localeCompare(String(b?.id || "")));
+  return JSON.stringify({
+    quotes: byId(state.quotes),
+    products: byId(state.products),
+    invoices: byId(state.invoices),
+    adWeeks: byId(state.adWeeks),
+  });
+}
 
 /* The point of the section: twelve regions, every one painted from the one
    snapshot, and the shared figures equal to the screens that own them. */
@@ -352,24 +314,58 @@ test("twelve regions render, and the shared figures match Orders and the Ads car
   const seeded = await seedBook(page);
   await reloadShop(page);
   await expect(page.locator("[data-overview-panel]")).toBeVisible();
+  await expect(page.locator("body"), "a fresh page lands on Overview").toHaveAttribute(
+    "data-tab",
+    "overview",
+  );
+  /* The landing is a route, not only a panel: `/` redirects to `/overview`, so a
+     reload or a shared link opens the same section. `data-tab` alone would still
+     read "overview" if the shell painted the section while the address bar said
+     `/`, which is the case a bookmark would break on. */
+  expect(
+    new URL(page.url()).pathname,
+    "the root redirect lands the address bar on /overview",
+  ).toBe("/overview");
 
   /* The book the page just pulled, read through the same getters the panel read,
      so "the DOM agrees with the module" is measured on the rendered state. */
   const { state: book } = await readServer(page);
-  const getterMoney = monthMoneyByKey(book.quotes, () => null, undefined)[seeded.monthKey]?.value || 0;
-  const getterAttention = attentionCount(book, { lineColorParts: () => [] });
+  const moneyBook = monthMoneyByKey(book.quotes, () => null, undefined);
+  const getterMoney = moneyBook[seeded.monthKey]?.value || 0;
+  /* The app's own requirement reader, built from the same book: a stub that says
+     "no colourable parts" answers a different question, and it counted one order
+     fewer than the panel because that order has a colourable part unpicked. */
+  const requirements = new Map(
+    (book.products || []).map((product) => [product.id, materialRequirementsFor(product)]),
+  );
+  const partsOf = (line) =>
+    (requirements.get(line.productId) || []).map((req) => ({
+      key: req.id,
+      label: req.label,
+      materialId: req.materialId,
+    }));
+  const getterAttention = attentionCount(book, { lineColorParts: partsOf });
   const getterAds =
     (adsByMonth(adWeeksNewestFirst(book.adWeeks)).find((bucket) => bucket.month === seeded.monthKey) || {})
       .total || 0;
   expect(getterMoney, "the seed put money in this month").toBeGreaterThan(0);
 
-  /* --- cards: seven, each with a figure, none a placeholder --- */
-  const keys = ["money", "profit", "open", "attention", "production", "stock", "ads"];
+  /* --- cards: seven, each named and carrying a figure, none a placeholder --- */
+  const labels = {
+    money: "Money in",
+    profit: "Profit",
+    open: "Open orders",
+    attention: "Needs attention",
+    production: "Production",
+    stock: "Stock",
+    ads: "Ads",
+  };
   await expect(page.locator("[data-overview-card]")).toHaveCount(7);
   const cardValue = {};
-  for (const key of keys) {
+  for (const [key, label] of Object.entries(labels)) {
     const card = page.locator(`[data-overview-card="${key}"]`);
     await expect(card).toBeVisible();
+    await expect(card, `${key} names its figure`).toContainText(label);
     const value = await text(card.locator("span").nth(1));
     const sub = await text(card.locator("span").nth(2));
     expect(value.length, `${key} must show a figure`).toBeGreaterThan(0);
@@ -411,9 +407,31 @@ test("twelve regions render, and the shared figures match Orders and the Ads car
   const fits = await attentionSub.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
   expect(fits, "the attention sub-line is not clipped sideways").toBe(true);
 
-  /* --- panels: four, each with rows, within its stated limit --- */
+  /* --- panels: each is named and carries rows, not a placeholder --- */
   const panelText = await text(page.locator("[data-overview-panel]"));
   expect(panelText, "the panel prints no raw placeholder").not.toMatch(/\bNaN\b|\bundefined\b/);
+
+  /* The five panel headings, by the words on screen. A section can hold every
+     row its list needs and still be the wrong panel (a copy whose heading moved
+     to a figure, or two sections sharing one title), so each is asserted by name
+     and by the panel it sits in. The two that name a month or a spool are read as
+     a prefix: the rest of the heading is that record's own name, checked below. */
+  const panelHeads = await page
+    .locator("[data-overview-panel] h3")
+    /* `textContent`, not `innerText`: the heading carries a CSS `uppercase`
+       transform, and `innerText` would hand back the transformed words. The rule
+       under test is which panel is drawn, not which case the sheet asks for. */
+    .evaluateAll((nodes) => nodes.map((node) => String(node.textContent || "").trim()));
+  expect(panelHeads.length, "the panel names each of its sections").toBe(5);
+  for (const [index, prefix] of [
+    "Most used colours",
+    "Last 6 months",
+    "Recent orders",
+    "Top products",
+    "Recent activity",
+  ].entries()) {
+    expect(panelHeads[index], `panel ${index + 1} is "${prefix}"`).toContain(prefix);
+  }
 
   const months = page.locator("[data-overview-months] tbody tr");
   await expect(months).toHaveCount(6);
@@ -426,44 +444,208 @@ test("twelve regions render, and the shared figures match Orders and the Ads car
     expect(await text(row.locator("td").first())).toMatch(/^[A-Z][a-z]+ \d{4}$/);
   }
 
-  /* --- the six-month chart draws columns, in the box it is given --- */
+  /* --- the six newest saves, read through the panel's own getter --- */
+  const recentList = page.locator("[data-overview-recent-orders]");
+  await expect(recentList).toBeVisible();
+  const expectedRecent = recentOrders(book);
+  expect(expectedRecent.length, "the seed saved more than one order").toBeGreaterThan(1);
+  /* Every seeded save carries its own stamp, so the order below is the stamps'
+     work, and the list has to lead with the newest save in the book. A shared
+     stamp would hand the order back to the id tie-break without saying so. */
+  const saves = (book.quotes || []).map((q) => String((q && q.savedAt) || "")).filter(Boolean);
+  expect(new Set(saves).size, "every save in the book holds its own stamp").toBe(saves.length);
+  const newest = (book.quotes || [])
+    .filter((q) => q && q.savedAt)
+    .reduce((a, b) => (String(a.savedAt) > String(b.savedAt) ? a : b));
+  expect(expectedRecent[0].buyer, "the list leads with the newest save").toBe(
+    String(newest.buyer || "").trim() || "No buyer",
+  );
+  await expect(page.locator("[data-overview-recent-order]")).toHaveCount(expectedRecent.length);
+  for (let i = 0; i < expectedRecent.length; i += 1) {
+    const row = page.locator("[data-overview-recent-order]").nth(i);
+    const rowText = await text(row);
+    expect(rowText, `row ${i} names the order`).toContain(expectedRecent[i].number);
+    expect(rowText, `row ${i} names the buyer`).toContain(expectedRecent[i].buyer);
+    expect(rowText, `row ${i} prints the stored status`).toContain(expectedRecent[i].status);
+    /* The total is read from its own cell and compared as money, not as digits.
+       `pesos()` strips every digit in the cell, so a raw total (240.00132026 was
+       one) and a day printed beside the figure both read as another number. The
+       cell has to hold the same words the getter's money label holds.
+
+       A miss must name the stray digits and not print two numbers: a cell that
+       holds one figure plus another element's words reads as one odd number
+       ("₱112.0012"), and only the cell's own shape and its neighbours say which
+       part is the stranger. The detail is read only when the words differ, so a
+       green run pays nothing for it. */
+    const totalCell = row.locator("[data-overview-recent-total]");
+    const totalText = await text(totalCell);
+    const wants = money(expectedRecent[i].total);
+    if (totalText !== wants) {
+      const shape = await totalCell.evaluate((el) => ({
+        children: el.children.length,
+        html: el.innerHTML,
+        cellText: (el.textContent || "").replace(/\s+/g, " ").trim(),
+        childrenHtml: Array.from(el.children).map((kid) => kid.outerHTML),
+      }));
+      const neighbours = await row.evaluate((tr) =>
+        Array.from(tr.querySelectorAll("td")).map((td) => (td.textContent || "").replace(/\s+/g, " ").trim()),
+      );
+      expect(
+        totalText,
+        `row ${i} total cell reads ${JSON.stringify(totalText)} and must read ${JSON.stringify(wants)}; `
+          + `its textContent is ${JSON.stringify(shape.cellText)}, it holds ${shape.children} child element(s) `
+          + `${JSON.stringify(shape.childrenHtml)}, its html is ${JSON.stringify(shape.html)}; `
+          + `the record's raw total is ${expectedRecent[i].total}; `
+          + `the row's cells read ${JSON.stringify(neighbours)}`,
+      ).toBe(wants);
+    }
+  }
+
+  /* --- the six-month chart draws a column for every month that holds money --- */
   const chart = page.locator("[data-overview-chart]");
   await expect(chart).toBeVisible();
   const chartBox = await chart.boundingBox();
   expect(chartBox.width, "the chart has a width to draw in").toBeGreaterThan(200);
   expect(chartBox.height, "the chart has a height of its own").toBeGreaterThan(120);
-  const bars = chart.locator("path.recharts-rectangle");
-  await expect
-    .poll(() => bars.count(), { timeout: 15_000, message: "the chart drew its columns" })
-    .toBeGreaterThan(0);
-  const barHeights = await bars.evaluateAll((els) =>
-    els.map((el) => Number(el.getAttribute("height") || 0)),
-  );
-  const columns = await bars.count();
-  const tallest = Math.max(...barHeights);
-  expect(tallest, "a column stands above the axis").toBeGreaterThan(20);
-  /* The axis reads month names, the words the table under it prints. */
-  await expect(chart.locator(".recharts-cartesian-axis-tick-value").first()).toBeVisible();
 
-  /* --- the filament card names the spool the book leans on, and its colour --- */
+  /* The six rows the table prints, read from the table itself: the chart and the
+     table paint the same snapshot, so the table's own figures are the ones the
+     stack must split. A month with no money is a zero row, and the chart must
+     leave it empty rather than draw a column of nothing. */
+  const monthRows = page.locator("[data-overview-month]");
+  await expect(monthRows).toHaveCount(6);
+  const tableRows = [];
+  for (const row of await monthRows.all()) {
+    const cells = await row.locator("td").allInnerTexts();
+    tableRows.push({
+      key: await row.getAttribute("data-overview-month"),
+      label: cells[0].trim(),
+      money: pesos(cells[1]),
+      cost: pesos(cells[2]),
+      profit: pesos(cells[3]),
+    });
+  }
+  const withMoney = tableRows.filter((row) => row.money > 0);
+  expect(
+    withMoney.length,
+    "the seed put money in several of the six months",
+  ).toBeGreaterThanOrEqual(4);
+  for (const row of withMoney) {
+    /* The table prints each figure to the cent, so the two can miss the money by a
+       cent: cost is the getter's fraction, rounded for the page. */
+    expect(
+      Math.abs(row.cost + row.profit - row.money),
+      `${row.key} splits its money into cost and profit`,
+    ).toBeLessThanOrEqual(0.02);
+    expect(row.cost, `${row.key} has a cost to stack`).toBeGreaterThan(0);
+  }
+  /* At least one month must be mostly cost, or a stack drawn the wrong way round
+     hides inside the 2% tolerance: the seed prices one month near its cost. */
+  const costShares = withMoney.map((row) => row.cost / row.money);
+  expect(
+    Math.max(...costShares),
+    "a month whose cost is a large share of its money",
+  ).toBeGreaterThan(0.4);
+
+  /* The drawn columns, measured out of the page. A column is a box whose height
+     is the month's share of the tallest, with a cost band and a profit band. */
+  const measured = [];
+  for (const row of tableRows) {
+    const bar = page.locator(`[data-overview-bar="${row.key}"]`);
+    await expect(bar, `${row.key} has a column`).toHaveCount(1);
+    /* The pixels ride under their own names. `cost`, `profit` and `money` stay the
+       table's pesos: this block compares a drawn share with a printed one, and a
+       height that overwrote the money would compare pixels with pesos. */
+    const px = await bar.evaluate((el) => {
+      const height = (node) => (node ? node.getBoundingClientRect().height : 0);
+      return {
+        columnPx: height(el.querySelector("[data-overview-bar-column]")),
+        costPx: height(el.querySelector("[data-overview-bar-cost]")),
+        profitPx: height(el.querySelector("[data-overview-bar-profit]")),
+      };
+    });
+    measured.push({ ...row, ...px });
+  }
+  const columns = measured.filter((row) => row.columnPx > 0);
+  expect(
+    columns.length,
+    "one column per month with money, and none for an empty month",
+  ).toBe(withMoney.length);
+  for (const column of columns) {
+    /* The two bands fill the column, and the cost's share of it is the table's own
+       cost/money, so the stack cannot be drawn the wrong way round. */
+    expect(
+      Math.abs(column.costPx + column.profitPx - column.columnPx),
+      `${column.key} splits its column into cost and profit`,
+    ).toBeLessThanOrEqual(1);
+    /* Heights are percentages of a percentage, so a browser rounds them by a
+       fraction of a pixel; the drawn share still has to be the table's share. */
+    const drawn = column.costPx / column.columnPx;
+    const printed = column.cost / column.money;
+    expect(
+      Math.abs(drawn - printed),
+      `${column.key} draws its cost as ${(drawn * 100).toFixed(1)}% of the column, and the table prints ${(printed * 100).toFixed(1)}% of its money`,
+    ).toBeLessThan(0.02);
+  }
+  /* The tallest column is the month with the most money. */
+  const tallest = columns.reduce((a, b) => (a.columnPx > b.columnPx ? a : b));
+  const richest = withMoney.reduce((a, b) => (a.money > b.money ? a : b));
+  expect(tallest.key, "the tallest column is the richest month").toBe(richest.key);
+  expect(tallest.columnPx, "a column stands above the axis").toBeGreaterThan(20);
+  /* The labels read the table's month names, shortened, in the table's order. */
+  expect(
+    await chart.locator("[data-overview-bar] > span").allInnerTexts(),
+    "the labels are the table's months, shortened",
+  ).toEqual(tableRows.map((row) => row.label.split(" ")[0].slice(0, 3)));
+
+  /* --- the filament card names the top spool and its three heaviest colours --- */
   const filament = page.locator("[data-overview-filament-colors]");
   await expect(filament).toBeVisible();
+  /* The ranking, read through the app's own requirement reader so the rows are
+     compared with the getter rather than with a second opinion written here. */
+  const topSpool = filamentColors(book, {
+    lineColorParts: partsOf,
+    findProduct: (id) => (book.products || []).find((candidate) => candidate.id === id) || null,
+  });
+  expect(topSpool, "the book weighs a coloured spool").toBeTruthy();
+  expect(topSpool.name, "the seeded spool is the one the book leans on").toBe(seeded.filament);
   await expect(page.locator("[data-overview-panel]")).toContainText(
-    `Most used colours \u00b7 ${seeded.filament}`,
+    `Most used colours \u00b7 ${topSpool.name}`,
   );
+  expect(topSpool.colors.length, "the card ranks three colours").toBe(3);
+  expect(
+    topSpool.colors.map((colour) => colour.name),
+    "the seed's three colours rank by their grams",
+  ).toEqual(seeded.colours.map((colour) => colour.name));
   const colourRows = filament.locator("[data-overview-filament-color]");
-  await expect(colourRows.first()).toContainText(seeded.colour);
-  await expect(colourRows.first()).toContainText(/\d[\d,]* g/);
-  await expect(colourRows.first()).toContainText(/%/);
-  /* The swatch carries the library's own hex, and the share bar has a length. */
-  const swatch = colourRows.first().locator("span[aria-hidden='true']").first();
-  const swatchRgb = await swatch.evaluate((el) => getComputedStyle(el).backgroundColor);
-  const rgb = [1, 3, 5].map((at) => parseInt(seeded.hex.slice(at, at + 2), 16)).join(", ");
-  expect(swatchRgb, "the swatch paints the colour's hex").toBe(`rgb(${rgb})`);
-  const shareBar = colourRows.first().locator("[data-share-bar]");
-  await expect(shareBar).toHaveAttribute("data-share-bar", /^[1-9]/);
+  await expect(colourRows).toHaveCount(topSpool.colors.length);
+  for (let i = 0; i < topSpool.colors.length; i += 1) {
+    const row = colourRows.nth(i);
+    const colour = topSpool.colors[i];
+    const label = `row ${i + 1} (${colour.name})`;
+    await expect(row, `${label} names its colour`).toContainText(colour.name);
+    /* The grams are the getter's, to the gram, and the share follows them. */
+    await expect(row, `${label} prints its grams`).toContainText(
+      `${Math.round(colour.grams)} g`,
+    );
+    await expect(row, `${label} prints a share`).toContainText(/%/);
+    expect(Math.round(colour.grams)).toBe(seeded.colours[i].grams);
+    /* The swatch paints the library's own hex; the bar has a length. */
+    const swatchRgb = await row
+      .locator("span[aria-hidden='true']")
+      .first()
+      .evaluate((el) => getComputedStyle(el).backgroundColor);
+    const rgb = [1, 3, 5].map((at) => parseInt(colour.hex.slice(at, at + 2), 16)).join(", ");
+    expect(swatchRgb, `${label} paints the colour's hex`).toBe(`rgb(${rgb})`);
+    await expect(row.locator("[data-share-bar]")).toHaveAttribute("data-share-bar", /^[1-9]/);
+  }
   const filamentRow = await text(colourRows.first());
-  const shareWidth = Math.round((await shareBar.boundingBox()).width);
+  const shareWidth = Math.round((await colourRows.first().locator("[data-share-bar]").boundingBox()).width);
+  const firstSwatch = await colourRows
+    .first()
+    .locator("span[aria-hidden='true']")
+    .first()
+    .evaluate((el) => getComputedStyle(el).backgroundColor);
 
   /* The ranking is the getter's, in its order: this spec runs after others in the
      full suite, so which product leads depends on the book rather than the seed. */
@@ -471,6 +653,15 @@ test("twelve regions render, and the shared figures match Orders and the Ads car
   const ranked = topProductsByMonth(book, seeded.monthKey);
   const topCount = await top.count();
   expect(topCount, "the ranking is capped at five").toBe(ranked.length);
+  /* The panel and the getter agreeing on nothing is not a ranking. The seed put
+     revenue in this month, so at least one named product has to be listed: a
+     month bucket that stopped matching would empty both sides and the equality
+     above would still pass. */
+  expect(topCount, "this month has a ranked product").toBeGreaterThan(0);
+  const topRow = await text(top.first());
+  expect(ranked[0].name.trim().length, "the getter names a product").toBeGreaterThan(0);
+  expect(topRow, "the first row names the getter's product").toContain(ranked[0].name);
+  expect(topRow, "a product name, not only a figure").toMatch(/[A-Za-z]/);
   for (let i = 0; i < ranked.length; i++) {
     const row = top.nth(i);
     await expect(row).toContainText(ranked[i].name);
@@ -480,14 +671,27 @@ test("twelve regions render, and the shared figures match Orders and the Ads car
 
   const activity = page.locator("[data-overview-activity] li");
   const activityCount = await activity.count();
-  expect(activityCount, "twelve dated facts, eight listed").toBe(8);
-  await expect(activity.first()).toContainText("Order saved");
+  const getterActivity = recentActivity(book).slice(0, 8);
+  expect(activityCount, "the list is capped at eight").toBe(getterActivity.length);
+  for (let i = 0; i < getterActivity.length; i++) {
+    await expect(activity.nth(i), `activity row ${i} is the getter's`).toContainText(getterActivity[i].title);
+    await expect(activity.nth(i)).toContainText(getterActivity[i].detail);
+  }
 
   /* --- the same month, read on Orders: the header's Value is the card's figure --- */
   await page.locator('[data-overview-card="money"]').click();
   await expect(page.locator("[data-orders-panel]")).toBeVisible();
+  /* Orders keeps the month last looked at, and a page that painted the book it
+     had before this seed remembers that book's month. Pick the seeded month, or
+     this compares two different months and calls the difference a bug. */
+  await page
+    .locator('[data-orders-panel] [aria-label="Month by DP paid"]')
+    .selectOption(seeded.monthKey);
+  await expect(
+    page.locator('[data-metric="orders-month-value"]'),
+    "the Orders header month value equals the Overview card",
+  ).toHaveText(cardValue.money);
   const ordersValue = await text(page.locator('[data-metric="orders-month-value"]'));
-  expect(ordersValue, "the Orders header month value equals the Overview card").toBe(cardValue.money);
 
   /* --- the flagged rows in Orders, and the tab's chip, are the card's count --- */
   const flaggedRows = await page
@@ -528,11 +732,17 @@ test("twelve regions render, and the shared figures match Orders and the Ads car
         adsTotal,
         adsSales: sales,
         monthKey: seeded.monthKey,
-        chart: { columns, tallest, box: { w: Math.round(chartBox.width), h: Math.round(chartBox.height) } },
+        chart: {
+          columns: columns.length,
+          monthsWithMoney: withMoney.length,
+          tallest: Math.round(tallest.columnPx),
+          biggestCostShare: Number(Math.max(...costShares).toFixed(3)),
+          box: { w: Math.round(chartBox.width), h: Math.round(chartBox.height) },
+        },
         filament: {
           heading: `Most used colours · ${seeded.filament}`,
           row: filamentRow,
-          swatch: swatchRgb,
+          swatch: firstSwatch,
           shareBarWidth: shareWidth,
         },
       }),
@@ -564,15 +774,78 @@ test("every card and panel link opens the section that owns the figure", async (
     await expect(page.locator("body"), `${key} opens ${tab}`).toHaveAttribute("data-tab", tab);
   }
   const links = [
+    /* Two panels carry an "Open Orders" link (the six months and the recent
+       orders), so the first one is the link under test; each opens Orders. */
     ["Open Orders", "orders"],
     ["Products", "products"],
   ];
   for (const [label, tab] of links) {
     await openOverview(page);
+    /* "Open Orders" sits on two panels (Last 6 months and Recent orders), each
+       drawn from the same `SectionLink`. One press is enough to prove the bridge;
+       `.first()` picks a defined one instead of asking for both at once. */
     await page
       .locator("[data-overview-panel]")
       .getByRole("button", { name: label, exact: true })
+      .first()
       .click();
     await expect(page.locator("body"), `"${label}" opens ${tab}`).toHaveAttribute("data-tab", tab);
   }
+});
+
+/* A press on a recent order's row is the section's one gesture that is not a
+   card: it must land the shop on the Orders table that row came from, and it must
+   not edit the order it named.
+
+   Neither half is free. The row is a `<button>` carrying the record's number, so a
+   handler that opened nothing would look identical to a working one until a
+   keyboard user pressed it, and the section is read-only by design — a row that
+   opened its buyer's order for editing would be a bug the figures cannot show.
+   The book is fingerprinted before and after, and the comparison deliberately
+   ignores `tab`: the shell stores the open section in the same row, so a press
+   really does write that one field. */
+test("a recent order's row opens Orders and edits nothing", async ({ page }) => {
+  await openOverview(page);
+  const rows = page.locator("[data-overview-recent-order]");
+  const count = await rows.count();
+  expect(count, "the book has a saved order to open").toBeGreaterThan(0);
+
+  /* The first row is the newest save, and its own words name the record. */
+  const row = rows.first();
+  const number = await row.getAttribute("data-overview-recent-order");
+  expect(number, "the row is named by its quote number").toMatch(/^KM\d{5}$/);
+
+  /* Let any boot-time push (a normalization made when the copy was adopted)
+     finish first: the claim is that the *press* writes no records, so the book is
+     read once the page is quiet, not while it is still publishing itself. */
+  const settle = () =>
+    expect
+      .poll(() => page.evaluate(() => window.KM.sync.dirty().flag), { timeout: 20_000 })
+      .toBe(false);
+  await settle();
+  const before = await recordFingerprint(page);
+
+  await row.click();
+  await expect(page.locator("body"), "the row opens Orders").toHaveAttribute("data-tab", "orders");
+  expect(
+    new URL(page.url()).pathname,
+    "the address bar follows the press to the section's own path",
+  ).toBe("/orders");
+  await expect(page.locator("[data-orders-panel]")).toBeVisible();
+  /* The row named a record this book really holds: a row that opened the right
+     section but a different book would still pass the tab assertion. Read from
+     the record set, not the table, because a completed order is hidden until
+     "Show completed" is pressed and this spec must not depend on that filter. */
+  const held = await page.evaluate((label) => {
+    const records = window.KM.orders.records().filter((q) => q && q.id);
+    return records.filter((q) => String(q.number || "") === label).length;
+  }, number);
+  expect(held, `the book holds the record the row named (${number})`).toBe(1);
+
+  /* The press stores the open section, so a write does follow it; that write must
+     carry the book it found. Reading after it lands is what makes the comparison
+     about the press rather than about a request still on the wire. */
+  await settle();
+  const after = await recordFingerprint(page);
+  expect(after, "opening Orders from a row wrote no order, product, bill or ad week").toBe(before);
 });

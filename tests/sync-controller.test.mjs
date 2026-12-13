@@ -374,11 +374,9 @@ test("a save reply carrying a fee-less record reaches the Orders row stamped", a
   });
   assert.equal(snap.rows[0].totalLabel, "\u20b1115.00", "the row reads the stamped total");
 });
-/* A closed order's ledger is the stored one: a save that cannot settle it is
-   replaced by the stored rows, and the page repaints as if nothing had been
-   typed. The reply here is built by the same merge the server runs, so a change
-   to that rule shows up as a missing toast, not as a fixture arguing with itself. */
-test("a save that cannot settle a closed order names the quote and the paper", async () => {
+/* A ledger a page sends is the record's: the reply is built by the same merge the
+   server runs, so the page reads back exactly what it sent and says nothing. */
+test("a save on a settled order keeps every row it sent", async () => {
   const { mergeQuoteRecords } = await import("../lib/shop-model.mjs");
   const toasts = [];
   const deps = baseDeps({
@@ -401,35 +399,20 @@ test("a save that cannot settle a closed order names the quote and the paper", a
     payments: [{ id: "p1", amount: 4000, date: "2026-12-02" }],
     lines: [{ id: "l1", qty: 1, unitPrice: 8300 }],
   };
-  /* The page adds P5,000 to a P8,300 paper: every stored row stays and the money
-     rises, so only the paper's ceiling refuses it. */
   const sent = JSON.parse(JSON.stringify(stored));
   sent.payments.push({ id: "p2", amount: 5000, date: "2026-12-03" });
-  const replyOf = (quotes) => ({
-    state: { quotes, products: [], inputs: {}, current: null, tab: "orders" },
+  const reply = {
+    state: { quotes: mergeQuoteRecords([stored], [sent]), products: [], inputs: {}, current: null, tab: "orders" },
     revision: 7,
-  });
-  let reply = replyOf(mergeQuoteRecords([stored], [sent]));
+  };
   const realFetch = globalThis.fetch;
   globalThis.fetch = async () => ({ status: 200, ok: true, json: async () => reply });
   try {
     deps.getState().quotes = [JSON.parse(JSON.stringify(sent))];
     await sync.sendState(false);
 
-    assert.equal(deps.getState().quotes[0].payments.length, 1, "the reply kept the stored row alone");
-    assert.equal(toasts.length, 1, "one save, one sentence");
-    assert.match(toasts[0], /^KM00012: /, "the toast names the quote");
-    assert.match(
-      toasts[0],
-      /cannot pass the paper total of \u20b18,300\.00/,
-      "and why the ledger was refused",
-    );
-
-    /* The same money, sent again: nothing to say. */
-    deps.getState().quotes = [JSON.parse(JSON.stringify(stored))];
-    reply = replyOf(mergeQuoteRecords([stored], [stored]));
-    await sync.sendState(false);
-    assert.equal(toasts.length, 1, "a ledger the store keeps is quiet");
+    assert.equal(deps.getState().quotes[0].payments.length, 2, "the reply keeps the row this page added");
+    assert.equal(toasts.length, 0, "nothing to say");
   } finally {
     globalThis.fetch = realFetch;
   }

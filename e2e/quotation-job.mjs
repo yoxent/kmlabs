@@ -24,7 +24,6 @@ export const QUOTATION_SPECS = [
   "e2e/inventory.spec.mjs",
   "e2e/quote-color-guard.spec.mjs",
   "e2e/product-rename.spec.mjs",
-  "e2e/commercial-freeze.spec.mjs",
   "e2e/send-confirm.spec.mjs",
   "e2e/color-rename.spec.mjs",
   "e2e/customers-sort.spec.mjs",
@@ -32,4 +31,9 @@ export const QUOTATION_SPECS = [
   /* Not quotation chrome, but it writes the same full state row: a bill and a void
      are lost by the same merge faults this job exists to catch. */
   "e2e/invoices.spec.mjs",
+  /* The Overview's plain CSS columns, its table and its lists come from one
+     snapshot, so the only proof that they reach a browser is this spec. It seeds
+     its own spool, product and orders, so the catalogue seed it runs on does not
+     matter. */
+  "e2e/overview.spec.mjs",
 ];

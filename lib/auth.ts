@@ -6,14 +6,15 @@ import {
   SESSION_BYTES,
   SESSION_DELETE_SQL,
   SESSION_INSERT_SQL,
-  SESSION_LOOKUP_SQL,
   SESSION_SWEEP_SQL,
   SESSION_TOUCH_SQL,
+  checkGateRefusal,
   clearedSessionCookie,
   originAllowed,
   readSessionToken,
   sessionCookie,
   sessionLifetimeMs,
+  sessionLookup,
 } from "./session.mjs";
 
 /* The app is public, so every read and write is gated by one shared access code
@@ -55,21 +56,28 @@ function cookieOf(request: Request): string {
 
 /* A session is valid only while its row exists and has not expired. A missing
    table is treated as "no session", never as "allowed": the fail-closed rule the
-   rest of this gate follows. */
-async function sessionRole(token: string): Promise<AccessRole | null> {
-  if (!token) return null;
-  try {
-    const rows = await sql(SESSION_LOOKUP_SQL, [hashToken(token)]);
-    if (rows.length === 0) return null;
-    const row = rows[0] as { role?: string };
-    const role: AccessRole = row.role === "eddyb" ? "eddyb" : "kmlabs";
+   rest of this gate follows.
+
+   The failure still has to be told apart from an empty answer. `sessionLookup`
+   returns `failed` for a store that could not answer, and `checkGate` turns that
+   into 503: the boot reads 401 and 403 as "this device is signed out", so folding
+   a broken query into them shows a signed-in device the public order form. */
+type SessionState = { role: AccessRole | null; failed: boolean };
+
+async function sessionState(token: string): Promise<SessionState> {
+  if (!token) return { role: null, failed: false };
+  const hash = hashToken(token);
+  const found = await sessionLookup(sql, hash);
+  if (found.role) {
     /* Touch at most once a minute, and never let a failed touch deny a request
        that the lookup already approved. */
-    try { await sql(SESSION_TOUCH_SQL, [hashToken(token)]); } catch { /* activity stamp only */ }
-    return role;
-  } catch {
-    return null;
+    try { await sql(SESSION_TOUCH_SQL, [hash]); } catch { /* activity stamp only */ }
   }
+  return found as SessionState;
+}
+
+async function sessionRole(token: string): Promise<AccessRole | null> {
+  return (await sessionState(token)).role;
 }
 
 /* Mint a session for a correct code and return the header that sets it. The
@@ -134,16 +142,31 @@ export async function checkGate(request: Request): Promise<Gate> {
 
   const token = readSessionToken(cookieOf(request));
   const supplied = (request.headers.get(CODE_HEADER) ?? "").trim();
+  let lookupFailed = false;
   if (token) {
-    const role = await sessionRole(token);
-    if (role) {
-      const afterSession = gateAfterValidSession(role, supplied, configuredCode(), configuredEddyBCode());
+    const state = await sessionState(token);
+    if (state.role) {
+      const afterSession = gateAfterValidSession(state.role, supplied, configuredCode(), configuredEddyBCode());
       return { ok: true, ...afterSession };
     }
+    lookupFailed = state.failed;
   }
   const role = matchAccessRole(supplied, configuredCode(), configuredEddyBCode());
   if (role) {
     return { ok: true, usedCode: true, role };
+  }
+
+  /* Neither the cookie nor the code opened the shop. A store that could not answer
+     is asked again (503), and a request that carried no code is refused without
+     counting against the address: the boot asks "am I signed in?" with no code at
+     all. The rule and its reasons live once, in `checkGateRefusal`. */
+  const refusal = checkGateRefusal({ supplied, lookupFailed });
+  if (!refusal.counts) {
+    return {
+      ok: false,
+      response: denied(refusal.status, refusal.error, refusal.message,
+        refusal.retryAfter ? { "retry-after": String(refusal.retryAfter) } : {}),
+    };
   }
 
   /* From here the request is a failed attempt, and guessing is only possible by

@@ -1,11 +1,7 @@
-/* A balance is taken on a delivered order while another device writes first.
+/* An edit on a delivered order races another device.
 
-   The money exception was pinned on the pure merge only, which leaves the write
-   path open: the 409 retry decides which copy goes back, and `writeState` decides
-   what the server keeps. A retry that sends the reply's short record, or a server
-   that re-imposes the stored one, drops the settling row, and the reload reads DP
-   paid again. `createSync` runs against a stubbed `fetch`, like
-   `invoices-409.test.mjs`; the stub answers with the real `mergeQuoteRecords`. */
+   The merge keeps the write's record, so the 409 retry must send back the row it
+   added and the paper it changed, and the reload must read both. */
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -112,8 +108,8 @@ async function retry(mine) {
     if (String(url).includes("/api/state/write")) {
       writes.push(body);
       if (writes.length === 1) return { ok: false, status: 409, json: async () => ({}) };
-      /* The rule `writeState` applies to every write: stored records stand, with
-         the payments-only exception. */
+      /* The rule `writeState` applies to every write: the write's record lands,
+         closed ones included. */
       server.quotes = mergeQuoteRecords(server.quotes, body.quotes || [], []);
       return { ok: true, status: 200, json: async () => ({ state: server, revision: 8 }) };
     }
@@ -143,24 +139,23 @@ test("a settling save keeps its row through the 409 retry and the server merge",
   assert.equal(stored.payments.length, 2, "the stored record keeps both rows");
   assert.equal(stored.payments[1].id, "p2");
   assert.equal(stored.payStatus, "Fully Paid", "and the word follows the ledger");
-  assert.equal(stored.lines[0].qty, 2, "the paper stays as delivered");
-  assert.equal(stored.buyer, "Ada", "the buyer stays");
+  assert.equal(stored.lines[0].qty, 99, "the edited paper lands");
+  assert.equal(stored.buyer, "Mallory", "and the buyer");
 
   assert.equal(page.payments.length, 2, "the page does not lose the row it saved");
   assert.ok(landed, "the save was accepted");
 });
 
-test("a row that overshoots the paper is refused on the same path", async () => {
-  /* The page types 800 on top of the stored 500 for a 1000 paper. Keeping the
-     stored row and not lowering the total are both true, so the old rule let it
-     land on a closed order that has no way to correct it. */
+test("a row that passes the paper lands with the rest of the edit", async () => {
+  /* The paper is editable now, so its total is the editor's business: the row
+     goes down with the lines it was typed against. */
   const wrong = {
     ...settling,
     payments: [...prior.payments, { id: "p9", amount: 800, date: "2026-12-05" }],
   };
   const { stored, page } = await retry(wrong);
 
-  assert.equal(stored.payments.length, 1, "the stored record stands");
-  assert.equal(stored.payStatus, "Fully Paid", "and keeps its word");
-  assert.equal(page.payments.length, 1, "the page shows what the server kept");
+  assert.equal(stored.payments.length, 2, "the stored record takes the row");
+  assert.equal(stored.payments[1].amount, 800);
+  assert.equal(page.payments.length, 2, "the page reads back what it sent");
 });

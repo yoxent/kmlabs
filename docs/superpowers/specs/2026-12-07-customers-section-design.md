@@ -168,15 +168,14 @@ Customers section gained one: a **Rename** button on each filed row
 `customers.rename(id, name)`. The id — and therefore every quote, its number and
 its payments — is untouched.
 
-Why it needs a stored map rather than a quote write: the name lives on quotes,
-and `mergeQuoteRecords` re-imposes a **completed** order's stored record whatever
-the payload says, so a rename that only rewrote quotes would silently fail for a
-customer whose orders are all closed — exactly when a spelling is noticed. So
-`state.customerNames` holds one name per minted id and `customerGroups(quotes,
-names)` lets it win over the newest quote's name; the directory, the Orders
-filter strip and the Buyer card's picker all pass it. `renameCustomer` writes the
-map entry *and* the buyer name on that customer's open quotes, so a fresh print
-carries the new spelling; a closed order keeps the name it was closed with.
+Why it needs a stored map: a closed order keeps the buyer it was closed with —
+`renameCustomer` writes the map entry *and* the buyer name on that customer's open
+quotes, and leaves a closed order alone — so a rename that only rewrote quotes
+would miss a customer whose orders are all closed, exactly when a spelling is
+noticed. `state.customerNames` holds one name per minted id and
+`customerGroups(quotes, names)` lets it win over the newest quote's name, so the
+directory, the Orders filter strip and the Buyer card's picker all read the new
+spelling; an open quote also carries it on a fresh print.
 `mergeCustomerNames` is the stored rule (a map this write sends wins outright,
 like the category list; a page that sends no key keeps the stored one) and
 `normalizeCustomerNames` keeps only a minted id with a non-blank name.
@@ -219,8 +218,9 @@ under that field
 address" beside an **Update to latest** button, whose tooltip names the value it
 would write. Pressing it writes that one field through `setField`, so the change is an ordinary edit of this
 quote: nothing stored moves until the quote is saved. An empty box gets no line
-either, since it holds no old value to replace, and a completed order shows no
-line at all because its fields are locked. Re-picking the row remains
+either, since it holds no old value to replace. *(A completed order used to show
+no line because its fields were locked; since 2026-12-13 it shows one, and the
+button writes like any other record's.)* Re-picking the row remains
 the bulk apply, since a pick writes the number, the address and the handles;
 the line is the way to take one field without touching the others.
 
@@ -250,9 +250,12 @@ status, so a settled customer's balance is zero either way.
 ## A closed buyer can be filed, 2026-12-08
 
 A buyer whose orders are all closed and was never filed could never be filed: a
-pick is refused on a completed order, and `mergeQuoteRecords` re-imposes the
-stored record whatever the payload says. Its name could not be corrected either,
-because the name box is gone.
+pick was refused on a completed order, and the merge kept the stored record
+whatever the payload said. Its name could not be corrected either, because the
+name box is gone. (The pick and the merge changed on 2026-12-13 — every quote is
+editable now — but the alias below is still the rule: it joins closed orders
+without rewriting a record, which is what keeps one customer's history in one
+row.)
 
 `state.customerAliases` fixes it without touching a stored record: a name-only
 row's grouping key (`name:<normalized>`) maps to a customer id that already holds
@@ -282,9 +285,12 @@ built on 2026-12-08, below.
 
 Rejected: rewriting `customerId` on the name row's open quotes — it cannot reach
 the closed ones, so the alias is still needed, and two rules would then describe
-one fact. Rejected: allowing a pick on a closed quote — the merge re-imposes the
-stored record, so the pick would look like it worked and revert on the next
-write.
+one fact. Rejected: allowing a pick on a closed quote — the merge re-imposed the
+stored record, so the pick would have looked like it worked and reverted on the
+next write. *(Updated 2026-12-13: every quote is editable, so that reason has
+lapsed and a pick on a closed quote now lands. The alias stands as the join the
+directory, the Orders filter and the card's picker share, and File/Merge/Unfile
+are its controls.)*
 
 Costs, accepted: a third customer map on the full-state write path (its own
 normalize, merge and prune), a `customerGroups` parameter at four call sites,
@@ -297,9 +303,11 @@ rule, so it filters nothing rather than emptying the book.
 
 A customer is only the id a quote carries, so the same person entered twice is
 two customers, each holding half of that person's history — and no screen can
-join them: a pick is refused on a completed order, the stored record is
+join them: a pick was refused on a completed order, the stored record was
 re-imposed, and nothing rewrites a quote's id. The form therefore warns before
-anything is minted.
+anything is minted. *(The refusal and the merge changed on 2026-12-13; the
+warning still stands, because two ids for one person still cannot be joined by
+any control — only an alias, Merge, or a hand edit of the records.)*
 
 Nothing new is stored. `findCustomerMatch(quotes, names, fields)` in
 `lib/shop-model.mjs` builds the existing `customerGroups` and asks it whether the
@@ -311,8 +319,9 @@ match with that customer's newest quote — and the form names the customer and
 how many quotes they have (`data-add-customer-match`), offering **Open <name>'s
 newest quote** (opened on the Quotation tab, so the order is written against the
 customer the shop already has; the newest quote still *open* wins over a newer
-closed one, which would land locked, and a customer whose orders are all closed
-falls back to the newest closed order) or **Add anyway**, which is
+closed one, because the way out is to write the next order against that customer,
+and a customer whose orders are all closed falls back to the newest closed order,
+which opens like any other record) or **Add anyway**, which is
 `addCustomer` with `force: true`; a namesake added on purpose still gets its own
 id. A test quote never matches, because the book drops it before grouping.
 
@@ -466,8 +475,9 @@ padded `.btn`, which had inflated every row by a third.
   warning that opens the quote it found.
 - `e2e/customer-card.spec.mjs` owns the duplicate guard's two ways out: a buyer
   with an open quote lands on it, and a buyer whose every quote is closed lands
-  on that locked order (`Duplicate quote` is the way onwards). Its File test also
-  asserts the editor opens on no choice, that the line names the join, and that
+  on that order, which opens on Update quote (2026-12-13: every quote is
+  editable). Its File test also asserts the editor opens on no choice, that the
+  line names the join, and that
   Unfile restores the buyer's row and the reload keeps it undone; a further test
   merges two filed customers and reads the map back from the server. The second one is
   the fallback the model test alone could not show. Both of that file's scans of

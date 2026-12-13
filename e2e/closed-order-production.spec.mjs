@@ -58,9 +58,9 @@ const dayFromToday = (days) =>
   new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
 /* The schedule the closed order already holds: one old order-level day, the row
-   the board paints enabled. It is written through the state API because a closed
-   record re-imposes its own copy, so the row must exist before the order closes,
-   and because the day is then the record's own fact rather than a writer's. */
+   the board paints enabled. It is seeded through the state API, not the editor,
+   because the board's own writers are the thing under test — and before the order
+   closes, so the seed never goes near a control this spec is proving shut. */
 async function seedSchedule(page, buyer) {
   const day = dayFromToday(3);
   const deliveryDate = dayFromToday(30);
@@ -162,8 +162,10 @@ test("a closed order's production board takes no write from any control", async 
     await page.evaluate((id) => window.KM.orders.load(id), seeded.id);
     await expect(page.locator(HOST)).toBeVisible({ timeout: 10_000 });
 
-    /* Payment first, then delivery, then the send: a sent paper's money is frozen,
-       so a Fully Paid pick after it would ask to reopen instead. */
+    /* Payment first, then delivery, then the send. Nothing here is frozen any
+       more, so the order is not a workaround: the send issues the bill, and the
+       bill freezes the money the quote holds at that moment, so paying first
+       means it is issued already settled. */
     await page.selectOption("#qPayStatusReact", "Fully Paid");
     await page.selectOption("#qDeliveryStatusReact", "Delivered");
     /* Delivered asks before it leaves work open, and this order's schedule is

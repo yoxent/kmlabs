@@ -45,9 +45,12 @@ page that is *behind*:
 
 - a product the save never mentions is kept, unless its id is tombstoned
   (`mergeProducts` + `mergeTombstones`)
-- a completed order is locked: the stored record is re-imposed whatever the write
-  says, statuses and milestone dates included. A payload is not accepted just
-  because it still reads as completed, and deleting the order is the only removal.
+- a completed order's stored record is **not** re-imposed: every status is editable
+  since 2026-12-13, so the write's record lands and its totals move with it. A
+  completed order the payload leaves out still stays, because a stale page is not a
+  deletion, and deleting the order is the only removal. What stays closed is the
+  work: a stock tick, the Production board's schedule, the calendar's drag and an
+  import's overwrite still read `quoteIsCompleted` and refuse.
 - a scalar setting a page has never heard of is not erased (`mergeSharedInputs`)
 - material and printer libraries: a page that sends **no** list keeps the stored
   one (`mergeSharedFilaments`, `mergeSharedPrinters`); a list the write does send

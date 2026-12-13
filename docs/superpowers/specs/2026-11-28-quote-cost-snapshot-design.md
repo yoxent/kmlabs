@@ -337,8 +337,10 @@ not born stale. No second cost calculation.
 ## Protection
 
 Snapshotting is worthless if a stale tab can erase it. Every save is a full-state
-write (`AGENTS.md`), and `mergeQuoteRecords` only re-imposes **fully completed**
-orders, so an in-progress locked quote is otherwise wide open.
+write (`AGENTS.md`), and `mergeQuoteRecords` no longer re-imposes anything (every
+status is editable since 2026-12-13), so a quote is wide open on its snapshots
+whatever its status. (This section was written when a closed order's stored record
+was re-imposed, which covered one status only.)
 
 New `mergeQuoteCostSnapshots(storedQuotes, incomingQuotes)` in
 `lib/shop-model.mjs`, called from `writeState` (`lib/state.ts`) after

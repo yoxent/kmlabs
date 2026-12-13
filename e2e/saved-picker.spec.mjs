@@ -16,6 +16,23 @@
 
 import { test, expect, addCustomerQuote, addLineAndColor, openQuotation, storedQuoteByBuyer } from "./fixtures.mjs";
 
+/* This spec needs a clock of its own, and the shared copy is why.
+
+   Every phase writes the whole book and waits for the page to repaint it, and
+   that repaint grows with the book. Measured on this checkout, with the same
+   spec and only the copy's size changed: `save the paid quote` took 3.0 s on
+   the seeded catalogue (one quote) and 7.9 s on a copy holding 120 quotes, and
+   the six phases together 10 s against 24.5 s. In the job this spec runs
+   twentieth, after nineteen specs have added their quotes, so it took 40 s
+   here — past the 60 s default, which is a budget for one screen, not for seven
+   full-state writes and their repaints on a slower runner.
+
+   Two minutes, and not one assertion below changes. A control that never
+   appears still fails at the 10 s action timeout and a poll at its own 10 s, so
+   a hang is still named by the thing that hung rather than by this clock; only
+   the sum of slow, working steps reaches it. */
+test.setTimeout(120_000);
+
 const toolbar = (page, name) =>
   page.locator("[data-quotation-toolbar]").getByRole("button", { name, exact: true });
 

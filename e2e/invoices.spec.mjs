@@ -11,9 +11,8 @@
         `baseRevision`: no product, no spool colour and no stock, because the bill
         copies the line's own title and amount and step 5 moves that same line
         price. The committed catalogue's one quote (`KM00001`) cannot serve: it is
-        completed, and a completed record is locked — `mergeQuoteRecords`
-        re-imposes it and the editor refuses changes — so the price move in step 5
-        would never land. The shared catalogue is left as it is.
+        completed, so step 5 would rewrite the shared book's only order instead of a
+        record the walk owns. The shared catalogue is left as it is.
      2. The sidebar reaches Invoices, and the seeded quote is offered by the picker.
      3. Issue invoice writes a row: `INV00001`-shaped number, the buyer, the quote's
         display number, and the quote's grand total.
@@ -47,12 +46,12 @@
    A second test walks the send path, which is a call site of its own: the Order
    status dropdown issues the bill (`billSentQuote` from `quotationSetStatus`), and
    a re-send after a reopen voids the bill the older paper froze, with the reason
-   "Invoice update". The copy/download Yes is the same function inside `saveQuote`,
-   and `e2e/send-confirm.spec.mjs` owns that question.
+   "Invoice update". Copy image and Download PNG issue no bill: they ask nothing
+   and change no status (`e2e/send-confirm.spec.mjs`).
 
    A third test sends once, then reloads. The send files the record, so the
-   reload finds Quote Sent and the paper is frozen; Update quote on that frozen
-   paper mints no second bill and leaves the record's line as it was. Before the
+   reload finds Quote Sent; Update quote on that paper
+   mints no second bill and leaves the record's line as it was. Before the
    record was filed the reload found Pending, the editor took new lines a live
    bill had frozen, and Update quote saved them silently.
 
@@ -637,12 +636,14 @@ test("a dropdown send files the record, so Update quote adds no second bill", as
   await expect(status, "the reload lost the sent status").toHaveValue("Quote Sent", {
     timeout: 20_000,
   });
-  await expect(page.locator("[data-quote-frozen]"), "the filed record is not frozen").toHaveCount(1);
+  /* Every quote is editable now, so the reloaded paper wears no freeze banner and
+     its line takes a keystroke. The bill is what must not move. */
+  await expect(page.locator("[data-quote-frozen]"), "a record still wears a freeze banner").toHaveCount(0);
   await openTheLine(page);
   await expect(
     page.locator('#quotationReactHost .litem-nums input[type="number"]').first(),
-    "a line a live bill froze is still editable",
-  ).toBeDisabled();
+    "the reloaded paper does not open its line",
+  ).toBeEnabled();
 
   /* Update quote on that frozen paper: no second bill, and the record's line is
      still the one the bill froze. */

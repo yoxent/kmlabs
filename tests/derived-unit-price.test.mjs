@@ -64,7 +64,10 @@ test("switching a slot moves the price", () => {
   assert.equal(quote.lines[0].unitPrice, suggested(p, high));
 });
 
-test("a locked order's price does not move when its slot's figures change", () => {
+/* No order is locked any more (`quoteIsLocked` answers false for every status),
+   so nothing in the app passes `true` here. This pins the helper's own branch: told
+   the quote is locked, it writes no price and counts no move. */
+test("the price write leaves the line alone when it is told the quote is locked", () => {
   const quote = { lines: [{ productId: "p1", unitPrice: 179 }] };
   const moved = applyDerivedUnitPrices(quote, true, () => 290);
   assert.equal(moved, 0);
@@ -130,7 +133,11 @@ function fnBody(source, signature) {
   return source.slice(start, next > 0 ? next : start + 800);
 }
 
-test("a locked order's hint is the agreed price, not the suggestion", () => {
+/* The lock answers false for every status since 2026-12-13, so no hint reads the
+   agreed-price words today. The branch is kept, and this pins its shape: the lock
+   and the discount are both decided before the plain suggestion, so a record the
+   lock did name would read the agreed price rather than a fresh figure. */
+test("the price hint asks the lock and the discount before the plain suggestion", () => {
   const hint = fnBody(html, "unitPriceHint(line, quote)");
   assert.ok(hint.indexOf("quoteIsLocked") < hint.indexOf("Suggested price at "), "the lock is decided before the suggestion");
   assert.match(hint, /Agreed price/);
@@ -143,7 +150,6 @@ test("a locked order's hint is the agreed price, not the suggestion", () => {
    the payments box is the one field left writable, so the money can be settled. */
 test("the completed rule reads the stored paid word, in both live copies", () => {
   const client = fnBody(html, "isCompleted(q)");
-  const locked = fnBody(html, "quoteIsLocked(q)");
   const orders = fnBody(ordersView, "isCompleted(q)");
   for (const [name, body] of [["isCompleted", client], ["view-orders", orders]]) {
     assert.match(body, /q\.payStatus === "Fully Paid" \|\| q\.payStatus === "Paid"/, name + " reads the stored word");
@@ -152,7 +158,6 @@ test("the completed rule reads the stored paid word, in both live copies", () =>
     assert.match(body, /deliveryStatus === "Delivered"/, name + " keeps the delivery");
     assert.equal(body.includes("effectivePayStatus"), false, name + " must not derive the word");
   }
-  assert.match(locked, /isCompleted\(q\)/, "quoteIsLocked is one rule, not a second copy");
   assert.ok(!client.includes("productionStatus"), "production being done is not part of the lock");
   /* The third copy in `lib/record.ts` ran on no route; it stays cut. */
   assert.doesNotMatch(record, /function isCompleted/, "record.ts holds no dead copy");
@@ -180,48 +185,16 @@ test("stock, import and the calendar keep the closed-work reader", async () => {
   assert.match(run, /Delivered order /, "a delivered run says why it cannot move");
 });
 
-test("a completed order's status controls refuse to write, and open orders still save", () => {
-  /* A completed order is locked. Both controls must check the lock before
-     touching the draft, and put the screen back to the stored value. A guard
-     placed after the mutation would leave an unsaved edit on screen. */
+test("a completed order's status controls write, like any other", () => {
+  /* Every status is editable: the guard answers open, and the save reaches the
+     write instead of turning into a copy. */
   const body = fnBody(html, "completedOrderBlocksEdit(q)");
-  const quiet = fnBody(html, "completedOrderLocked(q)");
-  assert.match(quiet, /isCompleted\(existing\)/, "the lock is the three-status rule on the stored record");
-  assert.equal(quiet.includes("toast"), false, "the quiet check never speaks");
-  assert.match(body, /completedOrderLocked\(q\)/, "the guard asks the quiet check first");
-  assert.match(body, /cannot be changed/, "and only then says so");
-
-  /* The paint path takes the quiet check: a repaint must not report a refusal the
-     shop never asked for. */
-  for (const paint of ["renderPayments(q, opts)", "syncPaymentLedger(q)"]) {
-    const paintBody = fnBody(html, paint);
-    assert.match(paintBody, /completedOrderLocked\(q\)/, paint + " takes the quiet lock");
-    assert.equal(paintBody.includes("completedOrderBlocksEdit"), false, paint + " must not toast");
-  }
-  const ask = fnBody(html, "askQuoteSent()");
-  assert.match(ask, /completedOrderBlocksEdit\(q\)/, "a press still answers");
-  /* Save answers with the same rule, so the button and the dropdowns cannot
-     disagree about a closed order. */
+  assert.equal(body.includes("cannot be changed"), false, "no status is refused");
+  assert.match(body, /return false;/, "the guard answers open");
   const saveAt = html.indexOf("async function saveQuote(opts)");
   assert.ok(saveAt > 0, "saveQuote exists");
   const save = html.slice(saveAt, saveAt + 1500);
-  assert.match(save, /if \(editorClosedLocked\(\)\) \{/, "the save takes the editor's lock, record and role");
-  assert.match(body, /cannot be changed/, "and it says so");
-  for (const removed of ["statusDates =", "orderStatus =", "unitPrice", "savedAt ="]) {
-    assert.equal(body.includes(removed), false, "the block must not write " + removed);
-  }
-
-  /* Both handlers consult it, and both put the field back. */
-  const handlers = html.slice(
-    html.indexOf('["qOrderStatus", "orderStatus", "order"'),
-    html.indexOf("/* Totals and the line's own labels follow the quantity"),
-  );
-  assert.equal((handlers.match(/completedOrderBlocksEdit\(q\)/g) || []).length, 2,
-    "the dropdown and the date box both refuse");
-  assert.equal((handlers.match(/renderQuoteEditor\(\)/g) || []).length, 2,
-    "and both restore what is stored");
-  assert.equal(handlers.includes("saveStatusesToDeliveredRecord"), false,
-    "the write-through is gone");
+  assert.match(save, /if \(editorClosedLocked\(\)\) \{/, "the save keeps its one seam");
 });
 
 test("a completed order's colour-set date refuses to move, for both roles", () => {

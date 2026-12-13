@@ -22,7 +22,7 @@
 
 | # | Item | Notes |
 |---|---|---|
-| e2e | Outside the CI job | Path+`setTab` smoke and layout checks remain. `npm run e2e:quotation` is **twenty** specs / **forty-two** tests (`e2e/quotation-job.mjs`; includes inventory, Customers section, commercial freeze, color rename/guard, conflict retries, …) — hand-over only, owner pastes. Specs not on that list stay sparse. Smoke/layout narrative: history → *Customers summary layout spec*. |
+| e2e | Outside the CI job | Path+`setTab` smoke and layout checks remain. `npm run e2e:quotation` is **twenty-two** specs (`e2e/quotation-job.mjs`; includes inventory, Customers section, color rename/guard, conflict retries, the Overview section, …) — hand-over only, owner pastes. Specs not on that list stay sparse. Smoke/layout narrative: history → *Customers summary layout spec*. |
 | 9 | Bundle | Optional; only if module count hurts. Unbundled `PREBUILD_MODULES` remains the rule (decision 3). |
 
 Done items (7a, soft-C, hard-C peels, #8 quote renderer, typography/cascade, payment
@@ -110,7 +110,7 @@ in the browser, and `presentation-state` sits between them.
 - `kmlabs.sync.dirty`; `bootNeedsPush`; `rehomeTestQuoteNumbers`
 - `esc()` semantics on `innerHTML` writes
 - `merge*` + `writeState` order in `lib/state.ts`
-- Completed orders read-only (statuses+milestone dates); `mergeQuoteRecords` re-imposes; fix dates via migration/`--apply`, not unlock
+- Every quote is editable, whatever its status (2026-12-13): an edit saves over the record, milestone dates included (`mergeQuoteRecords` keeps the write's record). What stays shut is the work — a stock tick, the Production board's schedule, the calendar's drag
 - `deletedQuoteIds` preserves completed
 - Cost snapshots once: `captureLineCost`/`quoteLineCost`; quote costs at named rate slot
 - `targetMarkupPct` = markup on cost

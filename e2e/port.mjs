@@ -83,6 +83,50 @@ export async function portIsFree(port) {
   return true;
 }
 
+/* True when the run's own server on this port is gone: nothing answers it and
+   nothing can bind it. The page fixture asks this once, so a console error that
+   the death itself caused is not read as a second, separate failure. */
+export async function serverIsGone(port) {
+  return portIsFree(Number(port));
+}
+
+/* True when a page's own words are the run's server dying: the HMR socket to this
+   port closed, or a request to this port was refused. The page fixture reads this
+   only after `serverIsGone` said the port answers nothing, so an error from a
+   shop that is still running is never excused by it.
+
+   Both halves are measured, not guessed. Killing the dev server mid-test made the
+   page log, five times, `WebSocket connection to 'ws://localhost:4010/_next/hmr?
+   id=…' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED` —
+   Turbopack's socket, at `/_next/hmr`. Webpack's `/_next/webpack-hmr` is kept
+   because the same dev server may fall back to it. The port alone would also
+   catch that message; the path is there for a socket whose address is bare. */
+export function isOwnServerLoss(text, port) {
+  const said = String(text || "");
+  return new RegExp("[:/]" + Number(port) + "(?!\\d)").test(said)
+    || /_next\/(webpack-)?hmr/i.test(said);
+}
+
+/* The sentence a spec shows when the run's own server stopped after Playwright
+   called it ready.
+
+   A bare `net::ERR_CONNECTION_REFUSED` names neither the server nor the reason,
+   and the reason is in the run's own `[WebServer]` lines. This asks the port
+   once: something still answering means the refusal came from somewhere else (a
+   redirect to another host, a page that closed), so the original error stands.
+   No retry: a server that is gone stays gone, and a retry would hide why. */
+export async function serverGoneError(error, port) {
+  const message = String((error && error.message) || error || "");
+  if (!/ERR_CONNECTION_REFUSED|ECONNREFUSED/.test(message)) return null;
+  if (!(await portIsFree(Number(port)))) return null;
+  return new Error(
+    "the run's own server on :" + port + " went away after Playwright called it ready — " +
+      "the page could not connect (" + message.split("\n")[0].trim() + "). " +
+      "Read the [WebServer] lines in this run's output: they say why it stopped.",
+    { cause: error },
+  );
+}
+
 /* A sentence for a run that has to say why it will not use this port. */
 export async function busySentence(port) {
   const found = await busyOn(port);

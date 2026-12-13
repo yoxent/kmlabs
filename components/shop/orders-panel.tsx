@@ -576,8 +576,17 @@ export function OrdersPanel() {
         </div>
       ) : null}
 
+      {/* `min-w-0`: the table's 44rem minimum is the scroller's content, not the
+          panel's. Without it the flex column sized to that minimum, and at 768
+          with the sidebar open the whole page scrolled sideways instead of the
+          table scrolling inside its own box. */}
       {showTable ? (
-        <div className="overflow-x-auto rounded-xl ring-1 ring-border">
+        <div className="relative min-w-0 overflow-x-auto rounded-xl ring-1 ring-border">
+          {/* `relative`: a screen-reader label inside a row is `sr-only` (absolute).
+              With no positioned box inside the scroller its containing block was the
+              page's relative wrapper, so the label sat at the table's far right, out
+              of the clip, and the whole page scrolled 194px at 768. Positioned here,
+              it is clipped and scrolled with the table. */}
           {/* A ring, not a border: the table's minimum fills this box, so 2px of
               border showed a scrollbar at 1280. */}
           {/* The cells keep 10px, each stating its own padding: a table-wide

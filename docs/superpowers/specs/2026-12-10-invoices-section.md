@@ -84,9 +84,10 @@ open:
    from the catalogue: the bill copies the line's title and amount, so the seed
    needs no product, no spool colour and no stock. The committed catalogue's one
    quote (`KM00001`) cannot serve the walk: it is completed (`Quote Sent` +
-   `Fully Paid` + `Delivered`), and a completed record is locked —
-   `mergeQuoteRecords` re-imposes it and the editor refuses changes — so the price
-   move in step 5 can never land. Owning a quote is the one fragility no other
+   `Fully Paid` + `Delivered`), and the walk's price move in step 5 would rewrite
+   the shared book's only order. (It used to be refused outright — a completed
+   record was locked — which is a second reason that no longer holds since
+   2026-12-13.) Owning a quote is the one fragility no other
    spec has.
 2. **The job still fits 15 min, with one retry allowed in CI.** The cap was reached
    once before, by an unwarmed route compiling inside the first test that opened

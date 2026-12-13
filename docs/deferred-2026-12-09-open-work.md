@@ -16,12 +16,14 @@ stop rule there). Architecture ledger (roadmap closed):
 
 ## Shop / Quotation
 
-### Payments frozen after Quote Sent
+### Payments frozen after Quote Sent — closed 2026-12-13
 
-Still true in code: `quoteSentFrozen` / `sentQuoteBlocksEdit` lock fees,
-specials, and payments with the paper half (`tests/commercial-freeze.test.mjs`,
-`e2e/commercial-freeze.spec.mjs`). Recording DP after send needs reopen →
-Pending first. Revisit only if that friction is wrong for the shop.
+Closed 2026-12-13: every saved quote is editable in every status, and a write's
+record wins the merge (`tests/shop-model.test.mjs`, `tests/sync-controller.test.mjs`).
+`quoteSentFrozen` is read by one path only: an order status going back to Pending
+asks first, because that write moves the order backwards. Copy and Download do not
+consult it — they put the file out and change nothing. The old freeze test and its
+browser spec were deleted with the rule.
 
 ### Paper → own invoice menu — hybrid built 2026-12-10
 

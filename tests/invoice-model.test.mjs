@@ -617,9 +617,8 @@ test("both send paths bill, and the next Update quote does not bill again", asyn
     "the toast names both bills",
   );
   assert.equal(SENT_BILL_VOID_REASON, "Invoice update");
-  /* A paper that is already Quote Sent is the same paper: a copy asks nothing, so
-     the send act never starts and no bill can be voided for it. */
-  assert.match(blob, /if \(String\(q\.orderStatus \|\| ""\) === "Quote Sent"\) return;/);
+  /* A copy or a download asks nothing: no status prompt, so no bill can start. */
+  assert.doesNotMatch(blob, /askQuoteSent/);
   /* A draft with no record bills nothing: a bill needs the record it froze. */
   assert.match(
     blob,

@@ -682,9 +682,12 @@ test("latest tip: no delivery hint; overload and soon carry tip strings", () => 
   assert.ok(String(soonLatest?.tip || "").length > 0, "soon tip");
 });
 
-/* Completed orders (sent + paid + delivered) are closed: the server re-imposes the
-   stored record, so the board paints their status and print boxes disabled rather
-   than accepting a click that would be undone and deduct nothing. */
+/* Completed orders (sent + paid + delivered) are closed to the shop's own schedule,
+   for every role: production refuses the write, so the board paints their status and
+   print boxes disabled rather than accepting a click that would deduct nothing.
+   This is the production rule, not the editor's — a closed order's paper and
+   statuses are editable (see `a completed order's status controls write`), and the
+   merge keeps whatever a write sends. */
 const COMPLETED = { orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered" };
 
 test("a completed order's status and print boxes are disabled; an open one's are not", () => {

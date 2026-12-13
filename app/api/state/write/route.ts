@@ -1,4 +1,4 @@
-import { readSessionRole, requireCode } from "../../../../lib/auth";
+import { requireCode } from "../../../../lib/auth";
 import { validateState, writeState } from "../../../../lib/state";
 
 export const dynamic = "force-dynamic";
@@ -41,8 +41,7 @@ export async function POST(request: Request) {
   /* Who is writing decides one thing: eddyb is the admin, and its write may correct
      a closed order. The role is read from the session row, never from the payload,
      so a page that claims eddyb without that session is refused by the merge. */
-  const role = await readSessionRole(request);
-  const result = await writeState(checked.state, expected, role ?? "");
+  const result = await writeState(checked.state, expected);
 
   if (result.status === "stale") {
     return Response.json(

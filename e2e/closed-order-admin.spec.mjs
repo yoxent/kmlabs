@@ -1,15 +1,20 @@
-/* The eddyb admin exception, on a closed order.
+/* The eddyb admin session, on a closed order.
 
-   Sent, paid and delivered close an order: the editor locks, the Save turns into
-   Duplicate quote, and the price box stays read-only. The admin role is the one
-   exception, so an old record a new rule broke can be put right in the record
-   itself. This spec is that role, on a real closed record, and it checks the four
-   things that make the exception usable and still safe:
+   Until 2026-12-13 a closed order (sent, paid, delivered) locked the editor, and
+   only the eddyb role could correct one: the panel said "Closed order — admin
+   edit", and Save offered a copy for every other role. The shop's owner made that
+   the rule for everyone, so the exception and its notice are gone: a closed order
+   opens on Update quote for both roles (`editorClosedLocked` answers false).
 
-     - the panel says the order is closed, and that Update quote writes the change
-     - Update quote updates the record instead of copying it
-     - a typed unit price is written, and is not derived over afterwards
-     - a changed buyer still asks the Overwrite question before anything is written
+   What this file still proves, and nothing else does:
+
+     - an eddyb session reaches the editor and saves a correction to a closed order
+     - a changed buyer still asks the Overwrite question first, on a saved quote,
+       and nothing is written until the question is answered
+
+   It no longer claims a typed unit price survives on a closed order. The agreed
+   price follows the quote's rate slot like any other status (`quoteIsLocked`
+   answers false), so the editor derives it again.
 
    A role is a fact about the session row, so it cannot be switched on a page that
    already holds kmlabs. The spec opens a browser of its own and unlocks it with
@@ -30,15 +35,13 @@ import {
 } from "./fixtures.mjs";
 
 const EDDYB_CODE = process.env.EDDYB_TEST_CODE || "admintest";
-const HOST = "#quotationReactHost";
 
 const toolbar = (page, name) =>
   page.locator("[data-quotation-toolbar]").getByRole("button", { name, exact: true });
 /* The React toolbar's button; the hidden vanilla `#btnSaveQuote` answers the same
    words from a surface nobody can press. */
 const saveLabel = (page) => page.locator("#quotationToolbarHost [data-quotation-save]");
-const notice = (page) => page.locator(`${HOST} [data-quote-admin-closed]`);
-const priceBox = (page) => page.locator(HOST).getByLabel("Unit price").first();
+const closedNotice = (page) => page.locator("#quotationReactHost [data-quote-admin-closed]");
 
 /* A browser of its own, unlocked as the admin. */
 async function openAdmin(browser, baseURL) {
@@ -65,7 +68,7 @@ async function openAdmin(browser, baseURL) {
   await page.waitForFunction(() => typeof window.KM === "object" && window.KM !== null, null, {
     timeout: 30_000,
   });
-  /* The page asks for its role on boot; the editor's lock answers from it. */
+  /* The page asks for its role on boot. */
   await expect.poll(() => page.evaluate(() => window.__kmlabsShop.getRole())).toBe("eddyb");
   return { context, page };
 }
@@ -77,7 +80,7 @@ async function storedById(page, id) {
   return (state?.quotes || []).find((q) => q.id === id) || null;
 }
 
-test("the admin corrects a closed order, and its price and buyer stay as typed", async ({ browser, baseURL }) => {
+test("the admin corrects a closed order, and a changed buyer asks first", async ({ browser, baseURL }) => {
   const admin = await openAdmin(browser, baseURL);
   const page = admin.page;
   const stamp = Date.now();
@@ -113,8 +116,8 @@ test("the admin corrects a closed order, and its price and buyer stay as typed",
         .poll(async () => (await storedQuoteByBuyer(page, closedBuyer))?.id || "", { timeout: 10_000 })
         .not.toBe("");
 
-      /* Payment first, then delivery, then the send: a sent paper's money is
-         frozen, so a Fully Paid pick after it would ask to reopen instead. */
+      /* Payment first, then delivery, then the send: the send is what files the
+         record and issues its bill. */
       await page.selectOption("#qPayStatusReact", "Fully Paid");
       await page.selectOption("#qDeliveryStatusReact", "Delivered");
       /* Delivered is a promise the shop keeps off-app as often as not, so it asks
@@ -139,36 +142,11 @@ test("the admin corrects a closed order, and its price and buyer stay as typed",
         .toBe("Quote Sent|Fully Paid|Delivered");
     });
 
-    await test.step("the panel says the order is closed, and the edit is open", async () => {
-      await expect(notice(page)).toBeVisible();
-      await expect(notice(page)).toContainText("Closed order — admin edit");
-      /* An update, not a copy: the record is what gets written. */
+    await test.step("the closed order opens on Update quote, with no admin notice", async () => {
+      /* The exception's own line is gone: both roles now edit a closed order, so
+         the panel has nothing special to say about it. */
+      await expect(closedNotice(page)).toHaveCount(0);
       await expect(saveLabel(page)).toHaveText("Update quote");
-      /* The agreed price is not derived on a closed order, and this role may type
-         it, so the box takes a figure instead of refusing one. */
-      await expect(priceBox(page)).toBeEditable();
-    });
-
-    await test.step("a typed price reaches the record and is not derived over", async () => {
-      await priceBox(page).fill("1234");
-      await toolbar(page, "Update quote").click();
-
-      await expect
-        .poll(async () => (await storedById(page, closedId))?.lines?.[0]?.unitPrice ?? null, {
-          timeout: 20_000,
-        })
-        .toBe(1234);
-      /* The write corrected the paper and did not reopen the order. */
-      const after = await storedById(page, closedId);
-      expect([after.orderStatus, after.payStatus, after.deliveryStatus].join("|"))
-        .toBe("Quote Sent|Fully Paid|Delivered");
-      /* The figure the admin typed is still the one on screen: a page that derived
-         a price again would show its own suggestion here. */
-      await expect(priceBox(page)).toHaveValue("1234");
-      await expect
-        .poll(() => page.evaluate(() => Number(window.KM.quotation.current().lines[0].unitPrice)))
-        .toBe(1234);
-      await expect(notice(page)).toBeVisible();
     });
 
     await test.step("a changed buyer asks before it overwrites the closed order", async () => {

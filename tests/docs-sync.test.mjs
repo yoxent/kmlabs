@@ -24,6 +24,11 @@ import { QUOTATION_SPECS } from "../e2e/quotation-job.mjs";
 
 const readme = await readFile("README.md", "utf8");
 const agents = await readFile("AGENTS.md", "utf8");
+/* The one spec that describes a rule the code no longer has, so its claims are
+   read here as well. */
+const SPEC_DOC = "docs/superpowers/specs/2026-12-08-first-order-flow-tightening.md";
+const firstOrder = await readFile(SPEC_DOC, "utf8");
+const blob = await readFile("webapp/index.html", "utf8");
 const pkg = JSON.parse(await readFile("package.json", "utf8"));
 const scripts = new Set(Object.keys(pkg.scripts));
 
@@ -121,6 +126,11 @@ test("the docs count and name the browser specs that e2e:quotation runs", async 
     statedSpecs("the e2e job comment", ".github/workflows/verify.yml", verify, /# The ([\w-]+) shop browser specs/),
     statedSpecs("the shop-specs line", "AGENTS.md", agents, /The ([\w-]+) shop browser specs are outside/),
     statedSpecs("the e2e:quotation sentence", "AGENTS.md", agents, /`npm run e2e:quotation` runs all ([\w-]+) \(/),
+    /* The first-order spec states the count twice: the header's current figure and
+       the close-out's standing-job line. Its 2026-12-09 figures are dated history,
+       and neither pattern below reads them. */
+    statedSpecs("the header's current spec count", SPEC_DOC, firstOrder, /and is ([\w-]+) specs on \d{4}-\d{2}-\d{2}/),
+    statedSpecs("the close-out's standing-job count", SPEC_DOC, firstOrder, /Standing job\*\* — ([\w-]+) specs on/),
   ];
   const wrong = claims.filter((claim) => claim.count !== specCount);
 
@@ -158,5 +168,230 @@ test("the docs count and name the browser specs that e2e:quotation runs", async 
     "AGENTS.md's spec list and e2e:quotation disagree:\n"
       + drift.join("\n")
       + "\nList exactly the `e2e/*.spec.mjs` files in e2e/quotation-job.mjs.",
+  );
+});
+
+/* The first-order spec is the one doc that described a rule the code no longer
+   had. It kept a live "Soft freeze when order status is Quote Sent" after
+   2026-12-13 removed the freeze, because no check read that file, and two of its
+   sentences still called the freeze a reason for a rename. Two claims are
+   mechanical enough to watch.
+
+     - a freeze may be named only as history: blockquoted, inside the §6 build
+       record, after "## Done / history", or beside its own superseded/removed note
+     - the rule the doc states must be the one the blob answers */
+
+test("the first-order spec names a freeze only as history", () => {
+  const lines = firstOrder.split(/\r?\n/);
+  const historyFrom = lines.findIndex((line) => line.includes("kept as history"));
+  assert.ok(
+    historyFrom >= 0,
+    `${SPEC_DOC} no longer marks its §6 build record as history in a form this check reads`,
+  );
+  const after = lines.slice(historyFrom + 1);
+  const historyTo = historyFrom + 1 + after.findIndex((line) => /^### /.test(line));
+  const doneFrom = lines.findIndex((line) => line.startsWith("## Done / history"));
+  assert.ok(doneFrom - historyFrom > 0, `${SPEC_DOC} keeps Done / history after its §6 record`);
+
+  /* A sentence can wrap, and a question can be answered on the next line, so the
+     note is looked for on the line and its two neighbours. */
+  const marked = (at) =>
+    /superseded|removed|deleted|history/i.test(lines.slice(Math.max(0, at - 2), at + 3).join(" "));
+
+  const stray = [];
+  lines.forEach((line, at) => {
+    if (!/freez/i.test(line)) return;
+    if (/^\s*>/.test(line)) return;                 /* the dated note over §6 */
+    if (at - historyFrom >= 0 && at - historyTo < 0) return; /* the build record */
+    if (at - doneFrom >= 0) return;                 /* dated entries */
+    if (marked(at)) return;                         /* beside its own note */
+    stray.push(`  ${SPEC_DOC}:${at + 1}  ${line.trim()}`);
+  });
+
+  assert.deepEqual(
+    stray,
+    [],
+    "the spec states a freeze as if the code still had one:\n"
+      + stray.join("\n")
+      + "\nThe freeze was removed on 2026-12-13: say it in a dated note or leave it in the history.",
+  );
+
+  /* Guards the guard: with the build record gone, every line would look historical
+     and the check would pass for the wrong reason. */
+  assert.ok(
+    lines.some((line) => line.includes("Soft freeze when order status is")),
+    "§6's build record is kept, so the note above it has something to sit on",
+  );
+});
+
+/* The same freeze was written down in AGENTS.md, where the check above cannot
+   see it: two sentences in the completed-quote bullet still said a frozen paper
+   answers with the reopen dialog and that a sent paper keeps its payments
+   frozen, both false since 2026-12-13. That file is one line per rule with a
+   dozen sentences on it, so the claim is looked for by sentence rather than by
+   line.
+
+   Two kinds of sentence may keep the word:
+     - one where a bill freezes something, because `invoiceFromQuote` still
+       freezes a bill at issue and the void's note talks about what it froze
+     - one that denies the quote freeze, which is how the rule reads now
+   Everything else above the marker is the rule being claimed again, and that is
+   what this fails on. */
+
+const FREEZE_WORD = /freez|froze/i;
+/* The bill has to come first and be near, because the bill is the thing that
+   freezes ("the bill froze", "frozen at issue"). A bare mention of a bill is not
+   enough: "a sent quote is frozen, and its bill is issued" is the claim this
+   check exists for, and it names a bill. */
+const FREEZE_BILL =
+  /\b(?:bills?|billed|invoices?|replacement)\b[^.]{0,60}?\b(?:freez|froze)/i;
+/* The word may stay where the sentence denies the flag — `snap.frozen` is false,
+   the word is a display fact, a guard answers false — because that is the code's
+   own denial, not the rule being claimed. `is false` alone is not enough: a live
+   claim can carry it ("the admin test is false, so a sent paper stays frozen"). */
+const FREEZE_DENIED =
+  /\bfrozen\b[^.]{0,40}?\b(?:is|stays)\s+false\b|display fact|answers?\s+false|no writer is refused|not a lock|superseded|removed/i;
+
+function statesLiveFreeze(sentence) {
+  if (!FREEZE_WORD.test(sentence)) return false;
+  if (FREEZE_BILL.test(sentence)) return false;
+  if (FREEZE_DENIED.test(sentence)) return false;
+  return true;
+}
+
+/* A sentence ends at `.`, `!` or `?` followed by whitespace and something that
+   opens the next one. The whitespace is what keeps `snap.frozen`,
+   `lib/view-orders.mjs` and `3.5` in one piece. */
+function sentencesWithLines(text) {
+  const out = [];
+  text.split(/\r?\n/).forEach((line, index) => {
+    let start = 0;
+    for (const end of line.matchAll(/[.!?](?=\s+[A-Z0-9("*`])/g)) {
+      out.push({ line: index + 1, text: line.slice(start, end.index + 1) });
+      start = end.index + 1;
+    }
+    out.push({ line: index + 1, text: line.slice(start) });
+  });
+  return out;
+}
+
+test("AGENTS.md names a quote freeze only as a fact the code no longer has", () => {
+  const lines = agents.split(/\r?\n/);
+  /* Everything under the marker is kept as history, not as a rule. Anchored to
+     the comment: a preference bullet names the same phrase mid-sentence. */
+  const historyFrom = lines.findIndex((line) => /^<!--\s*skip:\s*done\/history/.test(line));
+  assert.ok(historyFrom > 0, "AGENTS.md keeps its done/history marker in a form this check reads");
+
+  const read = [];
+  const stray = [];
+  sentencesWithLines(agents).forEach((sentence) => {
+    if (sentence.line - 1 >= historyFrom) return;  /* kept as history */
+    if (!FREEZE_WORD.test(sentence.text)) return;
+    read.push(sentence);
+    if (!statesLiveFreeze(sentence.text)) return;
+    stray.push(`  AGENTS.md:${sentence.line}  ${sentence.text.trim().slice(0, 220)}…`);
+  });
+
+  assert.deepEqual(
+    stray,
+    [],
+    "AGENTS.md states a quote freeze as if the code still had one:\n"
+      + stray.join("\n")
+      + "\nThe freeze was removed on 2026-12-13 (every quote is editable). Say it in the"
+      + "\ndone/history region, or name the bill, whose freeze at issue is the real one.",
+  );
+
+  /* Guards the guard: a broken sentence split would stop at the word and pass
+     for the wrong reason, and the exemptions would then be untested. */
+  assert.ok(
+    read.length > 0,
+    "AGENTS.md still mentions a freeze in a sentence this check reads",
+  );
+  assert.equal(
+    statesLiveFreeze("A sent paper that is not completed keeps its payments frozen."),
+    true,
+    "the claim this check exists for is read as a live rule",
+  );
+  assert.equal(
+    statesLiveFreeze("The add button follows `canAddPayment`, so a frozen paper still answers with the reopen dialog."),
+    true,
+    "the other claim this check was written for is read as a live rule",
+  );
+  assert.equal(
+    statesLiveFreeze("`state.invoices` records are frozen at issue."),
+    false,
+    "the bill's freeze is still real and is exempt",
+  );
+  assert.equal(
+    statesLiveFreeze("It issues straight away when the quote still totals what the voided bill froze."),
+    false,
+    "a sentence about what a bill froze is exempt",
+  );
+  assert.equal(
+    statesLiveFreeze("A sent paper stays frozen, and its bill is issued on the send."),
+    true,
+    "merely naming a bill does not excuse a live quote freeze",
+  );
+  assert.equal(
+    statesLiveFreeze("`quoteSentFrozen` stays only as a display fact."),
+    false,
+    "a sentence that denies the freeze is exempt",
+  );
+  assert.equal(
+    statesLiveFreeze("The payments box is open on every status (`snap.frozen` is false, so `moneyOpen` is)."),
+    false,
+    "naming the flag as false is the code's own denial, so it is exempt",
+  );
+  assert.equal(
+    statesLiveFreeze("The admin test is false, so a sent paper stays frozen."),
+    true,
+    "a bare `is false` about something else does not excuse a live freeze claim",
+  );
+});
+
+test("the first-order spec's editable claim is the one the blob answers", () => {
+  const bodyOf = (name) => {
+    /* Read the body by its braces, not by a built pattern: the escape levels of a
+       RegExp inside a template string are one mistake away from matching nothing,
+       and a null body would look like a guard that answers something. */
+    const head = blob.indexOf("function " + name + "(");
+    if (head - 0 < 0) return null;
+    const open = blob.indexOf("{", blob.indexOf(")", head));
+    const close = blob.indexOf("}", open);
+    return blob.slice(open + 1, close).trim();
+  };
+  const guards = [
+    "sentQuoteBlocksEdit",
+    "completedOrderBlocksEdit",
+    "quoteIsLocked",
+    "completedOrderLocked",
+    "offerReopenSentQuote",
+  ];
+  const closed = guards.filter((name) => bodyOf(name) !== "return false;");
+
+  assert.deepEqual(
+    closed,
+    [],
+    "the spec says every quote is editable, whatever its status, but these blob guards no longer answer false:\n"
+      + closed.map((name) => `  ${name}() ${JSON.stringify(bodyOf(name))}`).join("\n")
+      + "\nEither restore the rule in the blob, or change the spec's claim and its 2026-12-13 entry.",
+  );
+
+  const frozen = blob.match(/snap\.frozen\s*=\s*([^;]+);/);
+  assert.ok(frozen, "the blob still builds the quotation snapshot with a frozen flag");
+  assert.equal(
+    frozen[1].trim(),
+    "false",
+    "the spec says no field is painted disabled, so snap.frozen must stay false",
+  );
+
+  const claim = firstOrder.replace(/\s+/g, " ");
+  assert.ok(
+    claim.includes("every quote is editable, whatever its status"),
+    `${SPEC_DOC} still states the rule this check compares with the blob`,
+  );
+  assert.ok(
+    claim.includes("Superseded 2026-12-13"),
+    `${SPEC_DOC} still carries the dated note the rule sits in`,
   );
 });

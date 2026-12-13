@@ -521,14 +521,59 @@ test("two filed customers merge into one, and the target keeps its name", async 
 
 /* The one way out the duplicate guard can find is a quote that is already closed:
    a buyer whose every quote is delivered has nothing open to land on, so the
-   fallback hands over that locked order (Duplicate quote is the way onwards).
-   The buyer is read from the record the server is serving rather than named here,
-   because the seed can be a copy of the live book. */
-test("a customer whose orders are all closed opens that locked quote", async ({ page }) => {
-  /* A filed customer: a by-name row is not a customer and has its own answer. */
-  const group = closedGroup(await directoryGroups(page), { filed: true });
-  test.skip(!group, "this record has no buyer whose every quote is closed");
-  const found = { buyer: group.name, quoteId: group.offeredId };
+   fallback hands over that quote, which opens as an ordinary record.
+
+   The customer is built here rather than found in the served book. The old
+   version searched the seed for a filed buyer whose every quote was closed, and
+   the committed catalogue holds none — it has one delivered quote and it is
+   unfiled — so this test skipped in every CI run, and the line the
+   editable-everything change rewrote (a closed record opening on Update quote,
+   with its contact box live) was never checked. `addCustomerQuote` mints a real
+   customer, which is the filed row the guard answers with. */
+test("a customer whose orders are all closed opens that quote", async ({ page }) => {
+  await openQuotation(page);
+  const stamp = Date.now();
+  const buyer = `E2e Closed Only ${stamp}`;
+  const customerId = await addCustomerQuote(page, { buyer });
+  test.skip(!(await addLineAndColor(page)), "the copy has no colour to pick");
+
+  /* Save it, then close it the way a person does. The order is the one
+     `closed-order-admin` proves: payment, then delivery, then the send. The
+     sequence is not a workaround — nothing is frozen since 2026-12-13 — but the
+     send issues the bill, and the bill freezes the money the quote holds at that
+     moment, so paying first means the bill is issued already settled. The send
+     files the record in the same press, so nothing here needs a second Save. */
+  await page.evaluate(async () => {
+    await window.KM.quotation.save();
+  });
+  const quoteId = await page.evaluate(() => window.KM.quotation.current().id || "");
+  expect(quoteId, "the quote was saved").toBeTruthy();
+  await page.evaluate(() => window.__kmlabsShop.quotation.setFold("fulfillment", true));
+  await page.locator("#qPayStatusReact").selectOption("Fully Paid");
+  await page.locator("#qDeliveryStatusReact").selectOption("Delivered");
+  /* Delivered asks while production is still open; the press is what matters. */
+  if (await page.locator("#confirmOverlay").isVisible().catch(() => false)) {
+    await page.locator("#confirmOk").click();
+    await expect(page.locator("#confirmOverlay")).toBeHidden();
+  }
+  await page.locator("#qOrderStatusReact").selectOption("Quote Sent");
+  /* Closed means all three, and the server holds it: `quoteIsCompleted` reads the
+     stored record, so a screen that only looked closed is not this case. */
+  await expect
+    .poll(
+      async () => {
+        const reply = await page.request.get("/api/state");
+        const { state } = await reply.json();
+        const record = (state?.quotes || []).find((q) => q.id === quoteId);
+        if (!record) return "";
+        return [record.orderStatus, record.payStatus, record.deliveryStatus].join("|");
+      },
+      { timeout: 20_000 },
+    )
+    .toBe("Quote Sent|Fully Paid|Delivered");
+
+  const found = { buyer, quoteId };
+  expect(customerId, "the buyer is a filed customer").toMatch(/^c-[0-9a-f]{8}$/);
 
   await openCustomers(page);
   await page
@@ -550,8 +595,9 @@ test("a customer whose orders are all closed opens that locked quote", async ({ 
   expect(new URL(page.url()).pathname, "no quote was started").toBe("/customers/new");
 
   /* The fallback: the only quote this customer has is closed, so the button opens
-     it anyway, and it opens locked — the completed order is what it is. The button
-     is enabled, which is what says a quote was found at all. */
+     it anyway. Every quote is editable now, whatever its status, so the record
+     opens as an ordinary one. The button is enabled, which is what says a quote
+     was found at all. */
   const openNewest = form.getByRole("button", { name: /newest quote/ });
   await expect(openNewest).toBeEnabled();
   await openNewest.click();
@@ -559,11 +605,11 @@ test("a customer whose orders are all closed opens that locked quote", async ({ 
   await expect.poll(() => page.evaluate(() => window.KM.quotation.current().id)).toBe(found.quoteId);
   const card = page.locator("#quotationReactHost");
   await page.evaluate(() => window.__kmlabsShop.quotation.setFold("client", true));
-  await expect(card.locator("#qContactReact")).toBeDisabled();
+  await expect(card.locator("#qContactReact")).toBeEnabled();
   /* The button the shop sees. The React toolbar renders into
      `#quotationToolbarHost`, beside the hidden vanilla one that carries the same
      label as `#btnSaveQuote`; the marker is only on the React button. */
-  await expect(page.locator("#quotationToolbarHost [data-quotation-save]")).toHaveText("Duplicate quote");
+  await expect(page.locator("#quotationToolbarHost [data-quotation-save]")).toHaveText("Update quote");
 });
 
 /* A buyer whose quotes were never filed is a by-name row, not a customer. The

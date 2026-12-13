@@ -500,9 +500,12 @@ test("the Orders table fits a 1280 window: the delivery date waits for 2xl", asy
      frame must be a ring: read the scroll box's own class list. */
   const tableAt = panel.indexOf('<table className="w-full min-w-[44rem]');
   assert.ok(tableAt > 0, "the panel paints the table");
-  const frameAt = panel.lastIndexOf('<div className="overflow-x-auto', tableAt);
-  assert.ok(frameAt > 0, "the table sits in a scroll box");
-  const frame = /className="([^"]+)"/.exec(panel.slice(frameAt));
+  /* Found by its class, not by the class list's first word: the box also carries
+     `min-w-0`, so the flex column cannot size to the table's 44rem minimum. */
+  const frame = [
+    ...panel.slice(0, tableAt).matchAll(/<div className="([^"]*overflow-x-auto[^"]*)"/g),
+  ].pop();
+  assert.ok(frame, "the table sits in a scroll box");
   const frameClass = frame[1].split(/\s+/);
   assert.ok(
     frameClass.includes("ring-1") && frameClass.includes("ring-border"),
@@ -691,7 +694,9 @@ test("the narrow Sort arrow reverses the direction the select set", async () => 
   );
   assert.match(
     panel,
-    /function otherSortDir\(dir: string\): "asc" \| "desc" \{\n  return dir === "asc" \? "desc" : "asc";/,
+    /* `\r?\n`: the panel is saved with either ending, and the rule is the two
+       lines, not how the editor wrote the break between them. */
+    /function otherSortDir\(dir: string\): "asc" \| "desc" \{\r?\n  return dir === "asc" \? "desc" : "asc";/,
     "the flip is a real inversion",
   );
   assert.match(
@@ -699,7 +704,9 @@ test("the narrow Sort arrow reverses the direction the select set", async () => 
     /nextCustSort\(snap\.toolbar\.sortKey, snap\.toolbar\.sortDir, e\.target\.value\)/,
     "the select starts from the direction in force",
   );
-  const arrow = panel.slice(panel.indexOf("aria-label={\n                snap.toolbar.sortDir"));
+  const arrowAt = panel.search(/aria-label=\{\r?\n\s+snap\.toolbar\.sortDir/);
+  assert.ok(arrowAt > 0, "the arrow reads the sort direction in force");
+  const arrow = panel.slice(arrowAt);
   assert.match(
     arrow,
     /onClick=\{\(\) =>\s*orders\?\.setSort\(\s*`\$\{snap\.toolbar\.sortKey\}-\$\{otherSortDir\(snap\.toolbar\.sortDir\)\}`/,

@@ -69,6 +69,11 @@ export default defineConfig({
      minutes of the job's budget. */
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : [["list"]],
+  /* Each run gets its own results directory when it has its own copy: the
+     wrapper clears `test-results/` after a pass, and a second run sharing that
+     path deleted the first one's screenshots and traces while its tests were
+     still writing them (ENOENT under `.playwright-artifacts-*`). */
+  outputDir: process.env.KMLABS_E2E_RESULTS || "test-results",
 
   use: {
     baseURL: BASE_URL,

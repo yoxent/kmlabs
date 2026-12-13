@@ -285,9 +285,11 @@ do). With `POSTGRES_URL` the schema is only as current as the last migrate; with
 it, PGlite applies every migration at startup. Two traps: a migration is invisible
 on `pg:dev` until the seed itself contains it (apply with
 `scripts/migrate-seed.mjs`, then restart — `test-data/` is gitignored, so the
-`.before` copy is the only undo), and a **completed quote cannot be repaired by a
-state write** because `mergeQuoteRecords` re-imposes the stored record — a payload
-patch through SQL is the only route.
+`.before` copy is the only undo), and a **bulk repair is a migration, not a state
+write**: a quote is editable through the API at any status since 2026-12-13 (the
+merge keeps the write's record), but every state write is a full-state write, so
+repairing many records through one payload is how a stale page undoes half of it.
+SQL is the route for a repair that touches rows nobody meant to edit.
 
 **3. CSS layer order.** Covered in §6. The short form: shop CSS is
 `@layer components`; a utility beats it; never `!`; put a must-win override in

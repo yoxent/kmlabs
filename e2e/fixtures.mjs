@@ -8,8 +8,26 @@
    test cannot accidentally measure a page that has not loaded. */
 
 import { test as base, expect } from "@playwright/test";
+import { isOwnServerLoss, serverGoneError, serverIsGone } from "./port.mjs";
 
 const CODE = process.env.KMLABS_TEST_CODE || "test";
+
+/* A navigation that cannot connect is not a product failure: Playwright called the
+   run's server ready, and then it stopped. The bare `net::ERR_CONNECTION_REFUSED`
+   names neither, so every `goto` on this page asks the port once and, when nothing
+   answers it, says the run's own server went away and where to read why. */
+function translateRefusal(page, baseURL) {
+  const port = Number(new URL(baseURL).port);
+  const goto = page.goto.bind(page);
+  page.goto = async (url, options) => {
+    try {
+      return await goto(url, options);
+    } catch (error) {
+      throw (await serverGoneError(error, port)) || error;
+    }
+  };
+  return port;
+}
 
 /* A peel flag is set by a client effect once the shell mounts and the section's
    chunk has compiled. On a cold dev server that is a compile, not a product
@@ -21,7 +39,8 @@ const PEEL_WAIT = { timeout: 20_000 };
 /* A small subset of the app's own verification surface, declared here so the tests
    read in the shop's vocabulary rather than in DOM selectors. */
 export const test = base.extend({
-  page: async ({ page, baseURL }, use) => {
+  page: async ({ page, baseURL }, use, testInfo) => {
+    const port = translateRefusal(page, baseURL);
     const errors = [];
     const missing = [];
     page.on("pageerror", (e) => errors.push(String(e)));
@@ -45,11 +64,18 @@ export const test = base.extend({
        while the suite runs, and the first request behind a rebuild waits for the
        compile. A 10 s budget failed a working server and painted the public form
        in tests that had nothing to do with login. */
-    const unlock = await page.request.post(`${baseURL}/api/session`, {
-      timeout: 60_000,
-      headers: { "x-kmlabs-code": CODE, "content-type": "application/json" },
-      data: { trust: false },
-    });
+    let unlock;
+    try {
+      unlock = await page.request.post(`${baseURL}/api/session`, {
+        timeout: 60_000,
+        headers: { "x-kmlabs-code": CODE, "content-type": "application/json" },
+        data: { trust: false },
+      });
+    } catch (error) {
+      /* The server can also be gone before the unlock, and that refusal deserves
+         the same sentence as a navigation's. */
+      throw (await serverGoneError(error, port)) || error;
+    }
     if (!unlock.ok()) {
       throw new Error(
         `could not unlock the shop with code "${CODE}" (HTTP ${unlock.status()}). `
@@ -82,8 +108,26 @@ export const test = base.extend({
       /^409 .*\/api\/state\/write$/,
     ];
     const unexpected = missing.filter((m) => !BENIGN.some((re) => re.test(m)));
-    expect(errors, `the page logged errors:\n${errors.join("\n")}`).toEqual([]);
+    /* One death, one failure. When the run's own server stops, the page hears it
+       first: its HMR socket to this port closes, and that refusal arrives here as
+       a console error. A navigation that could not connect has already failed the
+       test with the sentence naming the server, so a second assertion for the same
+       death only hides the first. So an error that names this port is dropped —
+       but only once the port answers nothing, and only that error: every other
+       console error still fails, while the shop is up and while it is gone. */
+    const gone = await serverIsGone(port);
+    const lostServer = gone ? errors.filter((text) => isOwnServerLoss(text, port)) : [];
+    const kept = gone ? errors.filter((text) => !isOwnServerLoss(text, port)) : errors;
+    expect(kept, `the page logged errors:\n${kept.join("\n")}`).toEqual([]);
     expect(unexpected, `requests failed:\n${unexpected.join("\n")}`).toEqual([]);
+    /* A test that passed said nothing else about the death, so the death is said
+       here, once. A test that already failed keeps its one failure. */
+    if (lostServer.length && testInfo.status === "passed") {
+      throw new Error(
+        `the run's own server on :${port} went away during this test (${lostServer[0]}). `
+        + "Read the [WebServer] lines in this run's output: they say why it stopped.",
+      );
+    }
   },
 });
 
@@ -219,8 +263,16 @@ export async function openOrders(page) {
 }
 
 export async function openQuotation(page) {
+  /* The shop can land on the public order form when its boot probe found no
+     session, and `KM.setTab` then does nothing at all: the failure used to arrive
+     as a hidden panel, which names neither. Say which surface is on screen, and
+     wait as long as the other section helpers do for the shell to arrive. */
+  await expect(
+    page.locator("#appRoot"),
+    "the shop did not open: the page is on the public order form",
+  ).toBeVisible({ timeout: 20_000 });
   await page.evaluate(() => window.KM.setTab("quotation"));
-  await expect(page.locator("#panel-quotation")).toBeVisible();
+  await expect(page.locator("#panel-quotation")).toBeVisible({ timeout: 20_000 });
 }
 
 /* Gives the draft that is already open its line; a quote with nothing on it is
@@ -436,8 +488,18 @@ export async function ensureTwoPartProduct(page) {
     const products = state.products || [];
     const existing = products.find((p) => colorable(p).length === 2);
     if (existing) return existing.id;
-    const template = products.find((p) => colorable(p).length === 1);
-    expect(template, "no one-part product with a palette to build a two-part one from").toBeTruthy();
+    /* Any product with a palette will do: the clone writes its own two parts and
+       two requirements below, so a suite that has already edited the catalogue
+       (no product left with exactly one part) still gets its two-part product. */
+    const template = products.find((p) => colorable(p).length >= 1);
+    expect(
+      template,
+      "no product with a palette to build a two-part one from: " +
+        JSON.stringify({
+          filaments: (state.inputs?.filaments || []).map((f) => `${f.id}:${(f.colors || []).length}`),
+          products: products.map((p) => `${p.id}:${(p.materialRequirements || []).length}`),
+        }),
+    ).toBeTruthy();
 
     const clone = JSON.parse(JSON.stringify(template));
     const materialId = colorable(template)[0].materialId;

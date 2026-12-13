@@ -75,6 +75,17 @@ test("the six-month strip marks the current month and the biggest bar", () => {
   assert.equal(snap.months[5].shareLabel, "12.5%");
 });
 
+test("a month's column bands are its cost and profit shares of its money", () => {
+  const snap = view();
+  const december = snap.months[5];
+  assert.equal(december.barPct, 100, "the only month with money is the tallest column");
+  assert.equal(december.costSharePct + december.profitSharePct, 100, "the two bands fill the column");
+  assert.equal(december.costSharePct, 0, "this book costs nothing, so the column is all profit");
+  assert.equal(snap.months[0].barPct, 0, "a month with no money has no column");
+  assert.equal(snap.months[0].costSharePct, 0);
+  assert.equal(snap.months[0].profitSharePct, 0);
+});
+
 test("the activity carries the day words", () => {
   const snap = view();
   assert.equal(snap.activity.length, 1);
@@ -189,7 +200,7 @@ test("all seven cards carry raw inputs beside their words", () => {
   assert.equal(snap.ads.sales, 2000);
 });
 
-test("all three panels carry raw row data within their limits", () => {
+test("all four panels carry raw row data within their limits", () => {
   const snap = view();
   assert.equal(snap.months.length, 6);
   assert.equal(snap.months[5].key, "2026-12");
@@ -208,28 +219,96 @@ test("all three panels carry raw row data within their limits", () => {
   assert.match(snap.activity[0].day, /^\d{4}-\d{2}-\d{2}$/);
 });
 
+test("the recent orders print the number, buyer, total, status and day", () => {
+  const base = state();
+  base.quotes = Array.from({ length: 7 }, (_, i) => ({
+    ...base.quotes[0],
+    id: "q-recent-" + i,
+    number: "KM0001" + i,
+    buyer: "Buyer " + i,
+    savedAt: "2026-12-" + String(10 + i).padStart(2, "0") + "T09:00:00.000Z",
+  }));
+  const snap = overviewView(base, {
+    findProduct: () => null,
+    rates,
+    lineColorParts: () => [],
+    todayISO: "2026-12-15",
+  });
+
+  assert.equal(snap.recentOrders.length, 6, "the panel's own limit");
+  const first = snap.recentOrders[0];
+  assert.equal(first.id, "q-recent-6");
+  assert.equal(first.numberLabel, "KM00016");
+  assert.equal(first.buyer, "Buyer 6");
+  assert.equal(first.statusLabel, "Pending");
+  assert.equal(first.totalLabel, "\u20b12,000.00");
+  assert.equal(first.dayLabel, "16 Dec 2026");
+  assert.equal(first.section, "orders");
+  assert.equal(snap.recentOrders[5].id, "q-recent-1", "the oldest of the six, not the seventh");
+});
+
+test("a recent order's total prints as money, even when the record's total carries cents", () => {
+  /* A costed line multiplies a rate by a quantity, so a grand total can carry more
+     decimals than a peso prints: 240.00132026 is a real record's total. The cell is
+     money. A raw label is what let the browser spec read 240.00132026 out of a cell
+     it expected to hold 240.00, because `pesos()` strips every digit in the cell. */
+  const base = state();
+  base.quotes[0].lines = [
+    { id: "l1", qty: 1, unitPrice: 240.00132026, productId: "p1" },
+  ];
+  const snap = overviewView(base, {
+    findProduct: () => null,
+    rates,
+    lineColorParts: () => [],
+    todayISO: "2026-12-15",
+  });
+  assert.equal(snap.recentOrders[0].totalLabel, "\u20b1240.00", "the total is money");
+  assert.match(snap.recentOrders[0].totalLabel, /^\u20b1[\d,]+\.\d{2}$/);
+});
+
+test("the panel paints the recent orders and a press opens Orders", async () => {
+  const src = await readFile(
+    new URL("../components/shop/overview-panel.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(src, /data-overview-recent-orders/, "the list has its own hook");
+  assert.match(src, /data-overview-recent-order=\{row\.numberLabel\}/, "a row is named by its number");
+  assert.match(src, /data-overview-recent-total/, "the total has its own cell");
+  assert.match(src, /snap\.recentOrders\.map/, "one row per order the getter hands over");
+  assert.match(src, /requestSection\(row\.section\)/, "a press opens the section that owns the order");
+  assert.match(src, /No saved orders yet/, "an empty book says so instead of painting nothing");
+});
+
 test("the snapshot writes nothing and pre-formats only for display", async () => {
   const src = await readFile(new URL("../lib/view-overview.mjs", import.meta.url), "utf8");
   assert.doesNotMatch(src, /\bfetch\s*\(|requestSection|localStorage|\/api\//);
 });
 
 /* The chart is a panel component: the module stays numbers and words, and the
-   chart draws the very rows the table prints. Two bars in one stack is what makes
-   a column's height the month's money in. */
-test("the six-month chart stacks cost under profit, and prints the table's money", async () => {
+   chart draws the very rows the table prints. Two bands in one column is what
+   makes a column's height the month's money in. No chart library: the approved
+   plan asked for plain CSS bars, and the shop uses none elsewhere. */
+test("the six-month chart is plain CSS bars that stack cost under profit", async () => {
   const chart = await readFile(
     new URL("../components/shop/overview-months-chart.tsx", import.meta.url),
     "utf8",
   );
-  assert.equal((chart.match(/stackId="money"/g) || []).length, 2, "cost and profit share one column");
-  assert.match(chart, /dataKey="cost"/);
-  assert.match(chart, /dataKey="profit"/);
-  assert.match(chart, /fill="var\(--color-cost\)"/);
-  assert.match(chart, /fill="var\(--color-profit\)"/);
-  /* The tooltip says what the table says. A second money format here would let the
-     two disagree after a rounding change. */
-  assert.match(chart, /row\?\.costLabel/);
-  assert.match(chart, /row\?\.profitLabel/);
+  assert.doesNotMatch(chart, /recharts/, "no chart library");
+  assert.doesNotMatch(chart, /components\/ui\/chart/, "no vendored chart wrapper");
+  assert.match(chart, /data-overview-bar-cost/, "the cost band has its own hook");
+  assert.match(chart, /data-overview-bar-profit/, "the profit band has its own hook");
+  assert.ok(
+    chart.indexOf("data-overview-bar-profit") < chart.indexOf("data-overview-bar-cost"),
+    "the profit is drawn above the cost, so the cost sits on the axis",
+  );
+  /* Every height is the snapshot's own percentage: the chart computes no figure. */
+  assert.match(chart, /row\.barPct/, "the column's height is the month's share of the tallest");
+  assert.match(chart, /row\.costSharePct/);
+  assert.match(chart, /row\.profitSharePct/);
+  /* The words come from the table's own money strings. A second money format here
+     would let the two disagree after a rounding change. */
+  assert.match(chart, /row\.costLabel/);
+  assert.match(chart, /row\.profitLabel/);
   assert.doesNotMatch(chart, /\bmoney\s*\(|\bnf\s*\(/);
 });
 
@@ -357,7 +436,11 @@ test("the panel draws the chart and one share bar per ranking", async () => {
   assert.match(src, /<OverviewMonthsChart rows=\{snap\.months\} \/>/, "the chart reads the snapshot's rows");
   /* Both rankings draw their bar with the same component and hand it the figure
      the row prints, so a fixed width cannot creep back into one of them. */
-  assert.equal((src.match(/<ShareBar /g) || []).length, 2, "a bar for a top product and a bar for a filament colour");
+  assert.equal(
+    (src.match(/<ShareBar /g) || []).length,
+    3,
+    "one bar component for a month, a top product and a filament colour",
+  );
   assert.equal(
     (src.match(/<ShareBar pct=\{row\.sharePct\}/g) || []).length,
     2,

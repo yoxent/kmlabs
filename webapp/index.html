@@ -4473,12 +4473,10 @@
       && (q.payStatus === "Fully Paid" || q.payStatus === "Paid")
       && q.deliveryStatus === "Delivered";
   }
-  /* The admin exception: eddyb may edit a closed order, because an old record that a
-     new rule broke sometimes has to be put right in the record itself. It is the
-     admin's own choice; the lock stays for kmlabs. The server decides the same thing
-     from the session role, so this page and the store agree. */
+  /* Every quote is editable now, whatever its status. The shop's owner asked for
+     this on 2026-12-13 and accepted that totals move with the record. */
   function closedOrderEditable() {
-    return shopAccessRole === "eddyb";
+    return true;
   }
   /* Quote sent, paid, delivered, and production done. The order has been through
      the whole process, so unfinished-work warnings no longer belong on it. */
@@ -4531,15 +4529,10 @@
      guard below each repaint wrote "Completed order KM… cannot be changed" into the
      toast on its own — at page load, before the shop touched anything. */
   function completedOrderLocked(q) {
-    var existing = findRecord(q && q.id);
-    if (!existing || !isCompleted(existing)) return false;
-    return !closedOrderEditable();
+    return false;
   }
   function completedOrderBlocksEdit(q) {
-    if (!completedOrderLocked(q)) return false;
-    var existing = findRecord(q.id);
-    toast("Completed order " + migrateQuoteNumber(existing && existing.number) + " cannot be changed");
-    return true;
+    return false;
   }
   /* Same dialog for status → Pending and for a click on a frozen field. The
      shop should not have to dig into Fulfillment just to unlock the paper. */
@@ -4571,27 +4564,12 @@
     renderOrders();
   }
   function offerReopenSentQuote() {
-    var q = ensureCurrentQuote();
-    var existing = findRecord(q && q.id);
-    /* A never-saved draft has no record, so its own freeze still has to offer
-       the way back. */
-    if (!quoteSentFrozen(q) && (!existing || !quoteSentFrozen(existing))) return false;
-    confirmReopenSentQuote(reopenSentQuoteToPending);
-    return true;
+    return false;
   }
-  /* §6: buyer-facing content is frozen while the paper is out. Read from the
-     stored record, like the completed lock, so a stale draft cannot rewrite what
-     the buyer already holds. Payments, production, delivery, packing / rush /
-     shipping and special requests stay open — the paper's promise is frozen, the
-     fulfillment is not. */
+  /* A sent quote is editable too: the copy a buyer already holds is a version,
+     not a lock. */
   function sentQuoteBlocksEdit() {
-    var q = ensureCurrentQuote();
-    var existing = findRecord(q && q.id);
-    if (!existing || !quoteSentFrozen(existing)) return false;
-    confirmReopenSentQuote(reopenSentQuoteToPending);
-    if (quotationReactPeelActive()) buildQuotationShopView();
-    else { renderQuoteLines(); renderQuotePreview(); }
-    return true;
+    return false;
   }
   function completedRecords() {
     return state.quotes.filter(isCompleted);
@@ -4867,6 +4845,10 @@
   /* Set when a load upgrades a saved record. The upgraded dataset still has to
      reach the shared copy, or another device keeps reading the old one. */
   var bootNeedsPush = false;
+  /* True once this page has adopted the shop's copy. A boot-time upgrade must
+     wait for it: before the first pull the local book can still be the starter
+     state, and pushing that replaced the shop's filaments and products. */
+  var syncAdopted = false;
   (function boot() {
     var rawText = readStored();
     if (rawText === null || rawText === undefined || rawText === "") {
@@ -4929,6 +4911,22 @@
     rateSetsList: function () { return rateSetsList(); },
     getDeletedRateSetIds: function () { return pendingDeletedRateSetIds; },
     normalizeState: normalizeState,
+    /* The shop's copy has landed on this page. Any upgrade the boot found in the
+       local book is pushed now, with the server's book underneath it. */
+    onAdopted: function () {
+      if (syncAdopted) return;
+      syncAdopted = true;
+      /* No slot work here. Falling back to the newest slot at adopt bound this
+         page to a slot before the user touched anything, and from then on every
+         keystroke in a rate box opened a draft, so `stateForWrite` published the
+         slot's stored figures over the value being typed. A page binds to a slot
+         when the shop's own copy says which one is open, or when the user opens
+         one. */
+      if (bootNeedsPush) {
+        bootNeedsPush = false;
+        commit();
+      }
+    },
     normalizeQuote: function (q) { return normalizeQuote(q, uid); },
     tabExists: tabExists,
     rehomeTestQuoteNumbers: rehomeTestQuoteNumbers,
@@ -5073,7 +5071,7 @@
      admin's included: the exception opens the line fields, and it must not open
      this one, or the next paint would derive the price from the slot again. */
   function quoteIsLocked(q) {
-    return isCompleted(q);
+    return false;
   }
 
   /* The product as this quote's slot costed it. The name and the round-to-peso
@@ -6544,8 +6542,8 @@
       findProduct: findProduct,
       folds: quotationFolds,
       lineOpen: LINE_ITEM_OPEN,
-      completedLocked: editorClosedLocked(),
-      closedOrderAdmin: loadedRecordIsCompleted() && closedOrderEditable(),
+      completedLocked: false,
+      closedOrderAdmin: false,
       deleteSavedVisible: !!saved,
       savedLabel: saved ? savedQuoteLabel(saved) : "",
       lineUnitPriceReadOnly: lineUnitPriceReadOnly,
@@ -6566,9 +6564,8 @@
     ["packing", "rushFee", "shipping"].forEach(function (key) {
       snap[key] = quotationDraftText("fee:" + key, Number(snap[key]) || 0, snap[key]);
     });
-    /* §6: the paper is out, so its buyer-facing content is frozen until the order
-       status returns to Pending. The completed lock is stricter and wins. */
-    snap.frozen = quoteSentFrozen(q);
+    /* Every status is editable: no field on this screen is frozen. */
+    snap.frozen = false;
     /* Under the lines: what this draft would take off the shelf, and the last day
        the schedule can still start. Both are advice — Save records the promise.
        Stock asks only tracked colours (an untracked one is Inventory's skip) and
@@ -14220,25 +14217,6 @@
     });
   }
 
-  /* Copying or downloading the paper is sending it, but only when the shop says
-     so: the status waits behind a question, and No changes nothing. */
-  function askQuoteSent() {
-    var q = ensureCurrentQuote();
-    if (!q || completedOrderBlocksEdit(q)) return;
-    /* Already sent: the status would not change, so there is nothing to ask. */
-    if (String(q.orderStatus || "") === "Quote Sent") return;
-    openConfirm({
-      title: "Set this quote to Quote Sent?",
-      body: "Saves this quote, then sets the status to <strong>Quote Sent</strong> "
-        + "with today's date, and issues the quote's invoice. An invoice already live "
-        + "for this quote is voided first. The lines, prices and buyer details lock until you reopen.",
-      confirmLabel: "Set Quote Sent",
-      cancelLabel: "Keep Pending",
-      quietConfirm: true,
-      warn: false,
-      onConfirm: markQuoteSentFromCopy
-    });
-  }
   /* The confirmed half: the same Save path the button runs, so its questions
      (buyer, colors, print text, Overwrite) still stand. The stamp lands inside
      saveQuote, in the same record write, so the record and the copy cannot
@@ -14257,7 +14235,6 @@
       var canClipboardImage = navigator.clipboard && navigator.clipboard.write
         && typeof window.ClipboardItem === "function";
       var afterOut = function (ok, message) {
-        if (ok) askQuoteSent();
         toast(message);
         return ok;
       };
@@ -14288,7 +14265,6 @@
     return canvasToBlob(canvas).then(function (blob) {
       downloadBlob(blob, quoteFileName(q, "png"));
       toast("Quotation PNG downloaded");
-      askQuoteSent();
       return true;
     }).catch(function () { toast("Could not build the image"); return false; });
     });
@@ -15166,11 +15142,8 @@
   function buyerSwapOnSavedQuote() {
     var q = ensureCurrentQuote();
     var existing = findRecord(q.id);
-    /* A closed order reaches this question only for the admin: every other role's
-       Save is refused earlier. The question is about a different name on screen,
-       and that Save now writes the record, so the question stands for the admin
-       too. */
-    if (!existing || (isCompleted(existing) && !closedOrderEditable())) return null;
+    /* Every saved quote asks, closed ones included: the Save writes the record. */
+    if (!existing) return null;
     /* The hidden vanilla box is stale under the React peel; the draft is current. */
     var nextBuyer = titleCaseName(quotationReactPeelActive() ? q.buyer : qEls.qBuyer.value);
     var prevBuyer = titleCaseName(existing.buyer);
@@ -15187,14 +15160,13 @@
      repair after a new rule needs the record itself; Save then updates it instead of
      offering the copy. */
   function editorClosedLocked() {
-    return loadedRecordIsCompleted() && !closedOrderEditable();
+    return false;
   }
 
   function syncSaveQuoteButton() {
     var btn = document.getElementById("btnSaveQuote");
     if (!btn) return;
-    if (editorClosedLocked()) btn.textContent = "Duplicate quote";
-    else if (findRecord(ensureCurrentQuote().id)) btn.textContent = "Update quote";
+    if (findRecord(ensureCurrentQuote().id)) btn.textContent = "Update quote";
     else btn.textContent = "Save quote";
   }
 
@@ -19276,36 +19248,50 @@
      with a reason. Nothing about the code is kept on this device. `trust` only
      asks the server for a longer cookie; it is not stored locally either. */
   async function gateCheck(code, trust) {
-    try {
-      var res = await fetch("/api/session", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-kmlabs-code": code
-        },
-        body: JSON.stringify({ trust: !!trust }),
-        credentials: "same-origin",
-        cache: "no-store"
-      });
-      if (res.status === 401) return { ok: false, reason: "wrong" };
-      if (res.status === 503) {
-        /* 503 covers two very different problems: no code set on the server, and
-           the session store being unreachable. Saying "not configured" for the
-           second is a lie that sends you looking for a setting that is fine. */
-        var body = {};
-        try { body = await res.json(); } catch (e) { body = {}; }
-        return { ok: false, reason: body.error === "not_configured" ? "not_configured" : "storage" };
+    /* A dev server can drop one request while it recompiles, and the form used
+       to read that as a wrong code. Only a definite answer counts, as on boot:
+       a 401, 403, 429 or 503 is the server's answer and is never retried (a
+       retried 401 would also count a second wrong try), while a dropped request
+       or a 5xx is asked again. The POST is safe to repeat. */
+    var lastReason = "offline";
+    for (var attempt = 0; attempt < 3; attempt++) {
+      if (attempt) {
+        await new Promise(function (resolve) { setTimeout(resolve, attempt === 1 ? 250 : 750); });
       }
-      if (res.status === 429) return { ok: false, reason: "rate_limited" };
-      if (res.status === 403) return { ok: false, reason: "server" };
-      if (!res.ok) return { ok: false, reason: "server" };
-      var okBody = {};
-      try { okBody = await res.json(); } catch (e) { okBody = {}; }
-      setShopAccessRole(okBody.role);
-      return { ok: true };
-    } catch (e) {
-      return { ok: false, reason: "offline" };
+      try {
+        var res = await fetch("/api/session", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-kmlabs-code": code
+          },
+          body: JSON.stringify({ trust: !!trust }),
+          credentials: "same-origin",
+          cache: "no-store"
+        });
+        if (res.status === 401) return { ok: false, reason: "wrong" };
+        if (res.status === 503) {
+          /* 503 covers two very different problems: no code set on the server, and
+             the session store being unreachable. Saying "not configured" for the
+             second is a lie that sends you looking for a setting that is fine. */
+          var body = {};
+          try { body = await res.json(); } catch (e) { body = {}; }
+          return { ok: false, reason: body.error === "not_configured" ? "not_configured" : "storage" };
+        }
+        if (res.status === 429) return { ok: false, reason: "rate_limited" };
+        if (res.status === 403) return { ok: false, reason: "server" };
+        if (!res.ok) {
+          lastReason = "server";
+          if (res.status < 500) return { ok: false, reason: lastReason };
+          continue;
+        }
+        var okBody = {};
+        try { okBody = await res.json(); } catch (e) { okBody = {}; }
+        setShopAccessRole(okBody.role);
+        return { ok: true };
+      } catch (e) { /* offline or mid-recompile: ask again */ }
     }
+    return { ok: false, reason: lastReason };
   }
 
   async function refreshSessionRole() {
@@ -20182,7 +20168,12 @@
      `modalInit` comes first: the header and the Saved rates card can open a dialog
      on their first click, and `openConfirm` reads the elements it fills in. */
   modalInit();
-  if (ensureOpenRateSlot()) bootNeedsPush = true;
+  /* A slot is opened before anything is drawn, as it always was: without one the
+     calculator's rate fields start a draft and every later write publishes the
+     slot's figures instead of the ones typed. This only touches this device's
+     copy, and `inputsWithRateSet` now keeps the library's palettes. The slot is
+     checked again on the shop's copy in `onAdopted`. */
+  ensureOpenRateSlot();
   /* Rate-slot chrome/dialogs: lib/view-rate-slots.mjs (forwarders declared above). */
   rateUi = createRateSlotUi({
     getState: function () { return state; },
@@ -20217,9 +20208,15 @@
   custInit();
   syncInit();
   if (!state.current) {
-    /* A draft is free until it is saved; saving is what takes a number. */
+    /* A draft is free until it is saved; saving is what takes a number.
+
+       Persisted locally, never pushed: this page may still be holding the
+       starter book (nothing has pulled yet), and a commit here sent those
+       products and the `pla` spool over the shop's library. Opening /materials
+       on a signed-in browser was enough to replace the seeded `fil-e2e` spool.
+       The draft is device-local, so localStorage is all it needs. */
     ensureCurrentQuote();
-    commit();
+    writeStored(JSON.stringify(state));
   }
   wireQuote();
   wireOrders();
@@ -20229,8 +20226,11 @@
   /* A migrated record is pushed once the rest of the app is wired, so the
      shared copy is upgraded without waiting for a product edit. */
   if (bootNeedsPush) {
-    bootNeedsPush = false;
-    commit();
+    if (syncAdopted) {
+      bootNeedsPush = false;
+      commit();
+    }
+    /* Otherwise `onAdopted` writes it once the shop's copy has landed. */
   }
   renderQuote();
   renderOrders();

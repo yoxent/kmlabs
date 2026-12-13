@@ -29,6 +29,17 @@ test("the boot session check retries, and only 401/403 counts as signed out", ()
   assert.match(probe, /return "unknown"/, "no answer at all is not the same as no session");
 });
 
+test("the unlock form retries a dropped request, and never a definite refusal", () => {
+  const check = block("async function gateCheck(code, trust)", "async function refreshSessionRole()");
+  assert.match(check, /attempt < 3/, "one dropped request is retried, not read as a wrong code");
+  assert.match(check, /status === 401\) return \{ ok: false, reason: "wrong" \}/, "a wrong code answers at once");
+  assert.match(check, /status === 403\) return \{ ok: false, reason: "server" \}/);
+  assert.match(check, /status === 429\) return \{ ok: false, reason: "rate_limited" \}/);
+  assert.match(check, /status === 503\)/, "the not-configured and storage answers are not retried away");
+  assert.match(check, /if \(res\.status < 500\) return \{ ok: false, reason: lastReason \}/, "other client errors are answers too");
+  assert.match(check, /return \{ ok: false, reason: lastReason \}/, "the last failure names the reason it shows");
+});
+
 test("a boot that cannot reach the server shows the gate, not the public form", () => {
   const start = block("async function gateStart()", "var appBooted");
   assert.match(start, /var alive = await sessionProbe\(\)/);

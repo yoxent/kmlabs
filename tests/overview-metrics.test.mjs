@@ -19,6 +19,7 @@ import {
   overviewMetrics,
   productLaborWarnings,
   recentActivity,
+  recentOrders,
   shiftMonthKey,
   topProductsByMonth,
 } from "../lib/overview-metrics.mjs";
@@ -189,7 +190,7 @@ test("activity is the dated records, newest first", () => {
         { id: "m2", kind: "consume", at: "2026-12-12T08:00:00.000Z", materialName: "PLA", colorName: "Red", deltaGrams: -50 },
       ],
     },
-  }, 8);
+  });
   assert.equal(activity[0].kind, "receive", "the newest dated fact leads");
   assert.equal(activity[1].kind, "invoice");
   /* Same day: the saved order keeps a clock time, the payment row keeps only a
@@ -217,6 +218,68 @@ test("the attention card's Orders figure is the Orders list's flagged rows", () 
   }).rows;
   const flagged = rows.filter((row) => row.issueCount > 0).length;
   assert.equal(card, flagged, "the chip and the rows read the same quoteIssues");
+});
+
+/* The case above only compares a book whose completed order has nothing wrong
+   with it, so it passed while the bug below was live: a completed order that
+   *does* still carry an issue was counted by the card, and the Orders table —
+   which hides every completed row by default — painted no row for it. The shop
+   then showed a chip and a card promising work that the screen it opens cannot
+   show, and the board refuses writes on a closed order, so nothing could clear
+   it. A book of one order, because that is the whole claim: the figure and the
+   table must agree about a closed order. */
+test("a completed order with a gap is not counted, because no row can show it", () => {
+  const closedWithGap = quote({
+    id: "q-closed-gap",
+    number: "KM00013",
+    orderStatus: "Quote Sent",
+    payStatus: "Fully Paid",
+    deliveryStatus: "Delivered",
+    productionStatus: "Pending",
+    /* A colour to pick and none picked: a real issue, on a closed record. */
+    lines: [{ id: "l1", qty: 1, unitPrice: 500, productId: "p1", colors: [] }],
+  });
+  const partsOf = () => [{ key: "Body", label: "Body", materialId: "pla" }];
+  const state = { quotes: [closedWithGap], products };
+
+  const card = attentionCount(state, { lineColorParts: partsOf }).orders;
+  const view = ordersView(state, { custShowCompleted: false }, {
+    findProduct,
+    rates,
+    lineColorParts: partsOf,
+  });
+  const flagged = view.rows.filter((row) => row.issueCount > 0).length;
+
+  assert.equal(view.rows.length, 0, "the table hides the completed order");
+  assert.equal(view.hiddenCompletedCount, 1, "and says one row is hidden");
+  assert.equal(card, 0, "so the card counts nothing: there is no row to answer for it");
+  assert.equal(card, flagged, "the chip and the table agree, as they do for open work");
+});
+
+/* And the open work is still counted, so the fix above did not turn the card off:
+   the same gap on an order that is not closed is a row the table really draws. */
+test("the same gap on an open order is counted, and the table draws its row", () => {
+  const openWithGap = quote({
+    id: "q-open-gap",
+    number: "KM00014",
+    lines: [{ id: "l1", qty: 1, unitPrice: 500, productId: "p1", colors: [] }],
+  });
+  const partsOf = () => [{ key: "Body", label: "Body", materialId: "pla" }];
+  const state = { quotes: [openWithGap], products };
+
+  const card = attentionCount(state, { lineColorParts: partsOf }).orders;
+  const view = ordersView(state, { custShowCompleted: false }, {
+    findProduct,
+    rates,
+    lineColorParts: partsOf,
+  });
+
+  assert.equal(card, 1, "an open order with a gap is the chip's figure");
+  assert.equal(
+    view.rows.filter((row) => row.issueCount > 0).length,
+    1,
+    "and the table draws the row that figure points at",
+  );
 });
 
 test("the money in a month is the Orders header's money, read from its owner", () => {
@@ -261,6 +324,7 @@ test("the plan's getters are exported here, the rest come from their one owner",
     "overviewMetrics",
     "productLaborWarnings",
     "recentActivity",
+    "recentOrders",
     "shiftMonthKey",
     "topProductsByMonth",
   ]);
@@ -443,6 +507,60 @@ test("a practice quote is not used work, and an empty book ranks nothing", () =>
 
   const empty = filamentColors({ quotes: [], inputs: { filaments: SPOOLS } }, weighedOptions);
   assert.equal(empty, null, "nothing to rank reads as nothing, not as zero grams");
+});
+
+test("the recent orders are the six newest saves, with the record's own words", () => {
+  const book = {
+    quotes: Array.from({ length: 8 }, (_, i) =>
+      quote({
+        id: "q-recent-" + i,
+        number: "KM0001" + i,
+        buyer: "Buyer " + i,
+        savedAt: "2026-12-" + String(10 + i).padStart(2, "0") + "T09:00:00.000Z",
+      }),
+    ),
+  };
+  /* A practice quote saved later is not an order. */
+  book.quotes.push({
+    ...quote({ id: "q-recent-test", isTest: true, savedAt: "2026-12-30T09:00:00.000Z" }),
+  });
+
+  const rows = recentOrders(book);
+  assert.equal(rows.length, 6, "six rows, the plan's limit");
+  assert.deepEqual(
+    rows.map((row) => row.id),
+    ["q-recent-7", "q-recent-6", "q-recent-5", "q-recent-4", "q-recent-3", "q-recent-2"],
+    "newest save first, and the practice quote left out",
+  );
+  const first = rows[0];
+  assert.equal(first.number, "KM00017", "the display number the editor prints");
+  assert.equal(first.buyer, "Buyer 7");
+  assert.equal(first.status, "Pending", "the stored status word, not a derived one");
+  assert.equal(first.total, 2000, "the record's own grand total");
+  assert.equal(first.day, "2026-12-17");
+  assert.equal(first.section, "orders");
+
+  assert.deepEqual(recentOrders({ quotes: [] }), [], "an empty book lists nothing");
+  assert.deepEqual(recentOrders({}), [], "a book with no quotes is not a crash");
+});
+
+/* A save's stamp has millisecond resolution, and the Overview spec builds fourteen
+   records in one tick, so many of them share a stamp. The id then decides, which is
+   why the newest row can be an order with no lines and no money. Pinned so nobody
+   "fixes" the order of a list the panel and the getter have to agree on. */
+test("saves that share one millisecond are ordered by id, so a zero-total order can lead", () => {
+  const book = {
+    quotes: [
+      quote({ id: "q-b", savedAt: "2026-12-13T02:00:00.001Z" }),
+      quote({ id: "q-a", savedAt: "2026-12-13T02:00:00.001Z" }),
+      quote({ id: "q-c", savedAt: "2026-12-13T02:00:00.000Z" }),
+    ],
+  };
+  assert.deepEqual(
+    recentOrders(book).map((row) => row.id),
+    ["q-a", "q-b", "q-c"],
+    "the tie is broken by id, and an older millisecond stays behind it",
+  );
 });
 
 test("the metrics carry the filament colours, so the panel has one source", () => {

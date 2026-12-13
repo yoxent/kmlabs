@@ -581,6 +581,12 @@ What is checked mechanically, by `tests/docs-sync.test.mjs`:
   "`npm test` prints how many it ran"
 - the workflow order documented here is `db:copy` then `pg:dev`, which is the order
   that works
+- the browser-spec count every doc states is the number `e2e:quotation` runs, and
+  the specs `AGENTS.md` lists are exactly that list
+- a quote freeze is named in `AGENTS.md` or the first-order spec only where the
+  code still has one: as history in that spec, or on a bill, which is still frozen
+  at issue. `AGENTS.md` is read a sentence at a time, because one bullet there
+  holds a dozen claims
 
 What is **not** checked: whether the prose is still true. No test can decide that,
 and a checker that guessed would be the same unreliable judgement being removed.
@@ -637,7 +643,7 @@ The same gate runs on every push and pull request as the GitHub Actions check
 **`verify`** (workflow + job name). Put that exact name in a branch ruleset required
 status check.
 
-A second job, **`e2e-quotation`**, runs twenty-two browser specs (quotation, payments, customers including directory sort, the completed-order lock, the three conflict specs — a refused product filing, a refused shared calculator input and a behind page's product edit — inventory stock, the quote color guard, product rename labels, commercial freeze, the send-confirm filing, the colour rename, the Fulfillment card a person shut before saving, the invoices section, and a closed order's Production board, which takes no write from any control)
+A second job, **`e2e-quotation`**, runs twenty-two browser specs (quotation, payments, customers including directory sort, the quote-color guard, the three conflict specs — a refused product filing, a refused shared calculator input and a behind page's product edit — inventory stock, the quote color guard, product rename labels, the copy press that changes no status, the colour rename, the Fulfillment card a person shut before saving, the invoices section, a closed order's Production board, which takes no write from any control, and the Overview section, whose plain CSS columns draw a bar per month of money)
 against the committed synthetic catalogue via `scripts/e2e.mjs --quotation` (forces
 `e2e/fixtures/catalogue.json`, so a local `test-data/shop-copy.json` cannot leak
 print-enabled live products into the button-Save path). It is deliberately

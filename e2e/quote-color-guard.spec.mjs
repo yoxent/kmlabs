@@ -204,7 +204,7 @@ test("an Update is refused for a gap on a saved quote, and the message narrows a
   });
 });
 
-test("Duplicate of a finished order with a gap leaves an unsaved copy to fix, not a saved gap", async ({ page }) => {
+test("a finished order with a gap is corrected, not copied, once the gap is colored", async ({ page }) => {
   const one = await test.step("find a one-part product with a palette", async () => {
     await openQuotation(page);
     return (await findProducts(page)).one;
@@ -253,39 +253,53 @@ test("Duplicate of a finished order with a gap leaves an unsaved copy to fix, no
     return id;
   });
 
-  const before = await test.step("open the finished record, whose save reads Duplicate quote", async () => {
+  const before = await test.step("open the finished record, whose save reads Update quote", async () => {
     /* Reload the finished record the way a person reaches it. */
     await page.evaluate(() => window.KM.setTab("orders"));
     await page.evaluate((id) => window.KM.orders.load(id), originalId);
     await expect(page.locator("#panel-quotation")).toBeVisible();
-    await expect(saveButton(page)).toHaveText("Duplicate quote");
+    await expect(saveButton(page)).toHaveText("Update quote");
     return (await storedQuotes(page)).length;
   });
 
-  await test.step("the copy is refused and left unsaved", async () => {
+  await test.step("the update is refused and writes nothing", async () => {
     await saveButton(page).click();
-    await expect(page.locator("#toast")).toContainText("This copy is not saved yet");
+    await expect(page.locator("#toast")).toContainText("Pick the missing colors first");
     await expect(page.locator(`${HOST} .colorway-warn`)).toContainText(
       `Choose a color for ${one.labels[0]}`,
     );
     await expectNothingWritten(page, before);
   });
 
-  await test.step("coloring the copy lets it save", async () => {
-    /* The copy is its own, unsaved quote, so the button now says Save, and the
-       finished order it came from is untouched. */
-    await expect(saveButton(page)).toHaveText("Save quote");
+  await test.step("coloring the gap lets the update through", async () => {
+    /* The same record, still one record: the button reads Update and the stored
+       count does not grow. */
+    await expect(saveButton(page)).toHaveText("Update quote");
     await pickFirstEmpty(page);
     await saveButton(page).click();
-    await expect(page.locator("#toast")).toContainText(/^Saved as /);
-    await expect.poll(async () => (await storedQuotes(page)).length).toBe(before + 1);
+    await expect(page.locator("#toast")).toContainText(/^Updated /);
+    /* Update toasts as soon as commit() schedules the push; creates await flush,
+       updates do not. Poll the stored colour — the quote count already matches
+       before the write lands, so a length poll alone races (same pattern as
+       delivered-status-correction). */
+    await expect
+      .poll(
+        async () =>
+          (await storedQuotes(page)).find((q) => q.id === originalId)?.lines?.[0]?.colors
+            ?.length ?? 0,
+        { timeout: 10_000 },
+      )
+      .toBeGreaterThan(0);
+    await expect.poll(async () => (await storedQuotes(page)).length).toBe(before);
   });
 
-  await test.step("the finished order is unchanged", async () => {
+  await test.step("the finished order is the record that changed, and no copy was made", async () => {
     const after = await storedQuotes(page);
+    expect(after.length, "the update made a second record").toBe(before);
     const original = after.find((q) => q.id === originalId);
-    expect(original.deliveryStatus, "the finished order was changed").toBe("Delivered");
-    expect(original.lines[0].colors?.length ?? 0, "the finished order gained a color").toBe(0);
+    expect(original.deliveryStatus, "the order was copied, not corrected").toBe("Delivered");
+    expect(original.lines[0].colors?.length ?? 0, "the colour never reached the record")
+      .toBeGreaterThan(0);
   });
 });
 

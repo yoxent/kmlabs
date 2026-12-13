@@ -23,11 +23,11 @@
    somebody else left behind tests the code that server compiled, not this tree.
    With no port given, the first free one from 4010 is used.
 
-   The copy's seed file is written from the chosen seed before the server starts,
-   so a file left there by another run cannot be the book the app reads. It is
-   left as that seed after the run; nothing switches it back. When no seed
-   resolves, the file is removed instead: `lib/db.ts` seeds from it whenever it
-   exists, so a stale one would be the book this run never asked for.    `test-results/` and
+   The copy's seed file is cleared before the server starts, and `pglite-dev`
+   writes the chosen seed (`--seed`) back before Next boots, so a file left there
+   by another run cannot be the book the app reads and only one thing writes it.
+   When no seed resolves, no file is written: `lib/db.ts` seeds from it whenever
+   it exists, so a stale one would be the book this run never asked for.    `test-results/` and
    `playwright-report/` are removed only when the run passed: a failure's
    screenshot, error context and trace are the only record of what the page
    actually showed, and deleting them left nothing to look at. The next green run
@@ -41,18 +41,22 @@
    Next dev lock whatever port it takes: give the second one its own worktree. */
 
 import { spawn } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { busySentence, portIsFree } from "../e2e/port.mjs";
 import { fileURLToPath } from "node:url";
 import { QUOTATION_SPECS } from "../e2e/quotation-job.mjs";
-import { seedCopyAction } from "../e2e/seed.mjs";
+import { resolveSeed, SEED_FIXTURE } from "../e2e/seed.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 /* The same directory `playwright.config.mjs` starts the server on: a run with its
    own copy (`KMLABS_E2E_DIR`) must seed that copy, not the shared one. */
 const COPY_DIR = process.env.KMLABS_E2E_DIR || ".pglite-e2e";
-const SEED = "e2e/fixtures/catalogue.json";
+/* A run with its own copy keeps its own results too: the clear-on-pass below
+   would otherwise delete a second run's screenshots and traces while it is
+   still writing them. */
+const RESULTS_DIR = process.env.KMLABS_E2E_RESULTS || (process.env.KMLABS_E2E_DIR ? `${COPY_DIR}-results` : "test-results");
+const REPORT_DIR = process.env.KMLABS_E2E_REPORT || (process.env.KMLABS_E2E_DIR ? `${COPY_DIR}-report` : "playwright-report");
 const PORT_START = 4010;
 
 function fail(message) {
@@ -146,10 +150,15 @@ const args = ["test", ...specs, "--project=desktop", "--reporter=list", ...passt
 const env = {
   ...process.env,
   KMLABS_E2E_PORT: String(port),
-  /* The quotation job always uses the committed catalogue, even when a local
-     shop-copy exists: that copy's print-enabled products trip the button Save
-     path and make the standing job look like eighteen product bugs. */
-  KMLABS_E2E_SEED: quotationJob ? SEED : process.env.KMLABS_E2E_SEED || SEED,
+  KMLABS_E2E_RESULTS: RESULTS_DIR,
+  KMLABS_E2E_REPORT: REPORT_DIR,
+  /* `resolveSeed`, not a second copy of the rule: the config asks it which book
+     to seed and this wrapper passes the same name on, so the two cannot name
+     different shops. The quotation job forces the committed
+     catalogue, even when a local shop-copy exists: that copy's print-enabled
+     products trip the button Save path and make the standing job look like
+     eighteen product bugs. */
+  KMLABS_E2E_SEED: quotationJob ? SEED_FIXTURE : resolveSeed(),
 };
 
 /* Playwright's own CLI, run by this node: no `npx`, no shell, so an argument with
@@ -171,30 +180,20 @@ if (dry) {
   process.exit(0);
 }
 
-/* The copy's `test-data/shop-copy.json` is the one file `lib/db.ts` seeds from, and
-   the app reads it on its first request, after Next boots. Writing the chosen seed
-   here, before the server starts, closes the window in which a file left by an
-   earlier run (the restore this script used to do) could be the book that loads.
-   With no seed to copy, the file is removed: leaving it would seed the very book
-   the guard then compares against a seed that never landed. */
-function writeSeed() {
-  const named = env.KMLABS_E2E_SEED;
-  const from = named ? (path.isAbsolute(named) ? named : path.join(ROOT, named)) : "";
-  const dir = path.join(ROOT, COPY_DIR, "test-data");
-  const target = path.join(dir, "shop-copy.json");
-  if (seedCopyAction(from, existsSync) === "remove") {
-    rmSync(target, { force: true });
-    return;
-  }
-  mkdirSync(dir, { recursive: true });
-  copyFileSync(from, target);
+/* The copy's `test-data/shop-copy.json` is the one file `lib/db.ts` seeds from,
+   and it seeds from it whenever it exists. Clear it before the server starts:
+   `pglite-dev` then writes the run's seed (`--seed`, taken from
+   KMLABS_E2E_SEED) back before Next boots, so it is the only writer. A run with
+   no seed leaves no file, instead of seeding a book an earlier run left behind. */
+function clearCopySeed() {
+  rmSync(path.join(ROOT, COPY_DIR, "test-data", "shop-copy.json"), { force: true });
 }
 
 /* Only a passing run clears them. On a failure they are the evidence — the
    screenshot of the page, the error context, the trace — and the owner was left
    with a stack trace because the wrapper had already deleted them. The next run
    that exits 0 removes both, so they describe at most the latest failure. */
-const ARTIFACTS = ["test-results", "playwright-report"];
+const ARTIFACTS = [RESULTS_DIR, REPORT_DIR];
 
 function keptArtifacts() {
   return ARTIFACTS.filter((dir) => existsSync(path.join(ROOT, dir)));
@@ -217,7 +216,7 @@ function clearArtifacts() {
   }
 }
 
-writeSeed();
+clearCopySeed();
 
 const child = spawn(command[0], command.slice(1), {
   cwd: ROOT,
