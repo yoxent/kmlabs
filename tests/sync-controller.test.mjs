@@ -434,3 +434,74 @@ test("a save that cannot settle a closed order names the quote and the paper", a
     globalThis.fetch = realFetch;
   }
 });
+
+/* A page that has not read the shop's copy yet must publish nothing, and a read
+   that failed is not a read.
+
+   Why this pin exists: a page boots from localStorage, which on a fresh device is
+   the starter book (`seedState` in `webapp/index.html`: `kwh: 16`, one `pla` spool
+   with no colours). Its first read of `/api/state` can be dropped while the dev
+   server recompiles. The old rule held a write only until a read had been
+   *attempted* (`SYNC.tried`, set even by the failure), so the next keystroke sent
+   the starter book over the seeded copy. The server keeps a product a write omits,
+   but the spool list and the scalar rates are the write's, so `kwh 16` and a
+   colourless `pla` spool landed on the copy and broke calculator-input-conflict
+   and closed-order-production in the quotation job.
+
+   Red looks like: a write on the wire before the second read, carrying `kwh 16`. */
+test("a page whose first read was dropped writes nothing until a read lands", async () => {
+  const deps = baseDeps();
+  const sync = createSync(deps);
+  sync.SYNC.code = "session";
+  /* The book this page booted with, before anything was read. */
+  deps.getState().inputs = { kwh: 16, filaments: [{ id: "pla", name: "PLA", colors: [] }] };
+  /* The shop's copy, and the only book a write may publish. */
+  const shop = {
+    inputs: { kwh: 4.25, filaments: [{ id: "fil-e2e", name: "E2E PLA", colors: [{ id: "c1" }] }] },
+    products: [],
+    quotes: [],
+    tab: "products",
+  };
+  const posts = [];
+  const events = [];
+  let reads = 0;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith("/api/state/write")) {
+      events.push("write");
+      posts.push(JSON.parse(init.body));
+      return { status: 200, ok: true, json: async () => ({ state: shop, revision: 2 }) };
+    }
+    reads += 1;
+    /* The first read never reaches the shop. */
+    if (reads === 1) {
+      events.push("read-failed");
+      throw new Error("net::ERR_CONNECTION_RESET");
+    }
+    events.push("read-landed");
+    return { status: 200, ok: true, json: async () => ({ state: shop, revision: 1 }) };
+  };
+  const settle = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  try {
+    sync.applySyncCode(true);
+    await settle(20);
+    assert.deepEqual(events, ["read-failed"], "the first read was the one that failed");
+
+    /* A keystroke arrives before any read has landed. */
+    sync.commit();
+    await settle(900);
+
+    assert.equal(posts.length, 1, "the queued write went, and only once");
+    const firstWrite = events.indexOf("write");
+    assert.ok(firstWrite > events.indexOf("read-landed"), "a landed read came first");
+    assert.equal(posts[0].inputs.kwh, 4.25, "it publishes the shop's figures, not the starter ones");
+    assert.deepEqual(
+      posts[0].inputs.filaments.map((f) => f.id),
+      ["fil-e2e"],
+      "and the shop's spool, not the starter `pla`",
+    );
+    assert.equal(posts[0].baseRevision, 1, "the write names the revision the read landed");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
