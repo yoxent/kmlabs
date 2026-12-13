@@ -64,14 +64,32 @@ built as (
                     /* Blank words stand as stored. A preset phrase loses any fee,
                        the way the page's rule drops one.
 
-                       An explicit 0 is a DECISION (owner, 2026-12-13) and is kept:
-                       it means this print is charged nothing.
+                       An early-phase quote comes NEXT, before "a figure above zero
+                       keeps it": a row saved before this file ran already carries
+                       ₱15 (the page's rule stamped it), and that branch would keep
+                       it. Order matters — the exemption must win over a figure the
+                       old rule invented, or the four quotes stay billed.
 
-                       A custom row with a figure above zero keeps it. A custom
-                       row with no figure takes the default — except on the four
-                       early-phase quotes below, which take 0. */
+                       After that, an explicit 0 is a DECISION (owner, 2026-12-13)
+                       and is kept; a custom row with a figure above zero keeps it;
+                       a custom row with no figure takes the default. */
                     when w.words = '' then r.value
                     when preset.list ? w.words then r.value - 'customFee'
+                    /* Early-phase quote: no fee was ever agreed. A row with no
+                       figure, or with exactly the default the page invents, becomes
+                       an explicit 0. A DIFFERENT figure is something a person typed
+                       on purpose, and this file must not wipe a real decision — so
+                       it is left as it stands. */
+                    when (q.value->>'number') = any (e.numbers) then
+                      case
+                        when (r.value->'customFee') is null then
+                          r.value || jsonb_build_object('customFee', 0)
+                        when (r.value->>'customFee')
+                          ~ '^\s*[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)\s*$'
+                          and (r.value->>'customFee')::numeric = 15 then
+                          r.value || jsonb_build_object('customFee', 0)
+                        else r.value
+                      end
                     when (r.value->>'customFee') = '0' then r.value
                     when case
                       when jsonb_typeof(r.value->'customFee') = 'number'
@@ -89,16 +107,12 @@ built as (
                         end
                       else false
                     end then r.value
-                    /* Custom words with no figure: the default, except on the four
-                       quotes priced before the fee existed, which take an explicit
-                       0. That is a one-off data repair, so the list is written out
-                       rather than inferred; the general rule above still charges
-                       every new order. KM00015 already charges its ₱75 as five
-                       special requests, so 15 here would be a double charge. */
-                    else r.value || jsonb_build_object(
-                      'customFee',
-                      case when (q.value->>'number') = any (e.numbers) then 0 else 15 end
-                    )
+                    /* Custom words with no figure take the default. The exemption
+                       was handled above, so only a quote NOT on the list reaches
+                       here; KM00015 in particular already charges its ₱75 as five
+                       special requests, so 15 there would have been a double
+                       charge. */
+                    else r.value || jsonb_build_object('customFee', 15)
                   end
                   order by r.ord
                 )

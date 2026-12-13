@@ -178,14 +178,31 @@ the default ₱15 only where the row stores no positive figure — a stored `0` 
 deliberate free print and is kept as `0` (owner, 2026-12-13). That is how a quote
 priced before the fee existed records that the shop did not impose it; the rule
 everyone reads was not narrowed for it, so a new custom row is still charged ₱15.
-**A preset is matched without case** (`findTextPreset`, revised 2026-12-13): "Keri
-Pa Ba?" typed against a preset reading "Keri pa ba?" is that preset and takes no
-fee, where it used to read as custom work and charge ₱15.
-The library cannot hold two casings anyway (`textPresetClash` refuses the second),
-so the case-insensitive lookup is never ambiguous; a line keeps its own casing,
-because the match does not rewrite words. `migrations/010_custom_print_fee.sql`
-carries the same rule (`lower()` on both sides) — it must, or the one write that can
+**A preset is matched without case and without whitespace noise** (`findTextPreset`
+via `printWordsKey`, revised 2026-12-13): the ends are trimmed, every internal run
+of whitespace collapses to one space, and case is folded, so "Keri Pa Ba?",
+"Keri  pa ba?" and "  keri pa ba? " are all the preset "Keri pa ba?" and take no
+fee. Case used to be part of the comparison, and so did a doubled space — a copy of
+a stored phrase silently became a ₱15 custom print (KM00011 held "Stress  Malala"
+against the preset "Stress Malala").
+The library cannot hold a second spelling either (`presetTextProblem` refuses a
+stored phrase with a doubled space, `textPresetClash` refuses a second casing), so
+the lookup is never ambiguous; a line keeps its own spelling on the paper, because
+the match does not rewrite words. `migrations/010_custom_print_fee.sql`
+carries the same normalisation (`regexp_replace` + `lower` on both sides) — it must,
+or the one write that can
 reach a closed order would re-stamp the fee this rule removes.
+
+**The exemption must be tested before "a figure above zero keeps it".** Order is the
+whole bug: a quote opened before the migration runs has already been stamped ₱15 by
+the page's rule, so a "keep the figure" branch evaluated first lets that invented
+fee survive and the four early quotes stay billed. The file therefore reads, in
+order: blank words stand, a preset loses its fee, an **early quote resolves to 0**
+(no figure, or exactly the default — a *different* figure is a real decision and is
+kept), then an explicit 0 stands, then a positive figure keeps it, else the default.
+Pinned by `tests/custom-print-fee.test.mjs` ("an early quote saved before the
+migration still ends at 0"), which fails if the branch is moved back below the
+"above zero" test.
 
 `normalizeQuotePrintFees` runs at **one seam** in the
 blob, `stampPrintFees(q, presets)`, called where a quote enters the page:

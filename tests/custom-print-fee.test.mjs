@@ -476,10 +476,13 @@ test("an unstamped record reads ₱15 under the paper", () => {
 test("the migration writes the default and the early-quote zero, and nothing else", async () => {
   const { readFile } = await import("node:fs/promises");
   const sql = await readFile(new URL("../migrations/010_custom_print_fee.sql", import.meta.url), "utf8");
-  /* The default branch, and the exempt branch, wherever they appear. */
-  const thens = [...sql.matchAll(/\bthen\s+(\d+(?:\.\d+)?)\s*\b/g)].map((m) => Number(m[1]));
-  const elseFigure = [...sql.matchAll(/else\s+(\d+(?:\.\d+)?)\b/g)].map((m) => Number(m[1]));
-  const figures = new Set([...thens, ...elseFigure].filter((n) => n === 0 || n >= 1));
+  /* The figure each write actually stores, read where the SQL names it rather
+     than from the surrounding control flow: `jsonb_build_object('customFee', N)`
+     is the one shape every branch uses, so moving a branch cannot hide a number
+     from this check. */
+  const figures = new Set(
+    [...sql.matchAll(/'customFee'\s*,\s*(-?\d+(?:\.\d+)?)/g)].map((m) => Number(m[1])),
+  );
   assert.ok(
     figures.has(DEFAULT_CUSTOM_PRINT_FEE),
     "the migration still writes the default onto a custom row that has no fee",
@@ -532,6 +535,45 @@ test("the four early quotes take 0, and every other quote takes the default", as
   /* A second run changes nothing: the zeros it wrote are kept by the "0 stands"
      branch rather than being re-read as a gap. */
   assert.equal(twice.revision, once.revision, "a second run is a no-op");
+});
+
+/* The hole this pins: an early quote opened BEFORE the migration ran was stamped
+   ₱15 by the page's rule, and the migration's "a figure above zero keeps it"
+   branch ran before the exemption — so the stamped fee survived and those four
+   quotes stayed billed. The exemption must win over a figure the old rule
+   invented, while still leaving a figure a person deliberately typed. */
+test("an early quote saved before the migration still ends at 0", async () => {
+  const payload = {
+    texts: [{ id: "t1", text: "Happy birthday" }],
+    quotes: [
+      /* Stamped by the page, as live rows are once a quote is opened. */
+      { id: "a", number: "KM00003", lines: [{ printTexts: [{ part: "Case", text: "TEAM KIKO", customFee: 15 }] }] },
+      /* Mixed: one stamped, one never touched. */
+      {
+        id: "b",
+        number: "KM00002",
+        lines: [{
+          printTexts: [
+            { part: "Case", text: "John 3:16", customFee: 15 },
+            { part: "Case", text: "Romans 6:23" },
+          ],
+        }],
+      },
+      /* A figure the shop really chose, on an early quote: left alone. */
+      { id: "c", number: "KM00004", lines: [{ printTexts: [{ part: "Case", text: "KAPATIDS", customFee: 40 }] }] },
+      /* Not on the list, stamped: keeps it. */
+      { id: "d", number: "KM00020", lines: [{ printTexts: [{ part: "Case", text: "Brand new", customFee: 15 }] }] },
+    ],
+  };
+  const { once } = await runMigration(payload);
+  const byId = new Map(once.payload.quotes.map((q) => [q.id, q]));
+  const feeOf = (id, i = 0) => byId.get(id).lines[0].printTexts[i].customFee;
+
+  assert.equal(feeOf("a"), 0, "a row the page stamped ₱15 before the run ends at 0");
+  assert.equal(feeOf("b", 0), 0, "and the untouched sibling ends at 0 too");
+  assert.equal(feeOf("b", 1), 0, "both rows of a mixed quote agree");
+  assert.equal(feeOf("c"), 40, "a figure the shop typed is a decision, not the default, and is kept");
+  assert.equal(feeOf("d"), DEFAULT_CUSTOM_PRINT_FEE, "a quote not on the list keeps its stamp");
 });
 
 /* A broken migration is otherwise found by `npm run migrate`, on the database.
