@@ -20,10 +20,11 @@ stop rule there). Architecture ledger (roadmap closed):
 
 Closed 2026-12-13: every saved quote is editable in every status, and a write's
 record wins the merge (`tests/shop-model.test.mjs`, `tests/sync-controller.test.mjs`).
-`quoteSentFrozen` is read by one path only: an order status going back to Pending
-asks first, because that write moves the order backwards. Copy and Download do not
-consult it — they put the file out and change nothing. The old freeze test and its
-browser spec were deleted with the rule.
+The Pending confirm that outlived the freeze was cut the same day: no guard answers
+anything but false, so a Quote Sent order going back to Pending moves with no
+question, and `quoteSentFrozen` (its only reader) went with it. Copy and Download
+never consulted it — they put the file out and change nothing. The old freeze test
+and its browser spec were deleted with the rule.
 
 ### Paper → own invoice menu — hybrid built 2026-12-10
 

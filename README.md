@@ -483,10 +483,11 @@ same session exchange the unlock form makes.
 npm run e2e                                 # every spec, headless, on a free port
 npm run e2e -- 4011                         # on port 4011
 npm run e2e -- payments-ledger              # one spec (any e2e/<name>.spec.mjs)
+npm run e2e -- e2e/overview.spec.mjs        # the same thing, named as a path
 npm run e2e -- 4011 layout -g "text origin" # one test; flags and their values go last
 npm run e2e -- --dry                        # print the command the wrapper would run
 npm run e2e:ui                              # the interactive runner, for writing a new one
-npm run e2e:quotation                       # the twenty-two shop browser specs (CI job; catalogue seed via e2e.mjs)
+npm run e2e:quotation                       # the twenty-three shop browser specs (CI job; catalogue seed via e2e.mjs)
 ```
 
 `scripts/e2e.mjs` is what `npm run e2e` runs. It picks a free port from 4010 when
@@ -496,9 +497,7 @@ seeds from `e2e/fixtures/catalogue.json` unless `KMLABS_E2E_SEED` says otherwise
 and after the run restores the copy's seed. It removes `test-results/` and
 `playwright-report/` only when the run passed: a failure's screenshot, error
 context and trace are kept, with a line naming them, and the next passing run
-clears them. Two runs in
-one checkout cannot overlap: `.pglite-e2e/` is one directory (`COPY_DIR` in
-`playwright.config.mjs`), so a second session needs its own worktree.
+clears them.
 
 **Playwright, pointed at the Chrome already installed** (`channel: "chrome"`). It
 does not download its own browser: a different build's font metrics would answer a
@@ -509,6 +508,29 @@ question nobody asked, and `e2e/layout.spec.mjs` measures exactly that. No
 runs do not share one server (pass a port only to pin it, as above). Playwright
 attaches to whatever already answers a port it was given, which is why a port is
 never shared between runs.
+
+Two runs in one checkout still cannot share the copy: `.pglite-e2e/` is one
+directory (`COPY_DIR` in `playwright.config.mjs`), Next locks `.next/dev` per
+directory, and the copy is that run's throwaway shop. A second session therefore
+needs its own worktree, or its own copy named by `KMLABS_E2E_DIR`:
+
+```powershell
+$env:KMLABS_E2E_DIR = ".pglite-e2e-second"
+npm run e2e
+```
+
+A run on its own copy also keeps its artifacts under that name
+(`${KMLABS_E2E_DIR}-results`, `-report`) unless `KMLABS_E2E_RESULTS` says
+otherwise, so two runs passing at once cannot delete each other's traces.
+
+**Cleaning up those copies.** Nothing removes a per-run copy automatically, and
+each one is a few hundred megabytes. `npm run e2e:clean` sweeps every
+`.pglite-e2e-*` directory and its artifacts; the default `.pglite-e2e/` is kept
+because the warm copy is what keeps the next run's compile out of its test budget,
+and `npm run e2e:clean -- --all` takes that one too. `--dry` prints the plan and
+removes nothing. A copy a live run is serving is refused, by the same list
+`npm run pg:list` prints, so a sweep during a browser run cannot kill it; and the
+sandbox `.pglite-dev/` is never a candidate, despite sharing the prefix.
 
 **It never touches the live shop.** `playwright.config.mjs` starts its own
 `pglite-dev` copy on port 3998 in `.pglite-e2e/` (by default), so that copy's `.env.local` has an
@@ -643,7 +665,7 @@ The same gate runs on every push and pull request as the GitHub Actions check
 **`verify`** (workflow + job name). Put that exact name in a branch ruleset required
 status check.
 
-A second job, **`e2e-quotation`**, runs twenty-two browser specs (quotation, payments, customers including directory sort, the quote-color guard, the three conflict specs — a refused product filing, a refused shared calculator input and a behind page's product edit — inventory stock, the quote color guard, product rename labels, the copy press that changes no status, the colour rename, the Fulfillment card a person shut before saving, the invoices section, a closed order's Production board, which takes no write from any control, and the Overview section, whose plain CSS columns draw a bar per month of money)
+A second job, **`e2e-quotation`**, runs twenty-three browser specs (quotation, payments, customers including directory sort, the quote-color guard, the three conflict specs — a refused product filing, a refused shared calculator input and a behind page's product edit — inventory stock, the quote color guard, product rename labels, the copy press that changes no status, the colour rename, the Fulfillment card a person shut before saving, the invoices section, a closed order's Production board, which takes no write from any control, a quote's money box, open on a sent paper and taking a removed row on a completed one, and the Overview section, whose plain CSS columns draw a bar per month of money)
 against the committed synthetic catalogue via `scripts/e2e.mjs --quotation` (forces
 `e2e/fixtures/catalogue.json`, so a local `test-data/shop-copy.json` cannot leak
 print-enabled live products into the button-Save path). It is deliberately

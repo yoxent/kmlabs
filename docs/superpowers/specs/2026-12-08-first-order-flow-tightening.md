@@ -6,7 +6,7 @@
 reopen unlocks without Update) and **removed 2026-12-13** (every quote is editable),
 §9 zero-fee hint removed (empty ₱0 boxes).
 §1–§11 still shipped; `npm run e2e:quotation` was twenty specs / forty-two tests on 2026-12-09 (owner
-run: 41 passed, 1 skipped) and is twenty-two specs on 2026-12-13. Notion hub marks measured draw + kWh,
+run: 41 passed, 1 skipped) and is twenty-three specs on 2026-12-13. Notion hub marks measured draw + kWh,
 weekly ads, and ads-vs-sales share built; three “waiting on a fact” items remain
 **accepted deferrals**. See **Done / history** and
 `docs/deferred-2026-12-09-open-work.md`.
@@ -257,16 +257,19 @@ Playbook: may jump **Pending → Delivered** when courier tracking lives elsewhe
 > built with `snap.frozen = false` and `closedOrderAdmin: false`, so no writer is
 > refused, no field is painted disabled, and no admin notice is drawn. Copy image
 > and Download PNG put the file out and change nothing: `askQuoteSent` is deleted,
-> and a copy no longer sets the status or issues a bill. One reopen question
-> survives on purpose: setting a **Quote Sent** order back to **Pending** still
-> asks “Edit a sent quote?” because that write moves the order backwards. A click
-> on a paper field no longer offers it (`offerReopenSentQuote` answers false), and
-> `quoteSentFrozen` in `lib/shop-model.mjs` is read only by that status path.
+> and a copy no longer sets the status or issues a bill. The last reopen question
+> went on 2026-12-13 too: a **Quote Sent** order set back to **Pending** used to
+> ask “Edit a sent quote?”, on the reasoning that Pending was how you unlocked the
+> paper. No guard answers anything but false, so nothing needed unlocking and the
+> dialog, its blob functions and `quoteSentFrozen` were cut. The status moves
+> straight to Pending, and a paper-field click asks nothing at all.
 > What else still holds: a send files the record and issues its bill, and that bill
 > never changes — void it and issue a replacement. Pins:
 > `tests/shop-model.test.mjs` (“a write's quote lands whatever its status”),
 > `e2e/delivered-status-correction.spec.mjs` (a closed order opens on Update
-> quote), `e2e/send-confirm.spec.mjs` (Copy image changes no status).
+> quote), `e2e/send-confirm.spec.mjs` (Copy image changes no status), and
+> `tests/docs-sync.test.mjs` (no reopen function comes back, and
+> `quoteSentFrozen` stays gone).
 > `tests/commercial-freeze.test.mjs` and `e2e/commercial-freeze.spec.mjs` were
 > deleted with the rule.
 
@@ -481,7 +484,7 @@ Closed 2026-12-08: custom-print fee default — one shop-wide **₱15** (see §1
 | Print blank guard | Sibling of `requireColors` / `quoteColorGaps`; Save/Update |
 | Production Low + modal | `lib/view-production.mjs` snapshot (`gramLabel`, `lowStock`, `stock.warnGrams`); `production-panel.tsx` (`TonePill`); blob tick + `noteLowStock` reading the appended `consume` rows through `onHandGrams` / `inventoryStatus` |
 | Mute until tomorrow | Device-local (presentation / localStorage), not `app_state` |
-| Soft freeze | **Superseded 2026-12-13** — no writer is refused; `quoteSentFrozen` is a display fact only and `sentQuoteBlocksEdit` answers false; `askQuoteSent` is deleted (see §6) |
+| Soft freeze | **Superseded 2026-12-13** — no writer is refused; `sentQuoteBlocksEdit` answers false; `askQuoteSent` is deleted (see §6), and the last reopen confirm (Quote Sent → Pending) was cut with it: `quoteSentFrozen` is deleted, not a display fact |
 | Delivered confirm | Status setter path for delivery track |
 | Product rename label | Shared `lineProductLabel`; quote renderer; calendar; quotation/production views; blob's local copy deleted (same-name import collision) |
 | Capacity callout | `latestStartFor` + `scheduleMinutesByDate` in `lib/shop-model.mjs`; blob's `productionNeed` / `capacityMinutes` / `productionOrders`, `snap.startBy` in `buildQuotationShopView`; `quotation-panel.tsx` strip |
@@ -653,11 +656,18 @@ Closed 2026-12-08: custom-print fee default — one shop-wide **₱15** (see §1
   its status, and accepted that a correction moves the totals. `sentQuoteBlocksEdit`,
   `completedOrderBlocksEdit` and `quoteIsLocked` answer false; `snap.frozen` is
   false and `closedOrderAdmin` false, so the panel paints no disabled field and no
-  admin notice; `offerReopenSentQuote` answers false, so a paper-field click offers
-  no reopen. Copy image and Download PNG keep `copyQuoteImage` / `downloadQuotePng`
-  alone: no `askQuoteSent`, no status change, no bill. The status → Pending reopen
-  question stays, and a send still files the record and issues its bill.
-  `tests/commercial-freeze.test.mjs` and `e2e/commercial-freeze.spec.mjs` were
+  admin notice. Copy image and Download PNG keep `copyQuoteImage` / `downloadQuotePng`
+  alone: no `askQuoteSent`, no status change, no bill. A send still files the record
+  and issues its bill.
+- 2026-12-13 (later, same day): the reopen dialog cut. It survived the freeze as a
+  guard on Quote Sent → Pending, on the reasoning that Pending was how you unlocked
+  the paper; with every guard answering false that reasoning was gone, so the
+  confirm, `reopenSentQuoteToPending`, `offerReopenSentQuote`, the panel's
+  `Reopen and edit` banner and the `offerReopen` bridge went with it, and
+  `quoteSentFrozen` went too (that confirm was its only reader). A status moves
+  straight to Pending; a paper-field click asks nothing. `tests/docs-sync.test.mjs`
+  now fails if a reopen function or `quoteSentFrozen` comes back.
+- `tests/commercial-freeze.test.mjs` and `e2e/commercial-freeze.spec.mjs` were
   deleted; `e2e/delivered-status-correction.spec.mjs` now proves the open door and
   `e2e/send-confirm.spec.mjs` proves the copy changes no status. AGENTS.md carries
   the rule.
@@ -678,7 +688,7 @@ Every numbered item in this doc is shipped (§1–§11 on
 3. **`e2e/commercial-freeze.spec.mjs` (§6)** — deleted 2026-12-13 with the freeze;
    `e2e/delivered-status-correction.spec.mjs` and `e2e/send-confirm.spec.mjs` now
    carry what it proved.
-4. **Standing job** — twenty-two specs on 2026-12-13; on 2026-12-09 it was twenty
+4. **Standing job** — twenty-three specs on 2026-12-13; on 2026-12-09 it was twenty
    specs / forty-two tests, and the owner's run was **41 passed, 1 skipped**.
 5. **No browser spec for the weekly ads ledger** (recommend none) — ads never
    reach `pieceCost` / rate / saved quote.

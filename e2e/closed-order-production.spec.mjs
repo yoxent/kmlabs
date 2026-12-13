@@ -34,6 +34,7 @@ import {
   ensureTwoPartProduct,
   expectProductionSection,
   openOrders,
+  reloadShop,
   storedQuoteByBuyer,
 } from "./fixtures.mjs";
 
@@ -125,8 +126,21 @@ test("a closed order's production board takes no write from any control", async 
   const buyer = `E2e Board Closed ${stamp}`;
 
   /* A colour set needs two parts on the line; the closed board paints one box and
-     one date per set, and a one-part line would have neither. */
+     one date per set, and a one-part line would have neither.
+
+     `ensureTwoPartProduct` writes through the state API, beside the page, so the
+     page only learns of it through its poll — and `addLine` looks the id up in
+     the page's own `state.products`, returning null (no line, no error) when it
+     has not landed. Both other callers reload and wait for it for this reason
+     (`quote-color-guard`, `product-rename`); this spec did not, and in a full run
+     the product was missing when the line was asked for. */
   const productId = await ensureTwoPartProduct(page);
+  await reloadShop(page);
+  await expect
+    .poll(() => page.evaluate((id) => window.KM.state().products.some((p) => p.id === id), productId), {
+      timeout: 20_000,
+    })
+    .toBe(true);
 
   let seeded = null;
 

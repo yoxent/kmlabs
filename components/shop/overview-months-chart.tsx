@@ -22,6 +22,7 @@ const TRACK_HEIGHT = 180;
 type Row = {
   key: string;
   label: string;
+  shortLabel: string;
   valueLabel: string;
   costLabel: string;
   profitLabel: string;
@@ -30,10 +31,9 @@ type Row = {
   profitSharePct: number;
 };
 
-/* "December 2026" is too wide for six labels, so the axis reads "Dec". */
-function shortMonth(label: string) {
-  return String(label || "").split(" ")[0].slice(0, 3);
-}
+/* "December 2026" is too wide for six labels. The snapshot hands the same
+   shortening the month chips print (`shortLabel`), so the axis and the chips
+   cannot disagree. */
 
 function pct(value: number) {
   const n = Number(value);
@@ -73,7 +73,7 @@ export function OverviewMonthsChart({ rows }: { rows: Row[] }) {
               />
             </div>
           </div>
-          <span className="text-[11px] text-muted-foreground">{shortMonth(row.label)}</span>
+          <span className="text-[11px] text-muted-foreground">{row.shortLabel}</span>
         </div>
       ))}
     </div>

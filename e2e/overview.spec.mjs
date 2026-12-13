@@ -30,7 +30,7 @@ import {
   recentActivity,
   recentOrders,
   shiftMonthKey,
-  topProductsByMonth,
+  topProductsInMonths,
 } from "../lib/overview-metrics.mjs";
 import { materialRequirementsFor, monthMoneyByKey } from "../lib/shop-model.mjs";
 import { adsByMonth, adWeeksNewestFirst } from "../lib/domain-ads.mjs";
@@ -411,23 +411,23 @@ test("twelve regions render, and the shared figures match Orders and the Ads car
   const panelText = await text(page.locator("[data-overview-panel]"));
   expect(panelText, "the panel prints no raw placeholder").not.toMatch(/\bNaN\b|\bundefined\b/);
 
-  /* The five panel headings, by the words on screen. A section can hold every
+  /* The four panel headings, by the words on screen. A section can hold every
      row its list needs and still be the wrong panel (a copy whose heading moved
      to a figure, or two sections sharing one title), so each is asserted by name
-     and by the panel it sits in. The two that name a month or a spool are read as
-     a prefix: the rest of the heading is that record's own name, checked below. */
+     and by the panel it sits in. Top products is no longer a panel of its own: it
+     is the Last 6 months card's second reading, under the tabs, and is opened
+     further down. */
   const panelHeads = await page
     .locator("[data-overview-panel] h3")
     /* `textContent`, not `innerText`: the heading carries a CSS `uppercase`
        transform, and `innerText` would hand back the transformed words. The rule
        under test is which panel is drawn, not which case the sheet asks for. */
     .evaluateAll((nodes) => nodes.map((node) => String(node.textContent || "").trim()));
-  expect(panelHeads.length, "the panel names each of its sections").toBe(5);
+  expect(panelHeads.length, "the panel names each of its sections").toBe(4);
   for (const [index, prefix] of [
-    "Most used colours",
     "Last 6 months",
+    "Most used colours",
     "Recent orders",
-    "Top products",
     "Recent activity",
   ].entries()) {
     expect(panelHeads[index], `panel ${index + 1} is "${prefix}"`).toContain(prefix);
@@ -435,6 +435,20 @@ test("twelve regions render, and the shared figures match Orders and the Ads car
 
   const months = page.locator("[data-overview-months] tbody tr");
   await expect(months).toHaveCount(6);
+  /* Oldest first: the run opens six months back and closes on the month the shop
+     is in, so the last row is the current month. The chart draws the same array, so
+     its axis runs left to right in time order with the current month rightmost. */
+  const monthKeys = await months.evaluateAll((nodes) =>
+    nodes.map((node) => String(node.getAttribute("data-overview-month") || "")),
+  );
+  expect(monthKeys[monthKeys.length - 1], "the table closes with the current month").toBe(
+    seeded.monthKey,
+  );
+  for (let i = 1; i < monthKeys.length; i += 1) {
+    expect(monthKeys[i], `row ${i + 1} is the month after row ${i}`).toBe(
+      shiftMonthKey(monthKeys[i - 1], 1),
+    );
+  }
   const currentRow = page.locator(`[data-overview-month="${seeded.monthKey}"]`);
   await expect(currentRow).toHaveCount(1);
   await expect(currentRow).toHaveAttribute("data-current", "1");
@@ -617,11 +631,17 @@ test("twelve regions render, and the shared figures match Orders and the Ads car
     topSpool.colors.map((colour) => colour.name),
     "the seed's three colours rank by their grams",
   ).toEqual(seeded.colours.map((colour) => colour.name));
+  /* The legend names the heaviest five and folds the tail into one muted row, so
+     the rows are compared with that same fold — not with one row per colour, which
+     would fail on any spool holding more than five (the seed has three, the real
+     book has fifteen). */
+  const named = topSpool.colors.slice(0, 5);
+  const folded = topSpool.colors.slice(5);
   const colourRows = filament.locator("[data-overview-filament-color]");
-  await expect(colourRows).toHaveCount(topSpool.colors.length);
-  for (let i = 0; i < topSpool.colors.length; i += 1) {
+  await expect(colourRows).toHaveCount(named.length + (folded.length ? 1 : 0));
+  for (let i = 0; i < named.length; i += 1) {
     const row = colourRows.nth(i);
-    const colour = topSpool.colors[i];
+    const colour = named[i];
     const label = `row ${i + 1} (${colour.name})`;
     await expect(row, `${label} names its colour`).toContainText(colour.name);
     /* The grams are the getter's, to the gram, and the share follows them. */
@@ -629,35 +649,86 @@ test("twelve regions render, and the shared figures match Orders and the Ads car
       `${Math.round(colour.grams)} g`,
     );
     await expect(row, `${label} prints a share`).toContainText(/%/);
-    expect(Math.round(colour.grams)).toBe(seeded.colours[i].grams);
-    /* The swatch paints the library's own hex; the bar has a length. */
+    /* Looked up by name, not by index: the legend's order is the getter's, and the
+       seed's own list is only the same length by coincidence of the fixture. */
+    expect(Math.round(colour.grams), `${label} weighs what the seed put in`).toBe(
+      seeded.colours.find((entry) => entry.name === colour.name)?.grams,
+    );
+    /* The swatch paints the library's own hex. */
     const swatchRgb = await row
       .locator("span[aria-hidden='true']")
       .first()
       .evaluate((el) => getComputedStyle(el).backgroundColor);
     const rgb = [1, 3, 5].map((at) => parseInt(colour.hex.slice(at, at + 2), 16)).join(", ");
     expect(swatchRgb, `${label} paints the colour's hex`).toBe(`rgb(${rgb})`);
-    await expect(row.locator("[data-share-bar]")).toHaveAttribute("data-share-bar", /^[1-9]/);
   }
+  if (folded.length) {
+    const tail = colourRows.nth(named.length);
+    await expect(tail).toHaveAttribute("data-folded", "1");
+    await expect(tail).toContainText(`${folded.length} other colour`);
+    /* The tail's grams are the remainder, so the legend weighs the whole spool. */
+    const tailGrams = folded.reduce((sum, colour) => sum + colour.grams, 0);
+    await expect(tail).toContainText(`${Math.round(tailGrams)} g`);
+  }
+  /* The pie is one CSS circle whose wedges are the colours' own hexes, and the
+     legend weighs the whole spool: a pie of three named colours out of fifteen
+     would leave most of the circle with no owner, so the card must show the whole
+     thing. Measured, not photographed: the gradient's stops are read off the
+     element and compared with the getter's own hexes. */
+  const pie = page.locator("[data-overview-pie]");
+  await expect(pie).toBeVisible();
+  const pieBox = await pie.boundingBox();
+  expect(Math.round(pieBox.width), "the pie is a circle, not a sliver").toBe(
+    Math.round(pieBox.height),
+  );
+  expect(pieBox.width, "the pie has a size of its own").toBeGreaterThan(80);
+  const gradient = await pie.evaluate((el) => getComputedStyle(el).backgroundImage);
+  expect(gradient, "the circle is one gradient").toContain("conic-gradient");
+  /* One wedge for the named colours, plus one for the folded tail when there is
+     one. A wedge count equal to the named rows would mean the tail had no owner. */
+  const pieWedges = (gradient.match(/rgb\(|oklch\(/g) || []).length;
+  for (const colour of named) {
+    const rgb = [1, 3, 5].map((at) => parseInt(colour.hex.slice(at, at + 2), 16));
+    expect(
+      gradient,
+      `${colour.name} owns a wedge in its own hex`,
+    ).toContain(`rgb(${rgb.join(", ")})`);
+  }
+  const legendRows = await colourRows.count();
+  const namedColours = Number(await page.locator("[data-overview-pie-legend] li:not([data-folded])").count());
+  expect(namedColours, "the rows the legend names by colour").toBe(named.length);
   const filamentRow = await text(colourRows.first());
-  const shareWidth = Math.round((await colourRows.first().locator("[data-share-bar]").boundingBox()).width);
   const firstSwatch = await colourRows
     .first()
     .locator("span[aria-hidden='true']")
     .first()
     .evaluate((el) => getComputedStyle(el).backgroundColor);
 
-  /* The ranking is the getter's, in its order: this spec runs after others in the
-     full suite, so which product leads depends on the book rather than the seed. */
+  /* --- the ranking is the card's second reading, for one month at a time --- */
+  /* Revenue leads: the card opens on the figures, and the ranking waits for its
+     press. The month chips then answer for the month pressed, so a season's total
+     can never be read as one month's work. */
+  await expect(page.locator('[data-overview-tab="revenue"]')).toHaveAttribute("aria-pressed", "true");
+  await page.locator('[data-overview-tab="products"]').click();
+  await expect(page.locator('[data-overview-tab="products"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("[data-overview-tabpanel=\"products\"]")).toBeVisible();
+  await expect(page.locator("[data-overview-product-month]")).toHaveCount(6);
+
+  /* The chip for the seeded month, pressed: the ranking below it is that month's
+     own lines, so it is compared with the getter handed that one month. */
+  await page.locator(`[data-overview-product-month="${seeded.monthKey}"]`).click();
+  await expect(
+    page.locator(`[data-overview-product-month="${seeded.monthKey}"]`),
+  ).toHaveAttribute("aria-pressed", "true");
+  const ranked = topProductsInMonths(book, [seeded.monthKey]);
   const top = page.locator("[data-overview-top-products] li");
-  const ranked = topProductsByMonth(book, seeded.monthKey);
   const topCount = await top.count();
   expect(topCount, "the ranking is capped at five").toBe(ranked.length);
   /* The panel and the getter agreeing on nothing is not a ranking. The seed put
      revenue in this month, so at least one named product has to be listed: a
      month bucket that stopped matching would empty both sides and the equality
      above would still pass. */
-  expect(topCount, "this month has a ranked product").toBeGreaterThan(0);
+  expect(topCount, "the month has a ranked product").toBeGreaterThan(0);
   const topRow = await text(top.first());
   expect(ranked[0].name.trim().length, "the getter names a product").toBeGreaterThan(0);
   expect(topRow, "the first row names the getter's product").toContain(ranked[0].name);
@@ -665,9 +736,30 @@ test("twelve regions render, and the shared figures match Orders and the Ads car
   for (let i = 0; i < ranked.length; i++) {
     const row = top.nth(i);
     await expect(row).toContainText(ranked[i].name);
-    expect(await text(row.locator("[data-overview-revenue]"))).toMatch(MONEY);
+    /* No money on a ranking row: the Revenue reading owns the figures, and the
+       card ranks the work. The share still prints, so a row is not bare. */
+    await expect(row.locator("[data-overview-revenue]")).toHaveCount(0);
+    expect(await text(row), `row ${i} prints no money`).not.toMatch(MONEY);
     expect(await text(row)).toMatch(/\d+ pcs?/);
+    expect(await text(row)).toMatch(/\d+\.\d%/);
+    await expect(row.locator("[data-share-bar]")).toHaveCount(1);
   }
+
+  /* A month with nothing in it says so, rather than showing the last month that
+     had money: the pressed chip and the rows must answer for the same month. */
+  const emptyRow = tableRows.find((row) => row.money === 0);
+  const emptyMonth = emptyRow && emptyRow.key;
+  if (emptyMonth) {
+    await page.locator(`[data-overview-product-month="${emptyMonth}"]`).click();
+    await expect(page.locator("[data-overview-top-products]")).toHaveCount(0);
+    await expect(page.locator("[data-overview-top-products-empty]")).toContainText("nothing to rank");
+    await page.locator(`[data-overview-product-month="${seeded.monthKey}"]`).click();
+  }
+
+  /* Back to the reading that owns the figures, so the press below leaves the card
+     on Revenue the way a reader would find it. */
+  await page.locator('[data-overview-tab="revenue"]').click();
+  await expect(page.locator("[data-overview-months]")).toBeVisible();
 
   const activity = page.locator("[data-overview-activity] li");
   const activityCount = await activity.count();
@@ -743,7 +835,8 @@ test("twelve regions render, and the shared figures match Orders and the Ads car
           heading: `Most used colours · ${seeded.filament}`,
           row: filamentRow,
           swatch: firstSwatch,
-          shareBarWidth: shareWidth,
+          pie: { w: Math.round(pieBox.width), h: Math.round(pieBox.height), wedges: pieWedges },
+          legendRows,
         },
       }),
   );
@@ -774,16 +867,20 @@ test("every card and panel link opens the section that owns the figure", async (
     await expect(page.locator("body"), `${key} opens ${tab}`).toHaveAttribute("data-tab", tab);
   }
   const links = [
-    /* Two panels carry an "Open Orders" link (the six months and the recent
-       orders), so the first one is the link under test; each opens Orders. */
+    /* "Open Orders" sits on the Recent orders panel, drawn from `SectionLink`,
+       and it opens Orders. One press proves the bridge. */
     ["Open Orders", "orders"],
+    /* "Products" moved into the ranking reading, because that is the panel whose
+       work it opens: the card's head is the tab switch now, so a reader has to
+       be looking at the ranking for the doorway to be on screen. */
     ["Products", "products"],
   ];
   for (const [label, tab] of links) {
     await openOverview(page);
-    /* "Open Orders" sits on two panels (Last 6 months and Recent orders), each
-       drawn from the same `SectionLink`. One press is enough to prove the bridge;
-       `.first()` picks a defined one instead of asking for both at once. */
+    if (label === "Products") {
+      await page.locator('[data-overview-tab="products"]').click();
+      await expect(page.locator("[data-overview-top-products]")).toBeVisible();
+    }
     await page
       .locator("[data-overview-panel]")
       .getByRole("button", { name: label, exact: true })

@@ -4534,40 +4534,9 @@
   function completedOrderBlocksEdit(q) {
     return false;
   }
-  /* Same dialog for status → Pending and for a click on a frozen field. The
-     shop should not have to dig into Fulfillment just to unlock the paper. */
-  function confirmReopenSentQuote(onConfirm) {
-    if (modalState.open) return;
-    openConfirm({
-      trigger: null,
-      title: "Edit a sent quote?",
-      body: "Your customer may still have the version you sent. Reopen to change lines, prices, or buyer details.",
-      confirmLabel: "Reopen and edit",
-      quietConfirm: true,
-      warnText: "Any copy they already have will not match.",
-      onConfirm: onConfirm
-    });
-  }
-  /* Pending has to reach the stored record as well as the draft: the peel locks
-     from the draft and sentQuoteBlocksEdit reads the record, so a draft-only write
-     left every edit refused until Update quote. (The send confirm files the whole
-     draft through saveQuote instead.) */
-  function reopenSentQuoteToPending() {
-    var q = ensureCurrentQuote();
-    var rec = findRecord(q.id);
-    setQuoteTrackStatus(q, "order", "Pending", todayISO());
-    if (rec) setQuoteTrackStatus(rec, "order", "Pending", todayISO());
-    if (quotationReactPeelActive()) paintQuoteEditorFields(q);
-    commit();
-    buildQuotationShopView();
-    renderQuotePreview();
-    renderOrders();
-  }
-  function offerReopenSentQuote() {
-    return false;
-  }
   /* A sent quote is editable too: the copy a buyer already holds is a version,
-     not a lock. */
+     not a lock. The reopen dialog went with the freeze (2026-12-13): a status
+     move or a paper-field click has nothing to unlock, so neither asks. */
   function sentQuoteBlocksEdit() {
     return false;
   }
@@ -6988,12 +6957,6 @@
       renderQuotePreview();
       renderOrders();
     };
-    /* §6: reopening a sent paper is the way back to editable lines, so it asks
-       first — same copy as a click on a frozen field. Cancel keeps Quote Sent. */
-    if (spec.field === "orderStatus" && next === "Pending" && quoteSentFrozen(q)) {
-      confirmReopenSentQuote(reopenSentQuoteToPending);
-      return;
-    }
     /* Delivered is a promise the shop keeps off-app as often as not, so this asks
        rather than blocks (spec §10). Cancel leaves the status untouched. */
     if (spec.field === "deliveryStatus" && next === "Delivered") {
@@ -7237,7 +7200,7 @@
   }
   /* The dropdown send files the paper it was pressed on, in the same press. The
      record used to stay Pending while the bill was written from the draft: after
-     a reload `quoteSentFrozen` saw a Pending record, so the editor let the shop
+     a reload the record said Pending, so the editor let the shop
      change lines a live bill had already frozen, and Update quote saved them with
      no new bill. No field guards here: the shop pressed the status on the paper it
      means to send, and the copy's Yes runs them in `saveQuoteFromButton`. */
@@ -8463,8 +8426,6 @@
       },
       setStatus: function (kind, value) { quotationSetStatus(String(kind || ""), value); },
       setStatusDate: function (kind, value) { quotationSetStatusDate(String(kind || ""), value); },
-      /* Peel: a click on a disabled paper field opens the reopen dialog. */
-      offerReopen: function () { return offerReopenSentQuote(); },
       openSection: function (id) { requestShopSection(id); },
       setDownPaymentDue: function () {
         /* DP due is always half of goods — display-only; ignore edits. */

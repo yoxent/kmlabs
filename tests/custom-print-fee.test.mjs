@@ -31,6 +31,29 @@ test("live stamp: custom words take ₱15 before Save, a preset drops the fee", 
   assert.equal(kept.customFee, 22);
 });
 
+/* The ₱15 bug this pins: "Keri Pa Ba?" typed against a preset reading "Keri pa
+   ba?" missed the preset, so the row read as custom work and charged for a phrase
+   the shop had already written down. The lookup ignores case now
+   (`findTextPreset`), so the fee must not be stamped on a re-cased copy. */
+test("a preset typed in another casing carries no ₱15, and a stale one is cleared", () => {
+  const presets = [{ id: "keri", text: "Keri pa ba?" }];
+  for (const typed of ["Keri Pa Ba?", "KERI PA BA?", "keri pa ba?"]) {
+    const fresh = { part: "Case", text: typed };
+    ensureCustomPrintFee(fresh, presets);
+    assert.equal(fresh.customFee, undefined, `"${typed}" takes no fee`);
+
+    /* A row stamped before this rule existed loses the fee it should never have
+       had, exactly as a preset spelled identically already did. */
+    const stale = { part: "Case", text: typed, customFee: DEFAULT_CUSTOM_PRINT_FEE };
+    ensureCustomPrintFee(stale, presets);
+    assert.equal(stale.customFee, undefined, `"${typed}" keeps no stale fee`);
+  }
+  /* Case folding must not become substring matching: real custom words still pay. */
+  const custom = { part: "Case", text: "Keri Pa Ba? Salamat" };
+  ensureCustomPrintFee(custom, presets);
+  assert.equal(custom.customFee, DEFAULT_CUSTOM_PRINT_FEE);
+});
+
 /* The writer rebuilt every matching row as `{ part, text }`, so the first keystroke
    after typing a custom fee erased it. */
 test("typing more words keeps the custom fee on the row", () => {
@@ -489,6 +512,9 @@ function feeFixture() {
               { part: "Cuff", text: "For Nio", customFee: "18.75" },
               { part: "Band", text: "For Gio", customFee: "lots" },
               { part: "Stud", text: "For Bea", customFee: "0" },
+              /* A preset typed in another casing: the page reads it as the preset
+                 (`findTextPreset` ignores case), so this file must not stamp it. */
+              { part: "Plate", text: "HAPPY BIRTHDAY" },
             ],
           },
           { qty: 2, unitPrice: 50, printTexts: [{ part: "Case", text: "For Lea", customFee: 0 }] },

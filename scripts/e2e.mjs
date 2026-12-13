@@ -2,8 +2,8 @@
 
    `npm run e2e` used to hand Playwright whatever was in the shell: port 3998, the
    real book's copy if it existed, and a dev server left running afterwards. Two
-   sessions in one checkout then fight over `.pglite-e2e` (which is a fixed
-   directory in `playwright.config.mjs`, not an env var), and a second run can
+   sessions in one checkout then fight over `.pglite-e2e` (one default directory in
+   `playwright.config.mjs`, overridable with `KMLABS_E2E_DIR`), and a second run can
    attach to the first one's server, because `reuseExistingServer` is on outside
    CI. This wrapper removes the assembly:
 
@@ -16,7 +16,10 @@
      npm run e2e -- --dry                     # print the command, run nothing
 
    A numeric argument is the port. A word matching `e2e/<word>.spec.mjs` (with or
-   without the `.spec.mjs`) is a spec. Anything else is passed to Playwright, so
+   without the `.spec.mjs`) is a spec, and a path is accepted too
+   (`e2e/overview.spec.mjs`, or `e2e\overview.spec.mjs` in PowerShell), because
+   that is the form an editor tab or `git status` hands over. Anything else is
+   passed to Playwright, so
    `--grep`, `--headed` and friends still work.
 
    The port is checked before Playwright starts: a run that attaches to a server
@@ -38,7 +41,9 @@
    be picked up by the next run's port check; that is what it is for.
 
    A concurrent run in this checkout shares `.pglite-e2e/` and will collide on the
-   Next dev lock whatever port it takes: give the second one its own worktree. */
+   Next dev lock whatever port it takes: give the second one its own copy
+   (`KMLABS_E2E_DIR`, README "Browser tests") or its own worktree. Per-run copies
+   are swept with `npm run e2e:clean`, which refuses any copy a live run serves. */
 
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
@@ -85,6 +90,21 @@ function specFiles() {
     .map((name) => path.posix.join("e2e", name));
 }
 
+/* A spec argument may be given the way it sits in a shell or an editor tab as
+   well as the short form: `overview`, `overview.spec.mjs`, `e2e/overview.spec.mjs`
+   and `e2e\overview.spec.mjs` all name the same file. Only the basename is
+   matched, because the specs live in one directory; a path is accepted so the
+   name can be pasted straight from `git status`, and a Windows separator is
+   folded to `/` first, since that is what a PowerShell user types. */
+function matchSpec(arg) {
+  const wanted = String(arg).replace(/\\/g, "/");
+  const base = path.posix.basename(wanted);
+  if (!/^[\w.-]+$/.test(base)) return null;
+  return specFiles().find(
+    (file) => path.basename(file) === base || path.basename(file) === `${base}.spec.mjs`,
+  ) || null;
+}
+
 const argv = process.argv.slice(2);
 let port = 0;
 const specs = [];
@@ -122,9 +142,7 @@ for (const arg of argv) {
     port = Number(arg);
     continue;
   }
-  const match = specFiles().find(
-    (file) => path.basename(file) === arg || path.basename(file) === `${arg}.spec.mjs`,
-  );
+  const match = matchSpec(arg);
   if (!match) fail(`no spec named "${arg}" (try a file name from e2e/ or run with --help)`);
   specs.push(match);
 }

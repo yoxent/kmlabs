@@ -60,11 +60,16 @@ async function loadState() {
 
 const { state, source } = await loadState();
 const quotes = Array.isArray(state.quotes) ? state.quotes : [];
+/* Lower-cased, and each row's words are lower-cased before the lookup: the page
+   compares without case (`findTextPreset`), and the SQL now does too, so a count
+   built case-sensitively would promise a change the run does not make. */
 const presets = new Set(
   (Array.isArray(state.texts) ? state.texts : [])
-    .map((t) => String((t && t.text) || "").replace(/\r\n/g, "\n").trim())
+    .map((t) => String((t && t.text) || "").replace(/\r\n/g, "\n").trim().toLowerCase())
     .filter(Boolean),
 );
+const asWords = (row) =>
+  String((row && row.text) || "").replace(/\r\n/g, "\n").trim().toLowerCase();
 
 /* Every `customFee` key removed, so two records can be compared for a change in
    anything else: a rebuild that turns an empty array into null, or drops a line,
@@ -85,7 +90,7 @@ function withoutFees(value) {
    with a fee key loses it. The count must follow the SQL or it would promise a
    change the run does not make. */
 function sqlNeedsFee(row) {
-  const text = String((row && row.text) || "").replace(/\r\n/g, "\n").trim();
+  const text = asWords(row);
   if (!text || presets.has(text)) return false;
   const fee = Number(row && row.customFee);
   return !(Number.isFinite(fee) && fee > 0);
@@ -93,7 +98,7 @@ function sqlNeedsFee(row) {
 
 /* A preset phrase that still carries a fee key: the one removal the file makes. */
 function sqlClearsFee(row) {
-  const text = String((row && row.text) || "").replace(/\r\n/g, "\n").trim();
+  const text = asWords(row);
   if (!text || !presets.has(text)) return false;
   return !!row && Object.prototype.hasOwnProperty.call(row, "customFee");
 }
@@ -110,7 +115,7 @@ for (const q of quotes) {
   let clears = 0;
   for (const l of Array.isArray(q.lines) ? q.lines : []) {
     for (const row of Array.isArray(l && l.printTexts) ? l.printTexts : []) {
-      const text = String((row && row.text) || "").trim();
+      const text = asWords(row);
       if (text && presets.has(text)) presetRows += 1;
       if (sqlClearsFee(row)) {
         clears += 1;
@@ -199,16 +204,17 @@ if (process.argv.includes("--apply")) {
           console.log(`FAIL ${q.number || q.id}  row ${ri} of line ${li} disappeared`);
           return;
         }
-        const text = String(row.text || "").trim();
+        const shown = String(row.text || "").trim();
+        const text = asWords(row);
         const fee = Number(got.customFee);
         if (text && presets.has(text) && got.customFee != null) {
           bad += 1;
-          console.log(`FAIL ${q.number || q.id}  preset row "${text}" took a fee`);
+          console.log(`FAIL ${q.number || q.id}  preset row "${shown}" took a fee`);
         }
         if (presets.has(text)) return;
         if (!(Number.isFinite(fee) && fee > 0)) {
           bad += 1;
-          console.log(`FAIL ${q.number || q.id}  custom row "${text}" has no fee`);
+          console.log(`FAIL ${q.number || q.id}  custom row "${shown}" has no fee`);
           return;
         }
         const before = Number(row.customFee);

@@ -5423,6 +5423,31 @@ test("a line's words match the preset they came from", () => {
   assert.equal(findTextPreset(list, ""), null);
 });
 
+/* The bug this pins: "Keri Pa Ba?" typed against a preset reading "Keri pa ba?"
+   missed the preset, so the row read as custom work and took the ₱15 fee on a
+   phrase the shop had already written down. Case is not part of the identity of a
+   phrase; the library cannot hold two casings anyway (`textPresetClash`).
+   The fee side of the same bug is pinned in `tests/custom-print-fee.test.mjs`. */
+test("case is not part of a preset's identity, so a re-cased copy is still that preset", () => {
+  const list = normalizeTextPresets([{ id: "keri", text: "Keri pa ba?" }]);
+  for (const typed of [
+    "Keri Pa Ba?",
+    "KERI PA BA?",
+    "keri pa ba?",
+    "  Keri Pa Ba?  ",
+  ]) {
+    assert.equal(
+      findTextPreset(list, typed)?.id,
+      "keri",
+      `"${typed}" is the preset, not custom work`,
+    );
+  }
+  /* What is still custom: different words, and a different phrase that merely
+     starts the same. Case folding must not turn into substring matching. */
+  assert.equal(findTextPreset(list, "Keri Pa Ba? Salamat"), null);
+  assert.equal(findTextPreset(list, "Keri"), null);
+});
+
 test("a save from a page with no texts key cannot wipe the library", () => {
   const stored = [{ id: "a", text: "Rowena" }];
   const merged = mergeTextPresets(stored, undefined);

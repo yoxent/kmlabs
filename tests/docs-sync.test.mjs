@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { QUOTATION_SPECS } from "../e2e/quotation-job.mjs";
+/* The cap has one owner; the mid-session hook imports the same number. */
+import { AGENTS_CAP as AGENTS_CAP_BYTES } from "../lib/agents-size-cap.mjs";
 
 /* Documentation drifts silently. Nothing fails when a doc names a command that was
    renamed, and the person who finds out is whoever follows it and gets "missing
@@ -333,7 +335,7 @@ test("AGENTS.md names a quote freeze only as a fact the code no longer has", () 
     "merely naming a bill does not excuse a live quote freeze",
   );
   assert.equal(
-    statesLiveFreeze("`quoteSentFrozen` stays only as a display fact."),
+    statesLiveFreeze("The paper's frozen flag is a display fact only."),
     false,
     "a sentence that denies the freeze is exempt",
   );
@@ -365,7 +367,6 @@ test("the first-order spec's editable claim is the one the blob answers", () => 
     "completedOrderBlocksEdit",
     "quoteIsLocked",
     "completedOrderLocked",
-    "offerReopenSentQuote",
   ];
   const closed = guards.filter((name) => bodyOf(name) !== "return false;");
 
@@ -375,6 +376,29 @@ test("the first-order spec's editable claim is the one the blob answers", () => 
     "the spec says every quote is editable, whatever its status, but these blob guards no longer answer false:\n"
       + closed.map((name) => `  ${name}() ${JSON.stringify(bodyOf(name))}`).join("\n")
       + "\nEither restore the rule in the blob, or change the spec's claim and its 2026-12-13 entry.",
+  );
+
+  /* The reopen dialog went with the freeze (2026-12-13) and was cut on
+     2026-12-13 too: nothing is disabled, so nothing needs unlocking, and a
+     status move asks nothing. A name coming back means a confirm was re-wired
+     to a lock that no guard answers. */
+  const reopened = [
+    "confirmReopenSentQuote",
+    "reopenSentQuoteToPending",
+    "offerReopenSentQuote",
+  ].filter((name) => blob.includes("function " + name + "("));
+
+  assert.deepEqual(
+    reopened,
+    [],
+    "the reopen dialog was removed with the freeze, but the blob defines it again:\n"
+      + reopened.map((name) => `  ${name}()`).join("\n")
+      + "\nNo guard answers false any more, so there is nothing for a reopen to unlock.",
+  );
+  assert.doesNotMatch(
+    blob,
+    /quoteSentFrozen/,
+    "`quoteSentFrozen` had one caller (the Pending confirm) and went with it; nothing reads the flag now",
   );
 
   const frozen = blob.match(/snap\.frozen\s*=\s*([^;]+);/);
@@ -394,4 +418,34 @@ test("the first-order spec's editable claim is the one the blob answers", () => 
     claim.includes("Superseded 2026-12-13"),
     `${SPEC_DOC} still carries the dated note the rule sits in`,
   );
+});
+
+/* AGENTS.md is loaded on every turn, so its size is a per-prompt cost that no
+   single commit notices. Four feature commits added 28 KB to it, about half its
+   peak, because each shipped a paragraph of implementation detail beside the code.
+
+   The rule is a ceiling, not a diet. Compressing this file is not the fix: 25% of
+   its bytes are backticked identifiers, paths and commands, and only ~5% is
+   narrative, so a prune pass that must not drop a directive reaches floor quickly.
+   Detail belongs in `docs/`, with one line and a pointer left here.
+
+   The number has one owner, `lib/agents-size-cap.mjs`, which the mid-session hook
+   (`.cursor/hooks/agents-size-guard.mjs`) imports too. This test is the gate that
+   fails the commit; the hook is the earlier nudge. Raise the cap only together with
+   a matching cut, or it is decoration. */
+const AGENTS_CAP = AGENTS_CAP_BYTES;
+test("AGENTS.md stays under its byte cap", () => {
+  const bytes = Buffer.byteLength(agents, "utf8");
+  assert.ok(
+    bytes <= AGENTS_CAP,
+    `AGENTS.md is ${bytes} bytes, over its ${AGENTS_CAP}-byte cap by ${bytes - AGENTS_CAP}.\n`
+      + "Relocate detail to `docs/` and leave a one-line rule plus a pointer. Do not\n"
+      + "compress prose to fit: the file is at floor, mostly identifiers and pins.\n"
+      + "Raise AGENTS_CAP only in the same commit that cuts at least as much.",
+  );
+
+  /* Guards the guard: a cap that no file could exceed would pass for the wrong
+     reason, and a byte count read from the wrong file would too. */
+  assert.ok(agents.length > 1000, "AGENTS.md was actually read");
+  assert.ok(AGENTS_CAP < 200000, "the cap is a real ceiling, not an always-pass");
 });

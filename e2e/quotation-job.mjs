@@ -18,6 +18,9 @@ export const QUOTATION_SPECS = [
   "e2e/saved-picker.spec.mjs",
   "e2e/delivered-status-correction.spec.mjs",
   "e2e/closed-order-production.spec.mjs",
+  /* A closed order's money box: open on every status, and a row edit lands. The
+     inverse of the pre-2026-12-13 rule, which this spec would fail. */
+  "e2e/closed-order-money.spec.mjs",
   "e2e/category-chips.spec.mjs",
   "e2e/calculator-input-conflict.spec.mjs",
   "e2e/stale-page-conflict.spec.mjs",

@@ -551,16 +551,15 @@ test("a send issues the bill, and a re-send voids the old one with Invoice updat
   await expect(sentMark).toHaveAttribute("data-order-billed", firstBill);
   await expect(sentMark).toHaveText(`Billed ${firstBill}`);
 
-  /* Reopen, then send again. The paper changed between the sends, so the bill the
-     first one froze is history and the second takes the next number. */
+  /* Reopen, then send again. Nothing asks on the way back to Pending: the paper
+     is editable in every status, so the dialog that used to guard this move went
+     with the freeze. The paper changed between the sends, so the bill the first
+     one froze is history and the second takes the next number. */
   await openQuotation(page);
   await expect(status, "the quote shut after its send").toHaveValue("Quote Sent");
   await status.selectOption("Pending");
-  const confirm = page.locator("#confirmCard");
-  await expect(confirm, "reopening a sent quote did not ask").toBeVisible();
-  await expect(confirm.locator("#confirmTitle")).toHaveText("Edit a sent quote?");
-  await confirm.getByRole("button", { name: "Reopen and edit" }).click();
-  await expect(status).toHaveValue("Pending");
+  await expect(status, "a sent quote did not go back to Pending on its own").toHaveValue("Pending");
+  await expect(page.locator("#confirmCard"), "the removed reopen dialog asked again").toBeHidden();
   await status.selectOption("Quote Sent");
 
   let secondBill = "";

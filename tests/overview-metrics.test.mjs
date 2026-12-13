@@ -21,7 +21,7 @@ import {
   recentActivity,
   recentOrders,
   shiftMonthKey,
-  topProductsByMonth,
+  topProductsInMonths,
 } from "../lib/overview-metrics.mjs";
 
 const PLA = { id: "pla", name: "PLA", pricePerKg: 1000, density: 1.24 };
@@ -122,19 +122,24 @@ test("attention counts the Orders chip rule, the delivered-short ledger and free
   assert.equal(productLaborWarnings({ products }), 1);
 });
 
-test("the six-month series ends at today and keeps an empty month as a zero", () => {
+test("the six-month series ends at today, oldest first, and keeps an empty month as a zero", () => {
   const rows = monthSeries(
     { quotes: [DEC], adWeeks: [{ id: "w1", start: "2026-12-02", end: "2026-12-08", amount: 250 }] },
     { todayISO: "2026-12-15", findProduct, rates },
   );
   assert.equal(rows.length, 6);
-  assert.equal(rows[0].key, "2026-07");
-  assert.equal(rows[5].key, "2026-12");
+  /* Oldest first, so the axis runs left to right like time does and the month the
+     shop is in is the rightmost column. */
+  assert.equal(rows[0].key, "2026-07", "the strip opens on the oldest month");
+  assert.equal(rows[5].key, "2026-12", "the month the shop is in closes the strip");
   assert.equal(rows[0].value, 0, "a month with nothing in it is still a row");
   assert.equal(rows[5].value, 2000);
   assert.equal(rows[5].ads, 250);
   assert.equal(rows[5].sharePct, 12.5);
   assert.equal(rows[5].label, "December 2026");
+  for (let i = 1; i < rows.length; i += 1) {
+    assert.equal(rows[i].key, shiftMonthKey(rows[i - 1].key, 1), "each row is the month after it");
+  }
 });
 
 test("a month book built once is passed through, not built again", () => {
@@ -145,12 +150,29 @@ test("a month book built once is passed through, not built again", () => {
 });
 
 test("the ranking can read the quote list the book was built from", () => {
-  const rows = topProductsByMonth({ quotes: [] }, "2026-12", { findProduct, quotes: [DEC] });
+  const rows = topProductsInMonths({ quotes: [] }, ["2026-12"], { findProduct, quotes: [DEC] });
   assert.equal(rows[0].revenue, 2000);
   assert.equal(
-    topProductsByMonth({ quotes: [NOV] }, "2026-12", { findProduct, quotes: [] }).length,
+    topProductsInMonths({ quotes: [NOV] }, ["2026-12"], { findProduct, quotes: [] }).length,
     0,
     "an empty list is respected, not replaced by the state's quotes",
+  );
+});
+
+test("the ranking covers every month it is handed, and nothing outside them", () => {
+  const onlyDecember = topProductsInMonths({ quotes: [DEC, NOV] }, ["2026-12"], { findProduct });
+  const both = topProductsInMonths({ quotes: [DEC, NOV] }, ["2026-12", "2026-11"], { findProduct });
+  assert.equal(onlyDecember[0].revenue, 2000, "December alone is the December order");
+  assert.equal(
+    both[0].revenue,
+    3500,
+    "a six-month ranking adds November's line money to December's, on one row",
+  );
+  assert.equal(both[0].pieces, 3, "and the pieces of both months");
+  assert.equal(
+    topProductsInMonths({ quotes: [NOV] }, ["2026-12"], { findProduct }).length,
+    0,
+    "a month outside the window is not ranked",
   );
 });
 
@@ -169,7 +191,7 @@ test("top products rank the month's line money and drop a deleted product's name
     statusDates: paid("2026-12-09"),
     lines: [{ id: "l1", qty: 9, unitPrice: 9999, productId: "p1" }],
   });
-  const rows = topProductsByMonth({ quotes: [mixed, practice] }, "2026-12", { findProduct });
+  const rows = topProductsInMonths({ quotes: [mixed, practice] }, ["2026-12"], { findProduct });
   assert.equal(rows[0].name, "Case");
   assert.equal(rows[0].pieces, 2);
   assert.equal(rows[0].revenue, 2000);
@@ -326,7 +348,7 @@ test("the plan's getters are exported here, the rest come from their one owner",
     "recentActivity",
     "recentOrders",
     "shiftMonthKey",
-    "topProductsByMonth",
+    "topProductsInMonths",
   ]);
   /* The plan's other three names stay with the rule they already belonged to,
      and the header says so. */
@@ -373,6 +395,28 @@ test("overviewMetrics composes the cards from the same getters", () => {
   assert.equal(metrics.lastMonth.value, 1500);
   assert.equal(metrics.openOrders.count, 2);
   assert.equal(metrics.months.length, 6);
+  /* The ranking is per month, and each month's rows answer for that month alone:
+     the card's chip picks one set, so a season's totals cannot be read as one
+     month's work. December holds 2,000 over 2 pcs, November 1,500 over 1, and
+     October's completed order 2,000 over 2. */
+  assert.equal(metrics.months[0].key, "2026-07", "the strip opens on the oldest month");
+  assert.equal(metrics.months[5].key, "2026-12", "and closes on the current month");
+  assert.equal(metrics.topProductsByMonth.length, 6, "one row set per month of the strip");
+  assert.deepEqual(
+    metrics.topProductsByMonth.map((month) => month.key),
+    metrics.months.map((month) => month.key),
+    "the chips are the table's months, in its order",
+  );
+  /* Read by key, not by index: the strip's direction may change again, and this
+     test is about each month's own money, not about where it sits. */
+  const monthOf = (key) => metrics.topProductsByMonth.find((month) => month.key === key);
+  const december = monthOf("2026-12");
+  assert.equal(december.money, 2000, "the chip knows the month's money");
+  assert.equal(december.rows[0].revenue, 2000, "December's own line money, not six months of it");
+  assert.equal(december.rows[0].pieces, 2);
+  const november = monthOf("2026-11");
+  assert.equal(november.rows[0].revenue, 1500, "November's row is November's money");
+  assert.equal(november.rows[0].pieces, 1);
   assert.equal(metrics.ads.total, 250);
   assert.equal(metrics.ads.sharePct, 12.5);
   assert.deepEqual(metrics.stock, { tracked: 0, in: 0, low: 0, out: 0 });
@@ -488,14 +532,21 @@ test("the most used filament is the one with the most grams, not the most lines"
   assert.equal(use.name, "PLA+");
   assert.equal(use.grams, 240);
   assert.equal(use.colorCount, 4);
+  /* Every colour, heaviest first, a tie broken by name: the card draws a pie, and
+     a getter that returned three of four would leave a wedge with no owner. The
+     panel folds the tail into one legend row, not this getter. */
   assert.deepEqual(
     use.colors.map((c) => c.name),
-    ["Black", "Blue", "Red"],
-    "three colours, heaviest first, a tie broken by name",
+    ["Black", "Blue", "Red", "White"],
   );
   assert.equal(use.colors[0].grams, 120);
   assert.equal(Math.round(use.colors[0].sharePct), 50, "the share is of the filament's own grams");
   assert.equal(use.colors[0].hex, "#111111");
+  assert.equal(
+    Math.round(use.colors.reduce((sum, c) => sum + c.sharePct, 0)),
+    100,
+    "the colours are the whole spool, so their shares close the circle",
+  );
 });
 
 test("a practice quote is not used work, and an empty book ranks nothing", () => {
@@ -572,5 +623,5 @@ test("the metrics carry the filament colours, so the panel has one source", () =
   });
   const metrics = overviewMetrics(book, { ...weighedOptions, todayISO: "2026-12-15" });
   assert.equal(metrics.filamentColors.name, "PLA+");
-  assert.equal(metrics.filamentColors.colors.length, 3);
+  assert.equal(metrics.filamentColors.colors.length, 4, "every colour, not the heaviest three");
 });

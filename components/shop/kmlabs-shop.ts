@@ -225,8 +225,6 @@ export type KmlabsShopBridge = {
     setFold: (name: string, open: boolean) => void;
     setStatus: (kind: string, value: string) => void;
     setStatusDate: (kind: string, value: string) => void;
-    /** Opens the reopen-sent confirm (same path as Quote Sent → Pending). */
-    offerReopen: () => boolean;
     /** Leaves this draft for another section (Inventory, Calendar). */
     openSection: (id: string) => void;
     setDownPaymentDue: (raw: string) => void;

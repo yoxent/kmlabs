@@ -65,14 +65,18 @@ test("every card names the section that owns it", () => {
   assert.equal(snap.pulse.find((card) => card.key === "ads").section, "calculator");
 });
 
-test("the six-month strip marks the current month and the biggest bar", () => {
+test("the six-month strip runs oldest to newest and marks the biggest bar", () => {
   const snap = view();
   assert.equal(snap.months.length, 6);
-  assert.equal(snap.months[5].current, true);
-  assert.equal(snap.months[5].barPct, 100);
-  assert.equal(snap.months[0].barPct, 0);
+  /* Left to right is time order, so the month the shop is in is the last column,
+     beside the axis end, and the oldest month opens the run. */
+  assert.equal(snap.months[5].current, true, "the current month closes the strip");
+  assert.equal(snap.months[5].barPct, 100, "the only month with money is the tallest column");
+  assert.equal(snap.months[0].barPct, 0, "the oldest month holds nothing");
   assert.equal(snap.months[5].valueLabel, "₱2,000.00");
   assert.equal(snap.months[5].shareLabel, "12.5%");
+  assert.equal(snap.months[0].shortLabel, "Jul");
+  assert.equal(snap.months[5].shortLabel, "Dec");
 });
 
 test("a month's column bands are its cost and profit shares of its money", () => {
@@ -203,16 +207,27 @@ test("all seven cards carry raw inputs beside their words", () => {
 test("all four panels carry raw row data within their limits", () => {
   const snap = view();
   assert.equal(snap.months.length, 6);
-  assert.equal(snap.months[5].key, "2026-12");
-  assert.equal(snap.months[5].value, 2000);
-  assert.equal(snap.months[5].cost, 0);
-  assert.equal(snap.months[5].ads, 250);
-  assert.equal(typeof snap.months[5].sharePct, "number");
+  /* Read from the current month by key: the strip runs oldest first, so index 0 is
+     the oldest month and the current one is last. */
+  const december = snap.months.find((row) => row.key === "2026-12");
+  assert.ok(december, "the strip carries the current month");
+  assert.equal(december.value, 2000);
+  assert.equal(december.cost, 0);
+  assert.equal(december.ads, 250);
+  assert.equal(typeof snap.months[0].sharePct, "number");
 
-  assert.ok(snap.topProducts.length <= 5);
-  assert.equal(snap.topProducts[0].pieces, 2);
-  assert.equal(snap.topProducts[0].revenue, 2000);
-  assert.equal(typeof snap.topProducts[0].sharePct, "number");
+  assert.ok(snap.productsByMonth.length === 6, "one row set per month of the strip");
+  /* By key, for the same reason as the months above. */
+  const decemberProducts = snap.productsByMonth.find((month) => month.key === "2026-12");
+  assert.ok(decemberProducts, "the ranking carries the current month");
+  assert.equal(decemberProducts.shortLabel, "Dec", "the chip's own shortening");
+  assert.equal(decemberProducts.moneyLabel, "\u20b12,000.00");
+  assert.ok(decemberProducts.rows.length <= 5);
+  assert.equal(decemberProducts.rows[0].piecesLabel, "2 pcs");
+  assert.equal(typeof decemberProducts.rows[0].sharePct, "number");
+  /* The card prints no money on a ranking row: the share is the figure it shows,
+     and the raw revenue rides along for a caller that needs the number. */
+  assert.equal(decemberProducts.rows[0].revenueLabel, undefined);
 
   assert.ok(snap.activity.length <= 8);
   assert.equal(typeof snap.activity[0].amount, "number");
@@ -387,7 +402,7 @@ function filamentState() {
   };
 }
 
-test("the snapshot formats the filament's three heaviest colours", () => {
+test("the snapshot formats the filament's colours, the legend and the pie", () => {
   const snap = overviewView(filamentState(), {
     findProduct: filamentProduct,
     rates: deriveRates({ filaments: [SPOOL] }),
@@ -401,10 +416,19 @@ test("the snapshot formats the filament's three heaviest colours", () => {
   assert.equal(card.grams, 120);
   assert.equal(card.gramsLabel, "120 g");
   assert.equal(card.colorLabel, "2 colours");
-  assert.deepEqual(card.colors.map((row) => row.name), ["Black", "White"]);
-  assert.equal(card.colors[0].hex, "#111111", "the swatch keeps the library's hex");
-  assert.equal(card.colors[0].gramsLabel, "80 g");
-  assert.equal(card.colors[0].shareLabel, "66.7%", "the share is of this filament's grams");
+  assert.deepEqual(card.legend.map((row) => row.name), ["Black", "White"]);
+  assert.equal(card.legend[0].hex, "#111111", "the swatch keeps the library's hex");
+  assert.equal(card.legend[0].gramsLabel, "80 g");
+  assert.equal(card.legend[0].shareLabel, "66.7%", "the share is of this filament's grams");
+  /* Two colours, both named: nothing is folded away. */
+  assert.equal(card.legend.some((row) => row.folded), false);
+
+  /* The pie is one gradient built from those same shares, in those same hexes,
+     opening at 12 o'clock and closing at 100% so the circle has no gap. */
+  assert.match(card.pieGradient, /^conic-gradient\(/);
+  assert.match(card.pieGradient, /#111111 0\.00% 66\.67%/, "the first wedge starts at the top");
+  assert.match(card.pieGradient, /#FFFFFF 66\.67% 100\.00%/, "the last wedge closes the circle");
+  assert.match(card.pieLabel, /^2 colours of PLA\+ across 120 g$/);
 
   /* Nothing weighable reads as nothing, not as zero grams. */
   const empty = overviewView(state(), {
@@ -416,35 +440,147 @@ test("the snapshot formats the filament's three heaviest colours", () => {
   assert.equal(empty.filamentColors, null);
 });
 
-test("the panel paints the filament colours it is handed", async () => {
+test("a pie of equal thirds still closes at 100%", () => {
+  /* Three colours at 100/3 each: their printed shares are 33.33, and three of
+     those add up to 99.99 — a hundredth of a degree short, which a browser paints
+     as a pale sliver of whatever sits behind the circle. The last stop is forced
+     to 100%, so this is the case that proves it: remove the forcing and the
+     gradient ends at 99.99 instead. */
+  const colours = ["A", "B", "C"].map((name, i) => ({ id: "c-" + i, name, hex: "#00000" + i }));
+  const spool = { ...SPOOL, colors: colours };
+  const requirements = [
+    { id: "r1", label: "Body", grams: 10, materialId: spool.id, measurementBasis: "per_unit" },
+  ];
+  const product = { ...FILAMENT_BOX, materialRequirements: requirements, parts: [] };
+  const quotes = colours.map((colour, i) => ({
+    id: "q-" + i,
+    buyer: "Ada",
+    number: "KM0000" + i,
+    lines: [
+      {
+        id: "l1",
+        qty: 1,
+        productId: product.id,
+        colors: [{ part: "r1", colorId: colour.id, name: colour.name, hex: colour.hex }],
+      },
+    ],
+    statusDates: {},
+    savedAt: "2026-12-05T10:00:00.000Z",
+  }));
+  const snap = overviewView(
+    { quotes, products: [product], inputs: { filaments: [spool] }, inventory: {} },
+    {
+      findProduct: (id) => (id === product.id ? product : null),
+      rates: deriveRates({ filaments: [spool] }),
+      lineColorParts: () => requirements.map((req) => ({ key: req.id, label: req.label, materialId: req.materialId })),
+      todayISO: "2026-12-15",
+    },
+  );
+  const gradient = snap.filamentColors.pieGradient;
+  assert.match(gradient, /#000000 0\.00% 33\.33%/, "the first third");
+  assert.match(gradient, /#000001 33\.33% 66\.67%/, "the second third");
+  assert.match(
+    gradient,
+    /#000002 66\.67% 100\.00%\)$/,
+    "the last third is stretched to 100%, so the circle has no sliver of a gap",
+  );
+});
+
+test("a spool with more colours than the legend names folds its tail into one row", () => {
+  /* Seven colours: the legend names five and folds two, and the folded row's
+     grams are the remainder, so the rows still add up to the spool. */
+  const colours = Array.from({ length: 7 }, (_, i) => ({
+    id: "c-" + i,
+    name: "Colour " + i,
+    hex: "#00000" + i,
+  }));
+  const spool = { ...SPOOL, colors: colours };
+  const requirements = [{ id: "r1", label: "Body", grams: 10, materialId: spool.id, measurementBasis: "per_unit" }];
+  const product = { ...FILAMENT_BOX, materialRequirements: requirements, parts: [] };
+  const quotes = colours.map((colour, i) => ({
+    id: "q-" + i,
+    buyer: "Ada",
+    number: "KM0000" + i,
+    lines: [
+      {
+        id: "l1",
+        qty: 7 - i,
+        productId: product.id,
+        colors: [{ part: "r1", colorId: colour.id, name: colour.name, hex: colour.hex }],
+      },
+    ],
+    statusDates: {},
+    savedAt: "2026-12-05T10:00:00.000Z",
+  }));
+  const snap = overviewView(
+    { quotes, products: [product], inputs: { filaments: [spool] }, inventory: {} },
+    {
+      findProduct: (id) => (id === product.id ? product : null),
+      rates: deriveRates({ filaments: [spool] }),
+      lineColorParts: () => requirements.map((req) => ({ key: req.id, label: req.label, materialId: req.materialId })),
+      todayISO: "2026-12-15",
+    },
+  );
+
+  const card = snap.filamentColors;
+  assert.equal(card.colorCount, 7);
+  assert.equal(card.legend.length, 6, "five named colours and one folded row");
+  const folded = card.legend[5];
+  assert.equal(folded.folded, true);
+  assert.equal(folded.name, "2 other colours");
+  assert.equal(
+    card.legend.reduce((sum, row) => sum + row.grams, 0),
+    card.grams,
+    "the legend still weighs the whole spool",
+  );
+  /* The circle closes too: the folded tail is its own muted wedge, not a gap. */
+  assert.match(card.pieGradient, /var\(--muted-foreground\) [\d.]+% 100\.00%\)$/);
+  assert.equal(
+    (card.pieGradient.match(/%/g) || []).length,
+    12,
+    "six wedges (five named, one folded), each with two stops",
+  );
+});
+
+test("the panel paints the filament colours as a pie with a legend", async () => {
   const src = await readFile(
     new URL("../components/shop/overview-panel.tsx", import.meta.url),
     "utf8",
   );
   assert.match(src, /data-overview-filament-colors/, "the card has its own hook");
-  assert.match(src, /data-overview-filament-color=\{row\.colorId\}/, "a colour is named by its id");
-  assert.match(src, /snap\.filamentColors\.colors\.map/, "one row per colour the snapshot ranks");
+  assert.match(src, /data-overview-pie\b/, "the pie has its own hook");
+  assert.match(src, /data-overview-pie-legend/, "the legend has its own hook");
+  assert.match(src, /data-overview-filament-color=\{row\.colorId/, "a colour row is named by its id");
+  assert.match(src, /colours\.legend\.map/, "one legend row per row the snapshot ranks");
+  assert.match(src, /backgroundImage: colours\.pieGradient/, "the pie paints the snapshot's gradient");
+  assert.match(src, /aria-label=\{colours\.pieLabel\}/, "the circle says what it shows");
   assert.match(src, /backgroundColor: row\.hex/, "the swatch paints the library's hex");
   assert.match(src, /No order carries grams yet/, "an empty book says so instead of ranking nothing");
+  /* The pie is one gradient the snapshot built, not a second chart library, not a
+     canvas, and not shares recomputed here: the approved plan's plain-CSS rule
+     covers this card too. */
+  assert.doesNotMatch(src, /recharts|<canvas/i);
+  assert.doesNotMatch(src, /conic-gradient\(\$\{|conic-gradient\(`/, "the panel never builds the gradient itself");
 });
 
-test("the panel draws the chart and one share bar per ranking", async () => {
+test("the panel draws the chart and one share bar per row that has one", async () => {
   const src = await readFile(
     new URL("../components/shop/overview-panel.tsx", import.meta.url),
     "utf8",
   );
   assert.match(src, /<OverviewMonthsChart rows=\{snap\.months\} \/>/, "the chart reads the snapshot's rows");
-  /* Both rankings draw their bar with the same component and hand it the figure
-     the row prints, so a fixed width cannot creep back into one of them. */
+  /* The month table and the ranking draw their bar with the same component and
+     hand it the row's own figure, so a fixed width cannot creep back into one of
+     them. The colours card uses the pie instead of per-colour bars. */
   assert.equal(
     (src.match(/<ShareBar /g) || []).length,
-    3,
-    "one bar component for a month, a top product and a filament colour",
+    2,
+    "one bar component for a month row and a product row",
   );
   assert.equal(
     (src.match(/<ShareBar pct=\{row\.sharePct\}/g) || []).length,
-    2,
-    "each bar is given the row's own percentage",
+    1,
+    "the ranking bar is given the row's own percentage",
   );
 });
 

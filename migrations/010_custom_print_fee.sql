@@ -23,7 +23,11 @@
 -- index cannot be right on both.
 
 with preset as (
-  select coalesce(jsonb_agg(btrim(coalesce(t.value->>'text', ''), E' \t\r\n')), '[]'::jsonb) as list
+  /* Lower-cased, because the page's rule compares without case
+     (`findTextPreset`): a line reading "Keri Pa Ba?" is the preset "Keri pa ba?",
+     not custom work, so this file must not stamp a fee on it. `lower()` here and
+     on each row's words below keeps the two answers the same. */
+  select coalesce(jsonb_agg(lower(btrim(coalesce(t.value->>'text', ''), E' \t\r\n'))), '[]'::jsonb) as list
   from app_state s
   cross join lateral jsonb_array_elements(
     case when jsonb_typeof(s.payload->'texts') = 'array' then s.payload->'texts' else '[]'::jsonb end
@@ -71,7 +75,7 @@ built as (
                   order by r.ord
                 )
                 from jsonb_array_elements(l.value->'printTexts') with ordinality as r(value, ord)
-                cross join lateral (select btrim(coalesce(r.value->>'text', ''), E' \t\r\n') as words) w
+                cross join lateral (select lower(btrim(coalesce(r.value->>'text', ''), E' \t\r\n')) as words) w
               ), '[]'::jsonb))
               else l.value
             end

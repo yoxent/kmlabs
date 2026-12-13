@@ -178,7 +178,7 @@ export type QuotationSnapshot = {
   completedLocked: boolean;
   /* A closed order open for an eddyb edit: the lock is off, so the panel says so. */
   closedOrderAdmin?: boolean;
-  /** §6: the paper is out and its buyer-facing content cannot move. */
+  /** Always false since 2026-12-13; kept because the blob still sends the key. */
   frozen: boolean;
   buyer: string;
   /** Numbers saved for the buyer the card names, or every saved one while it names none. */
@@ -737,40 +737,16 @@ export function QuotationPanel() {
      typing overwrites the stored figure — by blur there is nothing to go back to. */
   const committedRef = React.useRef<Record<string, { text: string; had: boolean }>>({});
 
-  /* Disabled paper fields swallow clicks; capture on the editor + toolbar
-     opens the same reopen dialog as Quote Sent → Pending, so the shop does
-     not dig into Fulfillment just to unlock. */
-  React.useEffect(() => {
-    if (!snap?.frozen || snap.completedLocked) return;
-    const roots = [editorHost, toolbarHost].filter(Boolean) as HTMLElement[];
-    if (!roots.length) return;
-    const onDown = (e: PointerEvent) => {
-      const el = e.target as Element | null;
-      if (!el || typeof el.closest !== "function") return;
-      const control = el.closest("input, select, textarea, button") as
-        | HTMLInputElement
-        | HTMLSelectElement
-        | HTMLTextAreaElement
-        | HTMLButtonElement
-        | null;
-      if (!control || !control.disabled) return;
-      e.preventDefault();
-      e.stopPropagation();
-      getKmlabsShop()?.quotation?.offerReopen?.();
-    };
-    roots.forEach((root) => root.addEventListener("pointerdown", onDown, true));
-    return () => roots.forEach((root) => root.removeEventListener("pointerdown", onDown, true));
-  }, [editorHost, toolbarHost, snap?.frozen, snap?.completedLocked]);
-
   if (!snap || !editorHost) return null;
-  /* A frozen order keeps production, delivery, and buyer notes alive.
-     Lines, fees, specials, and payments sit on the paper and stay locked. */
+  /* Nothing is frozen since 2026-12-13, and the blob sends `frozen: false` and
+     `completedLocked: false` for every record, so the guards below that test
+     either one are inert. They are kept because the snapshot type still carries
+     the keys; do not read them as a live rule. The reopen dialog went with the
+     freeze: nothing is disabled, so nothing needs unlocking. */
   const frozen = !!snap.frozen;
   /* A closed order keeps the paper shut; its payment rows stay open, because a
-     short ledger can only be settled there. A sent paper that is not completed
-     keeps them frozen with the rest. The add button stays pressable whenever the
-     ledger has room and the blob's guard answers: the reopen dialog on a sent
-     paper, nothing on a completed one. */
+     short ledger can only be settled there. `frozen` is always false now, so this
+     reads true on every record — the money box is open on every status. */
   const moneyOpen = !frozen || !!snap.completedLocked;
   const q = getKmlabsShop()?.quotation;
   /* The blob builds this snapshot from its own copy of view-quotation.mjs, so an
@@ -1195,8 +1171,10 @@ export function QuotationPanel() {
                         size="sm"
                         className="h-8 w-8 shrink-0 px-0"
                         /* The box opens on a completed record so a short ledger can
-                           be settled, but the server refuses any drop in the paid
-                           total, so a Remove there could never land. */
+                           be settled, and a row edit lands like any other field
+                           since 2026-12-13: `mergeQuoteRecords` takes the write's
+                           record and `mergeQuotePayments` keeps the list it is
+                           sent, so the removal is not put back. */
                         disabled={!moneyOpen || snap.completedLocked}
                         aria-label="Remove payment"
                         onClick={() => q?.removePayment(p.id)}
@@ -1387,14 +1365,6 @@ export function QuotationPanel() {
             <h2 className={cardHeadClass}>Line items</h2>
             <span className="text-sm text-muted-foreground">{snap.lineCountLabel}</span>
           </div>
-          {frozen ? (
-            <p className="mb-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-quote-frozen>
-              Quote sent — the paper is out.
-              <button type="button" className="underline" data-quote-reopen onClick={() => q?.offerReopen()}>
-                Reopen and edit
-              </button>
-            </p>
-          ) : null}
           {/* The lock is off for this role, so the screen has to say the order is closed
               itself: a change here is a correction, and the issued bill keeps what the
               buyer was handed. */}
