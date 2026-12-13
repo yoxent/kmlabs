@@ -9,6 +9,7 @@ import {
   useInventoryHost,
   useInventorySnapshot,
   type InventoryRow,
+  type NotDeductedRow,
   type OverviewSnapshot,
   type ReceiveSpool,
 } from "@/components/shop/inventory-shared";
@@ -305,6 +306,150 @@ function AdjustRow({ row, onClose }: { row: InventoryRow; onClose: () => void })
   );
 }
 
+function escapeHtml(s: string): string {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function rowCaption(row: NotDeductedRow): string {
+  const order = row.order || "Order no longer saved";
+  const piece = row.piece || "Piece not named";
+  const count = row.count > 1 ? ` \u00d7${row.count}` : "";
+  const grams = row.gramsLabel ? ` \u00b7 ${row.gramsLabel}` : "";
+  return `${order} \u00b7 ${piece}${count}${grams}`;
+}
+
+function NotDeductedFold({
+  count,
+  open,
+  rows,
+}: {
+  count: number;
+  open: boolean;
+  rows: NotDeductedRow[];
+}) {
+  const inv = getKmlabsShop()?.inventory;
+
+  const confirmDeduct = (row: NotDeductedRow, trigger: HTMLElement) => {
+    const shop = getKmlabsShop();
+    if (!shop?.inventory?.deductSkipped || !row.canDeduct) return;
+    const grams = row.gramsLabel || gramsText(row.grams || 0);
+    const after =
+      row.afterGrams == null ? "" : ` Shelf after: <strong>${escapeHtml(gramsText(row.afterGrams))}</strong>.`;
+    shop.openConfirm?.({
+      title: "Deduct from stock?",
+      body:
+        `Take <strong>${escapeHtml(grams)}</strong> off the shelf for `
+        + `<strong>${escapeHtml(row.order || "this order")}</strong>`
+        + ` \u00b7 ${escapeHtml(row.piece || "this piece")}.`
+        + after,
+      confirmLabel: "Deduct",
+      trigger,
+      onConfirm: () => {
+        shop.inventory.deductSkipped?.(row.id);
+      },
+    });
+  };
+
+  const confirmDismiss = (row: NotDeductedRow, trigger: HTMLElement) => {
+    const shop = getKmlabsShop();
+    if (!shop?.inventory?.dismissSkipped) return;
+    shop.openConfirm?.({
+      title: "Dismiss this warning?",
+      body:
+        "It stays ticked in Production and will not change stock. "
+        + `Clear <strong>${escapeHtml(row.order || "this order")}</strong>`
+        + ` \u00b7 ${escapeHtml(row.piece || "this piece")}?`,
+      confirmLabel: "Dismiss",
+      trigger,
+      onConfirm: () => {
+        shop.inventory.dismissSkipped?.(row.id);
+      },
+    });
+  };
+
+  return (
+    <div
+      className="rounded-xl border border-amber-500/35 bg-amber-500/10 text-sm text-amber-800 dark:text-amber-400"
+      data-inventory-not-deducted
+    >
+      <button
+        type="button"
+        className="flex w-full items-center gap-2 px-3 py-2 text-left font-medium"
+        aria-expanded={open}
+        data-inventory-not-deducted-toggle
+        onClick={() => inv?.setNotDeductedOpen?.(!open)}
+      >
+        <span className="inline-block w-3 shrink-0" aria-hidden>
+          {open ? "▾" : "▸"}
+        </span>
+        <span>
+          {count === 1
+            ? "1 piece not deducted"
+            : `${count} pieces not deducted`}
+        </span>
+      </button>
+      {open ? (
+        <ul className="flex flex-col gap-1 border-t border-amber-500/25 px-3 py-2">
+          {rows.map((row) => (
+            <li
+              key={row.id}
+              className="flex flex-wrap items-center gap-2 py-0.5"
+              data-inventory-not-deducted-row
+            >
+              <span className="min-w-0 flex-1 text-sm">
+                <span className="font-medium">{row.order || "Order no longer saved"}</span>
+                {" \u00b7 "}
+                <span>{row.piece || "Piece not named"}</span>
+                {row.count > 1 ? ` \u00d7${row.count}` : ""}
+                {row.gramsLabel ? (
+                  <span className="text-amber-800/80 dark:text-amber-400/80">
+                    {" \u00b7 "}
+                    {row.gramsLabel}
+                  </span>
+                ) : null}
+              </span>
+              <span className="flex shrink-0 items-center gap-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 border-amber-500/40 bg-transparent"
+                  disabled={!row.canDeduct}
+                  title={
+                    row.canDeduct
+                      ? undefined
+                      : "Receive this colour first, or the piece cannot be matched"
+                  }
+                  data-inventory-deduct
+                  onClick={(e) => confirmDeduct(row, e.currentTarget)}
+                >
+                  Deduct
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-7"
+                  data-inventory-dismiss
+                  onClick={(e) => confirmDismiss(row, e.currentTarget)}
+                >
+                  Dismiss
+                </Button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {/* Keep a stable caption for tests that only need the count line when folded. */}
+      <span className="sr-only">{rows.map(rowCaption).join("; ")}</span>
+    </div>
+  );
+}
+
 function OverviewBody({ view }: { view: OverviewSnapshot }) {
   const inv = getKmlabsShop()?.inventory;
   const [receiveOpen, setReceiveOpen] = React.useState(false);
@@ -342,28 +487,11 @@ function OverviewBody({ view }: { view: OverviewSnapshot }) {
       </div>
 
       {view.notDeducted > 0 ? (
-        <div
-          className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-400"
-          data-inventory-not-deducted
-        >
-          <p>
-            {view.notDeducted === 1
-              ? "This piece was not deducted: no stock matched its color. Untick it to clear this."
-              : `These ${view.notDeducted} pieces were not deducted: no stock matched their colors. Untick them to clear this.`}
-          </p>
-          {notDeductedRows.length > 0 ? (
-            <ul className="mt-1.5 flex list-disc flex-col gap-0.5 pl-4">
-              {notDeductedRows.map((row) => (
-                <li key={row.id} data-inventory-not-deducted-row>
-                  <span className="font-medium">{row.order || "Order no longer saved"}</span>
-                  {" \u00b7 "}
-                  <span>{row.piece || "Piece not named"}</span>
-                  {row.count > 1 ? ` \u00d7${row.count}` : ""}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
+        <NotDeductedFold
+          count={view.notDeducted}
+          open={!!view.notDeductedOpen}
+          rows={notDeductedRows}
+        />
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">

@@ -7114,7 +7114,15 @@
     notifyShopView("materials");
   }
   function buildInventoryShopView() {
-    var snap = buildInventoryView(state, ui, { view: inventoryViewMode });
+    /* stockContext lives with Production; typeof-guard so the write harness (and
+       any boot before that helper exists) still builds the colour table. */
+    var snap = buildInventoryView(state, ui, {
+      view: inventoryViewMode,
+      stock: typeof stockContext === "function" ? stockContext() : null
+    });
+    /* An empty fold must not stay "open": the next warning would remount already
+       expanded, and a blind toggle click would close it (e2e Deduct path). */
+    if (snap.overview && snap.overview.notDeducted === 0) ui.invNotDeductedOpen = false;
     shopViews.inventory = snap;
     notifyShopView("inventory");
   }
@@ -7485,6 +7493,77 @@
     commit();
     buildInventoryShopView();
     toast("Low weight set to " + n.toLocaleString("en-US") + " g");
+    return { ok: true };
+  }
+  /* Resolve a not-deducted row id ("{quoteId}:{printKey}") against the live
+     snapshot so Deduct/Dismiss write the same key the banner shows. */
+  function inventorySkipParts(rowId) {
+    var id = String(rowId == null ? "" : rowId);
+    var snap = shopViews.inventory && shopViews.inventory.overview;
+    var rows = snap && Array.isArray(snap.notDeductedRows) ? snap.notDeductedRows : [];
+    var row = rows.find(function (r) { return r && r.id === id; }) || null;
+    if (row && row.quoteId && row.printKey) {
+      return { quoteId: String(row.quoteId), printKey: String(row.printKey), row: row };
+    }
+    /* Fallback when the fold was closed before a refresh: split like the view. */
+    var best = "";
+    (state.quotes || []).forEach(function (q) {
+      if (!q || typeof q.id !== "string" || !q.id) return;
+      if (id.indexOf(q.id + ":") !== 0) return;
+      if (q.id.length > best.length) best = q.id;
+    });
+    if (best) return { quoteId: best, printKey: id.slice(best.length + 1), row: null };
+    var at = id.indexOf(":");
+    return at > 0
+      ? { quoteId: id.slice(0, at), printKey: id.slice(at + 1), row: null }
+      : null;
+  }
+  function inventoryDismissSkipped(rowId) {
+    var parts = inventorySkipParts(rowId);
+    if (!parts || !parts.printKey) return { ok: false, message: "That warning is gone." };
+    var inv = ensureInventory();
+    var out = dismissSkipped(inv, { quoteId: parts.quoteId, printKey: parts.printKey });
+    if (!out.skipped.length) return { ok: false, message: "That warning is already cleared." };
+    out.skipped.forEach(function (s) { inv.skipped.push(s); });
+    commit();
+    buildInventoryShopView();
+    toast("Warning dismissed");
+    return { ok: true };
+  }
+  function inventoryDeductSkipped(rowId) {
+    var parts = inventorySkipParts(rowId);
+    if (!parts || !parts.printKey) return { ok: false, message: "That warning is gone." };
+    var stock = stockContext();
+    var item = null;
+    var quote = (state.quotes || []).find(function (q) { return q && q.id === parts.quoteId; }) || null;
+    if (quote) {
+      (quote.lines || []).forEach(function (line) {
+        if (item) return;
+        var pieces = stock.piecesOf(line);
+        if (!pieces.some(function (p) { return p && p.key === parts.printKey && Number(p.qty) > 0; })) return;
+        var found = piecesForKeys(pieces, [parts.printKey], stock.productOf(line), stock.filaments);
+        if (found.items && found.items[0]) item = found.items[0];
+      });
+    }
+    if (!item) return { ok: false, message: "Cannot deduct: this piece no longer matches stock." };
+    var inv = ensureInventory();
+    var out = deductSkipped(inv, {
+      quoteId: parts.quoteId,
+      printKey: parts.printKey,
+      label: stock.labelOf(quote),
+      role: stock.role,
+      at: stock.at,
+      item: item
+    });
+    if (!out.movements.length) {
+      return { ok: false, message: "Cannot deduct: receive this colour first, or the skip is already cleared." };
+    }
+    out.movements.forEach(function (m) { inv.movements.push(m); });
+    out.skipped.forEach(function (s) { inv.skipped.push(s); });
+    commit();
+    buildInventoryShopView();
+    var grams = Math.abs(out.movements[0].deltaGrams) || 0;
+    toast(grams.toLocaleString("en-US") + " g deducted");
     return { ok: true };
   }
   function buildProductsShopView() {
@@ -8106,10 +8185,16 @@
         ui.histTo = "";
         buildInventoryShopView();
       },
+      setNotDeductedOpen: function (open) {
+        ui.invNotDeductedOpen = !!open;
+        buildInventoryShopView();
+      },
       receive: function (materialId, colorId, grams) { return inventoryReceive(materialId, colorId, grams); },
       adjust: function (materialId, colorId, nextGrams) { return inventoryAdjust(materialId, colorId, nextGrams); },
       previewGrams: function (raw) { return inventoryPreviewGrams(raw); },
-      setWarnGrams: function (raw) { return inventorySetWarnGrams(raw); }
+      setWarnGrams: function (raw) { return inventorySetWarnGrams(raw); },
+      deductSkipped: function (rowId) { return inventoryDeductSkipped(rowId); },
+      dismissSkipped: function (rowId) { return inventoryDismissSkipped(rowId); }
     },
     products: {
       setSearch: function (text) {
@@ -11844,9 +11929,9 @@
     setIfIdle(qEls.qDate, q.date || "");
     setIfIdle(qEls.qDeliveryDate, q.deliveryDate || "");
     setIfIdle(qEls.qNotes, q.notes || "");
-    setIfIdle(qEls.qPacking, q.packing || 0);
-    setIfIdle(qEls.qRushFee, q.rushFee || 0);
-    setIfIdle(qEls.qShipping, q.shipping || 0);
+    setIfIdle(qEls.qPacking, feeFieldText(q.packing));
+    setIfIdle(qEls.qRushFee, feeFieldText(q.rushFee));
+    setIfIdle(qEls.qShipping, feeFieldText(q.shipping));
     syncFeePanel(q);
     syncSpecialPanel(q);
     if (qEls.qShowNumber && document.activeElement !== qEls.qShowNumber) {
@@ -12833,6 +12918,16 @@
       }
     }
   }
+  /* A money box's text: empty while the figure is nothing, so typing "15" into a
+     box that holds a stored 0 does not produce "015". This is the `AGENTS.md` rule
+     ("Fee boxes: empty while ₱0") and it applies to packing, rush fee, shipping
+     and the custom print fee alike. A real figure prints as its own digits. */
+  function feeFieldText(value) {
+    if (value === "" || value == null) return "";
+    var n = Number(value);
+    if (!isFinite(n) || n === 0) return "";
+    return String(n);
+  }
   /* The fee stored beside a part's words, or null when it has none. */
   function printTextFeeForPart(l, partName) {
     var list = ensureLinePrintTexts(l);
@@ -12895,7 +12990,11 @@
             + "<input type=\"text\" inputmode=\"decimal\" class=\"ctl money\""
             + " id=\"pf-" + esc(l.id) + "-" + esc(part.id) + "\""
             + " data-qline=\"" + esc(l.id) + "\" data-lf=\"printFee\" data-part=\"" + esc(name) + "\""
-            + " value=\"" + esc(String(printTextFeeForPart(l, name) == null ? DEFAULT_CUSTOM_PRINT_FEE : printTextFeeForPart(l, name))) + "\">"
+            /* A stored 0 is a decision, and the box shows it as empty rather than a
+               literal "0" — typing into "0" gave "015" (owner, 2026-12-13). A row
+               with no figure at all still offers the default, so a new custom row
+               is charged without the shop typing anything. */
+            + " value=\"" + esc(printTextFeeForPart(l, name) == null ? String(DEFAULT_CUSTOM_PRINT_FEE) : feeFieldText(printTextFeeForPart(l, name))) + "\">"
             + "</div>")
         + "</div>"
         + "</div>";
@@ -14329,13 +14428,13 @@
     qEls.qRushFee.addEventListener("input", function () { readQuoteCharge(qEls.qRushFee, "rushFee"); });
     qEls.qShipping.addEventListener("input", function () { readQuoteCharge(qEls.qShipping, "shipping"); });
     qEls.qPacking.addEventListener("blur", function () {
-      qEls.qPacking.value = String(ensureCurrentQuote().packing || 0);
+      qEls.qPacking.value = feeFieldText(ensureCurrentQuote().packing);
     });
     qEls.qRushFee.addEventListener("blur", function () {
-      qEls.qRushFee.value = String(ensureCurrentQuote().rushFee || 0);
+      qEls.qRushFee.value = feeFieldText(ensureCurrentQuote().rushFee);
     });
     qEls.qShipping.addEventListener("blur", function () {
-      qEls.qShipping.value = String(ensureCurrentQuote().shipping || 0);
+      qEls.qShipping.value = feeFieldText(ensureCurrentQuote().shipping);
     });
     if (qEls.qSpecialToggle) {
       qEls.qSpecialToggle.addEventListener("click", function () {

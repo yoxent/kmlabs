@@ -323,9 +323,28 @@ function MoneyField({
    back to 15 on every delete. Commit a figure above zero as you type so the
    invoice moves with the box. A zero is not committed — the paper charges the
    fee inside the item's own total, so it would drop out mid-type — and blur
-   with no real figure restores the stored one. */
+   with no real figure restores the stored one.
+
+   A box shows `feeFieldText(fee)`, which is "" for a stored 0: a literal "0" in
+   the field meant typing 15 produced "015" (owner, 2026-12-13). A row with no
+   figure at all still shows the default, so a new custom row is charged without
+   the shop typing anything. */
 function feeAboveZero(raw: string): boolean {
   return raw.trim() !== "" && Number.isFinite(Number(raw)) && Number(raw) > 0;
+}
+/* Empty box while the figure is zero, so typing "15" into a stored 0 does not
+   produce "015" (`AGENTS.md`: "Fee boxes: empty while ₱0"). Local to this panel,
+   the way `lib/view-quotation.mjs` keeps its own copy: `display-format.mjs` is a
+   closed list of formatters and is not the home for a box rule. */
+function feeFieldText(value: number | null | undefined): string {
+  if (value === null || value === undefined) return "";
+  const n = Number(value);
+  if (!Number.isFinite(n) || n === 0) return "";
+  return String(n);
+}
+function feeFieldValue(fee: number | null | undefined, fallback?: number): string {
+  /* `??` would treat a deliberate 0 as absent; the two are different states. */
+  return feeFieldText(fee == null ? (fallback ?? 15) : fee);
 }
 function PrintFeeField({
   id,
@@ -342,11 +361,11 @@ function PrintFeeField({
   disabled?: boolean;
   onCommit: (raw: string) => void;
 }) {
-  const stored = fee ?? defaultFee ?? 15;
+  const stored = feeFieldValue(fee, defaultFee);
   const [focused, setFocused] = React.useState(false);
-  const [draft, setDraft] = React.useState(String(stored));
+  const [draft, setDraft] = React.useState(stored);
   React.useEffect(() => {
-    if (!focused) setDraft(String(fee ?? defaultFee ?? 15));
+    if (!focused) setDraft(feeFieldValue(fee, defaultFee));
   }, [fee, defaultFee, focused]);
   return (
     <MoneyField>
@@ -355,12 +374,12 @@ function PrintFeeField({
         type="text"
         inputMode="decimal"
         className={cn(moneyFieldClass, "line-print-fee")}
-        value={focused ? draft : String(stored)}
+        value={focused ? draft : stored}
         disabled={disabled}
         aria-label={ariaLabel}
         onFocus={() => {
           setFocused(true);
-          setDraft(String(fee ?? defaultFee ?? 15));
+          setDraft(stored);
         }}
         onChange={(e) => {
           const raw = e.target.value;
@@ -370,7 +389,7 @@ function PrintFeeField({
         onBlur={() => {
           setFocused(false);
           if (feeAboveZero(draft)) onCommit(draft);
-          else setDraft(String(fee ?? defaultFee ?? 15));
+          else setDraft(feeFieldValue(fee, defaultFee));
         }}
       />
     </MoneyField>

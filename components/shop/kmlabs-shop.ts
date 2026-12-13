@@ -151,12 +151,15 @@ export type KmlabsShopBridge = {
     setHistFrom: (day: string) => void;
     setHistTo: (day: string) => void;
     clearHistFilters: () => void;
+    setNotDeductedOpen?: (open: boolean) => void;
     receive: (materialId: string, colorId: string, grams: string) => InventoryWriteResult;
     adjust: (materialId: string, colorId: string, nextGrams: string) => InventoryWriteResult;
     /* What Adjust would save for this text (a sum like "500-25" is evaluated), or
        null where it refuses. Absent on a blob older than this panel. */
     previewGrams?: (raw: string) => number | null;
     setWarnGrams: (raw: string) => InventoryWriteResult;
+    deductSkipped?: (rowId: string) => InventoryWriteResult;
+    dismissSkipped?: (rowId: string) => InventoryWriteResult;
   };
   products: {
     setSearch: (text: string) => void;

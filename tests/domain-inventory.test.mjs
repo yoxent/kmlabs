@@ -9,6 +9,8 @@ import {
   stockShortfalls,
   consumeMovements,
   reverseMovements,
+  dismissSkipped,
+  deductSkipped,
   receiveMovement,
   adjustMovement,
   evaluateGramsSum,
@@ -477,6 +479,78 @@ test("a key containing ':' and digits is not confused with a shorter key", () =>
     activeSkipped(["skip:q1:a:0", "skip:q1:a:0:0", "unskip:q1:a:0:0"]).map((r) => [r.base, r.count]),
     [["q1:a", 1]],
     "the two keys are counted apart, and the cancelled one is not listed",
+  );
+});
+
+/* ---------- dismiss / deduct skipped (Inventory resolve) ---------- */
+
+test("dismissSkipped: clears an active skip without a movement", () => {
+  const state = inv([], ["skip:q1:k1:0"]);
+  const out = dismissSkipped(state, { quoteId: "q1", printKey: "k1" });
+  assert.deepEqual(out.movements, []);
+  assert.deepEqual(out.skipped, ["unskip:q1:k1:0"]);
+  assert.equal(activeSkippedCount(apply(state, out).skipped), 0);
+});
+
+test("dismissSkipped: no-op when nothing is active", () => {
+  assert.deepEqual(dismissSkipped(inv([]), { quoteId: "q1", printKey: "k1" }), {
+    movements: [],
+    skipped: [],
+  });
+  assert.deepEqual(
+    dismissSkipped(inv([], ["skip:q1:k1:0", "unskip:q1:k1:0"]), { quoteId: "q1", printKey: "k1" }),
+    { movements: [], skipped: [] },
+  );
+});
+
+test("dismissSkipped: clears every active slot on a count>1 row", () => {
+  const state = inv([], ["skip:q1:k1:0", "skip:q1:k1:1"]);
+  const out = dismissSkipped(state, { quoteId: "q1", printKey: "k1" });
+  assert.deepEqual(out.skipped, ["unskip:q1:k1:1", "unskip:q1:k1:0"]);
+  assert.equal(activeSkippedCount(apply(state, out).skipped), 0);
+});
+
+test("consumeMovements still refuses an active skip (deduct is the path past that)", () => {
+  const state = apply(RECEIVED, { movements: [], skipped: ["skip:q1:k1:0"] });
+  const again = consumeMovements(state, Object.assign({ items: [item()], unmatched: [] }, CTX));
+  assert.deepEqual(again, { movements: [], skipped: [] });
+});
+
+test("deductSkipped: consume + unskip when the colour is now tracked", () => {
+  const state = apply(RECEIVED, { movements: [], skipped: ["skip:q1:k1:0"] });
+  const out = deductSkipped(state, Object.assign({ item: item({ grams: 60 }) }, CTX));
+  assert.equal(out.movements.length, 1);
+  assert.equal(out.movements[0].id, "consume:q1:k1:0");
+  assert.equal(out.movements[0].deltaGrams, -60);
+  assert.deepEqual(out.skipped, ["unskip:q1:k1:0"]);
+  const after = apply(state, out);
+  assert.equal(activeSkippedCount(after.skipped), 0);
+  assert.equal(onHandGrams(after.movements, "fA", "c1"), 940);
+});
+
+test("deductSkipped: refuses untracked, no skip, bad grams, or an active consume", () => {
+  const skipped = inv([], ["skip:q1:k1:0"]);
+  assert.deepEqual(
+    deductSkipped(skipped, Object.assign({ item: item({ grams: 60 }) }, CTX)),
+    { movements: [], skipped: [] },
+    "untracked colour",
+  );
+  assert.deepEqual(
+    deductSkipped(RECEIVED, Object.assign({ item: item({ grams: 60 }) }, CTX)),
+    { movements: [], skipped: [] },
+    "no active skip",
+  );
+  const withSkip = apply(RECEIVED, { movements: [], skipped: ["skip:q1:k1:0"] });
+  assert.deepEqual(
+    deductSkipped(withSkip, Object.assign({ item: item({ grams: 0 }) }, CTX)),
+    { movements: [], skipped: [] },
+  );
+  const consumed = apply(RECEIVED, consumeMovements(RECEIVED, Object.assign({ items: [item()], unmatched: [] }, CTX)));
+  const both = apply(consumed, { movements: [], skipped: ["skip:q1:k1:0"] });
+  assert.deepEqual(
+    deductSkipped(both, Object.assign({ item: item({ grams: 60 }) }, CTX)),
+    { movements: [], skipped: [] },
+    "active consume wins",
   );
 });
 

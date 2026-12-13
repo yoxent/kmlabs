@@ -173,10 +173,14 @@ stored name. Pins: `tests/shop-model.test.mjs`, `tests/quote-renderer.test.mjs`,
 
 ## Custom print fee
 
-The fee lives on the `printTexts` row (`customFee`). `ensureCustomPrintFee` stamps
-₱15 when words go custom. **A preset is matched without case** (`findTextPreset`,
-revised 2026-12-13): "Keri Pa Ba?" typed against a preset reading "Keri pa ba?" is
-that preset and takes no fee, where it used to read as custom work and charge ₱15.
+The fee lives on the `printTexts` row (`customFee`). `ensureCustomPrintFee` takes
+the default ₱15 only where the row stores no positive figure — a stored `0` is a
+deliberate free print and is kept as `0` (owner, 2026-12-13). That is how a quote
+priced before the fee existed records that the shop did not impose it; the rule
+everyone reads was not narrowed for it, so a new custom row is still charged ₱15.
+**A preset is matched without case** (`findTextPreset`, revised 2026-12-13): "Keri
+Pa Ba?" typed against a preset reading "Keri pa ba?" is that preset and takes no
+fee, where it used to read as custom work and charge ₱15.
 The library cannot hold two casings anyway (`textPresetClash` refuses the second),
 so the case-insensitive lookup is never ambiguous; a line keeps its own casing,
 because the match does not rewrite words. `migrations/010_custom_print_fee.sql`

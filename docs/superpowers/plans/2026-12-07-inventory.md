@@ -1,6 +1,6 @@
 # Inventory (weight on hand) Implementation Plan
 
-> **Status:** built and merged; later inventory work lands on `refactor/blob-responsibility-split` (`feat/inventory` and its worktree are deleted, owner 2026-12-07). Tasks 0–6 done 2026-12-07 (`npm run verify` green; `e2e/inventory.spec.mjs` green on the owner's e2e copy). All owner questions settled, including that the "not deducted" count clears only by unticking (audit trail, no Dismiss, no auto-clear). D1–D3, D12, `Done` dropdown and `isTest` quotes are settled. Revision 5 (gap-check) folded in 2026-12-07; the Task 0 reconcile figure is to be re-proven by Task 1's committed test.
+> **Status:** built and merged; later inventory work lands on `refactor/blob-responsibility-split` (`feat/inventory` and its worktree are deleted, owner 2026-12-07). Tasks 0–6 done 2026-12-07. G2 revised 2026-12-14: Inventory Deduct/Dismiss clear not-deducted rows (untick still works; no Receive auto-clear). D1–D3, D12, `Done` dropdown and `isTest` quotes are settled.
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans or subagent-driven-development. Steps use `- [ ]`.
 
 **Goal:** A new nested `Inventory` shop section (`Overview` at `/inventory`, `History` at `/inventory/history`): integer grams on hand per tracked spool color, deducted when Production pieces are ticked (or marked `Done`), restored from the active deduction when unticked, with Receive, Adjust (count), and one shop-wide low-weight threshold.

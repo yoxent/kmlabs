@@ -24,6 +24,7 @@ import { PGlite } from "@electric-sql/pglite";
 import {
   DEFAULT_CUSTOM_PRINT_FEE,
   liveInvoiceForQuote,
+  printWordsKey,
   quoteGrandTotal,
 } from "../lib/shop-model.mjs";
 
@@ -60,16 +61,16 @@ async function loadState() {
 
 const { state, source } = await loadState();
 const quotes = Array.isArray(state.quotes) ? state.quotes : [];
-/* Lower-cased, and each row's words are lower-cased before the lookup: the page
-   compares without case (`findTextPreset`), and the SQL now does too, so a count
-   built case-sensitively would promise a change the run does not make. */
+/* The same normalisation the page and the SQL use (`printWordsKey`): ends
+   trimmed, internal whitespace collapsed, case folded. A count built any other way
+   would promise a change the run does not make — and that includes a phrase typed
+   with a doubled space, which the page reads as the preset. */
 const presets = new Set(
   (Array.isArray(state.texts) ? state.texts : [])
-    .map((t) => String((t && t.text) || "").replace(/\r\n/g, "\n").trim().toLowerCase())
+    .map((t) => printWordsKey(t && t.text))
     .filter(Boolean),
 );
-const asWords = (row) =>
-  String((row && row.text) || "").replace(/\r\n/g, "\n").trim().toLowerCase();
+const asWords = (row) => printWordsKey(row && row.text);
 
 /* Every `customFee` key removed, so two records can be compared for a change in
    anything else: a rebuild that turns an empty array into null, or drops a line,

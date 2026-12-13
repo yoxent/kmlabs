@@ -23,17 +23,30 @@
 -- index cannot be right on both.
 
 with preset as (
-  /* Lower-cased, because the page's rule compares without case
-     (`findTextPreset`): a line reading "Keri Pa Ba?" is the preset "Keri pa ba?",
-     not custom work, so this file must not stamp a fee on it. `lower()` here and
-     on each row's words below keeps the two answers the same. */
-  select coalesce(jsonb_agg(lower(btrim(coalesce(t.value->>'text', ''), E' \t\r\n'))), '[]'::jsonb) as list
+  /* Normalised exactly the way the page compares (`printWordsKey` in
+     `lib/shop-model.mjs`): ends trimmed, every internal run of whitespace
+     collapsed to one space, then lower-cased. So a line reading "Keri Pa Ba?" is
+     the preset "Keri pa ba?", and one typed "Stress  Malala" with a doubled space
+     is "Stress Malala". The two sides must use the same normalisation or this file
+     stamps a fee the page would not. */
+  select coalesce(
+    jsonb_agg(lower(regexp_replace(btrim(coalesce(t.value->>'text', ''), E' \t\r\n'), '\s+', ' ', 'g'))),
+    '[]'::jsonb
+  ) as list
   from app_state s
   cross join lateral jsonb_array_elements(
     case when jsonb_typeof(s.payload->'texts') = 'array' then s.payload->'texts' else '[]'::jsonb end
   ) as t(value)
   where s.id = 'shared'
     and btrim(coalesce(t.value->>'text', ''), E' \t\r\n') <> ''
+),
+/* The four quotes priced before the shop charged the custom print fee (owner,
+   2026-12-13): KM00002, KM00003, KM00004 and KM00015. Their custom text is
+   deliberately free. Written out, not inferred from a date, because the decision
+   was made order by order. `exempt`, not `exception`: the latter is a reserved
+   word in PostgreSQL. */
+exempt as (
+  select array['KM00002', 'KM00003', 'KM00004', 'KM00015']::text[] as numbers
 ),
 /* The whole payload, built once. `jsonb_agg` over an empty array is SQL NULL and
    `jsonb_set` with a NULL value returns NULL, so every rebuild keeps the empty
@@ -49,11 +62,17 @@ built as (
                 select jsonb_agg(
                   case
                     /* Blank words stand as stored. A preset phrase loses any fee,
-                       the way the page's rule drops one. A custom row with a
-                       figure above zero keeps it; only custom words with no
-                       figure take one. */
+                       the way the page's rule drops one.
+
+                       An explicit 0 is a DECISION (owner, 2026-12-13) and is kept:
+                       it means this print is charged nothing.
+
+                       A custom row with a figure above zero keeps it. A custom
+                       row with no figure takes the default — except on the four
+                       early-phase quotes below, which take 0. */
                     when w.words = '' then r.value
                     when preset.list ? w.words then r.value - 'customFee'
+                    when (r.value->>'customFee') = '0' then r.value
                     when case
                       when jsonb_typeof(r.value->'customFee') = 'number'
                         then (r.value->>'customFee')::numeric > 0
@@ -70,12 +89,21 @@ built as (
                         end
                       else false
                     end then r.value
-                    else r.value || jsonb_build_object('customFee', 15)
+                    /* Custom words with no figure: the default, except on the four
+                       quotes priced before the fee existed, which take an explicit
+                       0. That is a one-off data repair, so the list is written out
+                       rather than inferred; the general rule above still charges
+                       every new order. KM00015 already charges its ₱75 as five
+                       special requests, so 15 here would be a double charge. */
+                    else r.value || jsonb_build_object(
+                      'customFee',
+                      case when (q.value->>'number') = any (e.numbers) then 0 else 15 end
+                    )
                   end
                   order by r.ord
                 )
                 from jsonb_array_elements(l.value->'printTexts') with ordinality as r(value, ord)
-                cross join lateral (select lower(btrim(coalesce(r.value->>'text', ''), E' \t\r\n')) as words) w
+                cross join lateral (select lower(regexp_replace(btrim(coalesce(r.value->>'text', ''), E' \t\r\n'), '\s+', ' ', 'g')) as words) w
               ), '[]'::jsonb))
               else l.value
             end
@@ -92,6 +120,7 @@ built as (
   from app_state s
   /* Named here, not only in the WITH, so the row test below can read the list. */
   cross join preset
+  cross join exempt e
   where s.id = 'shared'
     and jsonb_typeof(s.payload->'quotes') = 'array'
 )

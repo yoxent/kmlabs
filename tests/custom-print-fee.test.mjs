@@ -469,18 +469,69 @@ test("an unstamped record reads ₱15 under the paper", () => {
   assert.equal(quoteGrandTotal(record), 115, "stamped: what the editor and a save use");
 });
 
-/* The migration stamps its own figure into stored records, and SQL cannot import
-   the constant. A later change to DEFAULT_CUSTOM_PRINT_FEE would therefore leave
-   it stamping the old amount on every closed order. This pin reads the SQL and
-   fails on any other figure. */
-test("the migration stamps the same figure as DEFAULT_CUSTOM_PRINT_FEE", async () => {
+/* The migration writes its own figures, and SQL cannot import the constant. Two
+   figures are legitimate since 2026-12-13: the default for a custom row with no
+   fee, and 0 for the four early-phase quotes that were deliberately not charged.
+   Any other number would be a typo this catches. */
+test("the migration writes the default and the early-quote zero, and nothing else", async () => {
   const { readFile } = await import("node:fs/promises");
   const sql = await readFile(new URL("../migrations/010_custom_print_fee.sql", import.meta.url), "utf8");
-  const stamps = [...sql.matchAll(/'customFee'\s*,\s*(-?\d+(?:\.\d+)?)/g)].map((m) => Number(m[1]));
-  assert.ok(stamps.length > 0, "the migration still writes a customFee");
-  stamps.forEach((fee) => {
-    assert.equal(fee, DEFAULT_CUSTOM_PRINT_FEE, "the migration's figure equals the constant in shop-model.mjs");
-  });
+  /* The default branch, and the exempt branch, wherever they appear. */
+  const thens = [...sql.matchAll(/\bthen\s+(\d+(?:\.\d+)?)\s*\b/g)].map((m) => Number(m[1]));
+  const elseFigure = [...sql.matchAll(/else\s+(\d+(?:\.\d+)?)\b/g)].map((m) => Number(m[1]));
+  const figures = new Set([...thens, ...elseFigure].filter((n) => n === 0 || n >= 1));
+  assert.ok(
+    figures.has(DEFAULT_CUSTOM_PRINT_FEE),
+    "the migration still writes the default onto a custom row that has no fee",
+  );
+  assert.ok(
+    figures.has(0),
+    "and it writes 0 for the early quotes, which is the decision this file records",
+  );
+  for (const fee of figures) {
+    assert.ok(
+      fee === 0 || fee === DEFAULT_CUSTOM_PRINT_FEE,
+      `the migration writes ${fee}, which is neither the default nor the early-quote 0`,
+    );
+  }
+});
+
+test("the four early quotes take 0, and every other quote takes the default", async () => {
+  /* The decision (owner, 2026-12-13): KM00002, KM00003, KM00004 and KM00015 were
+     priced before the shop charged the custom print fee, so their custom rows get
+     an explicit 0. Every other quote still gets the default, which is the half of
+     this that must not drift. */
+  const payload = {
+    texts: [{ id: "t1", text: "Happy birthday" }],
+    quotes: [
+      { id: "a", number: "KM00004", lines: [{ printTexts: [{ part: "Case", text: "KAPATIDS" }] }] },
+      { id: "b", number: "KM00015", lines: [{ printTexts: [{ part: "Case", text: "Micha" }] }] },
+      { id: "c", number: "KM00002", lines: [{ printTexts: [{ part: "Case", text: "John 3:16" }] }] },
+      { id: "d", number: "KM00003", lines: [{ printTexts: [{ part: "Case", text: "TEAM KIKO" }] }] },
+      /* Not on the list: takes the default, exactly as before. */
+      { id: "e", number: "KM00020", lines: [{ printTexts: [{ part: "Case", text: "Brand new" }] }] },
+      /* On the list, but a preset: the correction still applies, and a preset is
+         never custom work whatever the quote is. */
+      { id: "f", number: "KM00004", lines: [{ printTexts: [{ part: "Case", text: "Happy birthday", customFee: 15 }] }] },
+    ],
+  };
+  const { once, twice } = await runMigration(payload);
+  const byId = new Map(once.payload.quotes.map((q) => [q.id, q]));
+  const feeOf = (id, i = 0) => byId.get(id).lines[0].printTexts[i].customFee;
+
+  for (const id of ["a", "b", "c", "d"]) {
+    assert.equal(feeOf(id), 0, `${byId.get(id).number}: an early quote's custom row is 0, not 15`);
+    assert.ok(
+      Object.prototype.hasOwnProperty.call(byId.get(id).lines[0].printTexts[0], "customFee"),
+      `${byId.get(id).number}: the key is written, so the 0 is a decision rather than a gap`,
+    );
+  }
+  assert.equal(feeOf("e"), DEFAULT_CUSTOM_PRINT_FEE, "a quote not on the list still takes the default");
+  assert.equal(feeOf("f"), undefined, "a preset row loses its fee, even on an early quote");
+
+  /* A second run changes nothing: the zeros it wrote are kept by the "0 stands"
+     branch rather than being re-read as a gap. */
+  assert.equal(twice.revision, once.revision, "a second run is a no-op");
 });
 
 /* A broken migration is otherwise found by `npm run migrate`, on the database.
@@ -602,8 +653,16 @@ test("the migration parses and stamps what ensureCustomPrintFee would", async ()
   assert.equal(Number(rows[4].customFee), 18.75, "digits in text are a figure, not a missing one");
   assert.equal(rows[4].customFee, "18.75", "and the row is not restyled by the read");
   assert.equal(rows[5].customFee, DEFAULT_CUSTOM_PRINT_FEE, "a word in that field is no figure");
-  assert.equal(rows[6].customFee, DEFAULT_CUSTOM_PRINT_FEE, "and a zero in text takes the default");
-  assert.equal(after[0].lines[1].printTexts[0].customFee, DEFAULT_CUSTOM_PRINT_FEE, "a zero takes the default");
+  /* An explicit 0 is a decision, not a gap (owner, 2026-12-13): it means the print
+     is charged nothing, which is how the four early-phase orders are recorded. The
+     key stays and the figure stays 0; only a MISSING figure takes the default. */
+  assert.equal(rows[6].customFee, "0", "a zero in text is kept as written, not replaced");
+  assert.equal(Number(rows[6].customFee), 0, "and it charges nothing");
+  assert.equal(Number(after[0].lines[1].printTexts[0].customFee), 0, "an explicit zero is kept, not defaulted");
+  assert.ok(
+    Object.prototype.hasOwnProperty.call(after[0].lines[1].printTexts[0], "customFee"),
+    "the key is kept, so a later read reads the decision rather than a gap",
+  );
   assert.deepEqual(after[1].lines, [], "a quote with no lines keeps its empty array");
   assert.equal(after[2].lines, undefined, "a quote with no lines key gets none");
 });

@@ -52,7 +52,10 @@ test("blob: Inventory is a tab with a React-only panel and its host", () => {
 test("blob: the snapshot is built on entry and from render while Inventory is open", () => {
   assert.match(blob, /var shopViews = \{[^}]*inventory: null/);
   assert.match(blob, /var shopViewListeners = \{[^}]*inventory: \[\]/);
-  assert.match(blob, /buildInventoryView\(state, ui, \{ view: inventoryViewMode \}\)/);
+  assert.match(
+    blob,
+    /buildInventoryView\(state, ui, \{[\s\S]*?view: inventoryViewMode[\s\S]*?stock:\s*typeof stockContext === "function" \? stockContext\(\) : null/,
+  );
   assert.match(blob, /shopViews\.inventory = snap;\s*notifyShopView\("inventory"\)/);
   const applyTab = cutFunction(blob, "applyTab");
   assert.match(applyTab, /if \(active === "inventory"\) buildInventoryShopView\(\)/);
@@ -90,9 +93,12 @@ test("blob: bridge exposes the inventory intents", () => {
     "setHistFrom",
     "setHistTo",
     "clearHistFilters",
+    "setNotDeductedOpen",
     "receive",
     "adjust",
     "setWarnGrams",
+    "deductSkipped",
+    "dismissSkipped",
   ]) {
     assert.match(body, new RegExp(name + ": function"), name);
   }
@@ -107,6 +113,9 @@ test("bridge types, shell, sidebar and nav carry Inventory", async () => {
   assert.match(types, /receive:/);
   assert.match(types, /adjust:/);
   assert.match(types, /setWarnGrams/);
+  assert.match(types, /deductSkipped/);
+  assert.match(types, /dismissSkipped/);
+  assert.match(types, /setNotDeductedOpen/);
   assert.match(types, /getInventoryView/);
   assert.match(types, /requestInventoryView/);
   const shell = await read("components/shop/shop-shell.tsx");
@@ -255,6 +264,18 @@ function harness(overrides) {
     function setTab(id) { state.tab = id; ctx.calls.views.push("setTab:" + id); }
     function writeSectionPath(id, mode) { ctx.calls.views.push("path:" + id + ":" + mode); }
     function guardRateDraft(t, go) { ctx.calls.views.push("guard"); go(); }
+    /* The live page builds grams for not-deducted rows through stockContext; the
+       write harness has no Production board, so an empty stock stub is enough. */
+    function stockContext() {
+      return {
+        piecesOf: function () { return []; },
+        productOf: function () { return null; },
+        filaments: ensureFilaments(),
+        labelOf: function () { return ""; },
+        role: shopAccessRole,
+        at: new Date().toISOString()
+      };
+    }
     ${body}
     return {
       receive: inventoryReceive, adjust: inventoryAdjust, preview: inventoryPreviewGrams, warn: inventorySetWarnGrams,
@@ -399,6 +420,14 @@ test("Filters change the snapshot's inputs, not the ledger", () => {
   h.api.receive("s1", "c1", "1");
   assert.equal(h.calls.commit, commits + 1, "only the receive committed");
   assert.deepEqual(h.api.snap().overview.empty, { kind: "no-match" });
+});
+
+test("an empty not-deducted fold resets the open flag so the next warning starts collapsed", () => {
+  const h = harness();
+  h.api.ui.invNotDeductedOpen = true;
+  h.api.receive("s1", "c1", "100");
+  assert.equal(h.api.ui.invNotDeductedOpen, false);
+  assert.equal(h.api.snap().overview.notDeducted, 0);
 });
 
 test("The view follows the path and the sidebar: adopt, request, and no-ops", () => {

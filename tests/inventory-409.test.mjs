@@ -309,6 +309,57 @@ for (const dirty of [false, true]) {
     );
   });
 
+  test(`(${when}) Inventory Dismiss unskip rides a stored skip while the tick stays`, async () => {
+    const body = await conflictBody({
+      dirty,
+      mine: {
+        quotes: [ticked("q-old", ["k|red|0"], "2026-12-07T02:00:00.000Z")],
+        inventory: {
+          skipped: ["skip:q-old:k|red|0:0", "unskip:q-old:k|red|0:0"],
+        },
+      },
+      server: {
+        quotes: [ticked("q-old", ["k|red|0"], "2026-12-07T01:30:00.000Z")],
+        inventory: { skipped: ["skip:q-old:k|red|0:0"] },
+      },
+    });
+    assert.deepEqual(body.quotes[0].completedPrints, ["k|red|0"], "Dismiss leaves the tick");
+    assert.deepEqual(
+      body.inventory.skipped,
+      ["skip:q-old:k|red|0:0", "unskip:q-old:k|red|0:0"],
+      "the unskip rides the stored skip without needing an untick",
+    );
+    assert.equal(buildInventoryView({ inventory: body.inventory }, {}, {}).overview.notDeducted, 0);
+  });
+
+  test(`(${when}) Inventory Deduct consume+unskip ride a still-ticked skip`, async () => {
+    const body = await conflictBody({
+      dirty,
+      mine: {
+        quotes: [ticked("q-old", ["k|red|0"], "2026-12-07T02:00:00.000Z")],
+        inventory: {
+          movements: [consumeFor("consume:q-old:k|red|0:0", "q-old")],
+          skipped: ["skip:q-old:k|red|0:0", "unskip:q-old:k|red|0:0"],
+        },
+      },
+      server: {
+        quotes: [ticked("q-old", ["k|red|0"], "2026-12-07T01:30:00.000Z")],
+        inventory: { skipped: ["skip:q-old:k|red|0:0"] },
+      },
+    });
+    assert.deepEqual(
+      idsOf(body.inventory),
+      ["consume:q-old:k|red|0:0"],
+      "the consume rides the tick still on the record",
+    );
+    assert.deepEqual(
+      body.inventory.skipped,
+      ["skip:q-old:k|red|0:0", "unskip:q-old:k|red|0:0"],
+      "the unskip clears the not-deducted count on retry",
+    );
+    assert.equal(buildInventoryView({ inventory: body.inventory }, {}, {}).overview.notDeducted, 0);
+  });
+
   test(`(${when}) an untick trades the skip for its unskip`, async () => {
     const body = await conflictBody({
       dirty,

@@ -5448,6 +5448,51 @@ test("case is not part of a preset's identity, so a re-cased copy is still that 
   assert.equal(findTextPreset(list, "Keri"), null);
 });
 
+/* The same bug one step further in: KM00011 holds "Stress  Malala" typed with a
+   doubled space, and the library holds "Stress Malala". The row was read as custom
+   work and charged ₱15 for a phrase the shop had written down. Whitespace noise —
+   a doubled space inside, padding at either end, a tab, a newline — is not part of
+   a phrase's identity either. */
+test("whitespace noise is not part of a preset's identity", () => {
+  const list = normalizeTextPresets([{ id: "stress", text: "Stress Malala" }]);
+  for (const typed of [
+    "Stress  Malala",
+    "Stress   Malala",
+    "  Stress Malala  ",
+    "\tStress\tMalala\n",
+    "STRESS  MALALA",
+    "stress    malala",
+  ]) {
+    assert.equal(
+      findTextPreset(list, typed)?.id,
+      "stress",
+      `${JSON.stringify(typed)} is the preset, not custom work`,
+    );
+  }
+  /* Collapsing must not join words that were apart, nor split one that was whole:
+     "StressMalala" is a different phrase, and so is "Stres sMalala". */
+  assert.equal(findTextPreset(list, "StressMalala"), null);
+  assert.equal(findTextPreset(list, "Stres sMalala"), null);
+  /* And a preset stored with awkward spacing still matches its tidy spelling,
+     because the lookup normalises both sides. */
+  const messy = [{ id: "m", text: "  Two   Spaces  " }];
+  assert.equal(findTextPreset(messy, "Two Spaces")?.id, "m");
+});
+
+/* The library must not be able to hold two rows the lookup cannot tell apart, or
+   the match would be ambiguous. That holds because the clash check uses the same
+   normal form — this pins the pair, so a future change to one cannot silently
+   diverge from the other. */
+test("the clash check and the line lookup normalise the same way", () => {
+  const list = normalizeTextPresets([{ id: "a", text: "Stress Malala" }]);
+  for (const typed of ["Stress  Malala", "  stress malala ", "STRESS   MALALA"]) {
+    assert.equal(textPresetClash(list, typed)?.id, "a", `${JSON.stringify(typed)} clashes with the stored row`);
+    assert.equal(findTextPreset(list, typed)?.id, "a", `and the same words are that preset`);
+  }
+  /* The row being renamed never clashes with itself, whatever spacing is typed. */
+  assert.equal(textPresetClash(list, "Stress  Malala", "a"), null);
+});
+
 test("a save from a page with no texts key cannot wipe the library", () => {
   const stored = [{ id: "a", text: "Rowena" }];
   const merged = mergeTextPresets(stored, undefined);
