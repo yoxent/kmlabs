@@ -185,10 +185,11 @@ words are not rewritten. Pins: `tests/shop-model.test.mjs`
 ## Custom print fee
 
 The fee lives on the `printTexts` row (`customFee`). `ensureCustomPrintFee` takes
-the default ₱15 only where the row stores no positive figure — a stored `0` is a
-deliberate free print and is kept as `0` (owner, 2026-12-13). That is how a quote
-priced before the fee existed records that the shop did not impose it; the rule
-everyone reads was not narrowed for it, so a new custom row is still charged ₱15.
+the default ₱15 only where the row stores no figure — a stored `0` is a deliberate
+free print and is kept as `0` (owner, 2026-12-13; confirmed 2026-12-14 that ₱15 is
+the default, not a minimum). That is how a quote priced before the fee existed
+records that the shop did not impose it; a new custom row is still offered ₱15
+until the shop types another figure (including ₱0).
 **A preset is matched without case and without whitespace noise** (`findTextPreset`
 via `printWordsKey`, revised 2026-12-13): the ends are trimmed, every internal run
 of whitespace collapses to one space, and case is folded, so "Keri Pa Ba?",
@@ -249,14 +250,16 @@ Run after a total was read, the fee raised the paper by ₱90 and a Fully Paid p
 saved short, so the reload used to derive DP paid (it now keeps the pick, and the
 badge reads DP paid); in goods the fee counts via `quoteCustomPrintTotal`. The paper
 has no Custom print charge group: the words sit under the line's colour set
-(`Custom Text: <words>` when the row carries a fee, the bare phrase for a preset) and
-the fee prints as its own amount on that same print line, right-aligned in the Total
-column (`quotePrintLines` → `{ text, fee }`; the HTML span is absolute against the
-table and sits before the words, so a wrapped phrase keeps it on the first line, and
-the PNG draws at the line's y). It is never added to `row.total` or `quoteLineTotal`;
-`quoteLineCustomPrintFee` is the line's sum. A typed ₱0 is refused by
-`setLinePrintFee` (the row keeps its figure), because a zero would drop the charge
-from the item total mid-type.
+(`Custom Text: <words>` when the row carries a `customFee` key — including ₱0 —
+and the bare phrase for a preset with no fee key) and a positive fee prints as its
+own amount on that same print line, right-aligned in the Total column
+(`quotePrintLines` → `{ text, fee }`; the HTML span is absolute against the table
+and sits before the words, so a wrapped phrase keeps it on the first line, and the
+PNG draws at the line's y). It is never added to `row.total` or `quoteLineTotal`;
+`quoteLineCustomPrintFee` is the line's sum. ₱15 is the default for a new custom
+row, not a minimum: `setLinePrintFee` accepts ₱0 (a deliberate free print) and
+refuses negatives and an empty box (empty snaps back). The React fee field
+live-commits figures above zero as you type, and commits zero on blur.
 
 Client `normalizePrintTexts` / `migrateLegacyPrintText` come from the served
 `lib/quote-print.mjs` (slice 4.2) — do not reintroduce a blob mirror that drops

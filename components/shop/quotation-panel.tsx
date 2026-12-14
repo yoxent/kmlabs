@@ -320,10 +320,11 @@ function MoneyField({
 
 /* Local draft while focused so clear-and-retype works: the writer refuses an
    empty fee, and a controlled value bound only to the stored number snapped
-   back to 15 on every delete. Commit a figure above zero as you type so the
-   invoice moves with the box. A zero is not committed — the paper charges the
-   fee inside the item's own total, so it would drop out mid-type — and blur
-   with no real figure restores the stored one.
+   back on every delete. Commit a figure above zero as you type so the invoice
+   moves with the box. Zero is allowed (owner, 2026-12-14: ₱15 is the default,
+   not a minimum) and is committed on blur — live-committing "0" on the way to
+   "30" would still drop the charge mid-type. Blur with an empty box restores
+   the stored figure.
 
    A box shows `feeFieldText(fee)`, which is "" for a stored 0: a literal "0" in
    the field meant typing 15 produced "015" (owner, 2026-12-13). A row with no
@@ -331,6 +332,9 @@ function MoneyField({
    the shop typing anything. */
 function feeAboveZero(raw: string): boolean {
   return raw.trim() !== "" && Number.isFinite(Number(raw)) && Number(raw) > 0;
+}
+function feeNonNegative(raw: string): boolean {
+  return raw.trim() !== "" && Number.isFinite(Number(raw)) && Number(raw) >= 0;
 }
 /* Empty box while the figure is zero, so typing "15" into a stored 0 does not
    produce "015" (`AGENTS.md`: "Fee boxes: empty while ₱0"). Local to this panel,
@@ -388,7 +392,7 @@ function PrintFeeField({
         }}
         onBlur={() => {
           setFocused(false);
-          if (feeAboveZero(draft)) onCommit(draft);
+          if (feeNonNegative(draft)) onCommit(draft);
           else setDraft(feeFieldValue(fee, defaultFee));
         }}
       />
