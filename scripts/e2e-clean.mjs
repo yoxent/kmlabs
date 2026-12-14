@@ -35,7 +35,7 @@
 */
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { lstat, unlink, rm } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runningPgliteServers } from "./pg-list.mjs";
 
@@ -50,10 +50,18 @@ export function kindOf(name) {
   return ARTIFACT_SUFFIXES.some((suffix) => name.endsWith(suffix)) ? "artifacts" : "copy";
 }
 
-/* Windows compares paths without case; a POSIX test host compares with it. Both
-   sides of every comparison go through this, so `E:\...\.pglite-e2e-ab` and a
-   server's `E:\...\.pglite-e2e-ab` cannot disagree about being the same copy. */
-const samePath = (at) => resolve(at).toLowerCase();
+/* The busy map is keyed by the copy's own name (case-folded), not by `resolve` of
+   the absolute path `runningPgliteServers()` returns. On a POSIX host, `resolve`
+   of a Windows-spelled `dir` (`E:\…\.pglite-e2e-ab`) does not land on
+   `resolve(ROOT, ".pglite-e2e-ab")` — backslash is not a separator there — so a
+   full-path compare deleted a live copy on Linux CI while the same fixture
+   passed on Windows (owner, 2026-12-14). Entries are only root children, so the
+   basename is enough; slashes are normalised first so either spelling yields the
+   same leaf. */
+export function copyKey(nameOrPath) {
+  const leaf = basename(String(nameOrPath || "").replace(/\\/g, "/"));
+  return leaf.toLowerCase();
+}
 
 /* Pure: the directory listing in, the plan out. Exported so the rule is tested
    without a filesystem and without starting anything.
@@ -66,8 +74,10 @@ export function cleanPlan({ entries, servers = [], all = false }) {
   const busy = new Map();
   for (const server of servers) {
     const why = `in use by the run on :${server.port}`;
-    busy.set(samePath(server.dir), why);
-    busy.set(samePath(server.dir + "-results"), why);
+    const key = copyKey(server.dir);
+    if (!key) continue;
+    busy.set(key, why);
+    busy.set(copyKey(key + "-results"), why);
   }
 
   const remove = [];
@@ -84,7 +94,7 @@ export function cleanPlan({ entries, servers = [], all = false }) {
     if (!named) continue;
 
     const dir = resolve(ROOT, entry.name);
-    const why = busy.get(samePath(dir));
+    const why = busy.get(copyKey(entry.name));
     if (why) {
       keep.push({ name: entry.name, dir, why });
       continue;

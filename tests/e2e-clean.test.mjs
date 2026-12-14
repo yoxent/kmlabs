@@ -99,6 +99,21 @@ test("the live-run refusal ignores path case", () => {
   assert.ok(names(keep).includes(".pglite-e2e-ab"));
 });
 
+/* The fixture above is a Windows absolute path. On a POSIX CI host, `resolve` of
+   that string is not `resolve(ROOT, ".pglite-e2e-ab")` (backslash is not a
+   separator), so matching by the copy's leaf name is what keeps the refusal
+   true on both platforms — the shape that failed verify on GitHub Actions. */
+test("the live-run refusal matches by copy name, not by resolve of the absolute path", () => {
+  const servers = [
+    { port: 4011, url: "http://localhost:4011", dir: "E:\\Projects\\Web\\kmlabs\\.pglite-e2e-ab" },
+    { port: 4012, url: "http://localhost:4012", dir: "/other/checkout/.pglite-e2e-final" },
+  ];
+  const { remove, keep } = cleanPlan({ entries: LISTING, servers, all: true });
+  assert.ok(names(keep).includes(".pglite-e2e-ab"), "Windows-spelled dir still holds the copy on any host");
+  assert.ok(names(keep).includes(".pglite-e2e-final"), "POSIX absolute dir holds by leaf name too");
+  assert.ok(names(remove).includes(DEFAULT_DIR), "an unrelated copy is still swept");
+});
+
 test("a directory named like the prefix but not the copy is left alone", () => {
   const odd = [dir(".pglite-e2eXYZ"), dir(".pglite-e2ex"), dir(".pglite-e2e-")];
   const { remove } = cleanPlan({ entries: odd });
