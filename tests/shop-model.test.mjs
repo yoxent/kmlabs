@@ -22,6 +22,7 @@ import {
   missingPartLabels,
   missingPrintTextLabels,
   alignLineColorParts,
+  alignLinePrintParts,
   quoteIssues,
   quoteColorGaps,
   filamentHasPickableColor,
@@ -6095,11 +6096,51 @@ test("an older single printText string fills the one flagged part", () => {
 
 test("only the empty print part is named when another already has words", () => {
   const parts = [
-    { key: "curve", label: "Curve", printPart: { name: "Curve", isPrintText: true } },
-    { key: "dome", label: "Dome", printPart: { name: "Dome Text", isPrintText: true } },
+    { key: "curve", label: "Curve", printPart: { id: "t-curve", name: "Curve", isPrintText: true } },
+    { key: "dome", label: "Dome", printPart: { id: "t-dome", name: "Dome Text", isPrintText: true } },
   ];
-  const line = { printTexts: [{ part: "Curve", text: "KM" }] };
+  const line = { printTexts: [{ part: "t-curve", text: "KM" }] };
   assert.deepEqual(missingPrintTextLabels(line, parts), ["Dome Text"]);
+});
+
+test("alignLinePrintParts rewrites a sole print part's old name onto its id", () => {
+  const line = { printTexts: [{ part: "Curve", text: "John 3:16", customFee: 0 }] };
+  alignLinePrintParts(line, [{ id: "te-curved", name: "Curved Text" }]);
+  assert.equal(line.printTexts[0].part, "te-curved");
+  assert.equal(line.printTexts[0].text, "John 3:16");
+  assert.equal(line.printTexts[0].customFee, 0);
+});
+
+test("alignLinePrintParts maps either historical name when the live label matches one", () => {
+  const line = {
+    printTexts: [
+      { part: "Curved Text", text: "A" },
+      { part: "Curve", text: "B" },
+    ],
+  };
+  alignLinePrintParts(line, [{ id: "te-curved", name: "Curved Text" }]);
+  assert.deepEqual(
+    line.printTexts.map((r) => r.part),
+    ["te-curved", "te-curved"],
+  );
+});
+
+test("alignLinePrintParts leaves an ambiguous name alone when two parts are flagged", () => {
+  const line = { printTexts: [{ part: "Shared", text: "X" }] };
+  alignLinePrintParts(line, [
+    { id: "t1", name: "Shared" },
+    { id: "t2", name: "Shared" },
+  ]);
+  assert.equal(line.printTexts[0].part, "Shared");
+});
+
+test("missingPrintTextLabels heals a renamed sole print part before checking", () => {
+  const parts = [
+    { key: "curve", label: "Curved Text", printPart: { id: "te-curved", name: "Curved Text", isPrintText: true } },
+  ];
+  const line = { printTexts: [{ part: "Curve", text: "TEAM KIKO" }] };
+  assert.deepEqual(missingPrintTextLabels(line, parts), []);
+  assert.equal(line.printTexts[0].part, "te-curved");
 });
 
 test("a missing print does not hide a missing colour", () => {

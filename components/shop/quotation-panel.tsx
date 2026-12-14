@@ -1764,7 +1764,7 @@ export function QuotationPanel() {
                                     disabled={snap.completedLocked || frozen}
                                     onChange={(e) => {
                                       const id = e.target.value;
-                                      q?.setPrintPreset(line.id, row.partName, id);
+                                      q?.setPrintPreset(line.id, row.partId, id);
                                       if (!id) {
                                         window.setTimeout(() => {
                                           const area = document.getElementById(
@@ -1801,7 +1801,7 @@ export function QuotationPanel() {
                                     disabled={snap.completedLocked || frozen}
                                     aria-label={"Print text for " + row.partName}
                                     placeholder={"Text printed on " + row.partName}
-                                    onChange={(e) => q?.setPrintText(line.id, row.partName, e.target.value)}
+                                    onChange={(e) => q?.setPrintText(line.id, row.partId, e.target.value)}
                                   />
                                   {row.isCustom ? (
                                     <div className="field">
@@ -1817,7 +1817,7 @@ export function QuotationPanel() {
                                         fee={row.customFee}
                                         defaultFee={line.print?.customFeeDefault}
                                         disabled={snap.completedLocked || frozen}
-                                        onCommit={(raw) => q?.setPrintFee(line.id, row.partName, raw)}
+                                        onCommit={(raw) => q?.setPrintFee(line.id, row.partId, raw)}
                                       />
                                     </div>
                                   ) : null}

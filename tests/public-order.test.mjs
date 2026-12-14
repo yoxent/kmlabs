@@ -129,7 +129,7 @@ test("delivery mode is required and stored", () => {
   assert.ok(built.quote.lines[0].unitPrice > 0);
   assert.equal(built.quote.packing, 0);
   assert.equal(built.quote.shipping, 0);
-  assert.deepEqual(built.quote.lines[0].printTexts, [{ part: "Curve", text: "KM" }]);
+  assert.deepEqual(built.quote.lines[0].printTexts, [{ part: "t2", text: "KM" }]);
 });
 
 test("rejects hidden product and missing print text", () => {
@@ -196,7 +196,7 @@ test("order colors follow a material requirement id when the product has one", (
     { key: "req-case", label: "Case" },
     { key: "req-dome", label: "Dome Text" },
   ]), []);
-  assert.deepEqual(built.quote.lines[0].printTexts, [{ part: "Dome Text", text: "KM" }]);
+  assert.deepEqual(built.quote.lines[0].printTexts, [{ part: "t2", text: "KM" }]);
 });
 
 test("socials from the order are stored with their platforms", () => {

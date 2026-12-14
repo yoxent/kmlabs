@@ -16,10 +16,17 @@ test("normalizePrintTexts drops empty and trims", () => {
 test("migrateLegacyPrintText maps single flagged part", () => {
   const parts = [
     { name: "Case", isPrintText: false },
-    { name: "Curve", isPrintText: true },
+    { id: "t-curve", name: "Curve", isPrintText: true },
   ];
   assert.deepEqual(
     migrateLegacyPrintText({ printText: "Hello" }, parts),
+    [{ part: "t-curve", text: "Hello" }],
+  );
+});
+
+test("migrateLegacyPrintText falls back to the name when the part has no id", () => {
+  assert.deepEqual(
+    migrateLegacyPrintText({ printText: "Hello" }, [{ name: "Curve", isPrintText: true }]),
     [{ part: "Curve", text: "Hello" }],
   );
 });
@@ -59,8 +66,8 @@ test("migrateLegacyPrintText parity: empty, missing, single flag, multi flag", (
   assert.equal(migrateLegacyPrintText({ printText: "   " }, []), undefined);
   assert.equal(migrateLegacyPrintText({ printTexts: [] }, []), undefined);
   assert.deepEqual(
-    migrateLegacyPrintText({ printText: "Hello" }, [{ name: "Curve", isPrintText: true }]),
-    [{ part: "Curve", text: "Hello" }],
+    migrateLegacyPrintText({ printText: "Hello" }, [{ id: "t1", name: "Curve", isPrintText: true }]),
+    [{ part: "t1", text: "Hello" }],
   );
   assert.deepEqual(
     migrateLegacyPrintText({ printText: "Hello" }, []),

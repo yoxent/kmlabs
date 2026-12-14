@@ -6655,7 +6655,7 @@
     var blank = [];
     flagged.forEach(function (part) {
       var name = typeof part.name === "string" && part.name.trim() ? part.name.trim() : "Part";
-      var val = printTextForPart(line, name);
+      var val = printTextForPart(line, printTextPartKey(part) || name);
       /* A blank part is what Save refuses, so it is named rather than skipped:
          a collapsed line must not look finished while the write is blocked. */
       if (!String(val || "").trim()) { blank.push(name); return; }
@@ -6684,15 +6684,16 @@
       customFeeDefault: DEFAULT_CUSTOM_PRINT_FEE,
       rows: flagged.map(function (part) {
         var name = typeof part.name === "string" && part.name.trim() ? part.name.trim() : "Part";
-        var val = printTextForPart(line, name);
+        var key = printTextPartKey(part) || name;
+        var val = printTextForPart(line, key);
         var matched = findTextPreset(presets, val);
         return {
-          partId: String(part.id || name),
+          partId: key,
           partName: name,
           text: val,
           presetId: matched ? String(matched.id) : "",
           isCustom: !matched,
-          customFee: printTextFeeForPart(line, name),
+          customFee: printTextFeeForPart(line, key),
         };
       }),
     };
@@ -12880,22 +12881,34 @@
     var parts = product && Array.isArray(product.parts) ? product.parts : [];
     return parts.filter(function (part) { return part && part.isPrintText === true; });
   }
+  /* The id a printTexts row stores for this product part. Prefer the part id;
+     fall back to the name only when a fixture has no id (same rule as migrate). */
+  function printTextPartKey(part) {
+    if (!part) return "";
+    var id = typeof part.id === "string" ? part.id.trim() : "";
+    if (id) return id;
+    var name = typeof part.name === "string" ? part.name.trim() : "";
+    return name;
+  }
   function ensureLinePrintTexts(l) {
     if (!l) return [];
     if (!Array.isArray(l.printTexts)) l.printTexts = [];
-    if (l.printTexts.length) return l.printTexts;
     var parts = printTextPartsForLine(l);
-    var migrated = migrateLegacyPrintText(l, parts);
-    if (migrated && migrated.length) {
-      l.printTexts = migrated;
-      return l.printTexts;
+    if (!l.printTexts.length) {
+      var migrated = migrateLegacyPrintText(l, parts);
+      if (migrated && migrated.length) l.printTexts = migrated;
     }
+    /* Heal name-keyed rows onto part ids before any reader looks them up. */
+    alignLinePrintParts(l, parts.map(function (p) {
+      return { id: printTextPartKey(p), name: typeof p.name === "string" ? p.name.trim() : "" };
+    }).filter(function (p) { return p.id; }));
     return l.printTexts;
   }
-  function printTextForPart(l, partName) {
+  function printTextForPart(l, partKey) {
     var list = ensureLinePrintTexts(l);
+    var want = String(partKey || "");
     for (var i = 0; i < list.length; i++) {
-      if (list[i] && list[i].part === partName) return String(list[i].text || "");
+      if (list[i] && list[i].part === want) return String(list[i].text || "");
     }
     return "";
   }
@@ -12966,7 +12979,8 @@
     var presets = textPresetsByName(ensureTexts());
     flagged.forEach(function (part) {
       var name = typeof part.name === "string" && part.name.trim() ? part.name.trim() : "Part";
-      var val = printTextForPart(l, name);
+      var key = printTextPartKey(part) || name;
+      var val = printTextForPart(l, key);
       var matched = findTextPreset(presets, val);
       /* Custom text is the LAST option (owner, 2026-12-14). The comment above has
          always said so, but the markup put it first, so a stray keystroke on the
@@ -12979,26 +12993,26 @@
       });
       opts += "<option value=\"\"" + (matched ? "" : " selected") + ">Custom text</option>";
       html += "<div class=\"line-print-row\">"
-        + "<label class=\"line-print-part\" for=\"pt-" + esc(l.id) + "-" + esc(part.id) + "\">" + esc(name) + "</label>"
+        + "<label class=\"line-print-part\" for=\"pt-" + esc(l.id) + "-" + esc(key) + "\">" + esc(name) + "</label>"
         + "<div class=\"line-print-fields\">"
         + "<select class=\"line-print-preset\" data-print-preset=\"" + esc(l.id) + "\""
-        + " data-part=\"" + esc(name) + "\" aria-label=\"Preset text for " + esc(name) + "\">"
+        + " data-part=\"" + esc(key) + "\" aria-label=\"Preset text for " + esc(name) + "\">"
         + opts + "</select>"
-        + "<textarea class=\"line-print-input\" rows=\"2\" id=\"pt-" + esc(l.id) + "-" + esc(part.id) + "\""
-        + " data-qline=\"" + esc(l.id) + "\" data-lf=\"printTextPart\" data-part=\"" + esc(name) + "\""
+        + "<textarea class=\"line-print-input\" rows=\"2\" id=\"pt-" + esc(l.id) + "-" + esc(key) + "\""
+        + " data-qline=\"" + esc(l.id) + "\" data-lf=\"printTextPart\" data-part=\"" + esc(key) + "\""
         + " aria-label=\"Print text for " + esc(name) + "\" placeholder=\"Text printed on " + esc(name) + "\">"
         + esc(val) + "</textarea>"
         + (matched ? ""
           : "<div class=\"line-print-fee\">"
-            + "<label for=\"pf-" + esc(l.id) + "-" + esc(part.id) + "\">Custom print fee</label>"
+            + "<label for=\"pf-" + esc(l.id) + "-" + esc(key) + "\">Custom print fee</label>"
             + "<input type=\"text\" inputmode=\"decimal\" class=\"ctl money\""
-            + " id=\"pf-" + esc(l.id) + "-" + esc(part.id) + "\""
-            + " data-qline=\"" + esc(l.id) + "\" data-lf=\"printFee\" data-part=\"" + esc(name) + "\""
+            + " id=\"pf-" + esc(l.id) + "-" + esc(key) + "\""
+            + " data-qline=\"" + esc(l.id) + "\" data-lf=\"printFee\" data-part=\"" + esc(key) + "\""
             /* A stored 0 is a decision, and the box shows it as empty rather than a
                literal "0" — typing into "0" gave "015" (owner, 2026-12-13). A row
                with no figure at all still offers the default, so a new custom row
                is charged without the shop typing anything. */
-            + " value=\"" + esc(printTextFeeForPart(l, name) == null ? String(DEFAULT_CUSTOM_PRINT_FEE) : feeFieldText(printTextFeeForPart(l, name))) + "\">"
+            + " value=\"" + esc(printTextFeeForPart(l, key) == null ? String(DEFAULT_CUSTOM_PRINT_FEE) : feeFieldText(printTextFeeForPart(l, key))) + "\">"
             + "</div>")
         + "</div>"
         + "</div>";
