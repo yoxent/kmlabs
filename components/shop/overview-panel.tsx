@@ -457,7 +457,7 @@ function MonthsCard({
 function ColoursCard({ colours }: { colours: FilamentColors | null }) {
   return (
     <section
-      className="flex min-w-0 flex-col rounded-lg border border-border bg-card p-3"
+      className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-card p-3 xl:absolute xl:inset-0"
       data-overview-colours-card
     >
       <PanelHead
@@ -465,8 +465,8 @@ function ColoursCard({ colours }: { colours: FilamentColors | null }) {
         action={<SectionLink section="inventory" label="Stock" />}
       />
       {colours ? (
-        <div className="mt-2 flex flex-1 flex-col gap-3" data-overview-filament-colors>
-          <p className="text-sm text-muted-foreground">
+        <div className="mt-2 flex min-h-0 flex-1 flex-col gap-3" data-overview-filament-colors>
+          <p className="shrink-0 text-sm text-muted-foreground">
             {colours.gramsLabel} over {colours.colorLabel} on record.
           </p>
           {/* A pie, not a row of bars: every colour in the spool gets a wedge in
@@ -486,18 +486,23 @@ function ColoursCard({ colours }: { colours: FilamentColors | null }) {
             className="mx-auto size-40 shrink-0 rounded-full ring-1 ring-border"
             style={{ backgroundImage: colours.pieGradient }}
           />
-          <ul className="flex w-full min-w-0 flex-col" data-overview-pie-legend>
+          {/* The legend fills what the months card leaves under the pie, then
+              scrolls (owner, 2026-12-14). Months owns the row height; this list
+              never grows the pair. `scrollbar-gutter: stable` keeps gram/% clear
+              of the track when the bar is visible. */}
+          <ul
+            className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable]"
+            data-overview-pie-legend
+          >
             {colours.legend.map((row) => (
               <li
                 key={row.colorId || row.name}
                 data-overview-filament-color={row.colorId || "rest"}
-                data-folded={row.folded ? "1" : undefined}
-                className="flex min-w-0 items-baseline justify-between gap-2 border-t border-border/60 py-1 first:border-t-0"
+                className="flex h-7 min-w-0 shrink-0 items-center justify-between gap-2 border-t border-border/60 first:border-t-0"
               >
                 <span className="flex min-w-0 items-center gap-2">
                   {/* The swatch carries the colour's own hex, the same one the
-                      library holds and the wedge paints; the folded row stands for
-                      several colours, so it wears the muted wedge's tone. */}
+                      library holds and the wedge paints. */}
                   <span
                     aria-hidden="true"
                     className="size-3 shrink-0 rounded-sm border border-border/70"
@@ -505,7 +510,9 @@ function ColoursCard({ colours }: { colours: FilamentColors | null }) {
                   />
                   <span className="min-w-0 truncate text-sm">{row.name}</span>
                 </span>
-                <span className="shrink-0 text-right text-xs text-muted-foreground tabular-nums">
+                {/* ~10px off the track when the list scrolls; harmless inset when
+                    every row already fits (owner, 2026-12-14). */}
+                <span className="shrink-0 pr-2.5 text-right text-xs text-muted-foreground tabular-nums">
                   {row.gramsLabel} · {row.shareLabel}
                 </span>
               </li>
@@ -572,12 +579,12 @@ export function OverviewContent({
         ))}
       </div>
 
-      {/* Two readings side by side, because they answer different questions and
-          neither needs the full width: on the left the six months' money (and the
-          work that earned it, one press away); on the right the spool the book
-          leans on, drawn as a pie. The cards stretch to one height — the row is
-          `items-stretch` and each card is a column — so the pair reads as one
-          band rather than two boxes of different lengths. */}
+      {/* Two readings side by side: months on the left, colours on the right.
+          The months card owns the row height — when its table already fits, that
+          is the preferred height (owner, 2026-12-14). On xl the colours card is
+          absolutely filled into a stretched cell (`max-xl:contents` drops the
+          wrapper on narrow screens), so a long legend scrolls and cannot grow
+          the months card. */}
       <div className="grid grid-cols-1 items-stretch gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       {/* One card, two readings of the same six months: the money (Revenue) and
           the work that earned it (Top products). Revenue leads, because the
@@ -591,7 +598,9 @@ export function OverviewContent({
         onMonth={onMonth}
       />
 
-      <ColoursCard colours={snap.filamentColors} />
+      <div className="min-w-0 max-xl:contents xl:relative" data-overview-colours-slot>
+        <ColoursCard colours={snap.filamentColors} />
+      </div>
       </div>
 
       {/* The six newest saves and the newest dated facts, side by side: both are

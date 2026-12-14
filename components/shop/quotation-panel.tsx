@@ -1782,12 +1782,16 @@ export function QuotationPanel() {
                                       }
                                     }}
                                   >
-                                    <option value="">Custom text</option>
+                                    {/* "Custom text" is the LAST option (owner, 2026-12-14):
+                                        a stray keystroke on the closed dropdown used to land
+                                        on it and drop the preset, because it sat first. A row
+                                        with no preset still selects it, by value. */}
                                     {line.print!.presets.map((p) => (
                                       <option key={p.id} value={p.id}>
                                         {p.text}
                                       </option>
                                     ))}
+                                    <option value="">Custom text</option>
                                   </select>
                                   <textarea
                                     id={"pt-react-" + line.id + "-" + row.partId}

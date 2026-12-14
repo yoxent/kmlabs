@@ -16,6 +16,17 @@ stop rule there). Architecture ledger (roadmap closed):
 
 ## Shop / Quotation
 
+### `migrations/010_custom_print_fee.sql` — needs owner approve before live migrate
+
+Merge to `main` stays blocked until the owner approves this migration: a deploy
+runs `migrate.mjs` **before** `next build`. Measured on a throwaway PGlite from
+live revision 8876: **no quote's fee rises**, two fall (KM00012 ₱90→₱0,
+KM00011 ₱45→₱15), book −₱120. Both were presets charged as custom; both were
+fully paid at the higher figure, so after the run they read overpaid by ₱90 and
+₱15. No invoices on either server. The four early-phase quotes written
+`customFee: 0` do not move. UI verify for the related print-fold / Overview work
+finished 2026-12-14 (`docs/pending-2026-12-14-overview-ui-verify.md` deleted).
+
 ### Payments frozen after Quote Sent — closed 2026-12-13
 
 Closed 2026-12-13: every saved quote is editable in every status, and a write's

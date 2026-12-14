@@ -456,18 +456,23 @@ test("each ranked product wears its own tone, and the bar matches it", () => {
 
 test("the two cards of the top row are given one height", () => {
   const html = render();
-  /* The band reads as one row: the wrapper stretches its items and each card is a
-     column, so the shorter card fills the taller one's height instead of leaving a
-     ragged edge. */
+  /* Months owns the preferred height; colours fills that cell on xl and scrolls
+     its legend, so the band reads as one row without a long spool growing months. */
   assert.match(html, /items-stretch/, "the row stretches its two cards");
   assert.match(
     html,
     /class="flex min-w-0 flex-col rounded-lg border border-border bg-card p-3" data-overview-months-card/,
-    "the months card is a column, so it can fill the row",
+    "the months card is a column that sizes the row",
+  );
+  assert.match(html, /data-overview-colours-slot/, "colours sits in a months-sized slot");
+  assert.match(
+    html,
+    /data-overview-colours-card/,
+    "the colours card is still drawn",
   );
   assert.match(
     html,
-    /class="flex min-w-0 flex-col rounded-lg border border-border bg-card p-3" data-overview-colours-card/,
-    "the colours card is a column too",
+    /xl:absolute xl:inset-0/,
+    "on xl colours fills the slot instead of growing the row",
   );
 });

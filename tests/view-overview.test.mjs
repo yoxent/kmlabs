@@ -71,7 +71,8 @@ test("the six-month strip runs oldest to newest and marks the biggest bar", () =
   /* Left to right is time order, so the month the shop is in is the last column,
      beside the axis end, and the oldest month opens the run. */
   assert.equal(snap.months[5].current, true, "the current month closes the strip");
-  assert.equal(snap.months[5].barPct, 100, "the only month with money is the tallest column");
+  /* ₱2,000 against the fixed ₱100,000 ceiling is 2% of the track (owner, 2026-12-14). */
+  assert.equal(snap.months[5].barPct, 2, "December's money is drawn against the ₱100k axis");
   assert.equal(snap.months[0].barPct, 0, "the oldest month holds nothing");
   assert.equal(snap.months[5].valueLabel, "₱2,000.00");
   assert.equal(snap.months[5].shareLabel, "12.5%");
@@ -82,7 +83,7 @@ test("the six-month strip runs oldest to newest and marks the biggest bar", () =
 test("a month's column bands are its cost and profit shares of its money", () => {
   const snap = view();
   const december = snap.months[5];
-  assert.equal(december.barPct, 100, "the only month with money is the tallest column");
+  assert.equal(december.barPct, 2, "December's money is drawn against the ₱100k axis");
   assert.equal(december.costSharePct + december.profitSharePct, 100, "the two bands fill the column");
   assert.equal(december.costSharePct, 0, "this book costs nothing, so the column is all profit");
   assert.equal(snap.months[0].barPct, 0, "a month with no money has no column");
@@ -316,10 +317,14 @@ test("the six-month chart is plain CSS bars that stack cost under profit", async
     chart.indexOf("data-overview-bar-profit") < chart.indexOf("data-overview-bar-cost"),
     "the profit is drawn above the cost, so the cost sits on the axis",
   );
-  /* Every height is the snapshot's own percentage: the chart computes no figure. */
-  assert.match(chart, /row\.barPct/, "the column's height is the month's share of the tallest");
+  /* Column height is the snapshot's barPct (money against the ₱100k axis). */
+  assert.match(chart, /row\.barPct/, "the column's height is money against the axis ceiling");
   assert.match(chart, /row\.costSharePct/);
   assert.match(chart, /row\.profitSharePct/);
+  /* Floor ₱0, ceiling ₱100,000 until a month earns more (owner, 2026-12-14). */
+  assert.match(chart, /OVERVIEW_REVENUE_AXIS_CEILING = 100000/, "the axis ceiling is fixed at ₱100k");
+  assert.match(chart, /Math\.max\(OVERVIEW_REVENUE_AXIS_CEILING, peak\)/, "a taller month raises the ceiling");
+  assert.doesNotMatch(chart, /niceStep/, "the old auto-scaled step is gone");
   /* The words come from the table's own money strings. A second money format here
      would let the two disagree after a rounding change. */
   assert.match(chart, /row\.costLabel/);
@@ -486,9 +491,11 @@ test("a pie of equal thirds still closes at 100%", () => {
   );
 });
 
-test("a spool with more colours than the legend names folds its tail into one row", () => {
-  /* Seven colours: the legend names five and folds two, and the folded row's
-     grams are the remainder, so the rows still add up to the spool. */
+test("every colour is listed, and nothing is folded away", () => {
+  /* Seven colours: the legend carries all seven (the card fills under the pie
+     and scrolls if they do not fit). An earlier version named five and folded
+     the rest into "2 other colours", which hid the very thing the card is for
+     (owner, 2026-12-14). */
   const colours = Array.from({ length: 7 }, (_, i) => ({
     id: "c-" + i,
     name: "Colour " + i,
@@ -524,21 +531,22 @@ test("a spool with more colours than the legend names folds its tail into one ro
 
   const card = snap.filamentColors;
   assert.equal(card.colorCount, 7);
-  assert.equal(card.legend.length, 6, "five named colours and one folded row");
-  const folded = card.legend[5];
-  assert.equal(folded.folded, true);
-  assert.equal(folded.name, "2 other colours");
+  assert.equal(card.legend.length, 7, "all seven colours, not five plus a folded row");
+  assert.equal(
+    card.legend.filter((row) => row.folded).length,
+    0,
+    "nothing is folded away any more",
+  );
   assert.equal(
     card.legend.reduce((sum, row) => sum + row.grams, 0),
     card.grams,
-    "the legend still weighs the whole spool",
+    "the legend weighs the whole spool",
   );
-  /* The circle closes too: the folded tail is its own muted wedge, not a gap. */
-  assert.match(card.pieGradient, /var\(--muted-foreground\) [\d.]+% 100\.00%\)$/);
+  /* Every colour owns a wedge: seven wedges, two stops each. */
   assert.equal(
     (card.pieGradient.match(/%/g) || []).length,
-    12,
-    "six wedges (five named, one folded), each with two stops",
+    14,
+    "seven wedges, each with two stops",
   );
 });
 
@@ -556,6 +564,14 @@ test("the panel paints the filament colours as a pie with a legend", async () =>
   assert.match(src, /aria-label=\{colours\.pieLabel\}/, "the circle says what it shows");
   assert.match(src, /backgroundColor: row\.hex/, "the swatch paints the library's hex");
   assert.match(src, /No order carries grams yet/, "an empty book says so instead of ranking nothing");
+  /* Months owns the row height; on xl colours fills that cell absolutely and the
+     legend scrolls inside, so a long spool cannot grow the months card
+     (owner, 2026-12-14). */
+  assert.match(src, /data-overview-colours-slot/, "colours sits in a slot the months card sizes");
+  assert.match(src, /xl:absolute xl:inset-0/, "colours fills the months-sized cell on xl");
+  assert.match(src, /flex-1[^"]*overflow-y-auto/, "the legend fills then scrolls under the pie");
+  assert.match(src, /scrollbar-gutter:stable/, "the scrollbar does not sit on the figures");
+  assert.doesNotMatch(src, /max-h-\[8\.75rem\]/, "the five-row cap is gone");
   /* The pie is one gradient the snapshot built, not a second chart library, not a
      canvas, and not shares recomputed here: the approved plan's plain-CSS rule
      covers this card too. */

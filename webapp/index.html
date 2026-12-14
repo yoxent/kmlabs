@@ -6644,28 +6644,28 @@
     };
   }
   /* The Print fold's collapsed summary, shared by the fold head and the line
-     peek. A preset shows its words, because that is what the shop recognises at
-     a glance. A custom part shows the fee instead of the words: the words are
-     the shop's own, and the thing a collapsed line must not hide is that the
-     part is charged. Two custom parts add up to one figure. */
+     peek. It prints the words themselves, preset or custom alike: a collapsed line
+     that said "Custom" instead of the text hid the one thing a reader looks for
+     (owner, 2026-12-14). The fee has its own box on the row, so the summary does
+     not repeat it. A blank part is still named, because Save refuses it. */
   function linePrintFoldSummary(line) {
     var flagged = printTextPartsForLine(line);
     if (!flagged.length) return "";
-    var presets = textPresetsByName(ensureTexts());
     var words = [];
     var blank = [];
-    var customFee = 0;
     flagged.forEach(function (part) {
       var name = typeof part.name === "string" && part.name.trim() ? part.name.trim() : "Part";
       var val = printTextForPart(line, name);
       /* A blank part is what Save refuses, so it is named rather than skipped:
          a collapsed line must not look finished while the write is blocked. */
       if (!String(val || "").trim()) { blank.push(name); return; }
-      if (findTextPreset(presets, val)) { words.push(String(val).trim()); return; }
-      customFee += Math.max(0, num(printTextFeeForPart(line, name), 0));
+      /* The words themselves, preset or custom alike (owner, 2026-12-14). This used
+         to print the literal word "Custom · ₱15" for a custom row and never the
+         text, so a folded line hid what it was printing and read as a fee label.
+         The fee box beside the row already says what is charged. */
+      words.push(String(val).trim());
     });
     if (blank.length) words.unshift("Needs text · " + blank.join(" + "));
-    if (customFee > 0) words.push("Custom · " + money(customFee));
     return words.join(" / ");
   }
   function quotationLinePrintSnap(line) {
@@ -12968,12 +12968,16 @@
       var name = typeof part.name === "string" && part.name.trim() ? part.name.trim() : "Part";
       var val = printTextForPart(l, name);
       var matched = findTextPreset(presets, val);
-      var opts = "<option value=\"\">Custom text</option>";
+      /* Custom text is the LAST option (owner, 2026-12-14). The comment above has
+         always said so, but the markup put it first, so a stray keystroke on the
+         closed dropdown landed on "Custom text" and dropped the preset. */
+      var opts = "";
       presets.forEach(function (p) {
         opts += "<option value=\"" + esc(p.id) + "\""
           + (matched && matched.id === p.id ? " selected" : "") + ">"
           + esc(p.text) + "</option>";
       });
+      opts += "<option value=\"\"" + (matched ? "" : " selected") + ">Custom text</option>";
       html += "<div class=\"line-print-row\">"
         + "<label class=\"line-print-part\" for=\"pt-" + esc(l.id) + "-" + esc(part.id) + "\">" + esc(name) + "</label>"
         + "<div class=\"line-print-fields\">"

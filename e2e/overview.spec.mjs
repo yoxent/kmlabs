@@ -631,17 +631,16 @@ test("twelve regions render, and the shared figures match Orders and the Ads car
     topSpool.colors.map((colour) => colour.name),
     "the seed's three colours rank by their grams",
   ).toEqual(seeded.colours.map((colour) => colour.name));
-  /* The legend names the heaviest five and folds the tail into one muted row, so
-     the rows are compared with that same fold — not with one row per colour, which
-     would fail on any spool holding more than five (the seed has three, the real
-     book has fifteen). */
-  const named = topSpool.colors.slice(0, 5);
-  const folded = topSpool.colors.slice(5);
+  /* Every colour is listed, and the legend fills the card under the pie then
+     scrolls if the rows do not fit (owner, 2026-12-14). An earlier version folded
+     the tail into "N other colours", which hid what the card exists to show, so
+     the rows are compared with the getter's whole list — not a capped slice. */
+  const listed = topSpool.colors;
   const colourRows = filament.locator("[data-overview-filament-color]");
-  await expect(colourRows).toHaveCount(named.length + (folded.length ? 1 : 0));
-  for (let i = 0; i < named.length; i += 1) {
+  await expect(colourRows).toHaveCount(listed.length);
+  for (let i = 0; i < listed.length; i += 1) {
     const row = colourRows.nth(i);
-    const colour = named[i];
+    const colour = listed[i];
     const label = `row ${i + 1} (${colour.name})`;
     await expect(row, `${label} names its colour`).toContainText(colour.name);
     /* The grams are the getter's, to the gram, and the share follows them. */
@@ -662,13 +661,39 @@ test("twelve regions render, and the shared figures match Orders and the Ads car
     const rgb = [1, 3, 5].map((at) => parseInt(colour.hex.slice(at, at + 2), 16)).join(", ");
     expect(swatchRgb, `${label} paints the colour's hex`).toBe(`rgb(${rgb})`);
   }
-  if (folded.length) {
-    const tail = colourRows.nth(named.length);
-    await expect(tail).toHaveAttribute("data-folded", "1");
-    await expect(tail).toContainText(`${folded.length} other colour`);
-    /* The tail's grams are the remainder, so the legend weighs the whole spool. */
-    const tailGrams = folded.reduce((sum, colour) => sum + colour.grams, 0);
-    await expect(tail).toContainText(`${Math.round(tailGrams)} g`);
+  /* Months owns the row height; colours matches it and the legend scrolls inside
+     that height. When it scrolls, gram/% stays clear of the scrollbar track. */
+  const pairHeights = await page.evaluate(() => {
+    const months = document.querySelector("[data-overview-months-card]");
+    const colours = document.querySelector("[data-overview-colours-card]");
+    const legend = document.querySelector("[data-overview-pie-legend]");
+    const metric = legend
+      ? [...legend.querySelectorAll("li span")].find((span) => /%/.test(span.textContent || ""))
+      : null;
+    const metricRight = metric ? metric.getBoundingClientRect().right : null;
+    const box = legend?.getBoundingClientRect();
+    return {
+      monthsH: months ? months.getBoundingClientRect().height : 0,
+      coloursH: colours ? colours.getBoundingClientRect().height : 0,
+      clientHeight: legend?.clientHeight ?? 0,
+      scrollHeight: legend?.scrollHeight ?? 0,
+      metricRight,
+      contentRight: box ? box.left + (legend?.clientWidth ?? 0) : 0,
+    };
+  });
+  expect(
+    Math.abs(pairHeights.coloursH - pairHeights.monthsH),
+    "colours matches the months card height, not its own unwrapped legend",
+  ).toBeLessThan(1);
+  expect(
+    pairHeights.clientHeight,
+    "the legend uses the space under the pie, not a five-row 8.75rem cap",
+  ).toBeGreaterThan(140);
+  if (pairHeights.scrollHeight > pairHeights.clientHeight + 1) {
+    expect(
+      pairHeights.metricRight,
+      "a visible scrollbar must not clip the gram/% figures",
+    ).toBeLessThanOrEqual(pairHeights.contentRight + 0.5);
   }
   /* The pie is one CSS circle whose wedges are the colours' own hexes, and the
      legend weighs the whole spool: a pie of three named colours out of fifteen
@@ -684,19 +709,18 @@ test("twelve regions render, and the shared figures match Orders and the Ads car
   expect(pieBox.width, "the pie has a size of its own").toBeGreaterThan(80);
   const gradient = await pie.evaluate((el) => getComputedStyle(el).backgroundImage);
   expect(gradient, "the circle is one gradient").toContain("conic-gradient");
-  /* One wedge for the named colours, plus one for the folded tail when there is
-     one. A wedge count equal to the named rows would mean the tail had no owner. */
+  /* One wedge per colour, and every one of them in its own hex. */
   const pieWedges = (gradient.match(/rgb\(|oklch\(/g) || []).length;
-  for (const colour of named) {
+  for (const colour of listed) {
     const rgb = [1, 3, 5].map((at) => parseInt(colour.hex.slice(at, at + 2), 16));
     expect(
       gradient,
       `${colour.name} owns a wedge in its own hex`,
     ).toContain(`rgb(${rgb.join(", ")})`);
   }
+  expect(pieWedges, "one wedge per listed colour").toBeGreaterThanOrEqual(listed.length);
   const legendRows = await colourRows.count();
-  const namedColours = Number(await page.locator("[data-overview-pie-legend] li:not([data-folded])").count());
-  expect(namedColours, "the rows the legend names by colour").toBe(named.length);
+  expect(legendRows, "one legend row per colour, none folded").toBe(listed.length);
   const filamentRow = await text(colourRows.first());
   const firstSwatch = await colourRows
     .first()
