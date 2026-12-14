@@ -86,19 +86,23 @@ test("the fee box writes only onto a row that has words", () => {
   assert.deepEqual(setLinePrintFee(line, "Case", ""), { ok: false, reason: "missing-fee" });
 });
 
-/* Typing "0" on the way to "30" used to store ₱0. The paper lists a Custom print
-   row only above zero, so the line vanished under Special requests and came back
-   on the next keystroke. The stored figure now stays until a real one is typed. */
-test("a typed zero keeps the stored fee, so the Custom print row cannot blink out", () => {
+/* ₱15 is the default for a new custom row, not a minimum (owner, 2026-12-14).
+   Zero is a deliberate free print; an empty box still snaps back; negatives are
+   refused. */
+test("a typed zero stores free custom print, and a negative is refused", () => {
   const line = { id: "l1", productId: "p1", qty: 1, unitPrice: 100, printTexts: [] };
   const q = { lines: [line] };
   setLinePrintText(line, "Case", "For Ana", 15);
-  assert.deepEqual(setLinePrintFee(line, "Case", "0"), { ok: false, reason: "missing-fee" });
-  assert.equal(line.printTexts[0].customFee, 15, "the stored fee survives a zero");
-  assert.equal(quoteCustomPrintTotal(q), 15);
-  assert.equal(quoteLineCustomPrintFee(line), 15, "the item's own total keeps the charge");
+  assert.deepEqual(setLinePrintFee(line, "Case", "0"), { ok: true, customFee: 0 });
+  assert.equal(line.printTexts[0].customFee, 0);
+  assert.equal(quoteCustomPrintTotal(q), 0);
+  assert.equal(quoteLineCustomPrintFee(line), 0);
+  assert.deepEqual(setLinePrintFee(line, "Case", "-1"), { ok: false, reason: "missing-fee" });
+  assert.equal(line.printTexts[0].customFee, 0, "a negative leaves the stored zero");
   assert.deepEqual(setLinePrintFee(line, "Case", "30"), { ok: true, customFee: 30 });
   assert.equal(quoteCustomPrintTotal(q), 30);
+  assert.deepEqual(setLinePrintFee(line, "Case", ""), { ok: false, reason: "missing-fee" });
+  assert.equal(line.printTexts[0].customFee, 30, "an empty box snaps back");
 });
 
 test("save normalizes: a preset phrase loses the fee and custom words take 15", () => {
