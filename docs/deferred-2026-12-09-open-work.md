@@ -16,16 +16,14 @@ stop rule there). Architecture ledger (roadmap closed):
 
 ## Shop / Quotation
 
-### `migrations/010_custom_print_fee.sql` — needs owner approve before live migrate
+### `migrations/010_custom_print_fee.sql` — applied on live 2026-12-14
 
-Merge to `main` stays blocked until the owner approves this migration: a deploy
-runs `migrate.mjs` **before** `next build`. Measured on a throwaway PGlite from
-live revision 8876: **no quote's fee rises**, two fall (KM00012 ₱90→₱0,
-KM00011 ₱45→₱15), book −₱120. Both were presets charged as custom; both were
-fully paid at the higher figure, so after the run they read overpaid by ₱90 and
-₱15. No invoices on either server. The four early-phase quotes written
-`customFee: 0` do not move. UI verify for the related print-fold / Overview work
-finished 2026-12-14 (`docs/pending-2026-12-14-overview-ui-verify.md` deleted).
+Owner approved in chat 2026-12-14 after [#4](https://github.com/yoxent/kmlabs/pull/4)
+reached `main`. Production build for `7fcb7f7` ran `migrate.mjs` before
+`next build` (deploy READY). Local `KMLABS_LIVE=1 npm run migrate` confirmed.
+Pre-measure (throwaway PGlite from revision 8876): no fee rises; KM00012
+₱90→₱0 and KM00011 ₱45→₱15 (book −₱120); both were fully paid at the higher
+figure so they read overpaid after; `customFee: 0` early quotes unchanged.
 
 ### Payments frozen after Quote Sent — closed 2026-12-13
 

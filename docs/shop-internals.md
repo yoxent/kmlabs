@@ -171,6 +171,17 @@ inventory movement ids read it, and Production's colour grouping key keeps the
 stored name. Pins: `tests/shop-model.test.mjs`, `tests/quote-renderer.test.mjs`,
 `tests/view-production.test.mjs`, `tests/hard-c-quotation.test.mjs`.
 
+## Print text part key
+
+`printTexts[].part` stores the product **part id**, not the display name — the
+same idea as colour rows (`alignLineColorParts`). The fold label still comes from
+the live part name. `alignLinePrintParts` rewrites a leftover name onto that id
+when it matches exactly one print-flagged part, and when the product has exactly
+one print-flagged part it also absorbs an old label after a rename (`Curve` →
+`Curved Text`). New writes and the public order path store the id. The printed
+words are not rewritten. Pins: `tests/shop-model.test.mjs`
+(`alignLinePrintParts`), `tests/quote-print.test.mjs`.
+
 ## Custom print fee
 
 The fee lives on the `printTexts` row (`customFee`). `ensureCustomPrintFee` takes
