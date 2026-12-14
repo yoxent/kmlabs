@@ -2,9 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-test("root page redirects to /products", async () => {
+test("root page redirects to /overview", async () => {
   const src = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
-  assert.match(src, /redirect\(\s*["']\/products["']\s*\)/);
+  assert.match(src, /redirect\(\s*["']\/overview["']\s*\)/);
 });
 
 test("shop layout mounts ShopUI once", async () => {

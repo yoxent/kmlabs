@@ -45,5 +45,6 @@ await copyFile(source, target);
 await chmod(target, 0o755).catch(() => {});
 
 console.log("hooks:install: pre-commit installed at " + target);
-console.log("  it runs `node scripts/verify.mjs` (about 2.5s) before each commit");
+console.log("  it runs `node scripts/verify.mjs --staged` before each commit: the same suite," +
+  " about 35s, reading the tree the commit makes (the index) rather than the working copy");
 console.log("  skip it once with `git commit --no-verify`");

@@ -92,6 +92,7 @@ import {
   quoteUsesPaymentLedger,
   normalizeQuotePayments,
   compactQuotePayments,
+  quoteIsCompleted,
   quotePaymentsTotal,
   quoteDownPaymentDue,
   derivePayStatusFromPayments,
@@ -1359,7 +1360,33 @@ test("the next quote number fills the lowest gap", () => {
   assert.equal(lowestFreeQuoteNumber([0, 2]), 1);
 });
 
-test("a completed order stays unless the write names it and leaves it out", () => {
+test("a write's quote lands whatever its status", () => {
+  /* Every status is editable: the write's record wins by id, closed ones included. */
+  const prior = {
+    id: "c1", buyer: "Ada", customerId: "c-00000001", rateSetId: "rs1",
+    savedAt: "2026-12-01T00:00:00.000Z",
+    orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered",
+    lines: [{ id: "l1", qty: 2, unitPrice: 500 }],
+    statusDates: { delivery: { Delivered: "2026-12-01" } },
+  };
+  const edited = {
+    ...prior, savedAt: "2026-12-05T00:00:00.000Z", buyer: "Ada Lovelace",
+    customerId: "c-00000002", rateSetId: "rs2", deliveryStatus: "In transit",
+    lines: [{ id: "l1", qty: 3, unitPrice: 480 }],
+    statusDates: { delivery: { "In transit": "2026-11-30" } },
+  };
+  const out = mergeQuoteRecords([prior], [edited], []).find((q) => q.id === "c1");
+  assert.equal(out.buyer, "Ada Lovelace");
+  assert.equal(out.customerId, "c-00000002");
+  assert.equal(out.rateSetId, "rs2");
+  assert.equal(out.deliveryStatus, "In transit");
+  assert.equal(out.savedAt, "2026-12-05T00:00:00.000Z");
+  assert.equal(out.lines[0].qty, 3);
+  assert.equal(out.lines[0].unitPrice, 480);
+  assert.equal(out.statusDates.delivery["In transit"], "2026-11-30", "a milestone date moves too");
+});
+
+test("a closed record the payload leaves out still stays", () => {
   const done = { id: "c1", buyer: "Ada", orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered" };
   const open = { id: "o1", buyer: "Bea", orderStatus: "Pending", payStatus: "Pending", deliveryStatus: "Pending" };
   const ids = (rows) => rows.map((q) => q.id).sort();
@@ -1367,74 +1394,103 @@ test("a completed order stays unless the write names it and leaves it out", () =
   assert.deepEqual(ids(mergeQuoteRecords([done, open], [open], [])), ["c1", "o1"]);
   assert.deepEqual(ids(mergeQuoteRecords([done, open], [open], ["c1"])), ["o1"]);
   assert.deepEqual(ids(mergeQuoteRecords([open], [], [])), []);
+});
 
-  const unlocked = { ...done, payStatus: "Pending" };
-  assert.equal(mergeQuoteRecords([done], [unlocked], []).find((q) => q.id === "c1").payStatus, "Fully Paid");
-  assert.equal(mergeQuoteRecords([done], [unlocked], ["c1"]).find((q) => q.id === "c1").payStatus, "Fully Paid");
+test("an explicit delete removes a closed record", () => {
+  const done = { id: "c1", buyer: "Ada", orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered" };
   assert.equal(mergeQuoteRecords([done], [], ["c1"]).length, 0);
 });
 
-test("a save cannot move a completed order to another customer", () => {
-  /* The merge rule is unchanged by `customerId`: a closed order keeps the id it
-     was filed under, even when the payload names a different customer. */
-  const done = {
-    id: "c1", buyer: "Ada", customerId: "c-00000001",
-    orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered",
-  };
-  const incoming = { ...done, customerId: "c-00000002" };
-  const out = mergeQuoteRecords([done], [incoming], []).find((q) => q.id === "c1");
-  assert.equal(out.customerId, "c-00000001");
-});
-
-test("a completed order is locked server-side, even against a newer write", () => {
-  /* Completed is sent, paid, and delivered. The server re-imposes the stored
-     record whatever the payload says, so a modified client cannot unlock a
-     finished order — and cannot restamp its milestone dates either. A later
-     `savedAt` is not authority: the whole record is refused, not merged. */
+test("a settled record keeps every row it is sent", () => {
+  /* The ledger is the write's too: an edit may add, change or drop a row, and the
+     pay word follows its own editor. */
   const prior = {
-    id: "c1", buyer: "Ada", rateSetId: "rs1", savedAt: "2026-12-01T00:00:00.000Z",
+    id: "c1", buyer: "Ada", savedAt: "2026-12-01T00:00:00.000Z",
     orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered",
     lines: [{ id: "l1", qty: 2, unitPrice: 500 }],
-    statusDates: { delivery: { Delivered: "2026-12-01" } },
+    payments: [{ id: "p1", amount: 500, date: "2026-12-01" }],
   };
-  const later = "2026-12-05T00:00:00.000Z";
-  const tampered = {
-    ...prior, savedAt: later, deliveryStatus: "In transit", buyer: "Mallory",
-    rateSetId: "rs2", lines: [{ id: "l1", qty: 99, unitPrice: 1 }],
-    statusDates: { delivery: { "In transit": "2026-11-30", Delivered: "2026-11-15" } },
+  const edited = {
+    ...prior, savedAt: "2026-12-05T00:00:00.000Z", payStatus: "DP paid",
+    payments: [...prior.payments, { id: "p2", amount: 800, date: "2026-12-05" }],
   };
-  const out = mergeQuoteRecords([prior], [tampered], []).find((q) => q.id === "c1");
+  const out = mergeQuoteRecords([prior], [edited], [])[0];
+  assert.equal(out.payments.length, 2);
+  assert.equal(out.payments[1].amount, 800, "a row past the paper lands too");
+  assert.equal(out.payStatus, "DP paid", "the word is the write's");
 
-  assert.equal(out.deliveryStatus, "Delivered", "the status is locked");
-  assert.equal(out.savedAt, prior.savedAt, "and so is the save stamp");
-  assert.equal(out.statusDates.delivery.Delivered, "2026-12-01", "the milestone date is locked");
-  assert.equal(out.buyer, "Ada", "the buyer is locked");
-  assert.equal(out.rateSetId, "rs1", "the rate slot is locked");
-  assert.equal(out.lines[0].qty, 2, "the lines are locked");
-  assert.equal(out.lines[0].unitPrice, 500, "and so is the agreed price");
+  const empty = { ...prior, payments: [] };
+  assert.equal(mergeQuoteRecords([prior], [empty], [])[0].payments.length, 0, "a dropped row goes");
 });
 
-test("a restamped milestone date on a delivered order is refused", () => {
-  /* The narrow case the unlock existed for: keep the statuses but change a
-     milestone day. Refused like any other edit to a completed order. */
-  const prior = {
-    id: "c1", savedAt: "2026-12-01T00:00:00.000Z",
-    orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered",
-    statusDates: { delivery: { Delivered: "2026-12-01" } },
+/* Two readers, on purpose: the editor and the save ask whether the money is
+   settled (derived), while stock, an import and the calendar ask whether the work
+   is closed (the stored word). A short ledger must not open a delivered order to a
+   production tick. */
+test("closed work reads the stored paid word, so a short ledger keeps it closed", () => {
+  const delivered = {
+    id: "c1", orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Delivered",
+    lines: [{ id: "l1", qty: 2, unitPrice: 500 }],
+    payments: [{ id: "p1", amount: 500, date: "2026-12-01" }],
   };
-  const backfill = {
-    ...prior, savedAt: "2026-12-05T00:00:00.000Z",
-    statusDates: { delivery: { Delivered: "2026-11-15" } },
-  };
-  assert.equal(
-    mergeQuoteRecords([prior], [backfill], [])[0].statusDates.delivery.Delivered,
-    "2026-12-01",
+  assert.equal(derivePayStatusFromPayments(delivered), "DP paid", "the ledger is short, so an open row would read DP paid");
+  assert.equal(quoteIsCompleted(delivered), true, "stock and an import still read closed");
+  assert.equal(quoteIsCompleted({ ...delivered, payStatus: "Paid" }), true, "the old word still closes it");
+});
+
+/* The word the shop picked is the record's, not the ledger's. A load used to
+   derive it, so a chosen Fully Paid over a short ledger came back DP paid, the
+   order reopened, and the money box on it could not be reached. The badge is the
+   one reader that shows the ledger's word, and only while the row is open. */
+test("a chosen Fully Paid survives the load, and only the badge reads the ledger", async () => {
+  const { normalizeQuote } = await import("../lib/quote-model.mjs");
+  const loaded = normalizeQuote(
+    {
+      id: "c1",
+      number: "KM00012",
+      date: "2026-12-01",
+      orderStatus: "Quote Sent",
+      payStatus: "Fully Paid",
+      deliveryStatus: "Delivered",
+      lines: [{ id: "l1", qty: 2, unitPrice: 500 }],
+      payments: [{ id: "p1", amount: 500, date: "2026-12-02" }],
+    },
+    () => "u1",
+    "2026-12-10",
   );
+  assert.equal(loaded.payStatus, "Fully Paid", "the stored word stands");
+  assert.equal(quoteIsCompleted(loaded), true, "so the order stays closed");
+  assert.equal(derivePayStatusFromPayments(loaded), "DP paid", "an open row would read the ledger");
+  assert.equal(loaded.payments.length, 1, "and the ledger itself is untouched");
+});
+
+test("a paper that totals nothing cannot judge, so its money still settles", () => {
+  /* The cap is skipped when the stored paper totals zero. A completed order whose
+     lines are gone still holds a ledger, and the shop has no figure to compare a
+     settlement against, so the row lands and only the upward rules apply. */
+  const prior = {
+    id: "z1",
+    savedAt: "2026-12-01T00:00:00.000Z",
+    orderStatus: "Quote Sent",
+    payStatus: "Fully Paid",
+    deliveryStatus: "Delivered",
+    lines: [],
+    payments: [{ id: "p1", amount: 500, date: "2026-12-01" }],
+  };
+  const settling = {
+    ...prior,
+    payments: [...prior.payments, { id: "p2", amount: 500, date: "2026-12-05" }],
+  };
+  const out = mergeQuoteRecords([prior], [settling], [])[0];
+  assert.equal(quoteGrandTotal(prior), 0, "the paper says nothing to compare against");
+  assert.equal(out.payments.length, 2, "the row still lands, because no paper total judges it");
+  assert.equal(out.payStatus, "Fully Paid", "and the word follows the ledger");
 });
 
 test("an open order is still editable", () => {
-  /* The lock is only for completed orders. Anything short of all three statuses
-     saves normally, or the shop could not work on live orders at all. */
+  /* Sent and paid but not delivered: a status one step on, with the day it was
+     reached. The status gates nothing — the closed-order test above shows the same
+     write landing on a delivered record. */
   const prior = {
     id: "o1", savedAt: "2026-12-01T00:00:00.000Z",
     orderStatus: "Quote Sent", payStatus: "Fully Paid", deliveryStatus: "Booking",
@@ -3878,11 +3934,39 @@ test("applying a slot leaves a spool it does not name at its current price", () 
   assert.equal(out.filaments.find((f) => f.id === "petg").spoolPrice, 500);
 });
 
-test("applying a slot adds a spool the library does not have", () => {
+/* A rate row the library does not have is a rate, not a spool: adding it made a
+   spool with an empty palette, and the next save wrote that over the shop's
+   colours. A book with no library at all still takes the rows, so a fresh shop
+   starts from its slot. */
+test("applying a slot does not add a spool the library does not have", () => {
   const live = { filaments: [SPOOL(800)] };
   const slot = rateSetInputs({ filaments: [SPOOL(900), SPOOL(700, "tpu", "TPU")] });
   const out = inputsWithRateSet(live, slot);
-  assert.ok(out.filaments.some((f) => f.id === "tpu"));
+  assert.ok(!out.filaments.some((f) => f.id === "tpu"), "a rate row is not a spool");
+  assert.equal(out.filaments.length, 1, "the library keeps the spools it has");
+});
+
+/* The data-loss the rule prevents: a slot that names a spool the library lacks
+   must not leave a colourless spool behind, and must not touch the palette of the
+   spools it does have. */
+test("applying a slot never empties a spool's palette", () => {
+  const live = {
+    filaments: [
+      { id: "pla", name: "PLA", spoolPrice: 500, netGrams: 1000, colors: [{ name: "Black", hex: "#000000" }] },
+    ],
+  };
+  const slot = rateSetInputs({ filaments: [SPOOL(900, "pla", "PLA"), SPOOL(700, "tpu", "TPU")] });
+  const out = inputsWithRateSet(live, slot);
+  assert.equal(out.filaments[0].colors.length, 1, "the palette stays the library's");
+  assert.equal(out.filaments[0].spoolPrice, 900, "the slot's price still applies");
+  assert.ok(!out.filaments.some((f) => f.id === "tpu"), "and no colourless spool is left behind");
+});
+
+test("applying a slot to a book with no library adds its rows", () => {
+  const live = { filaments: [] };
+  const slot = rateSetInputs({ filaments: [SPOOL(700, "tpu", "TPU")] });
+  const out = inputsWithRateSet(live, slot);
+  assert.ok(out.filaments.some((f) => f.id === "tpu"), "a fresh shop starts from its slot");
 });
 
 test("applying a slot derives pricePerKg from the spool, not from a stale alias", () => {
@@ -4732,8 +4816,10 @@ test("a rename leaves a completed order as it was closed, and the map still read
   };
   const open = { id: "q2", customerId: "c-00000001", buyer: "Lance", savedAt: "2026-12-02" };
   const rename = renameCustomer([closed, open], {}, "c-00000001", "Lance Cruz");
-  /* The server re-imposes a closed order's stored record, so rewriting it here
-     would only look like a rename until the next read. */
+  /* A closed order keeps the buyer it was closed with. The server would take a
+     rewrite since 2026-12-13 (the merge keeps the write's record), so this is the
+     model's own choice: a delivered order is a record of what happened, and the
+     map is what carries a corrected spelling forward. */
   assert.equal(rename.quotes[0], closed);
   assert.equal(rename.quotes[1].buyer, "Lance Cruz");
   assert.equal(customerGroups(rename.quotes, rename.names)[0].displayName, "Lance Cruz");
@@ -5335,6 +5421,76 @@ test("a line's words match the preset they came from", () => {
   assert.equal(findTextPreset(list, " Rowena\n").id, "a");
   assert.equal(findTextPreset(list, "Someone else"), null);
   assert.equal(findTextPreset(list, ""), null);
+});
+
+/* The bug this pins: "Keri Pa Ba?" typed against a preset reading "Keri pa ba?"
+   missed the preset, so the row read as custom work and took the ₱15 fee on a
+   phrase the shop had already written down. Case is not part of the identity of a
+   phrase; the library cannot hold two casings anyway (`textPresetClash`).
+   The fee side of the same bug is pinned in `tests/custom-print-fee.test.mjs`. */
+test("case is not part of a preset's identity, so a re-cased copy is still that preset", () => {
+  const list = normalizeTextPresets([{ id: "keri", text: "Keri pa ba?" }]);
+  for (const typed of [
+    "Keri Pa Ba?",
+    "KERI PA BA?",
+    "keri pa ba?",
+    "  Keri Pa Ba?  ",
+  ]) {
+    assert.equal(
+      findTextPreset(list, typed)?.id,
+      "keri",
+      `"${typed}" is the preset, not custom work`,
+    );
+  }
+  /* What is still custom: different words, and a different phrase that merely
+     starts the same. Case folding must not turn into substring matching. */
+  assert.equal(findTextPreset(list, "Keri Pa Ba? Salamat"), null);
+  assert.equal(findTextPreset(list, "Keri"), null);
+});
+
+/* The same bug one step further in: KM00011 holds "Stress  Malala" typed with a
+   doubled space, and the library holds "Stress Malala". The row was read as custom
+   work and charged ₱15 for a phrase the shop had written down. Whitespace noise —
+   a doubled space inside, padding at either end, a tab, a newline — is not part of
+   a phrase's identity either. */
+test("whitespace noise is not part of a preset's identity", () => {
+  const list = normalizeTextPresets([{ id: "stress", text: "Stress Malala" }]);
+  for (const typed of [
+    "Stress  Malala",
+    "Stress   Malala",
+    "  Stress Malala  ",
+    "\tStress\tMalala\n",
+    "STRESS  MALALA",
+    "stress    malala",
+  ]) {
+    assert.equal(
+      findTextPreset(list, typed)?.id,
+      "stress",
+      `${JSON.stringify(typed)} is the preset, not custom work`,
+    );
+  }
+  /* Collapsing must not join words that were apart, nor split one that was whole:
+     "StressMalala" is a different phrase, and so is "Stres sMalala". */
+  assert.equal(findTextPreset(list, "StressMalala"), null);
+  assert.equal(findTextPreset(list, "Stres sMalala"), null);
+  /* And a preset stored with awkward spacing still matches its tidy spelling,
+     because the lookup normalises both sides. */
+  const messy = [{ id: "m", text: "  Two   Spaces  " }];
+  assert.equal(findTextPreset(messy, "Two Spaces")?.id, "m");
+});
+
+/* The library must not be able to hold two rows the lookup cannot tell apart, or
+   the match would be ambiguous. That holds because the clash check uses the same
+   normal form — this pins the pair, so a future change to one cannot silently
+   diverge from the other. */
+test("the clash check and the line lookup normalise the same way", () => {
+  const list = normalizeTextPresets([{ id: "a", text: "Stress Malala" }]);
+  for (const typed of ["Stress  Malala", "  stress malala ", "STRESS   MALALA"]) {
+    assert.equal(textPresetClash(list, typed)?.id, "a", `${JSON.stringify(typed)} clashes with the stored row`);
+    assert.equal(findTextPreset(list, typed)?.id, "a", `and the same words are that preset`);
+  }
+  /* The row being renamed never clashes with itself, whatever spacing is typed. */
+  assert.equal(textPresetClash(list, "Stress  Malala", "a"), null);
 });
 
 test("a save from a page with no texts key cannot wipe the library", () => {

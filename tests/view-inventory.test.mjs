@@ -146,17 +146,58 @@ test("Overview: notDeducted counts only ticks still skipped, and lists each one'
   st.inventory.skipped = ["skip:q1:" + key + ":0", "skip:q2:k:0", "unskip:q2:k:0"];
   const o = overview(st);
   assert.equal(o.notDeducted, 1);
+  assert.equal(o.notDeductedOpen, false, "the fold starts collapsed");
   assert.deepEqual(
     o.notDeductedRows.map((r) => [r.quoteId, r.order, r.piece]),
     [["q1", "KM00001 \u00b7 Ana", "Case \u00b7 Red \u00b7 PLA"]],
     "the count has a row behind it: the live order and the key's own part and color",
   );
+  assert.equal(o.notDeductedRows[0].canDeduct, false, "no stock helpers → Deduct stays off");
+  assert.equal(o.notDeductedRows[0].printKey, key);
   /* The unskip clears the row with the count; a quote this page no longer holds has
      nothing stored to name it by, so the row survives as an unnamed one. */
   st.inventory.skipped = ["skip:q1:" + key + ":0", "unskip:q1:" + key + ":0", "skip:gone:k:0"];
   const after = overview(st);
   assert.equal(after.notDeducted, 1);
   assert.deepEqual(after.notDeductedRows.map((r) => [r.quoteId, r.order, r.piece]), [["gone", "", ""]]);
+});
+
+test("Overview: notDeducted row carries grams and canDeduct when stock helpers resolve a tracked colour", () => {
+  const key = ["L1", "S1", "Case", "#ff0000", "Red", "s1", ""].join("\u001f");
+  const product = {
+    id: "p1",
+    parts: [{ id: "pt1", name: "Case", minutes: 10, materialId: "s1" }],
+    materialRequirements: [
+      { id: "r1", label: "Case", grams: 40, materialId: "s1", measurementBasis: "per_unit" },
+    ],
+  };
+  const st = stateWith([move("r1", "receive", "s1", "c1", 1000)], {
+    products: [product],
+    quotes: [{
+      id: "q1",
+      number: "KM00001",
+      buyer: "Ana",
+      lines: [{ id: "L1", productId: "p1", qty: 1 }],
+    }],
+  });
+  st.inventory.skipped = ["skip:q1:" + key + ":0"];
+  const stock = {
+    piecesOf: function () {
+      return [{ key: key, qty: 1, partKey: "r1", materialId: "s1", colorId: "c1", hex: "#ff0000" }];
+    },
+    productOf: function () { return product; },
+    filaments: st.inputs.filaments,
+  };
+  const ui = Object.assign(createUi(), { invNotDeductedOpen: true });
+  const o = buildInventoryView(st, ui, { view: "overview", tzOffsetMinutes: TZ, stock: stock }).overview;
+  assert.equal(o.notDeductedOpen, true);
+  assert.equal(o.notDeductedRows[0].grams, 40);
+  assert.equal(o.notDeductedRows[0].gramsLabel, "40 g");
+  assert.equal(o.notDeductedRows[0].canDeduct, true);
+  assert.equal(o.notDeductedRows[0].onHandGrams, 1000);
+  assert.equal(o.notDeductedRows[0].afterGrams, 960);
+  assert.equal(o.notDeductedRows[0].materialId, "s1");
+  assert.equal(o.notDeductedRows[0].colorId, "c1");
 });
 
 test("Overview: the Receive dialog lists spools, library colors with an id, and the net grams prefill", () => {

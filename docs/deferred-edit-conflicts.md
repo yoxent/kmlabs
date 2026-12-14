@@ -22,10 +22,15 @@ Two mechanisms, neither of which is a lock and neither of which is a CRDT:
 it read. If the stored revision moved, the write is refused with `409`, the
 client re-fetches, merges its own records into the reply, and retries once. This
 is in `lib/state.ts` (`writeState`) and `lib/sync.mjs` (`sendState`). The refused
-write stays this device's: the products and inputs it changed, measured against
-the copy this page last pulled, are put back over the reply's (everything else is
-the reply's, because a page with unsaved work does not pull and so is behind), and
-a quote the reply also holds keeps whichever copy has the later `savedAt`.
+write stays this device's: the products, inputs and shared lists/maps it changed,
+measured against the copy this page last pulled, are put back over the reply's
+(everything else is the reply's, because a page with unsaved work does not pull
+and so is behind), and a quote the reply also holds keeps whichever copy has the
+later `savedAt`. The same rule covers the six keys a save sends whole —
+categories, print presets, rate sets, customer names, customer aliases and ad
+weeks — so an entry this page added after its pull goes back on the retry instead
+of vanishing, and an entry it removed stays removed (`restoreChangedShared`;
+pins in `tests/shared-409.test.mjs`).
 Both used to re-send the reply's copy when nothing had been typed since the
 request left, which dropped a payment row and a product filing that only the
 refused write carried (fixed 2026-12-07, proved by the conflict tests in
@@ -40,9 +45,12 @@ page that is *behind*:
 
 - a product the save never mentions is kept, unless its id is tombstoned
   (`mergeProducts` + `mergeTombstones`)
-- a completed order is locked: the stored record is re-imposed whatever the write
-  says, statuses and milestone dates included. A payload is not accepted just
-  because it still reads as completed, and deleting the order is the only removal.
+- a completed order's stored record is **not** re-imposed: every status is editable
+  since 2026-12-13, so the write's record lands and its totals move with it. A
+  completed order the payload leaves out still stays, because a stale page is not a
+  deletion, and deleting the order is the only removal. What stays closed is the
+  work: a stock tick, the Production board's schedule, the calendar's drag and an
+  import's overwrite still read `quoteIsCompleted` and refuse.
 - a scalar setting a page has never heard of is not erased (`mergeSharedInputs`)
 - material and printer libraries: a page that sends **no** list keeps the stored
   one (`mergeSharedFilaments`, `mergeSharedPrinters`); a list the write does send
@@ -58,9 +66,29 @@ page that is *behind*:
   (`mergeShowInOrderForm`). A save that omits the flag, or that still has an
   older value, leaves the stored tick alone. That is one field, not a general
   per-field version.
+- the category list (`mergeCategories`) is write-list-wins: a list the write
+  sends wins outright, which is what lets a removed category stick, and a page
+  that sends no key keeps the stored list
+- the customer name map (`mergeCustomerNames`) and the join map
+  (`mergeCustomerAliases`) are write-list-wins too, and each is pruned against
+  the **merged** quote list: an id no stored quote carries is dropped, so a stale
+  page's shorter list cannot delete a name. A rename sticks; a file/unfile or
+  merge is a map write, and no stored quote is rewritten
+- ad weeks (`mergeAdWeeks`) are the opposite, because they are money records: a
+  week the write sends wins for the ids both hold (a corrected amount is not
+  undone), entries only this write knew are added, and entries only the store
+  knew are kept, so a stale page cannot delete a week it never read
 - saved rate sets only grow (`mergeRateSets`), and preset texts survive a save
   that omits the key (`mergeTextPresets`). Neither is a union of *removals*: a
   list the write does send wins outright, which is what lets a removal stick.
+- voided bills (`mergeVoidedInvoices`, `state.voidedInvoices = [{ id, at, reason }]`)
+  are a union by id where the stored entry wins, so a stale page can mark a bill
+  void and never un-mark one, and a second device's reason for the same bill does
+  not replace the first. The bill record is not touched: `mergeInvoices` keeps
+  the stored copy of a bill whole, dropping an incoming bill whose id it already
+  holds, so a "void" field on the bill could never land. There is no delete and no un-void: the
+  entry is the only record of the cancellation, and a quote it frees is billed
+  again with a new number instead of restoring the old one.
 
 **Preset texts: a removal can come back.** Measured against the model: device A
 removes `Adulting Hurts` and saves; the store now holds only the other preset. A
@@ -222,7 +250,6 @@ re-edits. Acceptable when collisions are rare; annoying if they are common.
 
 ## Decisions / before building / cost estimate
 
-Moved to `docs/deferred-2026-12-09-open-work.md` (product `rev` decisions,
-prove-it-in-the-shop gate, and a doc-sync note that the old token-size estimates
-here were stale). The proportionate `rev` sketch above stays so this file still
-explains the option without becoming the task list.
+Moved to `docs/deferred-2026-12-09-open-work.md` (product `rev` decisions and
+the prove-it-in-the-shop gate). The proportionate `rev` sketch above stays so
+this file still explains the option without becoming the task list.

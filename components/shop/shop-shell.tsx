@@ -7,9 +7,11 @@ import { AppSidebar } from "@/components/shop/app-sidebar";
 import { AddCustomerPanel } from "@/components/shop/add-customer-panel";
 import { CustomersPanel } from "@/components/shop/customers-panel";
 import { OrdersPanel } from "@/components/shop/orders-panel";
+import { OverviewPanel } from "@/components/shop/overview-panel";
 import { MaterialsPanel } from "@/components/shop/materials-panel";
 import { InventoryPanel } from "@/components/shop/inventory-panel";
 import { InventoryHistoryPanel } from "@/components/shop/inventory-history-panel";
+import { InvoicesPanel } from "@/components/shop/invoices-panel";
 import { ProductionPanel } from "@/components/shop/production-panel";
 import { ProductsPanel } from "@/components/shop/products-panel";
 import { CalculatorPanel } from "@/components/shop/calculator-panel";
@@ -27,6 +29,7 @@ import { QuotationPanel } from "@/components/shop/quotation-panel";
 import { bindAppearance } from "@/lib/appearance.mjs";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { cn } from "cn";
 
 /* The order form and access gate are public screens. Shop chrome (sidebar +
    header) only belongs once the gate has opened #appRoot. */
@@ -122,6 +125,7 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
   const customerView = useCustomerView();
 
   React.useEffect(() => bindAppearance(), []);
+  const overviewReact = unlocked && section === "overview";
   const ordersReact = unlocked && section === "orders";
   const customersReact = unlocked && section === "customers";
   const materialsReact = unlocked && section === "materials";
@@ -138,8 +142,20 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
     section === "calculator" &&
     (calculatorKind === "cricut" || calculatorKind === "laser") &&
     canAccessCalculatorKind(role, calculatorKind);
+  const invoicesReact = unlocked && section === "invoices";
   const calendarReact = unlocked && section === "calendar";
   const quotationReact = unlocked && section === "quotation";
+
+  React.useEffect(() => {
+    if (overviewReact) {
+      document.documentElement.dataset.overviewReact = "1";
+    } else {
+      delete document.documentElement.dataset.overviewReact;
+    }
+    return () => {
+      delete document.documentElement.dataset.overviewReact;
+    };
+  }, [overviewReact]);
 
   React.useEffect(() => {
     if (ordersReact) {
@@ -229,15 +245,15 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
   }, [calculatorReactLayer]);
 
   React.useEffect(() => {
-    if (calendarReact) {
-      document.documentElement.dataset.calendarReact = "1";
+    if (invoicesReact) {
+      document.documentElement.dataset.invoicesReact = "1";
     } else {
-      delete document.documentElement.dataset.calendarReact;
+      delete document.documentElement.dataset.invoicesReact;
     }
     return () => {
-      delete document.documentElement.dataset.calendarReact;
+      delete document.documentElement.dataset.invoicesReact;
     };
-  }, [calendarReact]);
+  }, [invoicesReact]);
 
   React.useEffect(() => {
     if (quotationReact) {
@@ -256,13 +272,19 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
         {unlocked ? <AppSidebar /> : null}
         <SidebarInset className="min-w-0">
           {unlocked ? <AppHeader /> : null}
-          <div className="app-main min-w-0 flex-1 p-3 md:p-4">
+          {/* Orders carries the widest table: eleven columns, most of them a
+              status pill. Its panel takes a tighter gutter at md so the cells
+              keep their 10px and the row still fits without a sideways scroll,
+              while every other section keeps the roomier edge. */}
+          <div className={cn("app-main min-w-0 flex-1 p-3 md:p-4", ordersReact && "md:p-3")}>
+            {overviewReact ? <OverviewPanel /> : null}
             {ordersReact ? <OrdersPanel /> : null}
             {customersReact && customerView === "all" ? <CustomersPanel /> : null}
             {customersReact && customerView === "new" ? <AddCustomerPanel /> : null}
             {materialsReact ? <MaterialsPanel /> : null}
             {inventoryReact && inventoryView === "overview" ? <InventoryPanel /> : null}
             {inventoryReact && inventoryView === "history" ? <InventoryHistoryPanel /> : null}
+            {invoicesReact ? <InvoicesPanel /> : null}
             {productionReact ? <ProductionPanel /> : null}
             {productsReact ? <ProductsPanel /> : null}
             {calculatorReact ? <CalculatorPanel /> : null}

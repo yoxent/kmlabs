@@ -118,6 +118,12 @@ in either direction. Rewriting the copy's `.env.local` is the one way this
 directory could stop pointing at PGlite, so it is refused regardless of what a
 caller passes in.
 
+`close()` returns a promise and waits for a copy that is already running. That
+matters when the caller removes the source directories next: without the wait the
+copy fails on a path that is gone, and the failure surfaces in whatever ran next.
+`pg:dev` awaits it on Ctrl+C. Pin: `tests/source-watch.test.mjs` ("close waits
+for a copy that is already running").
+
 **`npm run pg:sync` is still there** for the cases the watcher does not cover:
 
 - no server is running (a one-off refresh)
@@ -477,10 +483,11 @@ same session exchange the unlock form makes.
 npm run e2e                                 # every spec, headless, on a free port
 npm run e2e -- 4011                         # on port 4011
 npm run e2e -- payments-ledger              # one spec (any e2e/<name>.spec.mjs)
+npm run e2e -- e2e/overview.spec.mjs        # the same thing, named as a path
 npm run e2e -- 4011 layout -g "text origin" # one test; flags and their values go last
 npm run e2e -- --dry                        # print the command the wrapper would run
 npm run e2e:ui                              # the interactive runner, for writing a new one
-npm run e2e:quotation                       # the twenty shop browser specs (CI job; catalogue seed via e2e.mjs)
+npm run e2e:quotation                       # the twenty-three shop browser specs (CI job; catalogue seed via e2e.mjs)
 ```
 
 `scripts/e2e.mjs` is what `npm run e2e` runs. It picks a free port from 4010 when
@@ -490,9 +497,7 @@ seeds from `e2e/fixtures/catalogue.json` unless `KMLABS_E2E_SEED` says otherwise
 and after the run restores the copy's seed. It removes `test-results/` and
 `playwright-report/` only when the run passed: a failure's screenshot, error
 context and trace are kept, with a line naming them, and the next passing run
-clears them. Two runs in
-one checkout cannot overlap: `.pglite-e2e/` is one directory (`COPY_DIR` in
-`playwright.config.mjs`), so a second session needs its own worktree.
+clears them.
 
 **Playwright, pointed at the Chrome already installed** (`channel: "chrome"`). It
 does not download its own browser: a different build's font metrics would answer a
@@ -503,6 +508,29 @@ question nobody asked, and `e2e/layout.spec.mjs` measures exactly that. No
 runs do not share one server (pass a port only to pin it, as above). Playwright
 attaches to whatever already answers a port it was given, which is why a port is
 never shared between runs.
+
+Two runs in one checkout still cannot share the copy: `.pglite-e2e/` is one
+directory (`COPY_DIR` in `playwright.config.mjs`), Next locks `.next/dev` per
+directory, and the copy is that run's throwaway shop. A second session therefore
+needs its own worktree, or its own copy named by `KMLABS_E2E_DIR`:
+
+```powershell
+$env:KMLABS_E2E_DIR = ".pglite-e2e-second"
+npm run e2e
+```
+
+A run on its own copy also keeps its artifacts under that name
+(`${KMLABS_E2E_DIR}-results`, `-report`) unless `KMLABS_E2E_RESULTS` says
+otherwise, so two runs passing at once cannot delete each other's traces.
+
+**Cleaning up those copies.** Nothing removes a per-run copy automatically, and
+each one is a few hundred megabytes. `npm run e2e:clean` sweeps every
+`.pglite-e2e-*` directory and its artifacts; the default `.pglite-e2e/` is kept
+because the warm copy is what keeps the next run's compile out of its test budget,
+and `npm run e2e:clean -- --all` takes that one too. `--dry` prints the plan and
+removes nothing. A copy a live run is serving is refused, by the same list
+`npm run pg:list` prints, so a sweep during a browser run cannot kill it; and the
+sandbox `.pglite-dev/` is never a candidate, despite sharing the prefix.
 
 **It never touches the live shop.** `playwright.config.mjs` starts its own
 `pglite-dev` copy on port 3998 in `.pglite-e2e/` (by default), so that copy's `.env.local` has an
@@ -575,6 +603,12 @@ What is checked mechanically, by `tests/docs-sync.test.mjs`:
   "`npm test` prints how many it ran"
 - the workflow order documented here is `db:copy` then `pg:dev`, which is the order
   that works
+- the browser-spec count every doc states is the number `e2e:quotation` runs, and
+  the specs `AGENTS.md` lists are exactly that list
+- a quote freeze is named in `AGENTS.md` or the first-order spec only where the
+  code still has one: as history in that spec, or on a bill, which is still frozen
+  at issue. `AGENTS.md` is read a sentence at a time, because one bullet there
+  holds a dozen claims
 
 What is **not** checked: whether the prose is still true. No test can decide that,
 and a checker that guessed would be the same unreliable judgement being removed.
@@ -631,7 +665,7 @@ The same gate runs on every push and pull request as the GitHub Actions check
 **`verify`** (workflow + job name). Put that exact name in a branch ruleset required
 status check.
 
-A second job, **`e2e-quotation`**, runs twenty browser specs (quotation, payments, customers including directory sort, the completed-order lock, the three conflict specs — a refused product filing, a refused shared calculator input and a behind page's product edit — inventory stock, the quote color guard, product rename labels, commercial freeze, the send-confirm filing, the colour rename, and the Fulfillment card a person shut before saving)
+A second job, **`e2e-quotation`**, runs twenty-three browser specs (quotation, payments, customers including directory sort, the quote-color guard, the three conflict specs — a refused product filing, a refused shared calculator input and a behind page's product edit — inventory stock, the quote color guard, product rename labels, the copy press that changes no status, the colour rename, the Fulfillment card a person shut before saving, the invoices section, a closed order's Production board, which takes no write from any control, a quote's money box, open on a sent paper and taking a removed row on a completed one, and the Overview section, whose plain CSS columns draw a bar per month of money)
 against the committed synthetic catalogue via `scripts/e2e.mjs --quotation` (forces
 `e2e/fixtures/catalogue.json`, so a local `test-data/shop-copy.json` cannot leak
 print-enabled live products into the button-Save path). It is deliberately
@@ -639,14 +673,14 @@ not a required check yet: it reports its own status, so a red run is visible on 
 pull request without blocking a merge until it has been green on a few pushes. Add
 `e2e-quotation` to the ruleset to promote it.
 
-`verify` runs the four things that can be checked mechanically, cheapest first, and
+`verify` runs the four things that can be checked mechanically, cheapest first — 10s to 50s in all, most of it the suite: the same tree ran both on 2026-12-11, so the figure follows process start cost, not the checks — and
 stops at the first failure so the output stays short:
 
 | step | what it proves | time |
 |---|---|---|
 | prebuild | the generated files match `webapp/index.html`, styles and the model | 0.1s |
-| typecheck | the TypeScript routes and libs, which no unit test covers | 1.1s |
-| tests | the costing, session, and merge rules | 1.3s |
+| typecheck | the TypeScript routes and libs, which no unit test covers | 1.0s |
+| tests | the costing, session, and merge rules | 9–41s |
 | reconcile | the Customers cards still add up on real data | 0.1s |
 
 `reconcile` is skipped with a note when `test-data/shop-copy.json` is absent, because
@@ -660,6 +694,17 @@ repo does not have — surviving `npm install` on a team — at the cost of a pa
 a directory of shell files. The source lives in the repo so it can be reviewed and
 installed on a clone; a hook written straight into `.git/hooks` is tracked by nothing.
 Skip it once with `git commit --no-verify`.
+
+**The hook reads the index, not the working copy.** It passes `--staged`, so `verify`
+holds every path the index differs on at its index content for the run — prebuild,
+typecheck, the suite and reconcile all read the tree the commit makes — and puts the
+working copies back in a `finally`. A file is put back only while it still holds the
+index content the run wrote, so a save made during the run stays and is named. The
+backups and a manifest are in `.git/verify-staged/`, written before the first file
+moves; both modes recover a killed run before anything else. Three slice commits on
+2026-12-11 were green through this gate and red in CI, because a pin had shipped
+without the code it reads and the gate read the leftovers. A manual `npm run verify`
+still reads the working copy, which is what someone checking their own work wants.
 
 **What `verify` does not do:** run the browser suite (twenty seconds, needs a server)
 and decide whether the docs still match the code. The second is a judgement, and a

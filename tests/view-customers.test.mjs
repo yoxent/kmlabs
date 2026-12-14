@@ -44,12 +44,23 @@ test("the directory lists one row per customer and leaves the test quote out", (
   assert.equal(byId.lastQuoteLabel, "1 Dec 2025");
   const byName = snap.rows.find((r) => r.customerId === "");
   assert.equal(byName.name, "Ada Lovelace");
-  assert.equal(byName.contactLabel, "09171234567");
+  assert.equal(byName.contactLabel, "09171234567", "the number as the record holds it");
   assert.equal(byName.addressLabel, "\u2014");
   assert.ok(snap.rows.every((r) => r.name !== "Xent Testing"));
   /* Read-only at the model too: a directory row carries no quote id, so the
      panel has nothing to hand Load or Delete. */
   assert.ok(snap.rows.every((r) => !("id" in r)));
+});
+
+/* The directory snapshot is served, so it carries what the record holds: a number
+   written before the field's rule keeps its spaces. The panel groups it for the
+   row, the way the bill does. */
+test("the directory snapshot carries the stored contact as it was written", () => {
+  const snap = customersView(
+    state([quote("q-old", "Ada Lovelace", { contact: "0917 555 0123" })]),
+    createUi(),
+  );
+  assert.equal(snap.rows[0].contactLabel, "0917 555 0123");
 });
 
 test("two quotes under one id are one directory row, and their value adds up", () => {
@@ -298,4 +309,17 @@ test("the Customers section keeps the one grouping rule in shop-model", async ()
   /* The directory must not price or group on its own: a second rule is drift. */
   assert.doesNotMatch(src, /function customerKeyOf/);
   assert.doesNotMatch(src, /normalizeBuyerName/);
+});
+
+/* The directory row reads a contact number the way the bill does. The served view
+   keeps the stored digits (it cannot import the field's rule), so the panel paints
+   the cell through the module's list rule; that rule's own behaviour is pinned in
+   `tests/contact-digits.test.mjs`. */
+test("the directory paints its contact cell through the module's list rule", async () => {
+  const panel = await readFile(
+    new URL("../components/shop/customers-panel.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(panel, /import \{ contactGroupedList \} from "@\/lib\/contact-digits\.mjs";/);
+  assert.match(panel, /\{contactGroupedList\(row\.contactLabel\)\}/, "the row paints the grouped cell");
 });

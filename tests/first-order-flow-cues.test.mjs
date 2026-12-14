@@ -39,10 +39,19 @@ test("§4 the saved draft names the day work must start, from the scheduler's an
   assert.match(panel, /q\?\.openSection\("calendar"\)/);
 });
 
-test("§7 the collapsed print summary shows a custom part's fee beside its words", () => {
+test("§7 the collapsed print summary shows the words, not a fee label", () => {
   assert.match(html, /function linePrintFoldSummary\(line\) \{/);
-  assert.match(html, /if \(findTextPreset\(presets, val\)\) \{ words\.push\(String\(val\)\.trim\(\)\); return; \}/);
-  assert.match(html, /words\.push\("Custom · " \+ money\(customFee\)\);/);
+  /* Every row's words go in, preset or custom (owner, 2026-12-14). The summary used
+     to print "Custom · ₱15" for a custom part and never the text, so a folded line
+     hid what it was printing and the fee appeared in a red tone on the summary. The
+     fee has its own box on the row. Read the function body, not the whole file:
+     `customFee` is legitimate elsewhere. */
+  const from = html.indexOf("function linePrintFoldSummary(line) {");
+  const to = html.indexOf("\n  function ", from + 10);
+  const body = html.slice(from, to > from ? to : from + 1200);
+  assert.match(body, /words\.push\(String\(val\)\.trim\(\)\);/, "the words themselves go in");
+  assert.doesNotMatch(body, /"Custom · "/, "no fee label in the summary");
+  assert.doesNotMatch(body, /customFee/, "the summary does not total fees");
   assert.match(html, /summary: linePrintFoldSummary\(line\),/);
   assert.match(html, /var print = linePrintFoldSummary\(l\);/);
 });

@@ -87,7 +87,13 @@ test("the saved-quote dropdown is the descending list", () => {
    phrase that is not listed can still be typed. */
 test("the print-text row carries a preset dropdown beside its box", () => {
   assert.match(html, /data-print-preset=\\"/, "the row renders a preset select");
-  assert.match(html, /<option value=\\"\\">Custom text<\/option>/, "Custom text is always an option");
+  /* "Custom text" is the last option (owner, 2026-12-14): it sat first, so a stray
+     keystroke on the closed dropdown chose it and dropped the preset. */
+  assert.match(html, /<option value=\\"\\"[^>]*>Custom text<\/option>/, "Custom text is still an option");
+  const optsAt = html.indexOf('var opts = "";');
+  const customAt = html.indexOf('opts += "<option value=\\"\\"', optsAt);
+  const presetsAt = html.indexOf("presets.forEach(function (p) {", optsAt);
+  assert.ok(presetsAt > -1 && customAt > presetsAt, "Custom text is appended after the presets, not before");
 });
 
 /* Removing a preset must not reach an order already saved: the line holds its

@@ -31,9 +31,11 @@ const BASE_URL = `http://localhost:${PORT}`;
 const COPY_DIR = process.env.KMLABS_E2E_DIR || ".pglite-e2e";
 
 /* Which record the copy is seeded from: a file named by KMLABS_E2E_SEED, else
-   the copy of the real book, else the committed synthetic catalogue, else
-   nothing. The order and its reasons live in `e2e/seed.mjs`, so this file and
-   the guard test read one rule rather than keeping a second opinion. */
+   the committed synthetic catalogue, else nothing. Never the copy of the real
+   book: a bare `npx playwright test` used to seed that file and render real
+   products with test numbers. The order and its reasons live in
+   `e2e/seed.mjs`, so this file and the guard test read one rule rather than
+   keeping a second opinion. */
 const SEED = resolveSeed();
 /* Quoted: KMLABS_E2E_SEED may name a path with a space (a Windows user
    folder, a checkout under My Projects), which the shell would otherwise split
@@ -67,6 +69,11 @@ export default defineConfig({
      minutes of the job's budget. */
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : [["list"]],
+  /* Each run gets its own results directory when it has its own copy: the
+     wrapper clears `test-results/` after a pass, and a second run sharing that
+     path deleted the first one's screenshots and traces while its tests were
+     still writing them (ENOENT under `.playwright-artifacts-*`). */
+  outputDir: process.env.KMLABS_E2E_RESULTS || "test-results",
 
   use: {
     baseURL: BASE_URL,
@@ -99,7 +106,12 @@ export default defineConfig({
        thing it is supposed to stand in for. */
     command: `node scripts/pglite-dev.mjs --port ${PORT} --dir ${COPY_DIR}${seedArgs}`,
     url: BASE_URL,
-    reuseExistingServer: !process.env.CI,
+    /* Never. This used to be `!process.env.CI`, which let a bare
+       `npx playwright test` attach to whatever already answered on the port — a
+       hand-started server, or another session's — and a spec then read a shop it
+       never seeded. A busy port is now a clear failure instead of a silent run
+       against the wrong book. */
+    reuseExistingServer: false,
     timeout: 180_000,
     stdout: "pipe",
     stderr: "pipe",

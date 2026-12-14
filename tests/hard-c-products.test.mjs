@@ -89,12 +89,18 @@ test("products vanilla surface wrapper and react peel CSS", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   assert.match(html, /id="productsVanillaSurface"/);
   assert.match(html, /html\[data-products-react="1"\]\s*#productsVanillaSurface/);
+  const rate = html.indexOf('id="rateHeader"');
+  const host = html.indexOf('id="productsReactHost"');
   const surface = html.indexOf('id="productsVanillaSurface"');
   const list = html.indexOf('id="plist"');
   const texts = html.indexOf('id="textsCard"');
   const close = html.indexOf("<!-- ============ QUOTATION");
+  assert.ok(rate >= 0 && host > rate && surface > host, "react host sits under the rate bar, outside the vanilla surface");
   assert.ok(surface >= 0 && list > surface, "plist sits inside the vanilla surface");
   assert.ok(texts > list && texts < close, "texts card sits inside products before quotation");
+  const panel = await readFile(new URL("../components/shop/products-panel.tsx", import.meta.url), "utf8");
+  assert.match(panel, /createPortal/);
+  assert.match(panel, /productsReactHost/);
 });
 
 /* Under the peel React owns `pn-<id>`. A list painted before the peel flag

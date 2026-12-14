@@ -59,7 +59,7 @@ The blob's `applySetLineColor` calls it with `lineColorParts(line)` instead of `
 | Several parts | Plain write only. A set there is edited through its own picker. |
 | One part, **two or more** sets | Plain write only; the sets are left alone, because which one a pick means is unknowable. Cannot be made through the UI (a set needs two parts); known limit, no data seen. |
 | A set entry for a part the product no longer has | Kept as it was. |
-| Completed order | Editor is locked and `mergeQuoteRecords` re-imposes the stored record. Unchanged. |
+| Completed order | The row's rule is the line's, not the status's: a color pick writes the line wherever the editor allows it, and since 2026-12-13 that includes a closed order (`mergeQuoteRecords` keeps the write's record). Nothing in this design depended on the lock. |
 | Production ticks | A changed color changes the piece's key (hex and color name are in it), so a tick on the old color no longer counts for the new one. That is correct (a new color is a new piece to print) and is how a multi-part set already behaves. |
 | Out-of-stock color | `resolveLineColor` still refuses it before the write, as now. |
 

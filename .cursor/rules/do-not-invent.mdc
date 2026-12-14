@@ -1,0 +1,34 @@
+---
+description: Do not invent APIs, options, defaults, versions or paths — look them up in Context7, and when Context7 does not answer, stop and ask the user instead of proceeding on a guess
+alwaysApply: true
+---
+
+# Do not invent
+
+A fluent guess is worse than a gap: it gets built on, cited back, and found wrong later. Anything stated as fact about a library, tool, platform or this repo must come from a source read in this turn.
+
+## The chain, in order
+
+1. **Is it in the repo?** Read it — `Grep`/`Glob` then `Read`. Covers function names, exports, CSS classes, data attributes, script names, defaults in code. Never recall these; the code is the source and it changes.
+2. **Is it a library, framework, SDK, API, CLI or platform fact?** Use Context7 (`resolve-library-id`, then `query-docs`). Covers option names, defaults, version behaviour, supported flags, import paths, lifecycle rules.
+3. **Did Context7 not answer it?** **Pause and ask the user.** Say what you could not confirm and what you would have assumed. Do not pick the plausible option and continue.
+
+Step 3 is the rule that matters. "Probably" is not a licence to act.
+
+## What counts as inventing
+
+Same-session failures that reached the user as if true:
+
+- invented CSS (`body.shop-unlocked`, `.shell` — real wrapper `[data-slot="sidebar-wrapper"]`) hid the sidebar; written without grepping the live selector
+- `data-overview-active="1"` on a tab panel nothing reads (panel/tests use `aria-pressed` only) — hook before finding the consumer
+- export added to a module whose test pins its export list to exactly ten
+- "migration 010 would be a no-op" — it would have charged ₱315
+- a helper deleted while four call sites still used it
+
+Tell: written without reading anything.
+
+## Wording
+
+- State where the fact came from, or that it is unverified. `[Certain]`/`[Likely]`/`[Guessing]` per `advisor.mdc`; anything resting on a gap is `[Guessing]` and its recommendation waits.
+- "I don't know" and "Context7 doesn't cover this" are complete answers — cheaper than a wrong implementation, not failure.
+- When a screenshot, log or output disagrees with your reading of the code, do not invent a third explanation. Say the two disagree and ask, or follow `verify-by-artifact.mdc` and measure which one is real.

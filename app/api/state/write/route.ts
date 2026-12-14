@@ -38,11 +38,22 @@ export async function POST(request: Request) {
     ? baseRevision
     : 0;
 
+  /* Who is writing decides one thing: eddyb is the admin, and its write may correct
+     a closed order. The role is read from the session row, never from the payload,
+     so a page that claims eddyb without that session is refused by the merge. */
   const result = await writeState(checked.state, expected);
 
   if (result.status === "stale") {
     return Response.json(
       { error: "stale", revision: result.revision, state: result.state },
+      { status: 409, headers: { "cache-control": "no-store" } },
+    );
+  }
+  /* One quote, one live bill. The same 409 as a stale write on purpose: the page
+     re-fetches and retries without the twin, which is the outcome we want. */
+  if (result.status === "conflict") {
+    return Response.json(
+      { error: "conflict", message: result.message, revision: result.revision, state: result.state },
       { status: 409, headers: { "cache-control": "no-store" } },
     );
   }

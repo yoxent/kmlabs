@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { RiArrowDownSLine } from "@remixicon/react";
 
 import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
@@ -881,7 +882,17 @@ function CategoryManager({
   );
 }
 
+/** Slot under the rate bar, inside the products section. */
+function useProductsHost() {
+  const [host, setHost] = React.useState<HTMLElement | null>(null);
+  React.useEffect(() => {
+    setHost(document.getElementById("productsReactHost"));
+  }, []);
+  return host;
+}
+
 export function ProductsPanel() {
+  const host = useProductsHost();
   const snap = useProductsSnapshot();
   const [manage, setManage] = React.useState(false);
 
@@ -896,11 +907,11 @@ export function ProductsPanel() {
     getKmlabsShop()?.products.clearSelectName();
   }, [snap?.selectNameId]);
 
-  if (!snap) return null;
+  if (!snap || !host) return null;
   const products = getKmlabsShop()?.products;
 
-  return (
-    <div className="mb-6 flex min-w-0 flex-col gap-6" data-products-panel>
+  return createPortal(
+    <div className="flex min-w-0 flex-col gap-6" data-products-panel>
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div className="min-w-0 max-w-3xl">
           <h2 className="text-lg font-semibold tracking-tight">Products</h2>
@@ -1121,6 +1132,7 @@ export function ProductsPanel() {
           </div>
         ) : null}
       </section>
-    </div>
+    </div>,
+    host,
   );
 }

@@ -12,15 +12,15 @@ test("blob bridge exposes quotation view channel", async () => {
 
 /* Slice 2 of the customer-identity plan. `normalizeQuote` rebuilds every quote
    from an explicit list, so a key it does not name is dropped on the next
-   open-and-save. These are source checks: the client script has no module
-   boundary to import, and the failure is "a key is not in a list". */
+   open-and-save. Owner is lib/quote-model.mjs (blob 4.3). */
 
 const clientHtml = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+const quoteModelSrc = await readFile(new URL("../lib/quote-model.mjs", import.meta.url), "utf8");
 
 const quoteNormalizer = (() => {
-  const start = clientHtml.indexOf("var out = {", clientHtml.indexOf("function normalizeQuote(q)"));
+  const start = quoteModelSrc.indexOf("var out = {", quoteModelSrc.indexOf("export function normalizeQuote"));
   assert.ok(start > 0, "normalizeQuote still builds the stored shape explicitly");
-  return clientHtml.slice(start, start + 6000);
+  return quoteModelSrc.slice(start, start + 6000);
 })();
 
 test("normalizeQuote keeps a picked customer", () => {
@@ -54,6 +54,17 @@ test("a new draft starts with no customer", () => {
   assert.ok(start > 0, "newQuote is still in the client");
   const body = clientHtml.slice(start, start + 1200);
   assert.match(body, /customerId: ""/, "a fresh quote names no customer");
+});
+
+/* A new paper shows the buyer the colours and the printed words until the shop
+   turns them off. Only a new draft is seeded: `normalizeQuote` still reads an
+   absent key as off, so a stored record does not flip when it is reopened. */
+test("a new draft shows colors and print text", () => {
+  const start = clientHtml.indexOf("function newQuote()");
+  assert.ok(start > 0, "newQuote is still in the client");
+  const body = clientHtml.slice(start, start + 1500);
+  assert.match(body, /showColors: true/, "a new quote shows its colours");
+  assert.match(body, /showPrint: true/, "a new quote shows its printed words");
 });
 
 test("only a minted id or none can be written", () => {
@@ -124,7 +135,14 @@ test("the Buyer card picks a customer and cannot name a new one", async () => {
   assert.match(body, /q\.buyer = String\(group\.displayName\)/, "and its name is the buyer");
   /* The pick loads the customer's details with the name, and only the ones the
      customer has: a field it never had is left as typed. */
-  assert.match(body, /if \(group\.contact\) q\.contact = String\(group\.contact\)/);
+  /* The number is copied as the record holds it: this bridge has no digit rule
+     (the module ships with the app bundle, not the prebuild). Typing in the
+     field still lands digits. */
+  assert.match(
+    body,
+    /if \(group\.contact\) q\.contact = String\(group\.contact\)/,
+    "the pick loads the stored number",
+  );
   assert.match(body, /if \(group\.address\) q\.address = String\(group\.address\)/);
   assert.match(body, /if \(Array\.isArray\(group\.socials\) && group\.socials\.length\)/);
   assert.match(body, /q\.socials = group\.socials\.map\(/, "handles are copied, not shared");

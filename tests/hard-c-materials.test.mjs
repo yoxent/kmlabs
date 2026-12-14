@@ -37,6 +37,14 @@ test("MaterialsPanel portals into the section host", async () => {
   assert.match(src, /materialsReactHost/);
 });
 
+test("material Remove lives under a kebab, not a labelled Actions column", async () => {
+  const src = await readFile(new URL("../components/shop/materials-panel.tsx", import.meta.url), "utf8");
+  assert.match(src, /RowActionsMenu/);
+  assert.match(src, /data-material-remove/);
+  assert.match(src, /sr-only">Row actions</);
+  assert.doesNotMatch(src, />Remove<\/th>/);
+});
+
 test("ShopShell mounts MaterialsPanel when materials section", async () => {
   const src = await readFile(new URL("../components/shop/shop-shell.tsx", import.meta.url), "utf8");
   assert.match(src, /MaterialsPanel/);

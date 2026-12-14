@@ -3,7 +3,7 @@ import { isInventoryView } from "../../../../lib/section-path.mjs";
 
 export const dynamic = "force-dynamic";
 
-/* `/inventory` is Overview and `/inventory/history` is History, for both roles.
+/* `/inventory` is Stock and `/inventory/history` is History, for both roles.
    `/inventory/overview` is the same page as `/inventory`, so it redirects there;
    any other child, or a third segment, is not a page. The shop itself is the
    layout's ShopUI, so this page renders nothing. */

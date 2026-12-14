@@ -12,6 +12,7 @@ import {
 } from "@remixicon/react";
 
 import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
+import { RowActionsMenu } from "@/components/shop/row-actions-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "cn";
@@ -30,8 +31,14 @@ type OrderRow = {
   id: string;
   editing: boolean;
   settled: boolean;
+  /** Delivered while the ledger is short: open, and marked as delivered. */
+  deliveredOpen: boolean;
   issueCount: number;
+  /** The sentences the same `quoteIssues` call gave the Quotation strip. */
+  issueTexts: string[];
   numberLabel: string;
+  /** The live INV number this quote was billed as; "" before one is issued. */
+  invoiceNumber?: string;
   buyer: string;
   isTest: boolean;
   social: SocialRow[];
@@ -88,28 +95,40 @@ const SORT_COLUMNS: {
   aria: string;
 }[] = [
   { key: "number", label: "Quote no.", aria: "Sort by quote number" },
-  { key: "buyer", label: "Buyer", aria: "Sort by buyer" },
-  { key: "date", label: "Quote date", className: "hidden lg:table-cell", aria: "Sort by quote date" },
+  /* Wide enough for a short name and one tag on one line. Left, because the name
+     starts at the left edge of the run beneath it. */
+  {
+    key: "buyer",
+    label: "Buyer",
+    className: "min-w-[11.5rem] text-left",
+    aria: "Sort by buyer",
+  },
+  { key: "date", label: "Quote date", className: "hidden xl:table-cell", aria: "Sort by quote date" },
+  /* The first column to go, and the only one gated past `xl`: the Delivery
+     status pill already says where the order stands, and the table fits a 1280
+     window without a sideways scroll only once this date waits for `2xl`. */
   {
     key: "deliveryDate",
     label: "Delivery date",
-    className: "hidden xl:table-cell",
+    className: "hidden 2xl:table-cell",
     aria: "Sort by delivery date",
   },
   { key: "items", label: "Items", className: "text-right", aria: "Sort by items" },
   { key: "total", label: "Grand total", className: "text-right", aria: "Sort by grand total" },
-  { key: "order", label: "Order", className: "hidden md:table-cell", aria: "Sort by order status" },
-  { key: "pay", label: "Payment", className: "hidden md:table-cell", aria: "Sort by payment status" },
+  /* Below `xl` these four columns close; their words stack under the buyer name
+     instead, so a 1024 window still reads where each order stands. */
+  { key: "order", label: "Order", className: "hidden xl:table-cell", aria: "Sort by order status" },
+  { key: "pay", label: "Payment", className: "hidden xl:table-cell", aria: "Sort by payment status" },
   {
     key: "delivery",
     label: "Delivery",
-    className: "hidden lg:table-cell",
+    className: "hidden xl:table-cell",
     aria: "Sort by delivery status",
   },
   {
     key: "production",
     label: "Production",
-    className: "hidden lg:table-cell",
+    className: "hidden xl:table-cell",
     aria: "Sort by production status",
   },
 ];
@@ -118,10 +137,12 @@ function defaultCustSortDir(key: string): "asc" | "desc" {
   return key === "deliveryDate" || key === "items" || key === "total" ? "desc" : "asc";
 }
 
+function otherSortDir(dir: string): "asc" | "desc" {
+  return dir === "asc" ? "desc" : "asc";
+}
+
 function nextCustSort(sortKey: string, sortDir: string, clicked: string): string {
-  if (sortKey === clicked) {
-    return `${clicked}-${sortDir === "asc" ? "desc" : "asc"}`;
-  }
+  if (sortKey === clicked) return `${clicked}-${otherSortDir(sortDir)}`;
   return `${clicked}-${defaultCustSortDir(clicked)}`;
 }
 
@@ -167,14 +188,34 @@ function statToneClass(tone: string): string {
   return "border-border bg-muted text-muted-foreground";
 }
 
-function StatusPill({ status }: { status: StatusCell }) {
+/* The tags beside a buyer name share one shape. The Delivered tag is amber, not
+   the status pill's green: the row already shows a green `Delivered` in the
+   Delivery column, and a second green word reads as a status, not a note. */
+/* One sentence per line: the badge's title and its tooltip read one string. */
+const ISSUE_SEPARATOR = String.fromCharCode(10);
+
+/* Below `xl` the four status words drop under the buyer name, inside that cell: a
+   1024 window holds 727px for a table that needs 978, and the pills that fell off
+   the end were the ones that say where the order stands. Under the name they wrap
+   in the 184px column, so no word is cut and no column is hidden. */
+const STATUS_UNDER_NAME = "hidden md:flex xl:hidden";
+
+const rowTagClass =
+  "inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide";
+
+/* `compact` tightens the padding only, for the stack under the buyer name: the
+   longest four pills need about 265px and the cell gives them about 250, so at the
+   full padding the fourth wrapped alone onto a second line. The word, the size and
+   the tone are the same, so both rows read the same pills. */
+function StatusPill({ status, compact = false }: { status: StatusCell; compact?: boolean }) {
   const title = status.dateLabel
     ? `${status.label} — ${status.dateLabel}`
     : status.label;
   return (
     <span
       className={cn(
-        "inline-block max-w-full truncate rounded-full border px-2 py-0.5 text-xs font-semibold whitespace-nowrap",
+        "inline-block max-w-full truncate rounded-full border py-0.5 text-xs font-semibold whitespace-nowrap",
+        compact ? "px-1" : "px-2",
         statToneClass(status.tone),
         status.dateLabel && "cursor-help",
       )}
@@ -186,6 +227,42 @@ function StatusPill({ status }: { status: StatusCell }) {
   );
 }
 
+/* Hover or focus lists the sentences the Quotation strip shows, so the count
+   never hides what it counts. React state, not a CSS variant: the list must
+   open on keyboard focus as well, and it closes when the pointer or the focus
+   leaves. */
+function IssueBadge({ count, texts }: { count: number; texts: string[] }) {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <span
+      className="relative inline-flex min-w-6 items-center justify-center rounded-full bg-amber-500/15 px-1.5 text-xs font-semibold text-amber-800"
+      tabIndex={0}
+      title={texts.join(ISSUE_SEPARATOR)}
+      aria-label={`${count} open issue${count === 1 ? "" : "s"}: ${texts.join(" ")}`}
+      data-order-issues={texts.join(ISSUE_SEPARATOR)}
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+      onFocus={() => setOpen(true)}
+      onBlur={() => setOpen(false)}
+    >
+      {count}
+      {open ? (
+        <span
+          role="tooltip"
+          className="absolute left-0 top-full z-30 mt-1 w-max max-w-[22rem] rounded-md border border-border bg-popover px-2 py-1.5 text-left text-xs font-normal whitespace-normal text-popover-foreground shadow-md"
+        >
+          <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+            {texts.map((issue) => (
+              <li key={issue} className="m-0">
+                {issue}
+              </li>
+            ))}
+          </ul>
+        </span>
+      ) : null}
+    </span>
+  );
+}
 function socialPlatformIcon(platform: string): RemixiconComponentType {
   if (platform === "Instagram") return RiInstagramLine;
   if (platform === "Threads") return RiThreadsLine;
@@ -377,7 +454,7 @@ export function OrdersPanel() {
             </div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <MetricMini label="Orders" value={String(snap.month.count)} />
-              <MetricMini label="Value" value={snap.month.valueLabel} />
+              <MetricMini label="Value" value={snap.month.valueLabel} testId="orders-month-value" />
               <MetricMini label="Mfg cost" value={snap.month.costLabel} />
               <MetricMini
                 label="Profit"
@@ -421,6 +498,43 @@ export function OrdersPanel() {
               Hide completed
             </Button>
           </div>
+          {/* A hidden header cannot sort its column, so this select must last as
+              long as the last one: the Delivery date, gated at `2xl`. */}
+          <div className="flex items-center gap-1 2xl:hidden" data-orders-sort>
+            <span className="text-xs text-muted-foreground">Sort</span>
+            <select
+              className="h-8 max-w-full rounded-lg border border-input bg-input/30 px-2 text-xs"
+              aria-label="Sort orders by"
+              value={snap.toolbar.sortKey}
+              onChange={(e) =>
+                orders?.setSort(
+                  nextCustSort(snap.toolbar.sortKey, snap.toolbar.sortDir, e.target.value),
+                )
+              }
+            >
+              {SORT_COLUMNS.map((col) => (
+                <option key={col.key} value={col.key}>
+                  {col.label}
+                </option>
+              ))}
+            </select>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              aria-label={
+                snap.toolbar.sortDir === "desc" ? "Sort ascending" : "Sort descending"
+              }
+              title={snap.toolbar.sortDir === "desc" ? "Sort ascending" : "Sort descending"}
+              onClick={() =>
+                orders?.setSort(
+                  `${snap.toolbar.sortKey}-${otherSortDir(snap.toolbar.sortDir)}`,
+                )
+              }
+            >
+              {snap.toolbar.sortDir === "desc" ? "▼" : "▲"}
+            </Button>
+          </div>
           <Input
             type="search"
             className="w-full min-w-[12rem] md:w-64"
@@ -462,24 +576,40 @@ export function OrdersPanel() {
         </div>
       ) : null}
 
+      {/* `min-w-0`: the table's 44rem minimum is the scroller's content, not the
+          panel's. Without it the flex column sized to that minimum, and at 768
+          with the sidebar open the whole page scrolled sideways instead of the
+          table scrolling inside its own box. */}
       {showTable ? (
-        <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full min-w-[48rem] border-collapse text-sm [&_th]:px-2.5 [&_td]:px-2.5 [&_th.col-social]:pl-8 [&_th.col-social]:pr-3 [&_td.col-social]:pl-8 [&_td.col-social]:pr-3">
+        <div className="relative min-w-0 overflow-x-auto rounded-xl ring-1 ring-border">
+          {/* `relative`: a screen-reader label inside a row is `sr-only` (absolute).
+              With no positioned box inside the scroller its containing block was the
+              page's relative wrapper, so the label sat at the table's far right, out
+              of the clip, and the whole page scrolled 194px at 768. Positioned here,
+              it is clipped and scrolled with the table. */}
+          {/* A ring, not a border: the table's minimum fills this box, so 2px of
+              border showed a scrollbar at 1280. */}
+          {/* The cells keep 10px, each stating its own padding: a table-wide
+              rule outranked the social cells and needed four extra selectors to
+              give their wider left edge back. The room for a short name and its
+              tag comes from the Buyer column's `min-w` and the panel's gutter,
+              never from packing the columns closer. */}
+          <table className="w-full min-w-[44rem] border-collapse text-sm">
             <thead>
               <tr className="border-b border-border bg-muted/40 text-left text-xs font-semibold text-muted-foreground">
-                <th className="w-10 px-2 py-2" aria-label="Order progress" />
+                <th className="w-10 px-2.5 py-2" aria-label="Order progress" />
                 {SORT_COLUMNS.map((col, i) => (
                   <React.Fragment key={col.key}>
                     {i === 2 ? (
                       <th
-                        className="col-social hidden w-px whitespace-nowrap py-2 text-center lg:table-cell"
+                        className="col-social hidden w-px pl-4 pr-2 whitespace-nowrap py-2 text-center xl:table-cell"
                         aria-label="Social platform"
                       >
                         <RiShareLine className="mx-auto size-3.5" aria-hidden />
                       </th>
                     ) : null}
                     <th
-                      className={cn("px-2 py-2", col.className)}
+                      className={cn("px-2.5 py-2", col.className)}
                       aria-sort={sortAria(col.key)}
                     >
                       <button
@@ -502,8 +632,8 @@ export function OrdersPanel() {
                     </th>
                   </React.Fragment>
                 ))}
-                <th className="px-2 py-2 text-right normal-case">
-                  <span className="inline-flex items-center">Actions</span>
+                <th className="w-px px-2.5 py-2 text-right">
+                  <span className="sr-only">Row actions</span>
                 </th>
               </tr>
             </thead>
@@ -513,12 +643,12 @@ export function OrdersPanel() {
                   key={row.id}
                   data-record={row.id}
                   className={cn(
-                    "border-b border-border/70 last:border-b-0",
+                    "border-b border-border/70 last:border-b-0 hover:bg-muted/40",
                     row.settled && "opacity-80",
                     row.issueCount > 0 && !row.settled && "bg-amber-500/5",
                   )}
                 >
-                  <td className="px-2 py-2 text-center text-xs">
+                  <td className="px-2.5 py-2 text-center text-xs">
                     {row.settled ? (
                       <span
                         className="inline-flex size-6 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600"
@@ -528,43 +658,77 @@ export function OrdersPanel() {
                         ✓
                       </span>
                     ) : row.issueCount > 0 ? (
-                      <span
-                        className="inline-flex min-w-6 items-center justify-center rounded-full bg-amber-500/15 px-1.5 text-xs font-semibold text-amber-800"
-                        title={`${row.issueCount} open issue${row.issueCount === 1 ? "" : "s"}`}
-                      >
-                        {/* No optical nudge. The vanilla mark shifts its digit by
-                            1.16px (webapp/index.html:1631) because line-height:1 inside
-                            a fixed circle leaves the ink high; this pill's line box
-                            already carries the leading, so the residual measures
-                            0.375px — under one device pixel at 1x and inside the layout
-                            spec's 0.75px ink guard. */}
-                        {row.issueCount}
-                      </span>
+                      <IssueBadge count={row.issueCount} texts={row.issueTexts} />
                     ) : null}
                   </td>
                   <td
                     className={cn(
-                      "px-2 py-2 font-mono text-xs tabular-nums",
+                      "px-2.5 py-2 font-mono text-xs tabular-nums",
                       row.editing && "font-semibold text-primary",
                     )}
                   >
-                    {row.numberLabel}
-                  </td>
-                  <td className="px-2 py-2">
-                    <span className="font-medium">{row.buyer}</span>
-                    {row.isTest ? (
-                      <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                        Test
-                      </span>
+                    <div>{row.numberLabel}</div>
+                    {row.invoiceNumber ? (
+                      <div
+                        className="font-sans text-[10px] font-normal text-muted-foreground"
+                        title="This quote has been billed. The bill does not change when the quote does."
+                        data-order-billed={row.invoiceNumber}
+                      >
+                        Billed {row.invoiceNumber}
+                      </div>
                     ) : null}
                   </td>
-                  <td className="col-social hidden w-px whitespace-nowrap py-2 text-center lg:table-cell">
+                  <td className="px-2.5 py-2 text-left">
+                    {/* The tags ride beside the name when the cell has room and
+                        drop to the next line together when it does not: a wrap
+                        inside the tag run is what split Test from Delivered, and
+                        a plain inline run dropped both under short names too. */}
+                    <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
+                      <span className="font-medium">{row.buyer}</span>
+                      {row.isTest || row.deliveredOpen ? (
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                          {row.isTest ? (
+                            <span className={cn(rowTagClass, "bg-muted text-muted-foreground")}>
+                              Test
+                            </span>
+                          ) : null}
+                          {/* Out, but the money is short, so the row is open:
+                              without this chip a delivered order looks like
+                              work still to do. */}
+                          {row.deliveredOpen ? (
+                            <span
+                              className={cn(
+                                rowTagClass,
+                                "bg-amber-500/15 text-amber-800 dark:text-amber-400",
+                              )}
+                              title="Delivered. The payments are short of the total, so the row stays open."
+                              data-order-delivered
+                            >
+                              Delivered
+                            </span>
+                          ) : null}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div
+                      className={cn(
+                        "mt-1 flex-wrap items-center gap-0.5",
+                        STATUS_UNDER_NAME,
+                      )}
+                      data-order-status-stack
+                    >
+                      {row.statuses.map((st) => (
+                        <StatusPill key={st.track} status={st} compact />
+                      ))}
+                    </div>
+                  </td>
+                  <td className="col-social hidden w-px pl-4 pr-2 whitespace-nowrap py-2 text-center xl:table-cell">
                     <SocialCell social={row.social} />
                   </td>
-                  <td className="hidden px-2 py-2 lg:table-cell">{row.quoteDateLabel}</td>
-                  <td className="hidden px-2 py-2 xl:table-cell">{row.deliveryDateLabel}</td>
-                  <td className="px-2 py-2 text-right tabular-nums">{row.itemCount}</td>
-                  <td className="px-2 py-2 text-right font-medium tabular-nums">
+                  <td className="hidden px-2.5 py-2 xl:table-cell">{row.quoteDateLabel}</td>
+                  <td className="hidden px-2.5 py-2 2xl:table-cell">{row.deliveryDateLabel}</td>
+                  <td className="px-2.5 py-2 text-right tabular-nums">{row.itemCount}</td>
+                  <td className="px-2.5 py-2 text-right font-medium tabular-nums">
                     {row.totalLabel}
                   </td>
                   {row.statuses.map((st, idx) => {
@@ -574,31 +738,32 @@ export function OrdersPanel() {
                     return (
                       <td
                         key={st.track}
-                        className={cn("px-2 py-2", statusCol?.className)}
+                        className={cn("px-2.5 py-2", statusCol?.className)}
                       >
                         <StatusPill status={st} />
                       </td>
                     );
                   })}
-                  <td className="px-2 py-2 text-right whitespace-nowrap">
-                    <div className="inline-flex items-center justify-end gap-1.5">
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="outline"
-                        onClick={() => orders?.load(row.id)}
-                      >
-                        Load
-                      </Button>
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="destructive"
-                        onClick={() => orders?.delete(row.id)}
-                      >
-                        Delete
-                      </Button>
-                    </div>
+                  <td className="w-px px-2.5 py-2 text-right whitespace-nowrap">
+                    <RowActionsMenu
+                      ariaLabel={`More actions for ${row.numberLabel}`}
+                      menuAttr={{ name: "data-order-menu", value: row.id }}
+                      items={[
+                        {
+                          key: "load",
+                          label: "Load",
+                          attrs: { "data-order-load": row.id },
+                          onSelect: () => orders?.load(row.id),
+                        },
+                        {
+                          key: "delete",
+                          label: "Delete",
+                          destructive: true,
+                          attrs: { "data-order-delete": row.id },
+                          onSelect: () => orders?.delete(row.id),
+                        },
+                      ]}
+                    />
                   </td>
                 </tr>
               ))}
@@ -685,15 +850,20 @@ function MetricMini({
   label,
   value,
   valueClassName,
+  testId,
 }: {
   label: string;
   value: string;
   valueClassName?: string;
+  /** A stable hook for the Overview's cross-check, which reads this figure. */
+  testId?: string;
 }) {
   return (
     <div>
       <div className="text-[10px] font-medium text-muted-foreground uppercase">{label}</div>
-      <div className={cn("text-sm font-semibold tabular-nums", valueClassName)}>{value}</div>
+      <div className={cn("text-sm font-semibold tabular-nums", valueClassName)} data-metric={testId}>
+        {value}
+      </div>
     </div>
   );
 }

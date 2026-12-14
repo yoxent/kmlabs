@@ -35,19 +35,29 @@ export type ReceiveSpool = {
 };
 
 /* One ticked piece the ledger could not deduct. `order` and `piece` are already
-   formatted; either is empty when the record or the key cannot name it. */
+   formatted; either is empty when the record or the key cannot name it.
+   Deduct needs live grams and a tracked colour (`canDeduct`); Dismiss always works. */
 export type NotDeductedRow = {
   id: string;
   quoteId: string;
+  printKey?: string;
   order: string;
   piece: string;
   count: number;
+  grams?: number | null;
+  gramsLabel?: string;
+  materialId?: string;
+  colorId?: string;
+  canDeduct?: boolean;
+  onHandGrams?: number | null;
+  afterGrams?: number | null;
 };
 
 export type OverviewSnapshot = {
   warnGrams: number;
   tiles: InventoryTile[];
   notDeducted: number;
+  notDeductedOpen?: boolean;
   notDeductedRows?: NotDeductedRow[];
   search: string;
   status: string;

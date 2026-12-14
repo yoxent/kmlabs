@@ -9,9 +9,10 @@ Pattern: `docs/superpowers/specs/2026-12-03-hard-c-view-model-react-design.md`
 
 Whole **Products** tab surface as hard-C peel #4 (after Customers, Production,
 Materials). Same seam: pure `productsView` snapshot, React `ProductsPanel`
-paints and emits intents, blob owns writes. Mount in soft-C shell when
-`section === "products"` (Customers/Production style — **not** a Materials
-portal host).
+paints and emits intents, blob owns writes. Soft-C mounts the panel when
+`section === "products"`; the panel **portals** into `#productsReactHost`
+inside `#panel-products`, under the shared `#rateHeader` (Materials pattern —
+rate-editing peels stay below the bar).
 
 **Peel-as-today:** accordion cards + inline editors + Texts card. Keep **Add
 product** as a page CTA. No Storefront sub-nav, no nested `/products/...`

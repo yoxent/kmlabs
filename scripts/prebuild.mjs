@@ -143,12 +143,16 @@ export const PREBUILD_MODULES = [
   "lib/view-production.mjs",
   "lib/view-materials.mjs",
   "lib/view-inventory.mjs",
+  "lib/overview-metrics.mjs",
+  "lib/view-overview.mjs",
   "lib/view-products.mjs",
   "lib/view-calculator.mjs",
   "lib/view-calendar.mjs",
   "lib/view-quotation.mjs",
   "lib/quote-renderer.mjs",
   "lib/quotation-social.mjs",
+  "lib/quote-print.mjs",
+  "lib/quote-model.mjs",
 ];
 
 /* Everything whose change makes the generated output stale: the markup, the
@@ -227,12 +231,16 @@ const viewCustomersSource = await readFile("lib/view-customers.mjs", "utf8");
 const viewProductionSource = await readFile("lib/view-production.mjs", "utf8");
 const viewMaterialsSource = await readFile("lib/view-materials.mjs", "utf8");
 const viewInventorySource = await readFile("lib/view-inventory.mjs", "utf8");
+const overviewMetricsSource = await readFile("lib/overview-metrics.mjs", "utf8");
+const viewOverviewSource = await readFile("lib/view-overview.mjs", "utf8");
 const viewProductsSource = await readFile("lib/view-products.mjs", "utf8");
 const viewCalculatorSource = await readFile("lib/view-calculator.mjs", "utf8");
 const viewCalendarSource = await readFile("lib/view-calendar.mjs", "utf8");
 const viewQuotationSource = await readFile("lib/view-quotation.mjs", "utf8");
 const quoteRendererSource = await readFile("lib/quote-renderer.mjs", "utf8");
 const quotationSocialSource = await readFile("lib/quotation-social.mjs", "utf8");
+const quotePrintSource = await readFile("lib/quote-print.mjs", "utf8");
+const quoteModelSource = await readFile("lib/quote-model.mjs", "utf8");
 const modelHash = createHash("sha256").update(modelSource).digest("hex").slice(0, 12);
 const domHash = createHash("sha256").update(domSource).digest("hex").slice(0, 12);
 const displayFormatHash = createHash("sha256")
@@ -292,12 +300,19 @@ const viewCustomersHash = createHash("sha256").update(viewCustomersSource).diges
 const viewProductionHash = createHash("sha256").update(viewProductionSource).digest("hex").slice(0, 12);
 const viewMaterialsHash = createHash("sha256").update(viewMaterialsSource).digest("hex").slice(0, 12);
 const viewInventoryHash = createHash("sha256").update(viewInventorySource).digest("hex").slice(0, 12);
+const overviewMetricsHash = createHash("sha256")
+  .update(overviewMetricsSource)
+  .digest("hex")
+  .slice(0, 12);
+const viewOverviewHash = createHash("sha256").update(viewOverviewSource).digest("hex").slice(0, 12);
 const viewProductsHash = createHash("sha256").update(viewProductsSource).digest("hex").slice(0, 12);
 const viewCalculatorHash = createHash("sha256").update(viewCalculatorSource).digest("hex").slice(0, 12);
 const viewCalendarHash = createHash("sha256").update(viewCalendarSource).digest("hex").slice(0, 12);
 const viewQuotationHash = createHash("sha256").update(viewQuotationSource).digest("hex").slice(0, 12);
 const quoteRendererHash = createHash("sha256").update(quoteRendererSource).digest("hex").slice(0, 12);
 const quotationSocialHash = createHash("sha256").update(quotationSocialSource).digest("hex").slice(0, 12);
+const quotePrintHash = createHash("sha256").update(quotePrintSource).digest("hex").slice(0, 12);
+const quoteModelHash = createHash("sha256").update(quoteModelSource).digest("hex").slice(0, 12);
 
 if (!js.includes("/* %%MODULE_IMPORTS%% */")) {
   console.error("prebuild: shop script is missing /* %%MODULE_IMPORTS%% */");
@@ -371,6 +386,12 @@ const imports =
   moduleImportBlock("/view-production.mjs", viewProductionHash, exportNames(viewProductionSource)) +
   moduleImportBlock("/view-materials.mjs", viewMaterialsHash, exportNames(viewMaterialsSource)) +
   moduleImportBlock("/view-inventory.mjs", viewInventoryHash, exportNames(viewInventorySource)) +
+  moduleImportBlock(
+    "/overview-metrics.mjs",
+    overviewMetricsHash,
+    exportNames(overviewMetricsSource),
+  ) +
+  moduleImportBlock("/view-overview.mjs", viewOverviewHash, exportNames(viewOverviewSource)) +
   moduleImportBlock("/view-products.mjs", viewProductsHash, exportNames(viewProductsSource)) +
   moduleImportBlock("/view-calculator.mjs", viewCalculatorHash, exportNames(viewCalculatorSource)) +
   moduleImportBlock("/view-calendar.mjs", viewCalendarHash, exportNames(viewCalendarSource)) +
@@ -380,7 +401,9 @@ const imports =
     "/quotation-social.mjs",
     quotationSocialHash,
     exportNames(quotationSocialSource),
-  );
+  ) +
+  moduleImportBlock("/quote-print.mjs", quotePrintHash, exportNames(quotePrintSource)) +
+  moduleImportBlock("/quote-model.mjs", quoteModelHash, exportNames(quoteModelSource));
 
 const clientJs = js.replace("/* %%MODULE_IMPORTS%% */", imports);
 const version = createHash("sha256").update(clientJs).digest("hex").slice(0, 12);
@@ -663,6 +686,48 @@ if (!viewInventoryPublic.includes("domain-inventory.mjs?v=")) {
   process.exit(1);
 }
 await writeAtomic("public/view-inventory.mjs", viewInventoryPublic);
+/* The Overview's numbers. Every sibling import is versioned, because the client
+   loads these files by name and a stale one would answer with old figures. */
+const overviewMetricsPublic = rewriteShopModelImport(overviewMetricsSource, "overview-metrics.mjs")
+  .replace(
+    /from\s+["']\.\/domain-ads\.mjs["']/,
+    `from ${JSON.stringify("./domain-ads.mjs?v=" + domainAdsHash)}`,
+  )
+  .replace(
+    /from\s+["']\.\/domain-inventory\.mjs["']/,
+    `from ${JSON.stringify("./domain-inventory.mjs?v=" + domainInventoryHash)}`,
+  )
+  .replace(
+    /from\s+["']\.\/view-production\.mjs["']/,
+    `from ${JSON.stringify("./view-production.mjs?v=" + viewProductionHash)}`,
+  );
+for (const marker of ["shop-model.mjs?v=", "domain-ads.mjs?v=", "domain-inventory.mjs?v=", "view-production.mjs?v="]) {
+  if (!overviewMetricsPublic.includes(marker)) {
+    console.error("prebuild: overview-metrics.mjs must import ./" + marker.slice(0, -3));
+    process.exit(1);
+  }
+}
+await writeAtomic("public/overview-metrics.mjs", overviewMetricsPublic);
+const viewOverviewPublic = rewriteShopModelImport(viewOverviewSource, "view-overview.mjs")
+  .replace(
+    /from\s+["']\.\/dom\.mjs["']/,
+    `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
+  )
+  .replace(
+    /from\s+["']\.\/display-format\.mjs["']/,
+    `from ${JSON.stringify("./display-format.mjs?v=" + displayFormatHash)}`,
+  )
+  .replace(
+    /from\s+["']\.\/overview-metrics\.mjs["']/,
+    `from ${JSON.stringify("./overview-metrics.mjs?v=" + overviewMetricsHash)}`,
+  );
+for (const marker of ["shop-model.mjs?v=", "dom.mjs?v=", "display-format.mjs?v=", "overview-metrics.mjs?v="]) {
+  if (!viewOverviewPublic.includes(marker)) {
+    console.error("prebuild: view-overview.mjs must import ./" + marker.slice(0, -3));
+    process.exit(1);
+  }
+}
+await writeAtomic("public/view-overview.mjs", viewOverviewPublic);
 const viewProductsPublic = rewriteShopModelImport(viewProductsSource, "view-products.mjs")
   .replace(
     /from\s+["']\.\/dom\.mjs["']/,
@@ -805,6 +870,50 @@ if (!quotationSocialPublic.includes("dom.mjs?v=")) {
   process.exit(1);
 }
 await writeAtomic("public/quotation-social.mjs", quotationSocialPublic);
+/* quote-print has no sibling imports; serve the source as-is. */
+await writeAtomic("public/quote-print.mjs", quotePrintSource);
+const quoteModelPublic = rewriteShopModelImport(quoteModelSource, "quote-model.mjs")
+  .replace(
+    /from\s+["']\.\/dom\.mjs["']/,
+    `from ${JSON.stringify("./dom.mjs?v=" + domHash)}`,
+  )
+  .replace(
+    /from\s+["']\.\/domain-production-prints\.mjs["']/,
+    `from ${JSON.stringify("./domain-production-prints.mjs?v=" + domainProductionPrintsHash)}`,
+  )
+  .replace(
+    /from\s+["']\.\/quotation-social\.mjs["']/,
+    `from ${JSON.stringify("./quotation-social.mjs?v=" + quotationSocialHash)}`,
+  )
+  .replace(
+    /from\s+["']\.\/quote-print\.mjs["']/,
+    `from ${JSON.stringify("./quote-print.mjs?v=" + quotePrintHash)}`,
+  )
+  .replace(
+    /from\s+["']\.\/presentation-state\.mjs["']/,
+    `from ${JSON.stringify("./presentation-state.mjs?v=" + presentationHash)}`,
+  );
+if (!quoteModelPublic.includes("dom.mjs?v=")) {
+  console.error("prebuild: quote-model.mjs must import ./dom.mjs");
+  process.exit(1);
+}
+if (!quoteModelPublic.includes("domain-production-prints.mjs?v=")) {
+  console.error("prebuild: quote-model.mjs must import ./domain-production-prints.mjs");
+  process.exit(1);
+}
+if (!quoteModelPublic.includes("quotation-social.mjs?v=")) {
+  console.error("prebuild: quote-model.mjs must import ./quotation-social.mjs");
+  process.exit(1);
+}
+if (!quoteModelPublic.includes("quote-print.mjs?v=")) {
+  console.error("prebuild: quote-model.mjs must import ./quote-print.mjs");
+  process.exit(1);
+}
+if (!quoteModelPublic.includes("presentation-state.mjs?v=")) {
+  console.error("prebuild: quote-model.mjs must import ./presentation-state.mjs");
+  process.exit(1);
+}
+await writeAtomic("public/quote-model.mjs", quoteModelPublic);
 await writeAtomic("app/globals.css", css);
 await writeAtomic("public/kmlabs.js", clientJs);
 await writeAtomic(

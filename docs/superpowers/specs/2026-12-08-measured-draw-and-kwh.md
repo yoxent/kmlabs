@@ -48,6 +48,6 @@ a saved quote keeps its `costSnapshot.unitCost`, and a recost recomputes them.
 
 ## Open
 
-- The calculator's Machine card still reads `₱/kWh` only; a shop that wants the
-  month's energy bill as a figure would need a kWh total per month, which is not
-  this slice.
+- None for this slice. A Calculator monthly print-kWh readout was tried and
+  fully removed 2026-12-10 (not needed on Machine). Product-card kWh and
+  `inputs.kwh` costing stay as built.

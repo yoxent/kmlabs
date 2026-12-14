@@ -6,7 +6,6 @@ test("blob bridge exposes calendar view channel", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   assert.match(html, /calendarView\s*\(/);
   assert.match(html, /buildCalendarShopView/);
-  assert.match(html, /calendarReactPeelActive/);
   assert.match(html, /shopViews\s*=\s*\{[^}]*calendar/);
 });
 
@@ -74,6 +73,15 @@ test("CalendarPanel does not paint blob DnD classes from the snapshot", async ()
   assert.match(src, /className="cal-grid"/);
 });
 
+test("grab cursor only lands on chips that can drag", async () => {
+  const panel = await readFile(new URL("../components/shop/calendar-panel.tsx", import.meta.url), "utf8");
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  assert.match(panel, /event\.draggable && "is-draggable"/);
+  assert.match(html, /\.cal-event\.is-draggable\{cursor:grab\}/);
+  assert.doesNotMatch(html, /\.cal-event\{cursor:grab/);
+  assert.match(html, /canDrag \? " is-draggable"/);
+});
+
 test("the peek shows the status of the chip that opened it", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
   const fn = html.indexOf("function calendarSummaryHtml");
@@ -115,22 +123,71 @@ test("calendar bridge injects lineColorPieces for setKey tooltips", async () => 
   assert.match(body, /lineColorPieces:\s*lineColorPieces/);
 });
 
-test("ShopShell mounts CalendarPanel when calendar section", async () => {
+test("ShopShell mounts CalendarPanel and leaves the calendar DOM alone", async () => {
   const src = await readFile(new URL("../components/shop/shop-shell.tsx", import.meta.url), "utf8");
   assert.match(src, /CalendarPanel/);
   assert.match(src, /calendarReact/);
-  assert.match(src, /dataset\.calendarReact/);
+  assert.doesNotMatch(src, /dataset\.calendarReact/);
+  assert.doesNotMatch(src, /calGrid/);
 });
 
-test("calendar vanilla surface wrapper and react peel CSS", async () => {
+/* The drag note and the refused drop say one sentence per rule. Two endings for
+   the same refusal made the aiming hint and the kept toast disagree. */
+test("the drag note and the refused drop say the same sentence", async () => {
   const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
-  assert.match(html, /id="calendarVanillaSurface"/);
-  assert.match(html, /html\[data-calendar-react="1"\]\s*#calendarVanillaSurface/);
-  const host = html.indexOf('id="calendarReactHost"');
-  const surface = html.indexOf('id="calendarVanillaSurface"');
-  const grid = html.indexOf('id="calGrid"');
-  const overlay = html.indexOf('id="calOverlay"');
-  assert.ok(host >= 0 && surface > host, "react host sits above the vanilla surface");
-  assert.ok(grid > surface, "vanilla grid sits inside the surface");
-  assert.ok(overlay > surface, "peek modal stays outside the calendar surface");
+  /* Each sentence is read in the function that says it, so a copy in the wrong
+     branch cannot pass by being counted twice in the file. */
+  const bodyOf = (name) => {
+    const at = html.indexOf("function " + name);
+    assert.ok(at >= 0, name + " is in the blob");
+    return html.slice(at, html.indexOf("\n  function ", at + 10));
+  };
+  const note = bodyOf("calendarDeliveryRefusal");
+  const drop = bodyOf("setDeliveryDate");
+  for (const sentence of [
+    "so delivery must be later than that",
+    "A delivery date cannot be before the quote date,",
+  ]) {
+    assert.ok(note.includes(sentence), "the drag note says \"" + sentence + "\"");
+    assert.ok(drop.includes(sentence), "the refused drop says it too");
+  }
 });
+
+/* The React grid is the only calendar: the blob paints no month, so nothing can
+   paint a second set of chips beside it. */
+test("the drag reads the React grid, and the blob paints no month", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  const at = html.indexOf("function syncCalendarGridEl");
+  assert.ok(at >= 0);
+  const body = html.slice(at, html.indexOf("\n  function ", at + 10));
+  assert.match(body, /calEls\.grid = document\.querySelector\("\[data-calendar-panel\] \.cal-grid"\);/);
+  assert.doesNotMatch(body, /getElementById\("calGrid"\)/);
+  assert.doesNotMatch(body, /calEls\.title/);
+  assert.match(html, /var days = calEls\.grid\.querySelectorAll\("\[data-cal-day\]"\);/);
+});
+
+/* One calendar in the markup and one grid in it. The vanilla surface, its hide
+   rule and the month painter are gone, so no second calendar can hide chips. */
+test("nothing vanilla is left in the calendar", async () => {
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
+  for (const gone of [
+    'id="calGrid"',
+    'id="calendarVanillaSurface"',
+    'id="calTitle"',
+    'id="calPrev"',
+    "calGridKey",
+    "calendarReactPeelActive",
+    "clearCalendarVanillaGridForPeel",
+    'data-calendar-react="1"',
+  ]) {
+    assert.ok(!html.includes(gone), "the blob no longer has " + gone);
+  }
+  assert.ok(!css.includes("calendarVanillaSurface"), "the stylesheet has no hide rule");
+  const panel = html.indexOf('id="panel-calendar"');
+  const host = html.indexOf('id="calendarReactHost"');
+  const overlay = html.indexOf('id="calOverlay"');
+  assert.ok(panel >= 0 && host > panel, "the React host sits inside the calendar section");
+  assert.ok(overlay > host, "the peek modal has its own place");
+});
+

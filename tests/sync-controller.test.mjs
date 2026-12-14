@@ -299,3 +299,192 @@ test("a 409 whose retry fails leaves the editor on this page's newer draft", asy
   assert.equal(inBook.notes, "typed here", "the book still holds the newer record");
   assert.equal(state.current.savedAt, inBook.savedAt, "the draft and its record agree on the save");
 });
+
+/* A save's reply is a whole state, and it can carry a record with no custom print
+   fee (a book written before the fee, or one seeded by an older build). The reply
+   is adopted through the page's `normalizeState`, and that step is where the fee
+   lands: after the adopt, the Orders row reads the stamped total, while the paint
+   itself writes nothing. */
+test("a save reply carrying a fee-less record reaches the Orders row stamped", async () => {
+  const { normalizeQuotePrintFees, deriveRates, DEFAULT_CUSTOM_PRINT_FEE } = await import(
+    "../lib/shop-model.mjs",
+  );
+  const { ordersView } = await import("../lib/view-orders.mjs");
+  const { createUi } = await import("../lib/presentation-state.mjs");
+  /* The page's rebuild is not importable — it lives inside `webapp/index.html`
+     and is handed to `createSync` as a dependency — so the seam is given one
+     that is cut to its fee step, and every call to it is recorded. The fee that
+     lands is the shipped rule's, not a figure this test wrote: that the rebuild
+     stamps every quote and the draft is pinned by text in
+     tests/custom-print-fee.test.mjs. */
+  const rebuilt = [];
+  const deps = baseDeps({
+    normalizeState(raw) {
+      rebuilt.push(raw);
+      (raw.quotes || []).forEach((q) => normalizeQuotePrintFees(q, {}));
+      if (raw.current) normalizeQuotePrintFees(raw.current, {});
+      return { state: raw, replaced: false };
+    },
+  });
+  const sync = createSync(deps);
+  const record = {
+    id: "q1",
+    number: "KM00001",
+    buyer: "Ana",
+    date: "2026-12-01",
+    orderStatus: "Quote Sent",
+    payStatus: "Pending",
+    deliveryStatus: "Pending",
+    payments: [],
+    lines: [{ qty: 1, unitPrice: 100, printTexts: [{ part: "Case", text: "For Ana" }] }],
+  };
+  const reply = {
+    state: { quotes: [record], products: [], inputs: {}, current: null, tab: "orders" },
+    revision: 6,
+  };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => ({
+    status: 200,
+    ok: true,
+    json: async () => reply,
+  });
+  try {
+    await sync.sendState(false);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+
+  /* The reply went through that rebuild, and the rows read the objects it
+     handed back: an adopt that skipped the seam, or copied the state after it,
+     would show here before any fee figure is read. */
+  assert.equal(rebuilt.length, 1, "the reply passed through the page's rebuild once");
+  assert.equal(rebuilt[0], reply.state, "and what it rebuilt is the reply's own state");
+  const adopted = deps.getState().quotes[0];
+  assert.equal(adopted, rebuilt[0].quotes[0], "the book holds the object the seam returned");
+  assert.equal(
+    adopted.lines[0].printTexts[0].customFee,
+    DEFAULT_CUSTOM_PRINT_FEE,
+    "the adopt stamped the fee on the record it took from the reply",
+  );
+  const snap = ordersView(deps.getState(), createUi(), {
+    findProduct: () => null,
+    rates: deriveRates({ filaments: [] }),
+    todayYm: "2026-12",
+    lineColorParts: () => [],
+  });
+  assert.equal(snap.rows[0].totalLabel, "\u20b1115.00", "the row reads the stamped total");
+});
+/* A ledger a page sends is the record's: the reply is built by the same merge the
+   server runs, so the page reads back exactly what it sent and says nothing. */
+test("a save on a settled order keeps every row it sent", async () => {
+  const { mergeQuoteRecords } = await import("../lib/shop-model.mjs");
+  const toasts = [];
+  const deps = baseDeps({
+    quoteDisplayNumber(q) {
+      return q && q.number ? q.number : "";
+    },
+    toast(msg) {
+      toasts.push(msg);
+    },
+  });
+  const sync = createSync(deps);
+  const stored = {
+    id: "q1",
+    number: "KM00012",
+    buyer: "Lance",
+    date: "2026-12-01",
+    orderStatus: "Quote Sent",
+    payStatus: "Fully Paid",
+    deliveryStatus: "Delivered",
+    payments: [{ id: "p1", amount: 4000, date: "2026-12-02" }],
+    lines: [{ id: "l1", qty: 1, unitPrice: 8300 }],
+  };
+  const sent = JSON.parse(JSON.stringify(stored));
+  sent.payments.push({ id: "p2", amount: 5000, date: "2026-12-03" });
+  const reply = {
+    state: { quotes: mergeQuoteRecords([stored], [sent]), products: [], inputs: {}, current: null, tab: "orders" },
+    revision: 7,
+  };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ status: 200, ok: true, json: async () => reply });
+  try {
+    deps.getState().quotes = [JSON.parse(JSON.stringify(sent))];
+    await sync.sendState(false);
+
+    assert.equal(deps.getState().quotes[0].payments.length, 2, "the reply keeps the row this page added");
+    assert.equal(toasts.length, 0, "nothing to say");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+/* A page that has not read the shop's copy yet must publish nothing, and a read
+   that failed is not a read.
+
+   Why this pin exists: a page boots from localStorage, which on a fresh device is
+   the starter book (`seedState` in `webapp/index.html`: `kwh: 16`, one `pla` spool
+   with no colours). Its first read of `/api/state` can be dropped while the dev
+   server recompiles. The old rule held a write only until a read had been
+   *attempted* (`SYNC.tried`, set even by the failure), so the next keystroke sent
+   the starter book over the seeded copy. The server keeps a product a write omits,
+   but the spool list and the scalar rates are the write's, so `kwh 16` and a
+   colourless `pla` spool landed on the copy and broke calculator-input-conflict
+   and closed-order-production in the quotation job.
+
+   Red looks like: a write on the wire before the second read, carrying `kwh 16`. */
+test("a page whose first read was dropped writes nothing until a read lands", async () => {
+  const deps = baseDeps();
+  const sync = createSync(deps);
+  sync.SYNC.code = "session";
+  /* The book this page booted with, before anything was read. */
+  deps.getState().inputs = { kwh: 16, filaments: [{ id: "pla", name: "PLA", colors: [] }] };
+  /* The shop's copy, and the only book a write may publish. */
+  const shop = {
+    inputs: { kwh: 4.25, filaments: [{ id: "fil-e2e", name: "E2E PLA", colors: [{ id: "c1" }] }] },
+    products: [],
+    quotes: [],
+    tab: "products",
+  };
+  const posts = [];
+  const events = [];
+  let reads = 0;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith("/api/state/write")) {
+      events.push("write");
+      posts.push(JSON.parse(init.body));
+      return { status: 200, ok: true, json: async () => ({ state: shop, revision: 2 }) };
+    }
+    reads += 1;
+    /* The first read never reaches the shop. */
+    if (reads === 1) {
+      events.push("read-failed");
+      throw new Error("net::ERR_CONNECTION_RESET");
+    }
+    events.push("read-landed");
+    return { status: 200, ok: true, json: async () => ({ state: shop, revision: 1 }) };
+  };
+  const settle = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  try {
+    sync.applySyncCode(true);
+    await settle(20);
+    assert.deepEqual(events, ["read-failed"], "the first read was the one that failed");
+
+    /* A keystroke arrives before any read has landed. */
+    sync.commit();
+    await settle(900);
+
+    assert.equal(posts.length, 1, "the queued write went, and only once");
+    const firstWrite = events.indexOf("write");
+    assert.ok(firstWrite > events.indexOf("read-landed"), "a landed read came first");
+    assert.equal(posts[0].inputs.kwh, 4.25, "it publishes the shop's figures, not the starter ones");
+    assert.deepEqual(
+      posts[0].inputs.filaments.map((f) => f.id),
+      ["fil-e2e"],
+      "and the shop's spool, not the starter `pla`",
+    );
+    assert.equal(posts[0].baseRevision, 1, "the write names the revision the read landed");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

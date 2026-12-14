@@ -32,7 +32,7 @@ test("a changed source file is copied into the copy", async () => {
     assert.equal(seen.length, 1);
     assert.equal(seen[0].copied, 1);
   } finally {
-    w?.close();
+    await w?.close();
     await ws.done();
   }
 });
@@ -49,7 +49,7 @@ test("the copy's environment file is never overwritten", async () => {
     const inCopy = await readFile(join(ws.dest, ".env.local"), "utf8");
     assert.equal(inCopy, "POSTGRES_URL=\n", "the copy still points at nothing");
   } finally {
-    w?.close();
+    await w?.close();
     await ws.done();
   }
 });
@@ -64,7 +64,7 @@ test("a skip rule covers a file inside a skipped directory", async () => {
     await w.flush();
     assert.equal(existsSync(join(ws.dest, "node_modules/x.js")), false);
   } finally {
-    w?.close();
+    await w?.close();
     await ws.done();
   }
 });
@@ -78,7 +78,7 @@ test("log files are not copied", async () => {
     await w.flush();
     assert.equal(existsSync(join(ws.dest, "lib/dev.log")), false);
   } finally {
-    w?.close();
+    await w?.close();
     await ws.done();
   }
 });
@@ -98,7 +98,7 @@ test("a generated-file source asks for a rebuild", async () => {
     await w.flush();
     assert.equal(events[0].rebuild, true, "the injected model changed, so the copy needs rebuilding");
   } finally {
-    w?.close();
+    await w?.close();
     await ws.done();
   }
 });
@@ -118,7 +118,7 @@ test("an ordinary source file does not ask for a rebuild", async () => {
     await w.flush();
     assert.equal(events[0].rebuild, false, "a plain component edit only needs copying");
   } finally {
-    w?.close();
+    await w?.close();
     await ws.done();
   }
 });
@@ -139,7 +139,7 @@ test("a deleted source file leaves the copy while the server runs", async () => 
     const last = events.at(-1);
     assert.deepEqual(last.removedPaths, ["lib/gone.ts"], "the caller can say which file left");
   } finally {
-    w?.close();
+    await w?.close();
     await ws.done();
   }
 });
@@ -160,9 +160,14 @@ test("two deletions in one batch are both reported", async () => {
     await w.flush();
     assert.equal(existsSync(join(ws.dest, "lib/a.ts")), false);
     assert.equal(existsSync(join(ws.dest, "lib/b.ts")), false);
-    assert.deepEqual(events.at(-1).removedPaths.sort(), ["lib/a.ts", "lib/b.ts"]);
+    /* Both files are reported, though not always in the same batch: fs.watch may
+       hand the second deletion to the next flush, and which batch carries it is
+       not something this module promises. The facts are that both left and that
+       the copy dropped both. */
+    const removed = events.flatMap((e) => e.removedPaths).sort();
+    assert.deepEqual(removed, ["lib/a.ts", "lib/b.ts"]);
   } finally {
-    w?.close();
+    await w?.close();
     await ws.done();
   }
 });
@@ -187,7 +192,7 @@ test("a deleted directory leaves no stale module in the copy", async () => {
     const left = existsSync(join(ws.dest, "lib/gone")) ? await readdir(join(ws.dest, "lib/gone")) : [];
     assert.deepEqual(left, [], "no module survives the directory");
   } finally {
-    w?.close();
+    await w?.close();
     await ws.done();
   }
 });
@@ -211,7 +216,7 @@ test("a directory moved out of the tree takes its modules out of the copy", asyn
     await w.flush();
     assert.equal(existsSync(join(ws.dest, "lib/gone")), false, "the whole directory leaves the copy");
   } finally {
-    w?.close();
+    await w?.close();
     await ws.done();
   }
 });
@@ -235,7 +240,7 @@ test("a directory moved into the tree arrives with its modules", async () => {
       assert.equal(copied, "export const n = 1;\n", name + " reaches the copy");
     }
   } finally {
-    w?.close();
+    await w?.close();
     await ws.done();
   }
 });
@@ -254,7 +259,7 @@ test("a directory gained with its files in one batch copies each file once", asy
     assert.equal(existsSync(join(ws.dest, "lib/fresh/b.ts")), true, "the modules arrive");
     assert.equal(copied, 2, "the directory event and the file events do not copy twice");
   } finally {
-    w?.close();
+    await w?.close();
     await ws.done();
   }
 });
@@ -277,7 +282,7 @@ test("a directory moved in over a stale one drops the modules the tree lacks", a
     assert.equal(existsSync(join(ws.dest, "lib/kept/new.ts")), true, "the tree's module arrives");
     assert.equal(existsSync(join(ws.dest, "lib/kept/old.ts")), false, "the copy's stale module goes");
   } finally {
-    w?.close();
+    await w?.close();
     await ws.done();
   }
 });
@@ -311,7 +316,7 @@ test("an atomic save is not a deletion, because the decision waits for the flush
     assert.match(await readFile(join(ws.dest, "lib/state.ts"), "utf8"), /a = 2/, "and the copy has the new contents");
     assert.equal(events.every((e) => e.removedPaths.length === 0), true, "nothing was reported as removed");
   } finally {
-    w?.close();
+    await w?.close();
     await ws.done();
   }
 });
@@ -380,5 +385,44 @@ test("pruning the last file of a directory leaves the mirrored directory itself"
 test("the default skip list protects the environment and the database directory", () => {
   for (const name of [".env.local", ".env", ".pglite-dev", "node_modules", "test-data"]) {
     assert.ok(DEFAULT_SKIP.includes(name), name + " must be skipped by default");
+  }
+});
+
+/* `close()` returns a promise because the spec deletes its two temporary
+   directories straight after it: a copy still in flight then failed an unrelated
+   test with ENOENT when the machine was busy. Nothing asserted that, so the
+   `await` inside `close()` could go and every test would still pass. */
+test("close waits for a copy that is already running", async () => {
+  const ws = await workspace();
+  let w = null;
+  try {
+    /* Large enough that the copy is still running when `close()` is called: a
+       small file can land inside the few synchronous lines below, and then this
+       test would prove nothing. */
+    const source = join(ws.root, "lib/big.txt");
+    const bytes = 4 * 1024 * 1024;
+    await writeFile(source, "x".repeat(bytes));
+    const seen = [];
+    w = createSourceWatcher({
+      root: ws.root,
+      dest: ws.dest,
+      dirs: ["lib"],
+      debounceMs: 10,
+      onChange: (e) => seen.push(e),
+    });
+    await writeFile(source, "y".repeat(bytes));
+    const inFlight = w.flush();
+    const target = join(ws.dest, "lib/big.txt");
+    assert.equal(existsSync(target), false, "the copy is still in flight when close is called");
+
+    await w.close();
+    assert.equal(seen.length, 1, "close waited, so the batch finished and reported");
+    assert.equal((await readFile(target, "utf8")).length, bytes, "and the file landed in the copy");
+
+    /* The delete below is the real ENOENT: it runs while nothing is copying. */
+    await inFlight;
+  } finally {
+    await w?.close();
+    await ws.done();
   }
 });

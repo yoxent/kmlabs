@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 
 import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
 import { Button } from "@/components/ui/button";
+import { contactDigits } from "@/lib/contact-digits.mjs";
 import { filterCustomerPicks } from "@/lib/customer-search.mjs";
 import { cn } from "cn";
 
@@ -169,11 +170,15 @@ export type QuotationSnapshot = {
   /** Unsaved draft mark for the toolbar — label text stays Save/Update. */
   draftDirty?: boolean;
   numberLabel: string;
+  /** The INV number this saved quote was billed as; "" before one is issued. */
+  invoiceNumber: string;
   date: string;
   deliveryDate: string;
   isTest: boolean;
   completedLocked: boolean;
-  /** §6: the paper is out and its buyer-facing content cannot move. */
+  /* A closed order open for an eddyb edit: the lock is off, so the panel says so. */
+  closedOrderAdmin?: boolean;
+  /** Always false since 2026-12-13; kept because the blob still sends the key. */
   frozen: boolean;
   buyer: string;
   /** Numbers saved for the buyer the card names, or every saved one while it names none. */
@@ -212,6 +217,8 @@ export type QuotationSnapshot = {
   paymentBalanceLabel: string;
   /** False while the last row is blank or the rows already cover the total. */
   canAddPayment: boolean;
+  /** What still needs work on this draft, worded by `quoteIssues`; empty when none. */
+  issues: string[];
   /** Worded confirmation for one typed amount, or null when nothing is asked. */
   paymentCheck: (amount: string, hadValue?: boolean) => {
     title: string;
@@ -272,7 +279,7 @@ export type QuotationSnapshot = {
   footNote: string;
 };
 
-const fieldClass =
+export const fieldClass =
   "h-8 w-full min-w-0 rounded-md border border-input bg-transparent px-2 text-sm";
 /** Money inputs sit in `.ctl.money` — left padding leaves room for the ₱. */
 const moneyFieldClass =
@@ -316,9 +323,28 @@ function MoneyField({
    back to 15 on every delete. Commit a figure above zero as you type so the
    invoice moves with the box. A zero is not committed — the paper charges the
    fee inside the item's own total, so it would drop out mid-type — and blur
-   with no real figure restores the stored one. */
+   with no real figure restores the stored one.
+
+   A box shows `feeFieldText(fee)`, which is "" for a stored 0: a literal "0" in
+   the field meant typing 15 produced "015" (owner, 2026-12-13). A row with no
+   figure at all still shows the default, so a new custom row is charged without
+   the shop typing anything. */
 function feeAboveZero(raw: string): boolean {
   return raw.trim() !== "" && Number.isFinite(Number(raw)) && Number(raw) > 0;
+}
+/* Empty box while the figure is zero, so typing "15" into a stored 0 does not
+   produce "015" (`AGENTS.md`: "Fee boxes: empty while ₱0"). Local to this panel,
+   the way `lib/view-quotation.mjs` keeps its own copy: `display-format.mjs` is a
+   closed list of formatters and is not the home for a box rule. */
+function feeFieldText(value: number | null | undefined): string {
+  if (value === null || value === undefined) return "";
+  const n = Number(value);
+  if (!Number.isFinite(n) || n === 0) return "";
+  return String(n);
+}
+function feeFieldValue(fee: number | null | undefined, fallback?: number): string {
+  /* `??` would treat a deliberate 0 as absent; the two are different states. */
+  return feeFieldText(fee == null ? (fallback ?? 15) : fee);
 }
 function PrintFeeField({
   id,
@@ -335,11 +361,11 @@ function PrintFeeField({
   disabled?: boolean;
   onCommit: (raw: string) => void;
 }) {
-  const stored = fee ?? defaultFee ?? 15;
+  const stored = feeFieldValue(fee, defaultFee);
   const [focused, setFocused] = React.useState(false);
-  const [draft, setDraft] = React.useState(String(stored));
+  const [draft, setDraft] = React.useState(stored);
   React.useEffect(() => {
-    if (!focused) setDraft(String(fee ?? defaultFee ?? 15));
+    if (!focused) setDraft(feeFieldValue(fee, defaultFee));
   }, [fee, defaultFee, focused]);
   return (
     <MoneyField>
@@ -348,12 +374,12 @@ function PrintFeeField({
         type="text"
         inputMode="decimal"
         className={cn(moneyFieldClass, "line-print-fee")}
-        value={focused ? draft : String(stored)}
+        value={focused ? draft : stored}
         disabled={disabled}
         aria-label={ariaLabel}
         onFocus={() => {
           setFocused(true);
-          setDraft(String(fee ?? defaultFee ?? 15));
+          setDraft(stored);
         }}
         onChange={(e) => {
           const raw = e.target.value;
@@ -363,7 +389,7 @@ function PrintFeeField({
         onBlur={() => {
           setFocused(false);
           if (feeAboveZero(draft)) onCommit(draft);
-          else setDraft(String(fee ?? defaultFee ?? 15));
+          else setDraft(feeFieldValue(fee, defaultFee));
         }}
       />
     </MoneyField>
@@ -401,7 +427,7 @@ function ContactNumberField({
         aria-expanded={show}
         aria-controls={show ? "qContactSuggestionList" : undefined}
         onChange={(e) => {
-          onChange(e.target.value);
+          onChange(contactDigits(e.target.value));
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
@@ -409,6 +435,7 @@ function ContactNumberField({
           /* Clicking a pick fires before blur settles; delay the close. */
           window.setTimeout(() => setOpen(false), 120);
         }}
+        inputMode="numeric"
       />
       {show ? (
         <ul
@@ -423,7 +450,7 @@ function ContactNumberField({
                 className="flex w-full rounded-sm px-2 py-1.5 text-left hover:bg-muted"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
-                  onChange(number);
+                  onChange(contactDigits(number));
                   setOpen(false);
                 }}
               >
@@ -729,35 +756,17 @@ export function QuotationPanel() {
      typing overwrites the stored figure — by blur there is nothing to go back to. */
   const committedRef = React.useRef<Record<string, { text: string; had: boolean }>>({});
 
-  /* Disabled paper fields swallow clicks; capture on the editor + toolbar
-     opens the same reopen dialog as Quote Sent → Pending, so the shop does
-     not dig into Fulfillment just to unlock. */
-  React.useEffect(() => {
-    if (!snap?.frozen || snap.completedLocked) return;
-    const roots = [editorHost, toolbarHost].filter(Boolean) as HTMLElement[];
-    if (!roots.length) return;
-    const onDown = (e: PointerEvent) => {
-      const el = e.target as Element | null;
-      if (!el || typeof el.closest !== "function") return;
-      const control = el.closest("input, select, textarea, button") as
-        | HTMLInputElement
-        | HTMLSelectElement
-        | HTMLTextAreaElement
-        | HTMLButtonElement
-        | null;
-      if (!control || !control.disabled) return;
-      e.preventDefault();
-      e.stopPropagation();
-      getKmlabsShop()?.quotation?.offerReopen?.();
-    };
-    roots.forEach((root) => root.addEventListener("pointerdown", onDown, true));
-    return () => roots.forEach((root) => root.removeEventListener("pointerdown", onDown, true));
-  }, [editorHost, toolbarHost, snap?.frozen, snap?.completedLocked]);
-
   if (!snap || !editorHost) return null;
-  /* A frozen order keeps production, delivery, and buyer notes alive.
-     Lines, fees, specials, and payments sit on the paper and stay locked. */
+  /* Nothing is frozen since 2026-12-13, and the blob sends `frozen: false` and
+     `completedLocked: false` for every record, so the guards below that test
+     either one are inert. They are kept because the snapshot type still carries
+     the keys; do not read them as a live rule. The reopen dialog went with the
+     freeze: nothing is disabled, so nothing needs unlocking. */
   const frozen = !!snap.frozen;
+  /* A closed order keeps the paper shut; its payment rows stay open, because a
+     short ledger can only be settled there. `frozen` is always false now, so this
+     reads true on every record — the money box is open on every status. */
+  const moneyOpen = !frozen || !!snap.completedLocked;
   const q = getKmlabsShop()?.quotation;
   /* The blob builds this snapshot from its own copy of view-quotation.mjs, so an
      open tab can hand over one built before these keys existed. Paint an empty
@@ -813,7 +822,7 @@ export function QuotationPanel() {
             id="qRateSetReact"
             aria-label="Which rate slot this order costs at"
             value={snap.rateSets.find((r) => r.selected)?.id || ""}
-            disabled={frozen}
+            disabled={snap.completedLocked}
             onChange={(e) => q?.setRateSet(e.target.value)}
           >
             {snap.rateSets.map((r) => (
@@ -849,6 +858,23 @@ export function QuotationPanel() {
   const editor = (
     <div className={cn("mb-4 flex min-w-0 flex-col gap-3", shopThTd)} data-quotation-panel>
       <div className="qeditor stack flex flex-col gap-3">
+        {/* The same sentences the Orders badge lists on hover, said on the screen
+            where they can be fixed. One line each, so a long list stays readable. */}
+        {snap.issues.length ? (
+          <section
+            className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-400"
+            data-quote-issues
+            aria-label="What still needs work on this quote"
+          >
+            <ul className="m-0 flex list-none flex-col gap-1 p-0">
+              {snap.issues.map((issue) => (
+                <li key={issue} className="m-0">
+                  {issue}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
         <section className={cn("card rounded-lg border border-border", snap.folds.quote ? "p-3" : "px-3 py-2")}>
           <div className={cn("flex items-center justify-between gap-2", snap.folds.quote && "mb-2")}>
             <h2 className={cardHeadClass}>Quote</h2>
@@ -864,6 +890,15 @@ export function QuotationPanel() {
                   <output className="ro-field block rounded-md border border-input px-2 py-1.5 text-sm" aria-live="polite">
                     {snap.numberLabel}
                   </output>
+                  {snap.invoiceNumber ? (
+                    <div
+                      className="mt-1 text-xs text-muted-foreground"
+                      title="This quote has been billed. The bill does not change when the quote does."
+                      data-invoice-billed={snap.invoiceNumber}
+                    >
+                      Billed {snap.invoiceNumber}
+                    </div>
+                  ) : null}
                 </div>
                 <div>
                   <label className={fieldLabelClass} htmlFor="qDateReact">
@@ -1090,7 +1125,7 @@ export function QuotationPanel() {
                             type="number"
                             className={moneyFieldClass}
                             value={p.amountText}
-                            disabled={snap.completedLocked || frozen}
+                            disabled={!moneyOpen}
                             aria-label="Payment amount"
                             onFocus={(e) => {
                               /* Remember the committed figure before a keystroke
@@ -1108,7 +1143,7 @@ export function QuotationPanel() {
                               const copy = snap.paymentCheck(e.target.value, prior.had);
                               /* Ask before the blur commit, so a revert restores the
                                  stored figure rather than rewriting a saved one. */
-                              if (!copy || snap.completedLocked) {
+                              if (!copy) {
                                 q?.setPaymentFocus(false);
                                 return;
                               }
@@ -1142,7 +1177,7 @@ export function QuotationPanel() {
                           type="date"
                           className={fieldClass}
                           value={p.date}
-                          disabled={snap.completedLocked || frozen}
+                          disabled={!moneyOpen}
                           aria-label="Payment date"
                           onFocus={() => q?.setPaymentFocus(true)}
                           onBlur={() => q?.setPaymentFocus(false)}
@@ -1154,7 +1189,12 @@ export function QuotationPanel() {
                         variant="destructive"
                         size="sm"
                         className="h-8 w-8 shrink-0 px-0"
-                        disabled={snap.completedLocked || frozen}
+                        /* The box opens on a completed record so a short ledger can
+                           be settled, and a row edit lands like any other field
+                           since 2026-12-13: `mergeQuoteRecords` takes the write's
+                           record and `mergeQuotePayments` keeps the list it is
+                           sent, so the removal is not put back. */
+                        disabled={!moneyOpen || snap.completedLocked}
                         aria-label="Remove payment"
                         onClick={() => q?.removePayment(p.id)}
                       >
@@ -1168,7 +1208,7 @@ export function QuotationPanel() {
                   variant="outline"
                   size="sm"
                   className="self-start w-auto"
-                  disabled={snap.completedLocked || frozen || !snap.canAddPayment}
+                  disabled={!snap.canAddPayment}
                   onClick={() => q?.addPayment()}
                 >
                   Add payment
@@ -1198,7 +1238,7 @@ export function QuotationPanel() {
                   picks={customerPicks}
                   current={customerPick}
                   currentLabel={snap.buyer || ""}
-                  disabled={snap.completedLocked || frozen}
+                  disabled={snap.completedLocked}
                   onPick={(key) => q?.pickCustomer(key)}
                   onNewCustomer={() => getKmlabsShop()?.customers?.openAdd()}
                 />
@@ -1344,9 +1384,12 @@ export function QuotationPanel() {
             <h2 className={cardHeadClass}>Line items</h2>
             <span className="text-sm text-muted-foreground">{snap.lineCountLabel}</span>
           </div>
-          {frozen ? (
-            <p className="mb-2 text-xs text-muted-foreground" data-quote-frozen>
-              Quote sent — click a locked field to reopen and edit.
+          {/* The lock is off for this role, so the screen has to say the order is closed
+              itself: a change here is a correction, and the issued bill keeps what the
+              buyer was handed. */}
+          {snap.closedOrderAdmin ? (
+            <p className="mb-2 text-xs text-muted-foreground" data-quote-admin-closed>
+              Closed order — admin edit. Update quote writes the change, and its bill stays as issued.
             </p>
           ) : null}
           <div className="lineitems flex flex-col gap-2">
@@ -1389,7 +1432,7 @@ export function QuotationPanel() {
                     variant="destructive"
                     size="sm"
                     className="h-7 w-7 shrink-0 px-0"
-                    disabled={snap.completedLocked || frozen}
+                    disabled={snap.completedLocked}
                     aria-label="Remove line"
                     data-qdel={line.id}
                     onClick={() => q?.removeLine(line.id)}
@@ -1739,12 +1782,16 @@ export function QuotationPanel() {
                                       }
                                     }}
                                   >
-                                    <option value="">Custom text</option>
+                                    {/* "Custom text" is the LAST option (owner, 2026-12-14):
+                                        a stray keystroke on the closed dropdown used to land
+                                        on it and drop the preset, because it sat first. A row
+                                        with no preset still selects it, by value. */}
                                     {line.print!.presets.map((p) => (
                                       <option key={p.id} value={p.id}>
                                         {p.text}
                                       </option>
                                     ))}
+                                    <option value="">Custom text</option>
                                   </select>
                                   <textarea
                                     id={"pt-react-" + line.id + "-" + row.partId}
@@ -1796,7 +1843,7 @@ export function QuotationPanel() {
             ))}
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button type="button" variant="outline" className="w-auto" disabled={snap.completedLocked || frozen} onClick={() => q?.addLine()}>
+            <Button type="button" variant="outline" className="w-auto" disabled={snap.completedLocked} onClick={() => q?.addLine()}>
               Add line
             </Button>
           </div>
@@ -1865,7 +1912,7 @@ export function QuotationPanel() {
                       variant="destructive"
                       size="sm"
                       className="size-7 shrink-0 px-0"
-                      disabled={snap.completedLocked || frozen}
+                      disabled={snap.completedLocked}
                       aria-label="Remove special request"
                       onClick={() => q?.removeSpecial(s.id)}
                     >
@@ -1878,7 +1925,7 @@ export function QuotationPanel() {
                   variant="outline"
                   size="sm"
                   className="self-start w-auto"
-                  disabled={snap.completedLocked || frozen}
+                  disabled={snap.completedLocked}
                   onClick={() => q?.addSpecial()}
                 >
                   Add special request

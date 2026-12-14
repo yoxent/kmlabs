@@ -83,6 +83,7 @@ for (const q of patched) {
   const before = state.quotes.find((x) => x.id === q.id);
   const rows = q.payments || [];
   const sum = rows.reduce((a, r) => a + Number(r.amount || 0), 0);
+  /* No fee stamp: this compares the ladder with the raw formula that built it. */
   const wantDp = quoteDownPaymentDue(before);
   const wantTotal = quoteGrandTotal(before);
   const derived = derivePayStatusFromPayments(q);

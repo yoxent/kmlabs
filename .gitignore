@@ -41,6 +41,8 @@ out/
 /public/view-orders.mjs
 /public/view-materials.mjs
 /public/view-inventory.mjs
+/public/overview-metrics.mjs
+/public/view-overview.mjs
 /public/customer-search.mjs
 /public/view-customers.mjs
 /public/view-products.mjs
@@ -50,6 +52,8 @@ out/
 /public/view-quotation.mjs
 /public/quote-renderer.mjs
 /public/quotation-social.mjs
+/public/quote-print.mjs
+/public/quote-model.mjs
 /public/calculator-access.mjs
 
 # production

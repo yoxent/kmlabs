@@ -107,6 +107,7 @@ function Chip({ event }: { event: CalEvent }) {
         "cal-event",
         event.kind === "production" && "k-prod",
         event.done && "is-done",
+        event.draggable && "is-draggable",
         event.payClass,
       )}
       data-cal-quote={event.quoteId}

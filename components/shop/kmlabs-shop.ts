@@ -23,6 +23,17 @@ export type CustomerWriteResult =
   | { ok: false; message: string };
 /** A stock write either lands or says why it did not; the panel shows the message. */
 export type InventoryWriteResult = { ok: true } | { ok: false; message: string };
+/** Issuing an invoice either lands with its number or says why it did not. The id
+    is the bill this page minted and `quoteId` the quote it billed, so a note can
+    name the bill the list really holds when a race replaced this one. */
+export type InvoiceWriteResult =
+  | { ok: true; number: string; id?: string; quoteId?: string }
+  | { ok: false; message: string };
+/** A void either lands (it was already set, or is now) or says why it did not. It
+    names the quote the bill froze, so the page can offer the replacement. */
+export type InvoiceVoidResult =
+  | { ok: true; quoteId?: string }
+  | { ok: false; message: string };
 
 /** Bridge the React shell uses to talk to the vanilla shop blob. */
 export type KmlabsShopBridge = {
@@ -45,6 +56,8 @@ export type KmlabsShopBridge = {
   subscribeUnlocked: (listener: (unlocked: boolean) => void) => () => void;
   getView: (sectionId: string) => unknown | null;
   subscribeView: (sectionId: string, listener: (snap: unknown) => void) => () => void;
+  /** The shop's one confirm dialog, so a panel asks a question the same way. */
+  openConfirm?: (opts: Record<string, unknown>) => void;
   customers: {
     setSearch: (text: string) => void;
     /** The directory column the shop pressed: `name`, `balance` or `activity`.
@@ -78,6 +91,13 @@ export type KmlabsShopBridge = {
     merge: (from: string, to: string) => CustomerWriteResult;
     /** Rename one customer: the id and its quotes stay, only the name changes. */
     rename: (id: string, name: string) => CustomerWriteResult;
+  };
+  invoices: {
+    /** The one write: freeze a saved quote into a bill with the next INV number. */
+    issue: (quoteId: string) => InvoiceWriteResult;
+    /** Cancel a bill. The record stays; the quote can be billed again. */
+    void: (invoiceId: string, reason?: string) => InvoiceVoidResult;
+    setSearch: (text: string) => void;
   };
   orders: {
     clearCustomerFilter: () => void;
@@ -131,12 +151,15 @@ export type KmlabsShopBridge = {
     setHistFrom: (day: string) => void;
     setHistTo: (day: string) => void;
     clearHistFilters: () => void;
+    setNotDeductedOpen?: (open: boolean) => void;
     receive: (materialId: string, colorId: string, grams: string) => InventoryWriteResult;
     adjust: (materialId: string, colorId: string, nextGrams: string) => InventoryWriteResult;
     /* What Adjust would save for this text (a sum like "500-25" is evaluated), or
        null where it refuses. Absent on a blob older than this panel. */
     previewGrams?: (raw: string) => number | null;
     setWarnGrams: (raw: string) => InventoryWriteResult;
+    deductSkipped?: (rowId: string) => InventoryWriteResult;
+    dismissSkipped?: (rowId: string) => InventoryWriteResult;
   };
   products: {
     setSearch: (text: string) => void;
@@ -205,8 +228,6 @@ export type KmlabsShopBridge = {
     setFold: (name: string, open: boolean) => void;
     setStatus: (kind: string, value: string) => void;
     setStatusDate: (kind: string, value: string) => void;
-    /** Opens the reopen-sent confirm (same path as Quote Sent → Pending). */
-    offerReopen: () => boolean;
     /** Leaves this draft for another section (Inventory, Calendar). */
     openSection: (id: string) => void;
     setDownPaymentDue: (raw: string) => void;

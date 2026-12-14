@@ -3,12 +3,18 @@
 **Status:** closed 2026-12-08; **revised 2026-12-09** to match shipped code —
 §1 paper (Custom Text on the print line, no charge group), §6 freeze widened
 (fees / specials / payments; notes stay open; Copy/Download ask then Save path;
-reopen unlocks without Update), §9 zero-fee hint removed (empty ₱0 boxes).
-§1–§11 still shipped; `npm run e2e:quotation` is twenty specs / forty-two tests
-(owner 2026-12-09: 41 passed, 1 skipped). Notion hub marks measured draw + kWh,
+reopen unlocks without Update) and **removed 2026-12-13** (every quote is editable),
+§9 zero-fee hint removed (empty ₱0 boxes).
+§1–§11 still shipped; `npm run e2e:quotation` was twenty specs / forty-two tests on 2026-12-09 (owner
+run: 41 passed, 1 skipped) and is twenty-three specs on 2026-12-13. Notion hub marks measured draw + kWh,
 weekly ads, and ads-vs-sales share built; three “waiting on a fact” items remain
 **accepted deferrals**. See **Done / history** and
 `docs/deferred-2026-12-09-open-work.md`.
+
+**Superseded 2026-12-13:** §6's soft freeze and its Copy / Download confirm are
+gone. The owner decided that every quote is editable, whatever its status, so the
+section keeps its text as the record of what shipped and carries a note saying
+what replaced it.
 
 **New.** No prior owner for “first closed order” playbook tightening. Touches
 existing seams: Quotation print fold + special requests, color/print save
@@ -178,7 +184,7 @@ Mirror the **color guard** UX:
   reads `line.printTexts`, and `quoteIssues` calls it once per line before the
   colour-set branch — so “a set that makes pieces” is the line's quantity, not a
   per-set check. A set that makes no pieces is already excluded by qty.
-- **Save / Update / Duplicate** refuse; open the offending line(s) and the
+- **Save / Update** refuse; open the offending line(s) and the
   **Print text** fold; scroll to the first gap; toast the first message (+N more).
 - Same “only the button asks” posture as colors unless we later harden the
   server (out of scope here).
@@ -243,7 +249,31 @@ days before promising delivery.
 Usually handled off-app. Controls stay for the rare in-app use. No redesign.
 Playbook: may jump **Pending → Delivered** when courier tracking lives elsewhere.
 
-### 6. Commercial freeze at Quote Sent — **Built 2026-12-08; revised 2026-12-09**
+### 6. Commercial freeze at Quote Sent — **Built 2026-12-08; revised 2026-12-09; superseded 2026-12-13**
+
+> **Superseded 2026-12-13.** The freeze and the copy confirm are gone: every quote
+> is editable, whatever its status (owner request). `sentQuoteBlocksEdit`,
+> `completedOrderBlocksEdit` and `quoteIsLocked` answer false, and the panel is
+> built with `snap.frozen = false` and `closedOrderAdmin: false`, so no writer is
+> refused, no field is painted disabled, and no admin notice is drawn. Copy image
+> and Download PNG put the file out and change nothing: `askQuoteSent` is deleted,
+> and a copy no longer sets the status or issues a bill. The last reopen question
+> went on 2026-12-13 too: a **Quote Sent** order set back to **Pending** used to
+> ask “Edit a sent quote?”, on the reasoning that Pending was how you unlocked the
+> paper. No guard answers anything but false, so nothing needed unlocking and the
+> dialog, its blob functions and `quoteSentFrozen` were cut. The status moves
+> straight to Pending, and a paper-field click asks nothing at all.
+> What else still holds: a send files the record and issues its bill, and that bill
+> never changes — void it and issue a replacement. Pins:
+> `tests/shop-model.test.mjs` (“a write's quote lands whatever its status”),
+> `e2e/delivered-status-correction.spec.mjs` (a closed order opens on Update
+> quote), `e2e/send-confirm.spec.mjs` (Copy image changes no status), and
+> `tests/docs-sync.test.mjs` (no reopen function comes back, and
+> `quoteSentFrozen` stays gone).
+> `tests/commercial-freeze.test.mjs` and `e2e/commercial-freeze.spec.mjs` were
+> deleted with the rule.
+
+The rest of this section is the 2026-12-08 build as it stood, kept as history.
 
 Soft freeze when order status is **Quote Sent**. Completion lock still wins
 (completed stays fully locked; freeze answers false).
@@ -378,9 +408,9 @@ Calendar, and any Production row still keyed off `line.name`.
    quote another device is editing. Live resolve has no such failure mode.
 4. Deleted product: fall back to stored `line.name` (today’s snapshot becomes
    the memorial title).
-5. Soft freeze (§6): renaming the catalog is a Products action, not a quote
-   edit; live resolve still updates Quote Sent papers. That matches “the
-   catalog is the name of record.”
+5. Renaming the catalog is a Products action, not a quote edit; live resolve still
+   updates Quote Sent papers, and every status is editable since 2026-12-13. That
+   matches “the catalog is the name of record.”
 
 Out of scope for this bug: renaming only inside one quote line without changing
 the catalog; public order form copy (verify in the same PR if cheap).
@@ -399,10 +429,10 @@ the catalog; public order form copy (verify in the same PR if cheap).
    browser spec).
 4. §5.2 Production Low chip + `N g` + hybrid dialog + mute — **built**
    (unit-pinned; no browser spec).
-5. §6 commercial freeze — **built**; **widened 2026-12-09** (fees / specials /
-   payments frozen; production / delivery / notes stay writable). Specs
-   `e2e/commercial-freeze.spec.mjs` + `e2e/send-confirm.spec.mjs` in
-   `e2e:quotation`.
+5. §6 commercial freeze — **built**, then **removed 2026-12-13** with the
+   every-quote-editable decision (the freeze, the frozen-field reopen and the copy
+   confirm; see the note under §6). `e2e/send-confirm.spec.mjs` stays in
+   `e2e:quotation` and now pins that Copy image changes no status.
 6. §3 quote stock banner; §4 capacity callout — **built** (unit-pinned +
    source pins in `tests/first-order-flow-cues.test.mjs`; no browser spec).
 7. §7 print fold summary; §8 Print text helper; §9 zero-fee hint **removed**
@@ -430,10 +460,11 @@ tracked (a different fault from “title hard to see”).
    shipping exactly that:** the mute silences the Production dialog and nothing
    else; it never hides the Low pill.
 2. Commercial freeze: may packing/rush/shipping stay editable after Quote Sent?
-   **Closed 2026-12-08 as yes; revised 2026-12-09 to no** — fees, specials and
-   payments freeze with the paper; production, delivery and notes stay writable
-   (see §6). Recording DP after send needs reopen → Pending first (deferred
-   watch in `docs/deferred-2026-12-09-open-work.md`).
+   **Closed 2026-12-08 as yes; revised 2026-12-09 to no; superseded 2026-12-13** —
+   nothing freezes any more, so this question no longer applies. A payment can be
+   recorded on a sent paper; the deferred watch in
+   `docs/deferred-2026-12-09-open-work.md` is about what a sent paper's bill means
+   after that, not about a lock.
 3. Product rename on **completed** papers: live catalog name everywhere (above)
    vs keep the name printed the day it closed. **Recommendation:** live name —
    the catalog is the name of record; a closed paper that still says the old
@@ -450,10 +481,10 @@ Closed 2026-12-08: custom-print fee default — one shop-wide **₱15** (see §1
 | Item | Likely owners |
 | --- | --- |
 | Custom fee on print row | `lib/shop-model.mjs` (`quoteCustomPrintTotal`, `normalizeQuotePrintFees`, `DEFAULT_CUSTOM_PRINT_FEE`); `lib/domain-line-fields.mjs` writers; `lib/quote-print.mjs` normalize; blob mirror must keep `customFee`; `quotation-panel.tsx` print fold; quote renderer (`quotePrintLines` → `{ text, fee }` on the print line — no charge group) |
-| Print blank guard | Sibling of `requireColors` / `quoteColorGaps`; Save/Update/Duplicate |
+| Print blank guard | Sibling of `requireColors` / `quoteColorGaps`; Save/Update |
 | Production Low + modal | `lib/view-production.mjs` snapshot (`gramLabel`, `lowStock`, `stock.warnGrams`); `production-panel.tsx` (`TonePill`); blob tick + `noteLowStock` reading the appended `consume` rows through `onHandGrams` / `inventoryStatus` |
 | Mute until tomorrow | Device-local (presentation / localStorage), not `app_state` |
-| Soft freeze | `quoteSentFrozen` / `sentQuoteBlocksEdit`; fees/specials/payments frozen; notes open; `askQuoteSent` → Save path; merge rules unchanged |
+| Soft freeze | **Superseded 2026-12-13** — no writer is refused; `sentQuoteBlocksEdit` answers false; `askQuoteSent` is deleted (see §6), and the last reopen confirm (Quote Sent → Pending) was cut with it: `quoteSentFrozen` is deleted, not a display fact |
 | Delivered confirm | Status setter path for delivery track |
 | Product rename label | Shared `lineProductLabel`; quote renderer; calendar; quotation/production views; blob's local copy deleted (same-name import collision) |
 | Capacity callout | `latestStartFor` + `scheduleMinutesByDate` in `lib/shop-model.mjs`; blob's `productionNeed` / `capacityMinutes` / `productionOrders`, `snap.startBy` in `buildQuotationShopView`; `quotation-panel.tsx` strip |
@@ -618,9 +649,28 @@ Closed 2026-12-08: custom-print fee default — one shop-wide **₱15** (see §1
 - 2026-12-09: §1 paper catch-up already in history above (Custom Text line + fee
   in Total column; blob `normalizePrintTexts` mirror must keep `customFee`).
 - 2026-12-09: Spec text brought in line with shipped freeze / paper / fee boxes;
-  deferred watches (payments-after-send friction, live migrate 009, Calendar
-  chip doubles, Calculator deferrals, product `rev`) live in
-  `docs/deferred-2026-12-09-open-work.md`.
+  deferred watches (payments-after-send friction, Calculator deferrals,
+  product `rev`) live in `docs/deferred-2026-12-09-open-work.md`. Live migrate
+  009 closed 2026-12-09; Calendar chip doubles cleared 2026-12-10.
+- 2026-12-13: §6 removed. The owner asked for every quote to be editable, whatever
+  its status, and accepted that a correction moves the totals. `sentQuoteBlocksEdit`,
+  `completedOrderBlocksEdit` and `quoteIsLocked` answer false; `snap.frozen` is
+  false and `closedOrderAdmin` false, so the panel paints no disabled field and no
+  admin notice. Copy image and Download PNG keep `copyQuoteImage` / `downloadQuotePng`
+  alone: no `askQuoteSent`, no status change, no bill. A send still files the record
+  and issues its bill.
+- 2026-12-13 (later, same day): the reopen dialog cut. It survived the freeze as a
+  guard on Quote Sent → Pending, on the reasoning that Pending was how you unlocked
+  the paper; with every guard answering false that reasoning was gone, so the
+  confirm, `reopenSentQuoteToPending`, `offerReopenSentQuote`, the panel's
+  `Reopen and edit` banner and the `offerReopen` bridge went with it, and
+  `quoteSentFrozen` went too (that confirm was its only reader). A status moves
+  straight to Pending; a paper-field click asks nothing. `tests/docs-sync.test.mjs`
+  now fails if a reopen function or `quoteSentFrozen` comes back.
+- `tests/commercial-freeze.test.mjs` and `e2e/commercial-freeze.spec.mjs` were
+  deleted; `e2e/delivered-status-correction.spec.mjs` now proves the open door and
+  `e2e/send-confirm.spec.mjs` proves the copy changes no status. AGENTS.md carries
+  the rule.
 
 ---
 
@@ -635,9 +685,11 @@ Every numbered item in this doc is shipped (§1–§11 on
 
 1. **`e2e/product-rename.spec.mjs`** — in `e2e:quotation`.
 2. **`customer-card` + `delivered-status-correction`** — repaired; in job.
-3. **`e2e/commercial-freeze.spec.mjs` (§6)** — in `e2e:quotation`.
-4. **Standing job** — twenty specs / forty-two tests; owner 2026-12-09:
-   **41 passed, 1 skipped**.
+3. **`e2e/commercial-freeze.spec.mjs` (§6)** — deleted 2026-12-13 with the freeze;
+   `e2e/delivered-status-correction.spec.mjs` and `e2e/send-confirm.spec.mjs` now
+   carry what it proved.
+4. **Standing job** — twenty-three specs on 2026-12-13; on 2026-12-09 it was twenty
+   specs / forty-two tests, and the owner's run was **41 passed, 1 skipped**.
 5. **No browser spec for the weekly ads ledger** (recommend none) — ads never
    reach `pieceCost` / rate / saved quote.
 6. **Costing hub** — measured draw + kWh and weekly ads marked built on Notion

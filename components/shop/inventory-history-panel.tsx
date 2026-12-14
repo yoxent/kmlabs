@@ -197,7 +197,7 @@ function HistoryBody({ view }: { view: HistorySnapshot }) {
             <>
               <div className="text-base font-semibold">No movements yet</div>
               <p className="mt-1 text-sm text-muted-foreground">
-                Receive a spool on the Overview, or tick a piece in Production, and it
+                Receive a spool on Stock, or tick a piece in Production, and it
                 shows up here.
               </p>
             </>

@@ -118,6 +118,24 @@ test("appearance is stored locally and ignores junk", () => {
   assert.deepEqual(normalizeAppearance({ mode: "nope", content: "centered" }).mode, "light");
 });
 
+/* One word per mode, the same word in both switches: the sheet and the vanilla
+   radiogroup are one choice, and "Auto" did not say which signal it followed. */
+test("the mode chips say Light, Dark and System, the vanilla switch's words", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const sheet = await readFile(new URL("../components/shop/theme-customizer.tsx", import.meta.url), "utf8");
+  const html = await readFile(new URL("../webapp/index.html", import.meta.url), "utf8");
+  const labels = [...sheet.matchAll(/\["(light|dark|system)", "([^"]+)",/g)].map((m) => m[2]);
+  assert.deepEqual(labels, ["Light", "Dark", "System"]);
+  assert.doesNotMatch(sheet, /"Auto"/, "the old word is gone");
+  for (const word of ["Light", "Dark", "System"]) {
+    assert.match(
+      html,
+      new RegExp(`data-theme-value="${word.toLowerCase()}"[^>]*>${word}<`),
+      "the vanilla switch says " + word,
+    );
+  }
+});
+
 test("boot script reads local storage and does not call the shop", () => {
   const src = appearanceBootSource();
   assert.match(src, new RegExp(APPEARANCE_KEY));

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { RiArrowDownSLine } from "@remixicon/react";
 
 import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
@@ -537,8 +538,18 @@ function CalcPanelCard({ panel }: { panel: PanelSnap }) {
   );
 }
 
+/** Slot under the rate bar, inside the calculator section. */
+function useCalculatorHost() {
+  const [host, setHost] = React.useState<HTMLElement | null>(null);
+  React.useEffect(() => {
+    setHost(document.getElementById("calculatorReactHost"));
+  }, []);
+  return host;
+}
+
 /** Presentational Calculator tab; snapshot and intents come from the shop bridge. */
 export function CalculatorPanel() {
+  const host = useCalculatorHost();
   const snap = useCalculatorSnapshot();
 
   React.useEffect(() => {
@@ -551,14 +562,14 @@ export function CalculatorPanel() {
     getKmlabsShop()?.calculator.clearSelectPrinterName();
   }, [snap?.selectPrinterNameId]);
 
-  if (!snap) return null;
+  if (!snap || !host) return null;
 
   const machine = snap.panels.find((p) => p.id === "machine");
   const loss = snap.panels.find((p) => p.id === "loss");
   const pricing = snap.panels.find((p) => p.id === "pricing");
 
-  return (
-    <div className="mb-6 flex min-w-0 flex-col gap-4" data-calculator-panel>
+  return createPortal(
+    <div className="flex min-w-0 flex-col gap-4" data-calculator-panel>
       <p className="max-w-3xl text-sm text-muted-foreground">{snap.intro}</p>
       <div className="flex flex-wrap gap-2">
         <span className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 text-xs">
@@ -579,6 +590,7 @@ export function CalculatorPanel() {
           {snap.ads ? <AdsCard ads={snap.ads} /> : null}
         </div>
       </div>
-    </div>
+    </div>,
+    host,
   );
 }

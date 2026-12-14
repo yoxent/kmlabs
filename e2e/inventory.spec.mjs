@@ -22,18 +22,19 @@
      6. History, reached through the sidebar, lists the four movements newest first
         with the right signs, and the Kind filter narrows them.
      7. A second order is colored with a library color that was never received, so
-        its tick can take no weight. Overview counts it as "1 ticked piece could not
-        be deducted" and lists one row naming that order and that color; the server
-        holds a `skip` and no `consume`. Unticking clears the count and the row, and
-        the server holds the `unskip` beside the `skip` (the clear is the pairing, not
-        a deleted entry).
+        its tick can take no weight. Overview's not-deducted fold counts it; expand
+        lists the order and color; the server holds a `skip` and no `consume`.
+        Dismiss clears the fold without a consume (tick stays). A third order on the
+        same colour, then Receive + Deduct, takes the grams and clears the fold.
 
    The order is seeded the way one-part-color-sync.spec.mjs does it: the real
    `buildPublicOrder` in Node, written through the state API with `baseRevision`,
    so the stored set has exactly the fields a real order gives it.
 
-   Run it on a throwaway copy, never on :3999 or the live shop:
-     npm run e2e -- e2e/inventory.spec.mjs
+   Run it on a throwaway copy, never on :3999 or the live shop. The argument is a
+   file name from `e2e/`, not a path — the runner matches `inventory` or
+   `inventory.spec.mjs`, and a path is refused as "no spec named":
+     npm run e2e -- 4010 inventory
    Red looks like: a weight that did not move after the tick (the stock hook is not
    wired), a weight that moved by a different amount (grams or rounding changed), a
    status that flipped while typing (the threshold applies on input), a ledger
@@ -177,11 +178,11 @@ async function addUnreceivedColor(page, spoolId) {
   return { id, name };
 }
 
-/* The sidebar, as the owner uses it. The parent opens Overview (and the submenu);
+/* The sidebar, as the owner uses it. The parent opens Stock (and the submenu);
    a second press on an open parent only folds it, so the child is pressed when it
    is already showing. */
 async function goInventory(page, view) {
-  const title = view === "history" ? "History" : "Overview";
+  const title = view === "history" ? "History" : "Stock";
   /* By role inside the sidebar: the parent is a collapsible trigger rendering the
      menu button, so its data-slot is not the menu button's. */
   const sidebar = page.locator('[data-sidebar="sidebar"]');
@@ -197,6 +198,16 @@ const rowFor = (page, seeded) =>
   page.locator("[data-inventory-row]").filter({
     has: page.getByRole("button", { name: `Adjust ${seeded.color.name} ${seeded.spool.name}`, exact: true }),
   });
+
+/* Open the not-deducted fold only when it is collapsed. A leftover open flag from a
+   prior clear would make a blind click close it instead. */
+async function expandNotDeducted(page) {
+  const toggle = page.locator("[data-inventory-not-deducted-toggle]");
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute("aria-expanded")) === "true") return;
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+}
 
 /* Narrow the board to this buyer, make sure every order shows (a ticked set is
    scheduled, so Waiting would drop it), and give back the one set checkbox. */
@@ -365,11 +376,11 @@ test("receive, tick, count and the ledger agree, and the server keeps them", asy
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await expect(rows).toHaveCount(4);
 
-  /* Back to Overview through the sidebar: the weight is the counted one. */
+  /* Back to Stock through the sidebar: the weight is the counted one. */
   await goInventory(page, "overview");
   await expect(rowFor(page, seeded)).toContainText(grams(counted));
 
-  /* 7. A tick whose color was never received: listed, and cleared by the untick. */
+  /* 7. A tick whose color was never received: fold + Dismiss, then Deduct after Receive. */
   const spare = await addUnreceivedColor(page, seeded.spool.id);
   const skippedOrder = await seedOrder(page, uniqueName("skip"), {
     colorId: spare.id,
@@ -378,8 +389,6 @@ test("receive, tick, count and the ledger agree, and the server keeps them", asy
   });
   const skipCheck = await productionCheck(page, skippedOrder);
   await skipCheck.check();
-  /* The skip is the tick's whole record: no consume, because there is no tracked
-     pair to take the weight from. */
   await expect
     .poll(
       async () => {
@@ -399,7 +408,9 @@ test("receive, tick, count and the ledger agree, and the server keeps them", asy
 
   await goInventory(page, "overview");
   const block = page.locator("[data-inventory-not-deducted]");
-  await expect(block).toContainText("This piece was not deducted");
+  await expect(block).toContainText("1 piece not deducted");
+  await expect(page.locator("[data-inventory-not-deducted-row]"), "fold starts collapsed").toHaveCount(0);
+  await expandNotDeducted(page);
   const undeducted = page.locator("[data-inventory-not-deducted-row]");
   await expect(undeducted, "the count has exactly one row behind it").toHaveCount(1);
   await expect(undeducted.first(), "the row names the order").toContainText(skippedOrder.buyer, {
@@ -409,10 +420,11 @@ test("receive, tick, count and the ledger agree, and the server keeps them", asy
     ignoreCase: true,
   });
 
-  /* Untick: the count and its row go, and the ledger keeps both halves of the pair. */
-  const unskipCheck = await productionCheck(page, skippedOrder);
-  await expect(unskipCheck).toBeChecked();
-  await unskipCheck.uncheck();
+  /* Dismiss: clears the fold without a consume; the Production tick stays. */
+  await undeducted.first().locator("[data-inventory-dismiss]").click();
+  const dismissConfirm = page.locator("#confirmCard");
+  await expect(dismissConfirm).toBeVisible();
+  await dismissConfirm.getByRole("button", { name: "Dismiss", exact: true }).click();
   await expect
     .poll(
       async () => {
@@ -421,15 +433,82 @@ test("receive, tick, count and the ledger agree, and the server keeps them", asy
         return {
           skips: skipped.filter((s) => s.indexOf("skip:" + skippedOrder.id + ":") === 0).length,
           unskips: skipped.filter((s) => s.indexOf("unskip:" + skippedOrder.id + ":") === 0).length,
+          consumes: (state?.inventory?.movements || []).filter(
+            (m) => m.kind === "consume" && m.quoteId === skippedOrder.id,
+          ).length,
+          stillTicked: ((state?.quotes || []).find((q) => q.id === skippedOrder.id)?.completedPrints || []).length,
         };
       },
-      { timeout: 20_000, message: "the untick never wrote the unskip for that skip" },
+      { timeout: 20_000, message: "Dismiss never wrote the unskip (or took weight / unticked)" },
     )
-    .toEqual({ skips: 1, unskips: 1 });
+    .toEqual({ skips: 1, unskips: 1, consumes: 0, stillTicked: 1 });
+  await expect(block, "Dismiss clears the fold").toHaveCount(0);
+  expect(
+    await movementsFor(page, { spool: seeded.spool, color: spare }),
+    "Dismiss writes no movement",
+  ).toEqual([]);
+
+  /* Deduct: another skip on the same colour, Receive, then Deduct takes the grams. */
+  const deductOrder = await seedOrder(page, uniqueName("deduct"), {
+    colorId: spare.id,
+    colorName: spare.name,
+    productId: seeded.productId,
+  });
+  const deductCheck = await productionCheck(page, deductOrder);
+  await deductCheck.check();
+  await expect
+    .poll(
+      async () => {
+        const { state } = await readServer(page);
+        return (state?.inventory?.skipped || []).filter(
+          (s) => s.indexOf("skip:" + deductOrder.id + ":") === 0,
+        ).length;
+      },
+      { timeout: 20_000, message: "the second skip never reached the server" },
+    )
+    .toBe(1);
+
   await goInventory(page, "overview");
-  await expect(block, "the count clears when the tick goes").toHaveCount(0);
-  await expect(undeducted, "and its row goes with it").toHaveCount(0);
-  /* The skip was not a deduction, so nothing was given back either. */
-  const after = await movementsFor(page, { spool: seeded.spool, color: spare });
-  expect(after, "an undeducted tick writes no movement at all").toEqual([]);
+  await page
+    .locator("[data-inventory-panel]")
+    .getByRole("button", { name: "Add", exact: true })
+    .click();
+  const sheet2 = page.getByRole("dialog", { name: "Add weight" });
+  await sheet2.locator("#invReceiveSpool").selectOption(seeded.spool.id);
+  await sheet2.locator("#invReceiveColor").selectOption(spare.id);
+  await sheet2.locator("#invReceiveGrams").fill(String(RECEIVED));
+  await sheet2.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(sheet2).toBeHidden();
+
+  await expect(block).toContainText("1 piece not deducted");
+  await expandNotDeducted(page);
+  const deductRow = page.locator("[data-inventory-not-deducted-row]");
+  await expect(deductRow).toHaveCount(1);
+  await expect(deductRow.locator("[data-inventory-deduct]")).toBeEnabled();
+  await deductRow.locator("[data-inventory-deduct]").click();
+  const deductConfirm = page.locator("#confirmCard");
+  await expect(deductConfirm).toBeVisible();
+  await deductConfirm.getByRole("button", { name: "Deduct", exact: true }).click();
+  await expect
+    .poll(
+      async () => {
+        const { state } = await readServer(page);
+        const moves = (state?.inventory?.movements || []).filter(
+          (m) => m.kind === "consume" && m.quoteId === deductOrder.id,
+        );
+        const skipped = state?.inventory?.skipped || [];
+        return {
+          consumes: moves.map((m) => m.deltaGrams),
+          unskips: skipped.filter((s) => s.indexOf("unskip:" + deductOrder.id + ":") === 0).length,
+          notDeducted: skipped.filter((s) => s.indexOf("skip:" + deductOrder.id + ":") === 0).length
+            - skipped.filter((s) => s.indexOf("unskip:" + deductOrder.id + ":") === 0).length,
+        };
+      },
+      { timeout: 20_000, message: "Deduct never wrote consume + unskip" },
+    )
+    .toEqual({ consumes: [-deductOrder.used], unskips: 1, notDeducted: 0 });
+  await expect(block, "Deduct clears the fold").toHaveCount(0);
+  await expect(rowFor(page, { spool: seeded.spool, color: spare })).toContainText(
+    grams(RECEIVED - deductOrder.used),
+  );
 });

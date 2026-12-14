@@ -36,16 +36,3 @@ export function numberValue(v: unknown): number {
   if (!m) return 0;
   return parseInt(m[1]!, 10);
 }
-
-/* A record is completed only when all three statuses say so. This mirrors the
-   client rule and is enforced here too, so a modified client cannot unlock one. */
-export function isCompleted(q: QuoteRecord | null | undefined): boolean {
-  if (!q) return false;
-  return (
-    /* "Sent to buyer" is the previous name of "Quote Sent" */
-    (q.orderStatus === "Quote Sent" || q.orderStatus === "Sent to buyer") &&
-    /* "Paid" is the previous name of "Fully Paid" */
-    (q.payStatus === "Fully Paid" || q.payStatus === "Paid") &&
-    q.deliveryStatus === "Delivered"
-  );
-}

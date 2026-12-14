@@ -87,9 +87,14 @@ test("a rename keeps the id and is stored once per customer", async () => {
   assert.match(await read("../lib/state.ts"), /mergeCustomerNames\(/);
 
   const panel = await read("../components/shop/customers-panel.tsx");
-  assert.match(panel, /data-customer-rename=/);
+  assert.match(panel, /RowActionsMenu/);
+  assert.match(panel, /name: "data-customer-menu"/);
+  assert.match(panel, /data-customer-rename/);
+  assert.match(panel, /data-customer-merge/);
   assert.match(panel, /customers\?\.rename\(row\.customerId, name\)/);
   assert.match(panel, /const close = \(\) => \{[\s\S]{0,120}?setMode\(""\)/, "a saved action closes its editor");
+  /* Rename and Merge sit under one shared kebab so the actions column stays narrow. */
+  assert.match(await read("../components/shop/row-actions-menu.tsx"), /RiMore2Line/);
   const bridge = await read("../components/shop/kmlabs-shop.ts");
   assert.match(bridge, /rename: \(id: string, name: string\) => CustomerWriteResult/);
 });
@@ -323,6 +328,11 @@ test("Add Customer is a real form with labels", async () => {
   assert.match(panel, /htmlFor="addCustomerAddress"/);
   assert.match(panel, /customers\.addCustomer\(/);
   assert.match(panel, /role="alert"/, "a refusal is announced");
+  /* Same field chrome as Quotation's buyer card, including digit-only contact. */
+  assert.match(panel, /fieldClass/);
+  assert.match(panel, /contactDigits\(/);
+  assert.match(panel, /<textarea[\s\S]*id="addCustomerAddress"/);
+  assert.doesNotMatch(panel, /from "@\/components\/ui\/input"/);
 });
 
 test("the section mounts both panels, and its vanilla surface is peeled", async () => {

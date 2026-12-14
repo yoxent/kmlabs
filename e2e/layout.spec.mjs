@@ -183,13 +183,66 @@ test.describe("orders summary", () => {
         const note = card?.querySelector("p.whitespace-pre-line");
         const a = note?.getBoundingClientRect();
         const b = card?.getBoundingClientRect();
+        /* Name what is too wide, not only that the page is: a bare "scrolls"
+           left the next reader to guess which box did it. */
+        const vw = window.innerWidth;
+        const clipped = (el) => {
+          for (let p = el.parentElement; p; p = p.parentElement) {
+            const css = getComputedStyle(p);
+            if (css.overflowX !== "visible" || css.overflowY !== "visible") return true;
+          }
+          return false;
+        };
+        const wide = [];
+        document.querySelectorAll("*").forEach((el) => {
+          const box = el.getBoundingClientRect();
+          if (box.right > vw + 1 && !clipped(el)) {
+            wide.push(
+              `${el.tagName.toLowerCase()}.${String(el.className || "").split(" ").slice(0, 3).join(".")}` +
+                ` right=${Math.round(box.right)} w=${Math.round(box.width)}`,
+            );
+          }
+        });
+        /* The Orders table's own chain, so a fix names the box that grew. */
+        const chain = [];
+        let el = document.querySelector("[data-orders-panel] table");
+        while (el && el !== document.documentElement) {
+          const box = el.getBoundingClientRect();
+          const css = getComputedStyle(el);
+          chain.push(
+            `${el.tagName.toLowerCase()}.${String(el.className || "").split(" ").slice(0, 3).join(".")}` +
+              ` left=${Math.round(box.left)} w=${Math.round(box.width)} ovx=${css.overflowX}`,
+          );
+          el = el.parentElement;
+        }
         return {
           horizontalScroll: document.documentElement.scrollWidth > window.innerWidth + 1,
           noteClipped: !!(note && a && b && a.bottom > b.bottom + 1),
+          scrollWidth: document.documentElement.scrollWidth,
+          wide: wide.slice(0, 40),
+          chain: chain.slice(0, 12),
+          root: {
+            htmlMin: getComputedStyle(document.documentElement).minWidth,
+            htmlOverflow: getComputedStyle(document.documentElement).overflowX,
+            bodyOverflow: getComputedStyle(document.body).overflowX,
+            bodyMin: getComputedStyle(document.body).minWidth,
+            pos6: [...document.querySelectorAll("*")]
+              .filter((el) => {
+                const css = getComputedStyle(el);
+                return css.position !== "static" && el.getBoundingClientRect().right > window.innerWidth + 1;
+              })
+              .slice(0, 6)
+              .map((el) => `${el.tagName.toLowerCase()}.${String(el.className || "").split(" ").slice(0, 2).join(".")} pos=${getComputedStyle(el).position} right=${Math.round(el.getBoundingClientRect().right)}`),
+          },
         };
       });
 
-      expect(state.horizontalScroll, `page scrolls horizontally at ${width}px`).toBe(false);
+      expect(
+        state.horizontalScroll,
+        `page scrolls horizontally at ${width}px (scrollWidth ${state.scrollWidth}): ${state.wide.join(" | ")}` +
+          `\nchain: ${state.chain.join(" | ")}` +
+          `\nroot: ${JSON.stringify(state.root)}`,
+      ).toBe(false);
       expect(state.noteClipped, `cost note is clipped at ${width}px`).toBe(false);
     }
   });

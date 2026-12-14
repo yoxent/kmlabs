@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { RiArrowDownSLine } from "@remixicon/react";
 
 import { getKmlabsShop } from "@/components/shop/kmlabs-shop";
+import { RowActionsMenu } from "@/components/shop/row-actions-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "cn";
@@ -234,7 +235,7 @@ export function MaterialsPanel() {
 
       {showTable ? (
         <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full min-w-[40rem] border-collapse text-left text-sm [&_td]:px-2.5 [&_th]:px-2.5 [&_th]:normal-case">
+          <table className="w-full min-w-[36rem] border-collapse text-left text-sm [&_td]:px-2.5 [&_th]:px-2.5 [&_th]:normal-case">
             <thead>
               <tr className="border-b border-border bg-muted/40 text-xs font-semibold text-muted-foreground">
                 <th className="w-10 px-2.5 py-2 text-left" aria-label="Show colors" />
@@ -247,7 +248,9 @@ export function MaterialsPanel() {
                     onSort={(key) => materials?.setSort(key)}
                   />
                 ))}
-                <th className="py-2 text-right normal-case">Remove</th>
+                <th className="w-px py-2 text-right">
+                  <span className="sr-only">Row actions</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -307,16 +310,20 @@ export function MaterialsPanel() {
                       </div>
                     </td>
                     <td className="py-2 text-right tabular-nums">{row.rateLabel}</td>
-                    <td className="py-2 text-right">
+                    <td className="w-px py-2 text-right whitespace-nowrap">
                       {snap.canRemove ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="destructive"
-                          onClick={(e) => materials?.remove(row.id, e.currentTarget)}
-                        >
-                          Remove
-                        </Button>
+                        <RowActionsMenu
+                          ariaLabel={`More actions for ${row.name}`}
+                          items={[
+                            {
+                              key: "remove",
+                              label: "Remove",
+                              destructive: true,
+                              attrs: { "data-material-remove": row.id },
+                              onSelect: (trigger) => materials?.remove(row.id, trigger),
+                            },
+                          ]}
+                        />
                       ) : null}
                     </td>
                   </tr>
