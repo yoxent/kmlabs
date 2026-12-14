@@ -186,6 +186,20 @@ test("a preset phrase prints alone and adds nothing to the item total", () => {
   assert.equal(quoteLineCustomPrintFee(q.lines[0]), 0);
 });
 
+test("a free custom print still reads Custom Text on the paper", () => {
+  const q = {
+    lines: [{ qty: 1, unitPrice: 10, printTexts: [{ part: "Case", text: "TEAM KIKO", customFee: 0 }] }],
+  };
+  const row = paperRows(q)[0];
+  assert.deepEqual(
+    row.printLines,
+    [{ text: "Custom Text: TEAM KIKO", fee: 0 }],
+    "zero fee is custom work, not a preset",
+  );
+  assert.equal(row.total, 10);
+  assert.equal(quoteLineCustomPrintFee(q.lines[0]), 0);
+});
+
 test("a quote saved before per-part rows still prints its one string", () => {
   const row = paperRows({ lines: [{ qty: 1, unitPrice: 10, printText: "Hello" }] })[0];
   assert.deepEqual(row.printLines, [{ text: "Hello", fee: 0 }]);
